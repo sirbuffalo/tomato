@@ -12,7 +12,9 @@
 #   tomato seed registry add NAME URL [--maintainer KEY]... [--default] | update [NAME] | list   set up a registry (an index of signed seed statements, a git repository) in ~/.tomato/config.toml and fetch its index; --maintainer: a key whose short names, handles and emergency yanks you trust for it
 #   tomato seed alias [NAME OWNER/NAME | --list] | unalias NAME      your own short names for seeds (in ~/.tomato/config.toml)
 #   tomato seed add NAME[@VERSION] [--registry NAME] [--allow-yanked] | --path DIR | --git URL | gh:USER/REPO | gitlab:USER/REPO | codeberg:USER/REPO | srht:~USER/REPO (--rev COMMIT | --tag TAG | --branch BRANCH) [--subdir DIR] [--test] [--yes] [--offline]   list a local or git seed in [seeds] (--test: [test-seeds]) of tomato.toml and lock it (a host shortcut is the https URL of that repository on its host; only the URL is written); NAME is your alias, the registry's short name or owner/name (a handle or a domain): the registry's newest listed version is added, signature-checked (--registry: another registry; --allow-yanked: a version its owner yanked as malware); a tag or branch is looked up once and its commit written as the rev (update follows it), --subdir is the folder of the repository that holds the seed; it lists the !name(...) symbols the seed declares and asks to accept them (--yes: do not ask)
-#   tomato seed update [NAME...] [--dry-run] [--yes]                  lock the named seeds (all with no name) again: a git seed that follows a tag or branch gets the commit it points at now (new rev in tomato.toml, new hash in tomato.lock); asks only about new !name(...) symbols; --dry-run writes nothing
+#   tomato seed update [NAME...] [--dry-run] [--yes] [--offline] [--registry NAME] [--accept-owner-change OWNER]                  lock the named seeds (all with no name) again: a registry seed is raised to the newest listed version on its line (the owner's key must be the locked one or its rotation, else --accept-owner-change OWNER); a git seed that follows a tag or branch gets the commit it points at now (new rev in tomato.toml, new hash in tomato.lock); asks only about new !name(...) symbols; --dry-run writes nothing
+#   tomato seed outdated | tree | why NAME                          the registry seeds that have a newer version; the seeds of tomato.lock as a tree; who needs a seed (from the lock; the warnings of yanked versions come from the registry's local copy)
+#   tomato seed search TEXT | info NAME[@VERSION] [--registry NAME]   the seeds of a registry's index that hold TEXT; one seed's owner, keys, source, versions and yanks
 #   tomato seed verify                                                hash every locked seed in the store, the vendor folder and the path folders again and compare with tomato.lock: exit 1 on a missing or changed copy
 #   tomato seed remove NAME                                           drop a seed from [seeds] and [test-seeds] and lock again
 #   tomato seed vendor [--offline]                                    copy the locked seeds into the vendor folder ([seed-store] vendor, default vendor/)
@@ -620,8 +622,8 @@ $project_cfg|$user_cfg"
                  esac
                  shift
                done ;;
-      registry|alias|unalias)
-               # the registry, aliases and the user's settings need no project: the compiler gets the words, joined by tabs
+      registry|alias|unalias|search|info)
+               # the registry, aliases, search and info need no project (search and info read a registry's index): the compiler gets the words, joined by tabs
                tab="$(printf '\t')"; words=""
                for w in "$@"; do words="$words$w$tab"; done
                errf="$(mktemp "${TMPDIR:-/tmp}/tomato-seed.XXXXXX")" || die "cannot make a temporary file"
@@ -660,14 +662,23 @@ $project_cfg|$user_cfg"
                   rev="$(printf '%s\t%s\t%s\t%s\t%s' "$arev" "$atag" "$abranch" "$asub" "$areg")" ;;
              *) die "tomato seed add takes --path DIR, --git URL or a host shortcut such as gh:USER/REPO, one of them once, with --rev COMMIT, --tag TAG or --branch BRANCH for a git seed ($addusage)" ;;
            esac ;;
-      update) while [ $# -gt 0 ]; do
+      update) ureg=""; uown=""
+              while [ $# -gt 0 ]; do
                 case "$1" in
-                  --dry-run) seedopt dry-run ;; --yes) seedopt yes ;;
-                  -*) die "unknown option '$1' for 'tomato seed update' (usage: tomato seed update [NAME...] [--dry-run] [--yes])" ;;
+                  --dry-run) seedopt dry-run ;; --yes) seedopt yes ;; --offline) seedopt offline ;;
+                  --registry) [ $# -ge 2 ] || die "--registry needs the name of a registry"; ureg="$2"; shift ;;
+                  --accept-owner-change) [ $# -ge 2 ] || die "--accept-owner-change needs the name of an owner"; uown="$2"; shift ;;
+                  -*) die "unknown option '$1' for 'tomato seed update' (usage: tomato seed update [NAME...] [--dry-run] [--yes] [--offline] [--registry NAME] [--accept-owner-change OWNER])" ;;
                   *) arg="${arg:+$arg }$1" ;;
                 esac
                 shift
-              done ;;
+              done
+              rev="$(printf '%s\t%s' "$ureg" "$uown")" ;;
+      outdated|tree) [ $# -eq 0 ] || die "tomato seed $sub takes no words (usage: tomato seed $sub)" ;;
+      why) [ $# -ge 1 ] || die_usage "tomato seed why needs the name of a seed (usage: tomato seed why NAME)"
+           [ $# -eq 1 ] || usage
+           case "$1" in -*) die "unknown option '$1' for 'tomato seed why' (usage: tomato seed why NAME)" ;; esac
+           arg="$1" ;;
       verify) [ $# -eq 0 ] || die "tomato seed verify takes no words (usage: tomato seed verify)" ;;
       remove) [ $# -ge 1 ] || die_usage "tomato seed remove needs the name of a seed (usage: tomato seed remove NAME)"
               [ $# -eq 1 ] || usage
@@ -682,7 +693,7 @@ $project_cfg|$user_cfg"
               done ;;
       check) [ $# -eq 0 ] || usage ;;
       hash) [ $# -le 1 ] || usage; arg="${1:-.}" ;;
-      *) die "unknown seed command '$sub' (run 'tomato help'; the commands here are install, add, remove, update, verify, vendor, check, hash, registry, alias and unalias)" ;;
+      *) die "unknown seed command '$sub' (run 'tomato help'; the commands here are install, add, remove, update, verify, vendor, check, hash, outdated, tree, why, search, info, registry, alias and unalias)" ;;
     esac
     find_config .
     if [ "$sub" != hash ] && [ -z "$project_cfg" ]; then die "there is no tomato.toml in this folder or a parent folder"; fi

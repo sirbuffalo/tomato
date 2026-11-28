@@ -1246,7 +1246,7 @@ tomato = \"$(cat VERSION)\"
   check "manifest: the file is checked by every command, config included" "error[E555]: $here/tomato.toml:1: unknown table [x] (the tables are project, seed, seeds, test-seeds, seed-store, build, limits; every setting is in a table)" "$(printf '[x]\n' > "$P/tomato.toml"; noconf $t config "$P/sub/prog.tom" 2>&1)"
   check "manifest: so is compile" "error[E555]: $here/tomato.toml:1: unknown table [x] (the tables are project, seed, seeds, test-seeds, seed-store, build, limits; every setting is in a table)" "$(noconf $t compile "$P/sub/prog.tom" 2>&1)"
   check "explain knows the manifest errors" "error[E555]: ConfigError: {}: unknown {} {} (the tables are {}; every setting is in a table)" "$($t explain E555)"
-  check "tomato help lists the seed commands" "10" "$($t help | grep -c 'tomato seed ')"
+  check "tomato help lists the seed commands" "12" "$($t help | grep -c 'tomato seed ')"
 }
 t_cli_build_tables() { # [build] and [build.ENTRY] (D92c): mode and output, the flags win, a seed's [build] is ignored
   cli_setup
@@ -1541,7 +1541,7 @@ warning: [build.mian] names no entry: no function in src/ or tests/ is marked @m
   check "seeds: the hash covers nested files, modes, byte order and leaves .git out" "$(indep_hash "$W/h")" "$(noconf $t seed hash "$W/h")"
   r="$(noconf $t seed hash 2>&1)"; case "$r" in "sha256:"*) ok "seeds: hash of no argument is the current folder's";; *) bad "seeds: hash of no argument is the current folder's" "$r";; esac
   check "seeds: hash of a missing folder" "error[E572]: $W/nope is not a folder" "$(noconf $t seed hash "$W/nope" 2>&1)"
-  check "seeds: an unknown seed command" "error: unknown seed command 'frob' (run 'tomato help'; the commands here are install, add, remove, update, verify, vendor, check, hash, registry, alias and unalias)" "$(noconf $t seed frob 2>&1)"
+  check "seeds: an unknown seed command" "error: unknown seed command 'frob' (run 'tomato help'; the commands here are install, add, remove, update, verify, vendor, check, hash, outdated, tree, why, search, info, registry, alias and unalias)" "$(noconf $t seed frob 2>&1)"
 }
 t_cli_seed_store() { # tomato seed add/remove/vendor, git seeds and the seed store, the foreign-symbol question (D100a); local bare git repos only, no network
   cli_setup
@@ -2235,6 +2235,100 @@ wrote tomato.lock (2 seeds)" "$r"
   ap seed vendor >/dev/null
   check "vendor: the locked registry seed is copied into vendor/OWNER/NAME" "json5" "$(ls "$W/app/vendor/acme.example")"
   fi
+  if step 4; then
+  tm $t seed registry add fixture "$W/idx" --maintainer "$MAINT" >/dev/null 2>&1
+  # ---- outdated, tree, why: the lock, and the local copy of the index
+  fresh; ap seed add acme.example/json5@1.0.0 >/dev/null
+  check "outdated: a newer version on the line of the locked one (a maintainer's yank and a pre-release are not candidates)" "acme.example/json5 1.0.0: 1.2.0 is newer on its line (published 2026-12-02; tomato seed update)
+1 of 1 registry seed can be updated" "$(ap seed outdated)"
+  check "tree: the project and the locked seed" "app 0.1.0
+\`-- acme.example/json5 1.0.0" "$(ap seed tree)"
+  check "update: --dry-run raises nothing, and says what it would do (the owner rotated its key: the new key descends from the pinned one)" "acme.example/json5: 1.0.0 -> 1.2.0
+  hash    $(indep_hash "$RG/seeds-src/acme.example/json5/1.0.0" | cut -c1-19)... -> $(indep_hash "$RG/seeds-src/acme.example/json5/1.2.0" | cut -c1-19)...
+  key     $(fp acme1) -> $(fp acme2) (the owner's key changed)
+dry run: tomato.toml and tomato.lock are as they were
+the seeds above would move; run without --dry-run to do it" "$(ap seed update --dry-run)"
+  check "update: ... and the manifest still says 1.0.0" '"acme.example/json5" = "1.0.0"' "$(sed -n '/^\[seeds\]/,$p' "$W/app/tomato.toml" | sed 1d)"
+  cp "$W/app/tomato.toml" "$W/manifest.before"
+  r="$(ap seed update)"
+  has "update: a registry seed is raised to the newest listed version on its line, and its dependency is locked" "wrote tomato.lock (2 seeds)" "$r"
+  check "update: the manifest minimum is the new version, and only that line changed" '+"acme.example/json5" = "1.2.0"' "$(diff "$W/manifest.before" "$W/app/tomato.toml" | grep '^>' | sed 's/^> */+/')"
+  check "update: the lock pins the new key" "$(fp acme2)" "$(lock_field key acme.example/json5)"
+  check "update: nothing more to do" "acme.example/json5: 1.2.0 is the newest listed version on its line
+acme.example/json5 1.2.0: unchanged
+tomato.lock is already up to date" "$(ap seed update)"
+  check "tree: with the seed it needs" "app 0.1.0
+\`-- acme.example/json5 1.2.0
+    \`-- other.example/strutil 0.4.1" "$(ap seed tree)"
+  check "why: the chain to a seed that is needed by another" "app -> acme.example/json5 1.2.0 -> other.example/strutil 0.4.1" "$(ap seed why strutil)"
+  check "why: a seed that the project asks for" "app -> acme.example/json5 1.2.0
+acme.example/json5 1.2.0 is asked for by tomato.toml itself" "$(ap seed why acme.example/json5)"
+  check "why: a seed that is not locked" "error[E604]: nothing is not in tomato.lock (the seeds there: acme.example/json5, other.example/strutil)" "$(ap seed why nothing)"
+  check "outdated: up to date, with the last publish date, and a newer line is said" "acme.example/json5 1.2.0: up to date on its line, last published 2026-12-02
+other.example/strutil 0.4.1: up to date on its line, last published 2026-11-08; a newer line: 0.5.0 (published 2026-12-01)
+0 of 2 registry seeds can be updated" "$(ap seed outdated)"
+  check "update: a name that is not in the manifest" "error[E604]: not-a-seed is not in [seeds] or [test-seeds] of tomato.toml (the seeds there: acme.example/json5)" "$(ap seed update not-a-seed)"
+  has "update: --offline does not read an index" "error[E605]: HERE/app/tomato.toml: --offline does not read an index" "$(ap seed update --offline)"
+  # the owner's key pin: a lock that pins another key stops an update, and --accept-owner-change for that owner lets it through
+  fresh; ap seed add acme.example/json5@1.0.0 >/dev/null
+  sed "s#^key = .*#key = \"$(fp rogue)\"#" "$W/app/tomato.lock" > "$W/app/lock.new"; mv "$W/app/lock.new" "$W/app/tomato.lock"
+  r="$(ap seed update)"
+  has "pin: a new version signed by a key that is not the pinned one or its rotation is refused" "error[E686]: HERE/app/tomato.toml: the owner acme.example signed acme.example/json5 1.2.0 with the key $(fp acme2), which is not the key $(fp rogue) that tomato.lock pins or a rotation of it: the owner's key changed" "$r"
+  has "pin: ... and says how to accept it" "= help: if you expect this, run: tomato seed update acme.example/json5 --accept-owner-change acme.example" "$r"
+  check "pin: nothing was changed" '"acme.example/json5" = "1.0.0"' "$(sed -n '/^\[seeds\]/,$p' "$W/app/tomato.toml" | sed 1d)"
+  r="$(ap seed update --accept-owner-change other.example)"
+  has "pin: accepting the change of another owner does not help" "error[E686]" "$r"
+  r="$(ap seed update --accept-owner-change acme.example)"
+  has "pin: --accept-owner-change OWNER lets it through, and says so" "acme.example/json5: accepting the change of the key of acme.example ($(fp rogue) -> $(fp acme2))" "$r"
+  check "pin: the lock has the new key" "$(fp acme2)" "$(lock_field key acme.example/json5)"
+  # yank warnings for a seed that is already locked (a lock records no yank: they come from the local copy of the index)
+  fresh; ap seed add acme.example/json5@1.3.0 >/dev/null
+  has "warnings: tree warns of a locked version that a maintainer yanked" "warning: acme.example/json5 1.3.0 is yanked by a maintainer of the registry (malware): exfiltrates ~/.ssh: see the advisory" "$(ap seed tree)"
+  has "warnings: verify warns, and still verifies" "verified 1 copy of 1 locked seed: all match tomato.lock" "$(ap seed verify)"
+  has "warnings: verify warns" "warning: acme.example/json5 1.3.0 is yanked by a maintainer" "$(ap seed verify)"
+  has "warnings: install --locked warns, and still succeeds" "warning: acme.example/json5 1.3.0 is yanked by a maintainer" "$(ap seed install --locked)"
+  has "warnings: outdated says it too" "  warning: 1.3.0 is yanked by a maintainer of the registry (malware)" "$(ap seed outdated)"
+  rm -rf "${th:?}/seeds/index"
+  check "warnings: with no local copy of the index there is nothing to say, and the build is not stopped" "tomato.lock is up to date" "$(ap seed install --locked | tail -1)"
+  has "outdated: needs the local copy of the index" "error[E679]: the registry fixture has no local copy of its index yet" "$(ap seed outdated)"
+  tm $t seed registry update >/dev/null 2>&1
+  # ---- search and info
+  check "search: a text in the name, with the short name and the number of versions" "acme.example/json5  1.2.0  (5 versions)  short name: json5" "$(tm $t seed search json 2>&1)"
+  check "search: nothing" 'no seed of the registry fixture has "zzz" in its name' "$(tm $t seed search zzz 2>&1)"
+  check "search: a seed with no vouched version says so" "rogue.example/evil  no version this registry vouches for  (0 versions)" "$(tm $t seed search evil 2>&1)"
+  check "search: needs a text" "error[E679]: usage: tomato seed search TEXT [--registry NAME]" "$(tm $t seed search 2>&1)"
+  check "search: another registry that is not set up" "error[E679]: --registry nope names the registry \"nope\", but $th/config.toml has no [registries.nope] (it has: fixture)
+  = help: tomato seed registry add nope URL" "$(tm $t seed search json --registry nope 2>&1)"
+  r="$(tm $t seed info json5 2>&1)"
+  check "info: a short name: the owner, its keys (the retired one too), the source, the short name and the versions with their yanks" "short name json5 of the registry fixture: acme.example/json5
+acme.example/json5
+owner: domain acme.example, first seen 2026-11-01
+  key $(fp acme1) (root, retired 2026-12-01)
+  key $(fp acme2) (rotate, current)
+source: https://git.fixture.example/acme.example/json5.git
+short name: json5 (granted 2026-12-03)
+versions (5, newest first):
+  2.0.0-rc.1  published 2026-12-06
+  1.3.0  published 2026-12-05  [yanked by a maintainer (malware): exfiltrates ~/.ssh: see the advisory]
+  1.2.0  published 2026-12-02
+  1.1.0  published 2026-11-10  [yanked by its owner (bug): returns wrong numbers for 1e400]
+  1.0.0  published 2026-11-02" "$r"
+  r="$(tm $t seed info dave/thing@1.0.0 2>&1)"
+  has "info: a handle owner, and one version's commit, hash, key and requirements" "owner: handle dave, granted 2026-11-20 by the registry fixture, first seen 2026-11-20" "$r"
+  has "info: ... the version" "version 1.0.0:
+  commit $(commit_of dave/thing 1.0.0)
+  hash $(indep_hash "$RG/seeds-src/dave/thing/1.0.0")
+  signed by $(fp dave)
+  modules thing
+  needs no seeds
+  tomato 0.51 or newer" "$r"
+  has "info: one version that a maintainer yanked says so, with its kind and reason" "  yanked: 1.3.0 is yanked by a maintainer of the registry (malware): exfiltrates ~/.ssh: see the advisory" "$(tm $t seed info acme.example/json5@1.3.0 2>&1)"
+  has "info: one version that its owner yanked says so" "  yanked: 1.1.0 is yanked by its owner (bug): returns wrong numbers for 1e400" "$(tm $t seed info acme.example/json5@1.1.0 2>&1)"
+  check "info: a version that is not yanked has no yank line" "0" "$(tm $t seed info acme.example/json5@1.2.0 2>&1 | grep -c '^  yanked:')"
+  has "info: a seed with no version the registry vouches for lists the ignored statements" "none: this registry vouches for no version of it" "$(tm $t seed info rogue.example/evil 2>&1)"
+  has "info: a version it does not have" "error[E682]: acme.example/json5 has no version 9.9.9 in the registry fixture" "$(tm $t seed info acme.example/json5@9.9.9 2>&1)"
+  check "tree: takes no words" "error: tomato seed tree takes no words (usage: tomato seed tree)" "$(ap seed tree extra)"
+  fi
 }
 t_registry_logic() { # the rules of compiler/src/index.tom as @test functions, against the signed fixture index of tests/registry (ssh-keygen -Y verify)
   cli_setup
@@ -2372,7 +2466,8 @@ wrote tomato.lock (3 seeds)" "$r"
   checkn "seed update: a name that is not in the manifest is an error" "error[E604]: nope.example/x is not in [seeds] or [test-seeds] of tomato.toml (the seeds there: g.example/gs, b.example/br, p.example/pin)" "$r"
   printf '%s[seeds]\n"x.example/y" = "1.0.0"\n' "$head" > "$W/regapp.toml"; mkdir -p "$W/reg"; cp "$W/regapp.toml" "$W/reg/tomato.toml"
   r="$(cd "$W/reg" && tm $t seed update 2>&1 | norm)"
-  checkn "seed update: a registry seed is not raised yet" 'error[E571]: HERE/reg/tomato.toml: the seed x.example/y 1.0.0 comes from a registry, and tomato seed update does not raise registry seeds yet; add a newer version by hand: tomato seed add x.example/y@VERSION' "$r"
+  checkn "seed update: a registry seed with no registry set up says how to set one up" 'error[E571]: there is no registry set up, so a seed cannot be looked up by name
+  = help: tomato seed registry add NAME URL [--maintainer KEY] sets one up; or add the seed from where it lives: tomato seed add gh:USER/REPO --rev COMMIT, tomato seed add --git URL --rev COMMIT, or --path DIR' "$r"
   r="$(cd "$W/gs" && tm $t seed update 2>&1 | norm)"
   checkn "seed update: a seed's own manifest is refused" "error[E604]: HERE/gs/tomato.toml: seeds are updated in a [project], and this file is a seed (a package can use only registered seeds, and there is no registry yet)" "$r"
   r="$(cd "$W/empty" 2>/dev/null || { mkdir -p "$W/empty" && cd "$W/empty"; }; printf '%s' "$head" > tomato.toml; tm $t seed update 2>&1; echo "rc=$?")"
@@ -3741,6 +3836,7 @@ spawn_cli t_cli_seed_handles
 spawn_cli t_cli_registry 1
 spawn_cli t_cli_registry 2
 spawn_cli t_cli_registry 3
+spawn_cli t_cli_registry 4
 spawn_cli t_cli_project
 spawn_cli t_manifest_logic
 spawn_cli t_manedit_logic

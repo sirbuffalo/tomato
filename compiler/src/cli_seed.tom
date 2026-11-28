@@ -26,7 +26,7 @@ export def seed_cmd(s: Settings, words: list[str], home: str, version: str) -> i
     arg = ''
     rev = ''
     flags: list[str] = []
-    if sub == 'registry' or sub == 'alias' or sub == 'unalias':
+    if sub == 'registry' or sub == 'alias' or sub == 'unalias' or sub == 'search' or sub == 'info':
         # the registry, aliases and the user's settings need no project: the seed code gets the words, joined by tabs
         lines0: list[str] = []
         try:
@@ -142,15 +142,44 @@ export def seed_cmd(s: Settings, words: list[str], home: str, version: str) -> i
         else:
             die(s, f'tomato seed add takes --path DIR, --git URL or a host shortcut such as gh:USER/REPO, one of them once, with --rev COMMIT, --tag TAG or --branch BRANCH for a git seed ({addusage})')
     elif sub == 'update':
-        for w in rest:
+        ureg = ''
+        uown = ''
+        i = 0
+        while i < len(rest):
+            w = rest[i]
             if w == '--dry-run':
                 add_flag(flags, 'dry-run')
             elif w == '--yes':
                 add_flag(flags, 'yes')
+            elif w == '--offline':
+                add_flag(flags, 'offline')
+            elif w == '--registry':
+                if i + 1 >= len(rest):
+                    die(s, '--registry needs the name of a registry')
+                ureg = rest[i + 1]
+                i += 1
+            elif w == '--accept-owner-change':
+                if i + 1 >= len(rest):
+                    die(s, '--accept-owner-change needs the name of an owner')
+                uown = rest[i + 1]
+                i += 1
             elif w.startswith('-'):
-                die(s, f"unknown option '{w}' for 'tomato seed update' (usage: tomato seed update [NAME...] [--dry-run] [--yes])")
+                die(s, f"unknown option '{w}' for 'tomato seed update' (usage: tomato seed update [NAME...] [--dry-run] [--yes] [--offline] [--registry NAME] [--accept-owner-change OWNER])")
             else:
                 arg = w if arg == '' else arg + ' ' + w
+            i += 1
+        rev = f'{ureg}\t{uown}'
+    elif sub == 'outdated' or sub == 'tree':
+        if len(rest) != 0:
+            die(s, f'tomato seed {sub} takes no words (usage: tomato seed {sub})')
+    elif sub == 'why':
+        if len(rest) < 1:
+            die_usage(s, 'tomato seed why needs the name of a seed (usage: tomato seed why NAME)')
+        if len(rest) != 1:
+            usage()
+        if rest[0].startswith('-'):
+            die(s, f"unknown option '{rest[0]}' for 'tomato seed why' (usage: tomato seed why NAME)")
+        arg = rest[0]
     elif sub == 'verify':
         if len(rest) != 0:
             die(s, 'tomato seed verify takes no words (usage: tomato seed verify)')
@@ -176,7 +205,7 @@ export def seed_cmd(s: Settings, words: list[str], home: str, version: str) -> i
             usage()
         arg = rest[0] if len(rest) == 1 else '.'
     else:
-        die(s, f"unknown seed command '{sub}' (run 'tomato help'; the commands here are install, add, remove, update, verify, vendor, check, hash, registry, alias and unalias)")
+        die(s, f"unknown seed command '{sub}' (run 'tomato help'; the commands here are install, add, remove, update, verify, vendor, check, hash, outdated, tree, why, search, info, registry, alias and unalias)")
     found = find_config('.')
     if sub != 'hash' and found.project == '':
         die(s, 'there is no tomato.toml in this folder or a parent folder')

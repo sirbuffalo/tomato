@@ -683,3 +683,4 @@ ConfigError {}: the registry has no such seed or version, or a word is not an al
 ConfigError {}: the requirements of the seeds cannot all be met: two requirements are on different compatible lines of one seed, or the selection does not settle
 ConfigError {}: a registry seed is not what its signed entry says: its tomato.toml, modules or requirements differ, or the lock and the index disagree about a published version
 ConfigError {}: a version its owner yanked as malware is not fetched or added without --allow-yanked
+ConfigError {}: the owner key of a registry seed changed: a new version is signed by a key that is not the one tomato.lock pins or a rotation of it

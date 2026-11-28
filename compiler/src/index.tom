@@ -331,6 +331,7 @@ export class KeyRec:
     public: str = ''
     fingerprint: str = ''
     kind: str = ''                   # root or rotate
+    parent: str = ''                 # the fingerprint of the key that signed the statement that added it ('' for the root)
     added: str = ''                  # the accepted stamp of the statement that added it
     ended: str = ''                  # '' while valid, else retired or revoked
     ended_at: str = ''               # the stamp of that statement ('' when it has none)
@@ -590,6 +591,7 @@ def apply_key(idx: Index, rec: OwnerRec, st: Stmt) -> str:
         k.public = key_line(st.get('public'))
         k.fingerprint = fp
         k.kind = 'root'
+        k.parent = ''
         k.added = st.accepted
         rec.keys.append(k)
         return ''
@@ -621,6 +623,7 @@ def apply_key(idx: Index, rec: OwnerRec, st: Stmt) -> str:
         k.public = key_line(st.get('public'))
         k.fingerprint = fp
         k.kind = 'rotate'
+        k.parent = signer
         k.added = st.accepted
         rec.keys.append(k)
         return ''
@@ -634,6 +637,19 @@ def apply_key(idx: Index, rec: OwnerRec, st: Stmt) -> str:
         old.ended_at = st.accepted
         return ''
     return f'the kind of a key statement is root, rotate or revoke, not {kind}'
+
+# does the key `fingerprint` descend from the key `pinned` in the owner's chain (it is that key, or was added by a rotate statement signed by a key
+# that does)? This is what a lock's key pin allows an update to follow: a rotation by the owner, not a new key that appeared by itself
+export def key_descends(rec: OwnerRec, pinned: str, fingerprint: str) -> bool:
+    cur = fingerprint
+    for step in range(64):
+        if cur == pinned:
+            return True
+        k = key_named(rec, cur)
+        if k is None or k.parent == '':
+            return False
+        cur = k.parent
+    return False
 
 # a handle owner's root key must be one a maintainer granted (names.toml, signed by a key the user trusts for this registry)
 def check_grant(idx: Index, rec: OwnerRec):

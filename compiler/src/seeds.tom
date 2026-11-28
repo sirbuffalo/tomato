@@ -13,8 +13,8 @@ from modnames import std_modules, reserved_modules
 from parser import parse
 from manedit import add_entry, remove_entries
 from seedstore import store_dir, make_scratch, remove_tree, fetch_tree, resolve_ref, git_url_problem, is_commit_id, ref_problem, subdir_problem
-from index import SeedRec, VersionRec, close_index, newest_listed, version_named, seed_name_problem
-from regclient import Root, select, read_user_config, pick_registry, open_registry, pick_seed, need_seed, summary_lines, Pick, ignored_lines
+from index import SeedRec, VersionRec, close_index, newest_listed, newest_on_line, version_named, seed_name_problem, load_owner, key_descends
+from regclient import yank_word, yank_warnings, Root, select, read_user_config, pick_registry, open_registry, pick_seed, need_seed, summary_lines, Pick, ignored_lines
 from hashlib import sha256_hex
 from utf8 import encode
 from os import listdir, stat, read_bytes, write_bytes, read_text, write_text, getcwd, makedirs, rename
@@ -47,6 +47,7 @@ export class Opts:
     dry_run: bool = False      # update: show what would change, write nothing
     allow_yanked: bool = False # add, install: fetch a version its owner yanked as malware
     registry: str = ''         # add: the registry to use (--registry NAME); '' for the lock's, else the default
+    accept_owner: str = ''     # update: an owner whose key changed that the user accepts (--accept-owner-change OWNER)
 
 export def opts_from(words: list[str]) -> Opts:
     o = Opts()
@@ -434,7 +435,7 @@ export def read_lock(path: str) -> list[Locked]:
     return out
 
 # the name of the registry the lock's seeds came from ('' when it has none)
-def read_lock_index(path: str) -> str:
+export def read_lock_index(path: str) -> str:
     if not isfile(path):
         return ''
     doc = read_toml(path)
@@ -442,7 +443,7 @@ def read_lock_index(path: str) -> str:
         return doc['index'].as_str()
     return ''
 
-def lock_path(m: Manifest) -> str:
+export def lock_path(m: Manifest) -> str:
     return m.dir + 'tomato.lock'
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -558,10 +559,6 @@ def entry_locked(rec: SeedRec, v: VersionRec) -> Locked:
     e.requires = requires_text(v.seeds)
     return e
 
-def yank_word(v: VersionRec) -> str:
-    who = 'by its owner' if v.yanked == 'owner' else 'by a maintainer of the registry'
-    return f'{v.version} is yanked {who} ({v.yank_kind}): {v.yank_reason}'
-
 # every registry seed of the build, with the seeds they need: chosen by minimal version selection from the lock alone when the lock covers the
 # manifest (no index, no network but a missing store copy), else from the registry's index. Returns the lock entries (with their files in the store).
 def registry_seeds(m: Manifest, have: str, opts: Opts, old: list[Locked], wanted: Wanted, out: Relocked) -> list[Locked]:
@@ -596,6 +593,9 @@ def registry_seeds(m: Manifest, have: str, opts: Opts, old: list[Locked], wanted
         fail(679, m.path, f'tomato.lock holds seeds from the registry {lock_index}, and --registry {opts.registry} would mix registries in one lock')
     if covered:
         out.index = lock_index
+        # the lock records no yank: what the local copy of the index says about the locked versions is a warning, never a stop
+        for line in yank_warnings([c.name for c in res.chosen], [c.version for c in res.chosen], lock_index):
+            print(line)
         for c in res.chosen:
             e = byname[c.name]
             s = locked_registry_seed(m, e, have, opts)
@@ -685,6 +685,8 @@ def change_lines(before: list[Locked], s: Locked, fresh: list[str], opts: Opts) 
                 out.append(f'  commit  {was.commit[:12]} -> {s.commit[:12]}')
             if was.hash != s.hash:
                 out.append(f'  hash    {short_hash(was.hash)} -> {short_hash(s.hash)}')
+            if s.source == 'registry' and was.key != s.key and was.key != '':
+                out.append(f'  key     {was.key} -> {s.key} (the owner\'s key changed)')
             if was.version != s.version:
                 c = compare_versions(s.version, was.version)
                 if c < 0:
@@ -1392,10 +1394,17 @@ export def remove(manifest_path: str, have: str, name: str, opts: Opts) -> list[
 # tomato.lock stay as they are (a seed that had to be fetched is kept in the store, which is only a cache named by hash).
 
 # the manifest's requirements with the named seeds' revs replaced: what an edit of `update` may leave behind
-def moved_keys(m: Manifest, moved: dict[str, str]) -> list[str]:
+def moved_keys(m: Manifest, moved: dict[str, str], raised: dict[str, str] = {}) -> list[str]:
     out: list[str] = []
     for r in m.reqs:
-        if r.name in moved:
+        if r.name in raised and r.kind == 'version':
+            copy = SeedReq()
+            copy.table = r.table
+            copy.name = r.name
+            copy.kind = 'version'
+            copy.version = raised[r.name]
+            out.append(req_key(copy))
+        elif r.name in moved:
             copy = SeedReq()
             copy.table = r.table
             copy.name = r.name
@@ -1420,6 +1429,37 @@ def check_moved(path: str, expected: list[str], by_hand: str):
     if req_keys(after) != sorted(expected):
         fail(603, path, f'tomato.toml has a form this command does not edit (a dotted key, a multi-line value, a table written another way): it was put back as it was. {by_hand}')
 
+# the version a registry requirement of the manifest should be raised to by `tomato seed update`: the newest listed version on the compatible line of
+# the version now locked (a yanked version and a pre-release are not listed), when that is higher than what the manifest asks; '' when it is up to
+# date. The lock pins the owner's key: a new version signed by a key that does not descend from the pinned one (the owner's own rotation) is E686 unless the
+# user gave --accept-owner-change for that owner
+def registry_raise(m: Manifest, r: SeedReq, old: list[Locked], opts: Opts) -> str:
+    cfg = read_user_config()
+    reg = pick_registry(cfg, opts.registry, read_lock_index(lock_path(m)))
+    idx = open_registry(reg)
+    to = ''
+    try:
+        rec = need_seed(idx, reg, r.name)
+        cur = r.version
+        pin = ''
+        e = entry_named(old, r.name)
+        if e is not None and e.source == 'registry':
+            pin = e.key
+            if same_line(e.version, cur) and compare_versions(e.version, cur) > 0:
+                cur = e.version
+        best = newest_on_line(rec, cur)
+        if best is None or compare_versions(best.version, cur) <= 0:
+            print(f'{r.name}: {cur} is the newest listed version on its line')
+        else:
+            if pin != '' and best.key != pin and not key_descends(load_owner(idx, rec.owner), pin, best.key):
+                if opts.accept_owner != rec.owner:
+                    fail(686, m.path, f'the owner {rec.owner} signed {r.name} {best.version} with the key {best.key}, which is not the key {pin} that tomato.lock pins or a rotation of it: the owner\'s key changed\n  = help: if you expect this, run: tomato seed update {r.name} --accept-owner-change {rec.owner}')
+                print(f'{r.name}: accepting the change of the key of {rec.owner} ({pin} -> {best.key})')
+            to = best.version
+    finally:
+        close_index(idx)
+    return to
+
 export def update(manifest_path: str, have: str, names: list[str], opts: Opts) -> list[str]:
     m = read_manifest(manifest_path)
     check_tomato(m, have)
@@ -1432,12 +1472,18 @@ export def update(manifest_path: str, have: str, names: list[str], opts: Opts) -
         return ['the manifest lists no seeds: nothing to update']
     selected: list[str] = []
     moved: dict[str, str] = {}
+    raised: dict[str, str] = {}
     for r in wanted.reqs:
         if len(names) > 0 and r.name not in names:
             continue
         selected.append(r.name)
         if r.kind == 'version':
-            fail(571, m.path, f'the seed {r.name} {r.version} comes from a registry, and tomato seed update does not raise registry seeds yet; add a newer version by hand: tomato seed add {r.name}@VERSION')
+            if opts.offline:
+                fail(605, m.path, f'--offline does not read an index, and the newest version of {r.name} has to be looked up in it')
+            to = registry_raise(m, r, old_lock(m), opts)
+            if to != '':
+                raised[r.name] = to
+            continue
         if r.kind != 'git':
             continue
         if r.tag == '' and r.branch == '':
@@ -1460,9 +1506,11 @@ export def update(manifest_path: str, have: str, names: list[str], opts: Opts) -
     said: list[str] = []
     done = False
     try:
-        if len(moved) > 0:
+        if len(moved) > 0 or len(raised) > 0:
             text = original
             for r in m.reqs:
+                if r.name in raised and r.kind == 'version':
+                    text = add_entry(text, 'test-seeds' if r.table == 'test' else 'seeds', r.name, dumps_value(Str(raised[r.name])))
                 if r.name in moved:
                     copy = SeedReq()
                     copy.url = r.url
@@ -1472,16 +1520,16 @@ export def update(manifest_path: str, have: str, names: list[str], opts: Opts) -
                     copy.subdir = r.subdir
                     text = add_entry(text, 'test-seeds' if r.table == 'test' else 'seeds', r.name, git_value(copy))
             write_text(manifest_path, text)
-            check_moved(manifest_path, moved_keys(m, moved), 'Change the rev of ' + ', '.join(sorted(moved.keys())) + ' yourself')
+            check_moved(manifest_path, moved_keys(m, moved, raised), 'Change the rev or the minimum version of ' + ', '.join(sorted(list(moved.keys()) + list(raised.keys()))) + ' yourself')
         got = relock(manifest_path, have, opts, [], {}, selected)
         said = [got.said[len(got.said) - 1]]
         if not opts.dry_run and isfile(lock_path(m)) and read_text(lock_path(m)) == lock_before:
             said = ['tomato.lock is already up to date']
         done = True
     finally:
-        if (opts.dry_run or not done) and len(moved) > 0:
+        if (opts.dry_run or not done) and (len(moved) > 0 or len(raised) > 0):
             write_text(manifest_path, original)
-    if opts.dry_run and len(moved) > 0:
+    if opts.dry_run and (len(moved) > 0 or len(raised) > 0):
         said.append('the seeds above would move; run without --dry-run to do it')
     return said
 
@@ -1564,6 +1612,8 @@ export def verify(manifest_path: str, have: str) -> list[str]:
     lock = read_lock(path)
     if len(lock) == 0:
         return ['tomato.lock holds no seeds: nothing to verify']
+    for line in yank_warnings([x.name for x in lock if x.source == 'registry'], [x.version for x in lock if x.source == 'registry'], read_lock_index(path)):
+        print(line)
     problems = 0
     copies = 0
     for s in lock:

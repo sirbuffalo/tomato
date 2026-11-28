@@ -12,15 +12,17 @@ only `tomato seed add`, `install` and `registry add` and `update` do.
 
 ## Built in this slice, and what is not
 
-| Built | Not built yet (the rest of stage 4) |
+| Built | Not built yet (slice 3 of stage 4, and stage 5) |
 | --- | --- |
-| the formats of `config.toml`, `policy.toml`, `owners/`, `seeds/`, `requests/`, `names.toml` and `yanks.toml`, and reading them | `tomato seed update` of a registry seed, `outdated`, `tree`, `why`, `search`, `info` |
-| signatures through `ssh-keygen -Y verify`, key rotation and revocation, a handle's grant by the maintainers | the warning for a yanked version at `install`, `verify`, `outdated` and `tree` for a seed that is **already locked** (a yank is only seen where the index is read: `add`, and `install` of a manifest the lock does not cover, say so) |
-| `tomato seed registry add`, `update`, `list`; `alias`, `unalias` | the owner's own server (`--from-owner`, `--index-only`, the automatic fallback) and the live check of a domain's `/.well-known/tomato-seeds.toml` on the first `add` of an owner |
-| `tomato seed add NAME[@VERSION]` (an alias, a short name, `owner/name`, a handle), `--registry NAME`, `--allow-yanked`, `--test` | the "first seen under 30 days ago" line of `add` |
-| minimal version selection, over the index or over the lock alone; `source = "registry"` entries in `tomato.lock` (`index`, `key`, `seeds`) | `tomato seed request-handle` and `request-name` (stage 5 writes requests), `only_listed`, the generated `listing.toml`, scores and endorsements (stages 5 and 5b) |
-| `install` (with `--locked` and `--offline`), `verify`, `vendor` and every build for registry seeds | the registry itself, its acceptor `index-check` and `publish` (stage 5); the hosted form of `index` (stage 6) |
+| the formats of `config.toml`, `policy.toml`, `owners/`, `seeds/`, `requests/`, `names.toml` and `yanks.toml`, and reading them | the owner's own server (`--from-owner`, `--index-only`, the automatic fallback) and the live check of a domain's `/.well-known/tomato-seeds.toml` on the first `add` of an owner |
+| signatures through `ssh-keygen -Y verify`, key rotation and revocation, a handle's grant by the maintainers | the "first seen under 30 days ago" line of `add` |
+| `tomato seed registry add`, `update`, `list`; `alias`, `unalias` | `tomato seed request-handle` and `request-name` (stage 5 writes requests), `only_listed`, the generated `listing.toml`, scores and endorsements (stages 5 and 5b) |
+| `tomato seed add NAME[@VERSION]` (an alias, a short name, `owner/name`, a handle), `--registry NAME`, `--allow-yanked`, `--test` | the registry itself, its acceptor `index-check` and `publish` (stage 5); the hosted form of `index` (stage 6) |
+| minimal version selection, over the index or over the lock alone; `source = "registry"` entries in `tomato.lock` (`index`, `key`, `seeds`) | |
+| `install` (with `--locked` and `--offline`), `verify`, `vendor` and every build for registry seeds | |
 | owner yanks and the maintainers' emergency yanks: `add` skips a yanked version, a named one warns, `honor_maintainer_yanks` | |
+| `tomato seed update` of registry seeds (`--dry-run`, `--offline`, `--registry`, `--accept-owner-change`), `outdated`, `tree`, `why`, `search`, `info` | |
+| the warning for a yanked version of a seed that is already locked, at `install`, `verify`, `outdated` and `tree`, from the local copy of the index | |
 
 ## The user's settings (`${TOMATO_HOME:-$HOME/.tomato}/config.toml`)
 
@@ -52,7 +54,21 @@ tomato seed registry update [NAME]       fetch the index again (all registries w
 tomato seed registry list                the registries, the commit each local copy is at, and how many maintainer keys
 tomato seed alias [--list]               the aliases;  tomato seed alias NAME OWNER/NAME sets one;  tomato seed unalias NAME removes it
 tomato seed add WORD [--registry NAME] [--allow-yanked] [--test] [--yes]
+tomato seed update [NAME...] [--dry-run] [--yes] [--offline] [--registry NAME] [--accept-owner-change OWNER]
+tomato seed outdated | tree | why NAME     what the lock holds: newer versions, the graph, who needs a seed
+tomato seed search TEXT | info NAME[@VERSION] [--registry NAME]    read the registry's local index; no project needed
 ```
+
+**`update`** raises the minimum of each registry seed of `[seeds]` and `[test-seeds]` (the named ones, or all) to the newest **listed** version (not yanked, not a
+pre-release) on the compatible line of the version now locked, writes it into the manifest as `add` does, and locks again; the lines say what moved (`1.0.0 -> 1.2.0`, the hashes, and the key if it
+changed). `--dry-run` writes nothing. A seed that only another seed needs is not in the manifest and is raised by raising what needs it (or by `add NAME@VERSION`). **The lock pins the
+owner's key**: a new version signed by a key that is neither the pinned one nor added by a `rotate` that the pinned key (or a descendant) signed is E686 ("the owner's key changed")
+unless `--accept-owner-change OWNER` names that owner. It reads the registry's local copy: run `registry update` first (`--offline` refuses). **`outdated`** compares the lock with that copy:
+a newer version on the line, a newer line, whether the locked version is yanked, and the date (the owner's own) the seed was last published. **`tree`** and **`why`** read the lock only (a seed
+shown twice is marked `(*)`; a test-only seed `(test)`). **`search`** lists the seeds whose name or short name holds the text, those with more versions first (at most 50); **`info`** shows
+the owner and its keys (a retired or revoked one too), the source, the short name, the versions newest first with their yanks, and with `@VERSION` that version's commit, hash, key and requirements.
+None of them fetches anything. **Yank warnings** (`warning: acme.example/json5 1.3.0 is yanked by a maintainer ...`) are printed by `tree`, `verify`, `outdated`, `install` and `update` for locked
+seeds when the registry's local copy exists and says so; they never stop a build, a lock or an install.
 
 `WORD` is `NAME` or `NAME@VERSION` (`@1.2.0`: that exact version, yanked or not). A word with a slash is a full name, an owner (a domain or a
 **handle**) and a seed. A word without one is, in this order: **your alias**, **the registry's short name** (granted by a maintainer's signed `[[name]]`),
@@ -182,7 +198,7 @@ fetch of that version refuse unless `--allow-yanked` is given (the one consequen
 E679 the settings (`[registry]`, `[registries.NAME]`, `[aliases]`, a registry name or URL, the words of `registry`, `alias`, `unalias`); E680 the index (no `config.toml`,
 another format, not TOML); E681 `ssh-keygen` is missing; E682 a name or version that the registry does not have or does not vouch for (the ignored statements are listed in
 the message); E683 requirements that cannot all be met; E684 a seed that is not what its signed entry says, or a lock and an index that disagree about a published version; E685 an
-owner's malware yank without `--allow-yanked`. E571 is also raised when a name needs a registry and none is set up. `docs/errors.md` has the one-line meanings.
+owner's malware yank without `--allow-yanked`; E686 the owner's key changed (`update`). E571 is also raised when a name needs a registry and none is set up. `docs/errors.md` has the one-line meanings.
 
 ## The fixture and the tests
 

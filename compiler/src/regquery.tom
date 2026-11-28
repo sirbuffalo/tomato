@@ -1,0 +1,336 @@
+# The questions `tomato seed` answers about seeds and registries without changing anything (docs/package-registry-design.md section 12; stage 4,
+# decision D144a): `tree` and `why` read the project's lock, `outdated` compares the lock with the registry's local index, `search` and `info` read
+# that index. None of them fetches anything: a registry's index is refreshed only by `tomato seed registry update`. Yank warnings (a locked version
+# that its owner or a maintainer yanked) come from the local copy of the index when there is one, and are only warnings.
+from config import ConfigError
+from manifest import Manifest, read_manifest, check_tomato, seeds_for, compare_versions, same_line
+from index import VersionRec, close_index, load_seed, load_owner, load_names, list_seed_names, newest_listed, newest_on_line, version_named
+from regclient import yank_word, yank_warnings, read_user_config, pick_registry, open_registry, pick_seed, need_seed, ignored_lines
+from seeds import Locked, read_lock, lock_path, read_lock_index
+from ospath import isfile
+
+def fail(code: int, text: str):
+    raise ConfigError(code, text)
+
+# ---------------------------------------------------------------------------------------------------------------------
+# the project's lock
+
+class View:
+    m: Manifest = Manifest()
+    lock: list[Locked] = []
+    index: str = ''
+
+def view_of(manifest_path: str, have: str) -> View:
+    v = View()
+    v.m = read_manifest(manifest_path)
+    check_tomato(v.m, have)
+    path = lock_path(v.m)
+    if not isfile(path):
+        if len(seeds_for(v.m, False, True).reqs) == 0:
+            return v
+        fail(569, f'{v.m.path}: the manifest lists seeds, but there is no tomato.lock beside it\n  = help: run: tomato seed install')
+    v.lock = read_lock(path)
+    v.index = read_lock_index(path)
+    return v
+
+def entry_of(v: View, name: str) -> Locked | None:
+    for e in v.lock:
+        if e.name == name:
+            return e
+    return None
+
+def warnings_of(v: View) -> list[str]:
+    return yank_warnings([e.name for e in v.lock if e.source == 'registry'], [e.version for e in v.lock if e.source == 'registry'], v.index)
+
+def source_tag(e: Locked) -> str:
+    if e.source == 'git':
+        return ' (git)'
+    if e.source == 'path':
+        return ' (path)'
+    return ''
+
+# the names a locked seed needs (a registry seed lists them in the lock; git and path seeds need none)
+def needs_of(e: Locked) -> list[str]:
+    out: list[str] = []
+    for item in e.requires:
+        out.append(item.split(' ')[0])
+    return out
+
+def walk(v: View, lines: list[str], name: str, prefix: str, last: bool, seen: dict[str, bool], test: bool):
+    e = entry_of(v, name)
+    branch = '`-- ' if last else '|-- '
+    if e is None:
+        lines.append(f'{prefix}{branch}{name} (not in tomato.lock: run tomato seed install)')
+        return
+    again = name in seen
+    tag = source_tag(e) + (' (test)' if test else '') + (' (*)' if again else '')
+    lines.append(f'{prefix}{branch}{name} {e.version}{tag}')
+    if again:
+        return
+    seen[name] = True
+    kids = needs_of(e)
+    more = prefix + ('    ' if last else '|   ')
+    for i in range(len(kids)):
+        walk(v, lines, kids[i], more, i == len(kids) - 1, seen, False)
+
+# `tomato seed tree`: the project, the seeds it asks for and, below each registry seed, what it needs, from the lock alone; a seed shown before is marked (*)
+export def tree(manifest_path: str, have: str) -> list[str]:
+    v = view_of(manifest_path, have)
+    wanted = seeds_for(v.m, False, True)
+    lines: list[str] = [f'{v.m.name} {v.m.version}']
+    seen: dict[str, bool] = {}
+    for i in range(len(wanted.reqs)):
+        r = wanted.reqs[i]
+        walk(v, lines, r.name, '', i == len(wanted.reqs) - 1, seen, '' not in wanted.tables[i])
+    if len(wanted.reqs) == 0:
+        lines.append('(the manifest lists no seeds)')
+    return lines + warnings_of(v)
+
+# every path from the project to the seed `target`, as lists of names
+def paths_to(v: View, name: str, target: str, trail: list[str], out: list[list[str]], depth: int):
+    if depth > 32 or len(out) >= 20:
+        return
+    here = trail + [name]
+    if name == target:
+        out.append(here)
+        return
+    e = entry_of(v, name)
+    if e is None:
+        return
+    for dep in needs_of(e):
+        if dep not in here:
+            paths_to(v, dep, target, here, out, depth + 1)
+
+# `tomato seed why NAME`: who needs the seed, every chain from the project, from the lock (NAME may be a short word when only one locked seed ends so)
+export def why(manifest_path: str, have: str, word: str) -> list[str]:
+    v = view_of(manifest_path, have)
+    target = ''
+    matches: list[str] = []
+    for e in v.lock:
+        if e.name == word:
+            target = e.name
+        elif e.name.split('/')[-1] == word:
+            matches.append(e.name)
+    if target == '' and len(matches) == 1:
+        target = matches[0]
+    if target == '' and len(matches) > 1:
+        fail(604, f'{word} is the short name of more than one locked seed ({", ".join(matches)}): write the full name')
+    if target == '':
+        names = ', '.join([e.name for e in v.lock]) if len(v.lock) > 0 else 'none'
+        fail(604, f'{word} is not in tomato.lock (the seeds there: {names})')
+    wanted = seeds_for(v.m, False, True)
+    found: list[list[str]] = []
+    for r in wanted.reqs:
+        paths_to(v, r.name, target, [], found, 0)
+    te = entry_of(v, target)
+    out: list[str] = []
+    if len(found) == 0:
+        out.append(f'{target} is in tomato.lock, but nothing in tomato.toml needs it (tomato seed install writes the lock again)')
+        return out
+    for p in found:
+        parts: list[str] = [v.m.name]
+        for n in p:
+            e = entry_of(v, n)
+            parts.append(f'{n} {e.version}' if e is not None else n)
+        out.append(' -> '.join(parts))
+    if te is not None and len(found) == 1 and len(found[0]) == 1:
+        out.append(f'{target} {te.version} is asked for by tomato.toml itself')
+    return out
+
+# ---------------------------------------------------------------------------------------------------------------------
+# outdated
+
+def date_of(v: VersionRec) -> str:
+    if v.published != '':
+        return v.published[:10]
+    if v.accepted != '':
+        return v.accepted[:10]
+    return 'unknown date'
+
+# `tomato seed outdated`: for each registry seed of the lock, whether the registry (its local copy) has a newer version on the same line, or a newer line, whether
+# the locked version is yanked, and when the seed was last published. Yanked versions and pre-releases are not candidates; the dates are the owner's own
+export def outdated(manifest_path: str, have: str) -> list[str]:
+    v = view_of(manifest_path, have)
+    mine: list[Locked] = [e for e in v.lock if e.source == 'registry']
+    if len(mine) == 0:
+        return ['tomato.lock holds no registry seeds: nothing to compare with an index']
+    cfg = read_user_config()
+    reg = pick_registry(cfg, '', v.index)
+    idx = open_registry(reg)
+    lines: list[str] = []
+    stale = 0
+    try:
+        for e in mine:
+            rec = load_seed(idx, e.name)
+            if rec is None:
+                lines.append(f'{e.name} {e.version}: the registry {reg.name} has no seed of that name any more')
+                continue
+            line = newest_on_line(rec, e.version)
+            latest = newest_listed(rec)
+            cur = version_named(rec, e.version)
+            note = ''
+            if line is not None and compare_versions(line.version, e.version) > 0:
+                stale += 1
+                note = f'{line.version} is newer on its line (published {date_of(line)}; tomato seed update)'
+            else:
+                note = 'up to date on its line'
+                if cur is not None:
+                    note += f', last published {date_of(cur)}'
+            if latest is not None and not same_line(latest.version, e.version) and compare_versions(latest.version, e.version) > 0:
+                note += f'; a newer line: {latest.version} (published {date_of(latest)})'
+            lines.append(f'{e.name} {e.version}: {note}')
+            if cur is not None and cur.yanked != '':
+                lines.append(f'  warning: {yank_word(cur)}')
+            if rec.moved != '':
+                lines.append(f'  note: {rec.owner} says the seed continues as {rec.moved}')
+    finally:
+        close_index(idx)
+    lines.append(f'{stale} of {len(mine)} registry seed' + ('' if len(mine) == 1 else 's') + ' can be updated')
+    return lines
+
+# ---------------------------------------------------------------------------------------------------------------------
+# search and info (they read an index and need no project)
+
+# the words of the command: the text or name, and --registry NAME
+class Words:
+    text: str = ''
+    registry: str = ''
+
+def read_words(words: list[str], usage: str) -> Words:
+    out = Words()
+    i = 0
+    while i < len(words):
+        w = words[i]
+        if w == '--registry':
+            if i + 1 >= len(words):
+                fail(679, '--registry needs the name of a registry')
+            out.registry = words[i + 1]
+            i += 1
+        elif w.startswith('-'):
+            fail(679, f'unknown option "{w}" ({usage})')
+        elif out.text == '':
+            out.text = w
+        else:
+            fail(679, f'one word at a time: "{out.text}" and "{w}" ({usage})')
+        i += 1
+    if out.text == '':
+        fail(679, usage)
+    return out
+
+# `tomato seed search TEXT [--registry NAME]`: the seeds of the registry's index whose name (or whose short name) holds the text, the ones with more versions first
+export def search(words: list[str]) -> list[str]:
+    w = read_words(words, 'usage: tomato seed search TEXT [--registry NAME]')
+    cfg = read_user_config()
+    reg = pick_registry(cfg, w.registry, '')
+    idx = open_registry(reg)
+    lines: list[str] = []
+    try:
+        shorts = load_names(idx).names
+        text = w.text.lower()
+        rows: list[tuple[int, str, str]] = []
+        for full in list_seed_names(idx):
+            hit = text in full.lower()
+            short = ''
+            for s in shorts.keys():
+                if shorts[s] == full:
+                    short = s
+                    if text in s.lower():
+                        hit = True
+            if not hit:
+                continue
+            rec = load_seed(idx, full)
+            count = len(rec.versions) if rec is not None else 0
+            best = newest_listed(rec) if rec is not None else None
+            shown = best.version if best is not None else 'no version this registry vouches for'
+            line = f'{full}  {shown}  ({count} version' + ('' if count == 1 else 's') + ')'
+            if short != '':
+                line += f'  short name: {short}'
+            rows.append((1000000 - count, full, line))
+        rows = sorted(rows, key=x -> str(x[0] + 10000000) + x[1])
+        shown_rows = 0
+        for row in rows:
+            if shown_rows >= 50:
+                break
+            lines.append(row[2])
+            shown_rows += 1
+        if len(rows) > 50:
+            lines.append(f'... {len(rows) - 50} more: a longer text narrows it')
+        if len(rows) == 0:
+            lines.append(f'no seed of the registry {reg.name} has "{w.text}" in its name')
+    finally:
+        close_index(idx)
+    return lines
+
+# `tomato seed info NAME[@VERSION] [--registry NAME]`: the owner and its keys, the source, the short name, the versions with their yanks, and with @VERSION
+# that version's commit, hash, key and requirements. NAME is a full name, an alias or a short name, as for `add`
+export def info(words: list[str]) -> list[str]:
+    w = read_words(words, 'usage: tomato seed info NAME[@VERSION] [--registry NAME]')
+    cfg = read_user_config()
+    reg = pick_registry(cfg, w.registry, '')
+    idx = open_registry(reg)
+    lines: list[str] = []
+    try:
+        pick = pick_seed(cfg, idx, reg, w.text)
+        full = pick.full
+        if pick.said != '':
+            lines.append(pick.said)
+        rec = load_seed(idx, full)
+        if rec is None:
+            need_seed(idx, reg, full)
+            return lines
+        owner = load_owner(idx, rec.owner)
+        lines.append(full)
+        first = owner.first_seen[:10] if owner.first_seen != '' else 'unknown'
+        if owner.kind == 'handle':
+            granted = f', granted {owner.granted} by the registry {reg.name}' if owner.granted != '' else ''
+            lines.append(f'owner: handle {owner.name}{granted}, first seen {first}')
+        else:
+            lines.append(f'owner: domain {owner.name}, first seen {first}')
+        if owner.grant_problem != '':
+            lines.append(f'  warning: {owner.grant_problem}')
+        for k in owner.keys:
+            state = 'current' if k.ended == '' else f'{k.ended}' + (f' {k.ended_at[:10]}' if k.ended_at != '' else '')
+            lines.append(f'  key {k.fingerprint} ({k.kind}, {state})')
+        if owner.similar != '':
+            lines.append(f'similar to: {owner.similar} (the index marks this owner as looking like it)')
+        lines.append(f'source: {rec.git if rec.git != "" else "none"}' + (f' (folder {rec.path})' if rec.path != '' else ''))
+        names = load_names(idx)
+        for s in names.names.keys():
+            if names.names[s] == full:
+                lines.append(f'short name: {s} (granted {names.granted[s]})')
+        if rec.moved != '':
+            lines.append(f'moved: the owner says the seed continues as {rec.moved}')
+        ordered = rec.versions
+        # newest first (an insertion sort keeps this free of a comparison function)
+        sorted_versions: list[VersionRec] = []
+        for x in ordered:
+            at = 0
+            while at < len(sorted_versions) and compare_versions(sorted_versions[at].version, x.version) > 0:
+                at += 1
+            sorted_versions.insert(at, x)
+        lines.append(f'versions ({len(rec.versions)}, newest first):')
+        for x in sorted_versions:
+            who = 'its owner' if x.yanked == 'owner' else 'a maintainer'
+            mark = f'  [yanked by {who} ({x.yank_kind}): {x.yank_reason}]' if x.yanked != '' else ''
+            lines.append(f'  {x.version}  published {date_of(x)}{mark}')
+        if len(rec.versions) == 0:
+            lines.append('  none: this registry vouches for no version of it' + ignored_lines(idx, full))
+        if pick.version != '':
+            chosen = version_named(rec, pick.version)
+            if chosen is None:
+                fail(682, f'{full} has no version {pick.version} in the registry {reg.name}' + ignored_lines(idx, full))
+            else:
+                lines.append(f'version {chosen.version}:')
+                lines.append(f'  commit {chosen.commit}')
+                lines.append(f'  hash {chosen.hash}')
+                lines.append(f'  signed by {chosen.key}')
+                lines.append(f'  modules {", ".join(chosen.modules)}')
+                needs = ', '.join([f'{dn} {chosen.seeds[dn]}' for dn in sorted(chosen.seeds.keys())])
+                lines.append(f'  needs {needs if needs != "" else "no seeds"}')
+                if chosen.tomato != '':
+                    lines.append(f'  tomato {chosen.tomato} or newer')
+                if chosen.yanked != '':
+                    lines.append(f'  yanked: {yank_word(chosen)}')
+    finally:
+        close_index(idx)
+    return lines

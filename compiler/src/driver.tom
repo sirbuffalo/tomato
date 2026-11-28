@@ -7,6 +7,7 @@ from config import ConfigError, load_limits, describe
 from diag import Diagnostic
 from manifest import entry_markers_of, read_manifest, check_tomato, build_for, describe_manifest, user_build_mode
 from regclient import registry_command, alias_command
+from regquery import tree, why, outdated, search, info
 from seeds import module_map, install, check_seed, seed_hash, add, remove, vendor, update, verify, opts_from, AddSpec, add_spec_from_word, header_seeds, header_without_project, check_header, build_table_warnings
 from ospath import isdir
 from sys import platform
@@ -25,6 +26,12 @@ export def seed_command(command: str, arg: str, project: str, rev: str, words: l
             if command == 'registry':
                 return registry_command(given)
             return alias_command(command, given)
+        if command == 'search' or command == 'info':
+            # the words after the command, joined by tabs: these read a registry's index and need no project
+            given = [w for w in arg.split('\t') if w != '']
+            if command == 'search':
+                return search(given)
+            return info(given)
         if command == 'hash':
             if not isdir(arg):
                 raise ConfigError(572, f'{arg} is not a folder')
@@ -55,7 +62,17 @@ export def seed_command(command: str, arg: str, project: str, rev: str, words: l
         if command == 'vendor':
             return vendor(project, have, opts)
         if command == 'update':
+            # `rev` holds the --registry and the --accept-owner-change, joined by a tab
+            parts = (rev + '\t').split('\t')
+            opts.registry = parts[0]
+            opts.accept_owner = parts[1]
             return update(project, have, [n for n in arg.split(' ') if n != ''], opts)
+        if command == 'tree':
+            return tree(project, have)
+        if command == 'why':
+            return why(project, have, arg)
+        if command == 'outdated':
+            return outdated(project, have)
         if command == 'verify':
             return verify(project, have)
         opts.registry = rev

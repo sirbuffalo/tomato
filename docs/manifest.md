@@ -279,7 +279,7 @@ older commit records the older list. **A symbol's meaning is not checked**: it l
 
 ### `seed update` (D103a)
 
-`tomato seed update [NAME...] [--dry-run] [--yes]` locks the named seeds again (every seed with no name; a name that is not in the manifest is E604; a registry seed is E571 until the next part of the index client is built: raise one by hand with `tomato seed add NAME@VERSION`). What moves is a git seed's commit; nothing is "newest in its line" for a git seed.
+`tomato seed update [NAME...] [--dry-run] [--yes]` locks the named seeds again (every seed with no name; a name that is not in the manifest is E604; a registry seed is raised to the newest listed version on its line, `docs/registry.md`). What moves is a git seed's commit; nothing is "newest in its line" for a git seed.
 
 - **A git seed with `tag` or `branch`**: git is asked where the tag or branch is now (one `git fetch --depth 1`). If it is the commit of the manifest nothing happens (`tag v1 is still at ...`). If not, the `rev` of its line (in both
   tables when it is in both) is replaced by the new commit with the same text edit as `add` (the comments, the order and the other keys stay), the seed is fetched, hashed and checked like any other, and **the new commit and the new content hash are always written into tomato.lock**.
@@ -320,7 +320,7 @@ All are `ConfigError` (`tomato explain E555`); the message starts with the file'
 | E568 | a seed requirement is not a version, `{ path }` or `{ git, rev }` |
 | E569 | the lock is missing or does not hold what the run needs: run `tomato seed install` |
 | E570 | (retired: git seeds are installed since D101a) |
-| E571 | a registry seed, or a name that needs a registry, and none is set up (`tomato seed registry add`); or `tomato seed update` of a registry seed (not built yet) |
+| E571 | a registry seed, or a name that needs a registry, and none is set up (`tomato seed registry add`) |
 | E572 | a seed folder is missing or is not a seed |
 | E573 | the seed's name is not the one it was listed under |
 | E574 | a seed that uses seeds (not supported yet) |
@@ -354,9 +354,9 @@ All are `ConfigError` (`tomato explain E555`); the message starts with the file'
 | E612 | a seed declares a `!tomato_*` function (D112a); `seed add` and `install` refuse it |
 | E621 | `seed add`: a word that is no host shortcut or seed name, a bad shortcut, or a shortcut with none of `--rev`, `--tag`, `--branch` (D124a) |
 | E622 | the `# seeds:` line of a program cannot be used: not `NAME[>=VERSION]` entries, no project to lock the seeds, a seed the project does not list, or a locked version below the minimum (D124a) |
-| E679 to E685 | the index client (D141a): the registry settings, an index this Tomato cannot read, `ssh-keygen` missing, a seed or version the registry does not have, requirements on two incompatible lines, a registry seed that is not what its signed entry says, an owner's malware yank (`docs/registry.md`, "Errors") |
+| E679 to E686 | the index client (D141a, D144a): the registry settings, an index this Tomato cannot read, `ssh-keygen` missing, a seed or version the registry does not have, requirements on two incompatible lines, a registry seed that is not what its signed entry says, an owner's malware yank (`docs/registry.md`, "Errors") |
 
 ## Not built yet
 
-The `# seeds:` line of a program outside a project, `tomato seed update` of a registry seed, `outdated`, `tree`, `why`, `search`, `info`, `seed verify --inputs`, `seed update --accept-owner-change`, git and path seeds that use seeds (a registry seed's own seeds are resolved, D141a), the owner's own server (`--from-owner`), the live check of a domain owner, the index listing's record of symbols, visibility of which seed may import which
+The `# seeds:` line of a program outside a project, `seed verify --inputs`, git and path seeds that use seeds (a registry seed's own seeds are resolved, D141a), the owner's own server (`--from-owner`), the live check of a domain owner, the index listing's record of symbols, visibility of which seed may import which
 (`docs/package-registry-design.md` sections 5 to 8, 12 and 15 stages 4 to 7).

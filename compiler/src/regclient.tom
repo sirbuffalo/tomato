@@ -162,6 +162,11 @@ export def pick_registry(cfg: UserConfig, wanted: str, lock_index: str) -> Regis
         return Registry()
     return r
 
+# the words that say a version is yanked, and who yanked it
+export def yank_word(v: VersionRec) -> str:
+    who = 'by its owner' if v.yanked == 'owner' else 'by a maintainer of the registry'
+    return f'{v.version} is yanked {who} ({v.yank_kind}): {v.yank_reason}'
+
 # ---------------------------------------------------------------------------------------------------------------------
 # the local copy of an index
 
@@ -670,3 +675,31 @@ export def select(roots: list[Root], known: dict[str, dict[str, dict[str, str]]]
         c.chain = chain_of(parent, vers, name)
         res.chosen.append(c)
     return res
+
+# ---------------------------------------------------------------------------------------------------------------------
+# yank warnings for seeds that are already locked (design sections 4 and 18.9.4): a lock records no yank, so what the registry says about a locked version is
+# read from the local copy of its index when there is one. It never stops anything and never fails: with no copy, or a registry the settings do not have,
+# there is nothing to say. `names` and `versions` go together; the lines are `warning: NAME VERSION is yanked ...`
+export def yank_warnings(names: list[str], versions: list[str], registry: str) -> list[str]:
+    out: list[str] = []
+    if registry == '' or len(names) == 0:
+        return out
+    idx: Index | None = None
+    try:
+        cfg = read_user_config()
+        r = registry_named(cfg, registry)
+        if r is None or local_commit(r.name) == '':
+            return out
+        idx = open_registry(r)
+        for i in range(len(names)):
+            rec = load_seed(idx, names[i])
+            if rec is None:
+                continue
+            v = version_named(rec, versions[i])
+            if v is not None and v.yanked != '':
+                out.append(f'warning: {names[i]} {yank_word(v)}')
+    catch ConfigError as e:
+        pass
+    if idx is not None:
+        close_index(idx)
+    return out

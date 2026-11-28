@@ -21,11 +21,19 @@ check "seed hash: changed back, the same hash" "$h1" "$("$TOMATO" seed hash thin
 try "seed hash of a folder that is not there" 1 "" "error[E572]: nosuch is not a folder" seed hash nosuch
 try "seed hash of two folders" 2 "" @help.txt seed hash a b
 try "seed with no subcommand" 2 "" @help.txt seed
-try "seed with an unknown subcommand" 1 "" "error: unknown seed command 'bogus' (run 'tomato help'; the commands here are install, add, remove, update, verify, vendor, check, hash, registry, alias and unalias)" seed bogus
+try "seed with an unknown subcommand" 1 "" "error: unknown seed command 'bogus' (run 'tomato help'; the commands here are install, add, remove, update, verify, vendor, check, hash, outdated, tree, why, search, info, registry, alias and unalias)" seed bogus
 try "seed install with an unknown option" 1 "" "error: unknown option '--bogus' for 'tomato seed install' (run 'tomato help')" seed install --bogus
 try "seed install with a word that is no option" 1 "" "error: unknown option 'now' for 'tomato seed install' (run 'tomato help')" seed install --locked now
 try "seed check with a word" 2 "" @help.txt seed check now
 # the registry commands (D133a): they need no project and no network; with none set up they say how to set one up
+try "seed search with no text" 1 "" "error[E679]: usage: tomato seed search TEXT [--registry NAME]" seed search
+try "seed search with no registry set up" 1 "" "error[E571]: there is no registry set up, so a seed cannot be looked up by name
+  = help: tomato seed registry add NAME URL [--maintainer KEY] sets one up; or add the seed from where it lives: tomato seed add gh:USER/REPO --rev COMMIT, tomato seed add --git URL --rev COMMIT, or --path DIR" seed search json
+try "seed info with no registry set up" 1 "" "error[E571]: there is no registry set up, so a seed cannot be looked up by name
+  = help: tomato seed registry add NAME URL [--maintainer KEY] sets one up; or add the seed from where it lives: tomato seed add gh:USER/REPO --rev COMMIT, tomato seed add --git URL --rev COMMIT, or --path DIR" seed info json5
+try "seed tree with a word" 1 "" "error: tomato seed tree takes no words (usage: tomato seed tree)" seed tree now
+try "seed outdated with a word" 1 "" "error: tomato seed outdated takes no words (usage: tomato seed outdated)" seed outdated now
+try "seed why with no name" 2 "" "error: tomato seed why needs the name of a seed (usage: tomato seed why NAME)" seed why
 try "seed registry with no word" 1 "" "error[E679]: usage: tomato seed registry add NAME URL [--maintainer KEY] | update [NAME] | list" seed registry
 try "seed registry list with none set up" 0 "no registry is set up (tomato seed registry add NAME URL [--maintainer KEY])" "" seed registry list
 try "seed registry update with none set up" 1 "" "error[E679]: there is no registry set up
