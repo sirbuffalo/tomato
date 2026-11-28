@@ -52,7 +52,7 @@ Scope: practical features and standard-library gaps. Compiler internals and lang
 - Examples (`examples/`, 16 files): `args`, `ask`, `compiled`, `config` (TOML), `features`, `http_get` (requests + `start` for overlap), `iteration`, `json_tool`, `lru_cache`, `mathlib` (+ LLVM IR), `objects`, `primes`, `shapes`, `tasks`, `trig`.
 - Benchmarks: `fib`, `sieve`, `matmul`, `mandelbrot`, `collatz`, `strings`, `sort`, `wordcount`, `bigint`, `objects`, each also in Go, Rust and Python; `jsonbench` for JSON.
 - The `tomato` command: `run`, `build`, `compile`, `explain`, `repl`, `update`, `version`, `help`. No `test`, `fmt`, `doc` or package command. Entry points (`@main`, `@greet`...) take typed inputs from the command line (`examples/args.tom`), which gives a lightweight argparse for free.
-- Distribution: a std module is "installed" by existing in `std/`: `release/build.sh` and `install-native.sh` copy `std/*.tom`; the browser build has a hardcoded module list in `site/wasm/tomato.js:17` that must also be edited `[V]`.
+- Distribution: a std module is "installed" by existing in `std/`: `dev/build.tom` and `install-native.sh` copy `std/*.tom`; the browser build has a hardcoded module list in `site/wasm/tomato.js:17` that must also be edited `[V]`.
 
 ---
 

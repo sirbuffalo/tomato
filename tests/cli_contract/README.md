@@ -57,4 +57,4 @@ A change to a golden file is a change to the contract: review its diff, and in a
 | `env_status` | `TOMATO_CACHE_DIR` and `TOMATO_CACHE`, exit statuses for `sys.exit` and signals, how `test` says them |
 
 Not covered here (the rest of the CLI section of `tests/run.sh`, which the plan keeps as it is): the repl, the runtime cache's internals,
-the install and update swap (`t_atomic_*`), `release/release.sh`, and the LTO fallbacks.
+the install and update swap (`t_atomic_*`), `dev/release.tom` (its sandbox is `dev/release_resume.tom`), and the LTO fallbacks.

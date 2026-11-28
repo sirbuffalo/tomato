@@ -112,7 +112,7 @@ await_object() { # waits for the bootstrap object t_compiler_build makes; fails 
 job_run() { # id, function and arguments: runs it in a folder of its own
   id="$1"; shift; work="$shared/j$id"; mkdir -p "$work"; eval "section_name=\$sec_$id"
   case "$1" in   # (the ones that do not link a program with the runtime do not wait for it)
-    t_install|t_compiler_build|t_cli_update|t_cli_update_versions|t_atomic_install|t_atomic_update|t_update_swap|t_cli_doctor|t_cli_toolchain_logic|t_release_versions|t_release_resume|t_release_versions_tom|t_release_resume_tom|t_release_build_tom|t_pkg_scripts|t_generated_tables_tom|t_wasm_*|t_error_templates|t_error_raises|t_errors_append_only|t_sys_version|t_builtin_folder|t_docs_in_sync|t_versions|t_highlighter_lists|t_std_public_fields|t_shell_portability) ;;
+    t_install|t_compiler_build|t_cli_update|t_cli_update_versions|t_atomic_install|t_atomic_update|t_update_swap|t_cli_doctor|t_cli_toolchain_logic|t_release_versions|t_release_resume|t_release_build|t_pkg_scripts|t_generated_tables|t_wasm_*|t_error_templates|t_error_raises|t_errors_append_only|t_sys_version|t_builtin_folder|t_docs_in_sync|t_versions|t_highlighter_lists|t_std_public_fields|t_shell_portability) ;;
     *) await_file "$shared/rt_o.path"; rt_o="$(cat "$shared/rt_o.path")" ;;
   esac
   if [ -n "$times" ]; then
@@ -897,6 +897,15 @@ spawn_free t_std_public_fields
 spawn_free t_shell_portability
 
 # ---- command line -------------------------------------------------------------------------------------------------------
+tool_bin() { # NAME: dev/NAME.tom built once for the whole run (the first test that needs it builds it, the others wait), so each test starts a program instead of compiling it
+  tb_d="$shared/tools"; mkdir -p "$tb_d"
+  if mkdir "$tb_d/$1.lock" 2> /dev/null; then
+    need_install
+    if PATH="$shared/home/bin:$PATH" "$shared/home/bin/tomato" build "dev/$1.tom" -o "$tb_d/$1.tmp" --entry main > "$tb_d/$1.log" 2>&1; then mv "$tb_d/$1.tmp" "$tb_d/$1"; else : > "$tb_d/$1.failed"; fi
+  fi
+  tb_i=0; until [ -x "$tb_d/$1" ] || [ -f "$tb_d/$1.failed" ]; do nap; tb_i=$((tb_i + 1)); [ "$tb_i" -gt 12000 ] && return 1; done
+  [ -x "$tb_d/$1" ]
+}
 need_install() { # waits (up to 10 minutes) for t_install; a job whose install never reported fails instead of waiting for ever
   i=0; until [ -f "$shared/install.rc" ]; do
     nap; i=$((i + 1))
@@ -1031,7 +1040,7 @@ t_cli_inline_paths() { # the inline copies must do what the runtime's functions 
 t_cli_runtime_cache() { # the compiled runtime is kept in the cache folder: a hit, a miss for every change of key, concurrent runs, no cache
   # three parts, each with a cache folder of its own: 1 the entries (a hit, release is another entry), 2 the changes of the key (the runtime
   # source, the clang version), 3 concurrent runs and no cache. They use a copy of the command that the compiler built above completes
-  # (the same layout as benchmarks/run.sh makes), not the installed one: the test is about the cache, and need not wait for the install
+  # (the same layout as dev/bench.tom makes), not the installed one: the test is about the cache, and need not wait for the install
   part="${1:-1}"; cli_files
   h="$work/h"; mkdir -p "$h/bin"; cp "$shared/c1/tomato" "$h/bin/tomato"; ln -s tomato "$h/bin/tomatoc"; cp -R runtime std VERSION "$h/"   # a copy whose runtime the test may change
   mkdir -p "$work/spy"; real="$(command -v clang)"
@@ -2828,19 +2837,21 @@ t_manedit_logic() { # the text editor of tomato.toml behind `tomato seed add` an
   r="$(cd "$work/me" && $t run manedit_logic.tom test 2>&1 | tail -n 1)"
   case "$r" in *" passed, 0 failed, 0 skipped") ok "manedit: the editor's rules: $r";; *) bad "manedit: the editor's rules" "$(cd "$work/me" && $t run manedit_logic.tom test 2>&1 | grep -v '^ok ' | head -12)";; esac
 }
-t_manifest_logic() { # the rules of compiler/src/manifest.tom as @test functions, and its version order against release.sh's semver_cmp
+t_manifest_logic() { # the rules of compiler/src/manifest.tom as @test functions, and its version order against dev/semver.tom's semver_cmp (the release tool's)
   cli_setup
   mkdir -p "$work/ml"; cp compiler/src/manifest.tom compiler/src/config.tom compiler/src/diag.tom compiler/src/modnames.tom tests/manifest_logic.tom "$work/ml/"
   r="$(cd "$work/ml" && $t run manifest_logic.tom test 2>&1 | tail -n 1)"
   case "$r" in *" passed, 0 failed, 0 skipped") ok "manifest: the reader's rules: $r";; *) bad "manifest: the reader's rules" "$(cd "$work/ml" && $t run manifest_logic.tom test 2>&1 | grep -v '^ok ' | head -12)";; esac
-  # the order of versions: Tomato's compare_versions and the release script's semver_cmp give the same answer for every pair
-  eval "$(sed -n '/^semver_cmp() {/,/^}/p' release/release.sh)"
+  # the order of versions: Tomato's compare_versions and the release tool's semver_cmp (dev/semver.tom) give the same answer for every pair
+  cp dev/semver.tom "$work/ml/"
+  { printf 'from semver import semver_cmp\n@main\ndef main(*pairs: tuple[str]):\n    out: list[str] = []\n    for p in pairs:\n        w = p.split(":")\n        out.append(str(semver_cmp(w[0], w[1])))\n    print(" ".join(out))\n'; } > "$work/ml/ref.tom"
   list="0.9 0.51 0.51.0 1.0.0-alpha 1.0.0-alpha.1 1.0.0-alpha.beta 1.0.0-beta 1.0.0-beta.2 1.0.0-beta.11 1.0.0-rc.1 1.0.0-rc.2 1.0.0-rc.10 1.0.0 1.0 1.0.1 1.0.10 1.0.9 1.1.0 2.0.0 10.0.0 1.0.0-0 1.0.0-1 1.0.0-x-y"
-  want=""; pairs=""
-  for a in $list; do for b in $list; do want="$want $(semver_cmp "$a" "$b")"; pairs="$pairs $a:$b"; done; done
+  pairs=""
+  for a in $list; do for b in $list; do pairs="$pairs $a:$b"; done; done
+  want="$(cd "$work/ml" && $t run ref.tom main $pairs 2>&1)"
   { printf 'from manifest import compare_versions\n@main\ndef main(*pairs: tuple[str]):\n    out: list[str] = []\n    for p in pairs:\n        w = p.split(":")\n        out.append(str(compare_versions(w[0], w[1])))\n    print(" ".join(out))\n'; } > "$work/ml/order.tom"
   got="$(cd "$work/ml" && $t run order.tom main $pairs 2>&1)"
-  check "manifest: compare_versions agrees with release/release.sh's semver_cmp on every pair" "${want# }" "$got"
+  check "manifest: compare_versions agrees with dev/semver.tom's semver_cmp on every pair" "$want" "$got"
 }
 t_cli_repl_1() {
   part="${1:-1}"; cli_setup
@@ -3292,14 +3303,15 @@ t_cli_update() {
   mkdir -p "$home/native/bin" "$home/bin"; cp "$shared/c1/tomato" "$home/native/bin/tomato"
   cp VERSION "$home/native/VERSION"; ln -s "$home/native/bin/tomato" "$t"
   fake="$work/fake"; mkdir -p "$fake"; cp VERSION "$fake/VERSION.old"
-  TOMATO_RELEASE_PREBUILT="$(plat)=$shared/c1/tomato" TOMATO_RELEASE_OUT="$fake/out" sh release/build.sh "file://$fake/t.tar.gz" > /dev/null && cp "$fake"/out/tomato-*.tar.gz "$fake/t.tar.gz"
+  tool_bin build || { bad "update installs a verified release" "dev/build.tom did not build: $(tail -3 "$shared/tools/build.log")"; return 1; }
+  TOMATO_RELEASE_PREBUILT="$(plat)=$shared/c1/tomato" TOMATO_RELEASE_OUT="$fake/out" "$shared/tools/build" "file://$fake/t.tar.gz" > /dev/null && cp "$fake"/out/tomato-*.tar.gz "$fake/t.tar.gz"
   want="$(sha256 "$fake/t.tar.gz" | cut -d' ' -f1)"
   # the archive still ships the parallel bootstrap build (the 0.51 shell command's update runs install-native.sh, which may need it); check that it splits
   mkdir -p "$fake/unpacked" && tar -xzf "$fake/t.tar.gz" -C "$fake/unpacked" && b="$(echo "$fake"/unpacked/tomato-*/compiler/bootstrap)" && mkdir -p "$fake/parts" \
     && cmp -s "$b/build-object.sh" compiler/bootstrap/build-object.sh && cmp -s "$b/split.awk" compiler/bootstrap/split.awk \
     && awk -v parts=8 -v dir="$fake/parts" -f "$b/split.awk" "$b/tomatoc.ll" "$b/tomatoc.ll" && [ -s "$fake/parts/part7.ll" ] \
     && ok "the release archive ships the parallel bootstrap build" || bad "the release archive ships the parallel bootstrap build"
-  # the file that a 0.51 shell command's update runs from the archive (install-native.sh, written by release/build.sh) starts the archive's program with `install`
+  # the file that a 0.51 shell command's update runs from the archive (install-native.sh, written by dev/build.tom) starts the archive's program with `install`
   hop="$(echo "$fake"/unpacked/tomato-*)"
   r="$(TOMATO_HOME="$work/hop" TOMATO_BIN="$work/hop/bin" sh "$hop/install-native.sh" 2>&1)"; rc=$?
   check "the archive's install-native.sh (for a 0.51 shell update) installs the program of the archive" "0 Tomato v$(cat VERSION) (compiler written in Tomato)" "$rc $("$work/hop/bin/tomato" version 2>&1)"
@@ -3473,7 +3485,8 @@ t_update_swap() {
   mkdir -p "$home/native/bin" "$home/bin"; cp "$shared/c1/tomato" "$home/native/bin/tomato"; cp -R std runtime "$home/native/"
   echo 0.0 > "$home/native/VERSION"; ln -s "$home/native/bin/tomato" "$t"
   fake="$work/fake"; mkdir -p "$fake"
-  TOMATO_RELEASE_PREBUILT="$(plat)=$shared/c1/tomato" TOMATO_RELEASE_OUT="$fake/out" sh release/build.sh "file://$fake/t.tar.gz" > /dev/null && cp "$fake"/out/tomato-*.tar.gz "$fake/t.tar.gz"
+  tool_bin build || { bad "update swaps the install" "dev/build.tom did not build: $(tail -3 "$shared/tools/build.log")"; return 1; }
+  TOMATO_RELEASE_PREBUILT="$(plat)=$shared/c1/tomato" TOMATO_RELEASE_OUT="$fake/out" "$shared/tools/build" "file://$fake/t.tar.gz" > /dev/null && cp "$fake"/out/tomato-*.tar.gz "$fake/t.tar.gz"
   want="$(sha256 "$fake/t.tar.gz" | cut -d' ' -f1)"
   printf '{"version":"%s","url":"file://%s/t.tar.gz","sha256":"%s"}' "$(cat VERSION)" "$fake" "$want" > "$fake/ok.json"
   export TOMATO_UPDATE_URL="file://$fake/ok.json" TOMATO_UPDATE_ALLOW_ANY_URL=1
@@ -3512,20 +3525,13 @@ t_update_swap() {
   check "update: a new program that fails its smoke test is refused, the old install is as it was" "1 0.0 yes native" "$rc $(cat "$home/native/VERSION") $(grep -q 'leaving the old install alone' "$work/refuse.out" && echo yes) $(ls -A "$home" | grep -v '^bin$' | tr '\n' ' ' | sed 's/ $//')"
   # a release with no program for this machine (an archive made without TOMATO_RELEASE_PREBUILT): built from the IR with one clang command (a minute: not in the fast tier)
   if [ -z "$fast" ]; then
-    ir="$work/ir"; mkdir -p "$ir"; TOMATO_RELEASE_OUT="$ir/out" sh release/build.sh "file://$ir/t.tar.gz" > /dev/null && cp "$ir"/out/tomato-*.tar.gz "$ir/t.tar.gz"
+    ir="$work/ir"; mkdir -p "$ir"; TOMATO_RELEASE_OUT="$ir/out" "$shared/tools/build" "file://$ir/t.tar.gz" > /dev/null && cp "$ir"/out/tomato-*.tar.gz "$ir/t.tar.gz"
     printf '{"version":"%s","url":"file://%s/t.tar.gz","sha256":"%s"}' "$(cat VERSION)" "$ir" "$(sha256 "$ir/t.tar.gz" | cut -d' ' -f1)" > "$ir/m.json"
     TOMATO_UPDATE_URL="file://$ir/m.json" $t update > "$work/ir.out" 2>&1; rc=$?
     check "update: a release with no prebuilt program for this machine is built from the IR, and installed" "0 Tomato v$(cat VERSION) (compiler written in Tomato) yes" "$rc $($t version 2>&1) $(grep -q 'building tomato from compiler/bootstrap/tomatoc.ll' "$work/ir.out" && echo yes)"
   fi
 }
-t_release_versions() { # the version release/release.sh picks (--next-version: no clone, no tag or GitHub checks), and the ones it refuses
-  nv() { cur="$1"; shift; r="$(sh release/release.sh "$@" --next-version "$cur" 2>&1)" && echo "$r" || echo refused; }
-  check "release.sh picks MAJOR.MINOR.PATCH and SemVer pre-releases" "refused 1.0.0 1.0.0-rc.1 1.0.0 1.0.1 1.1.0 2.0.0 refused 1.0.0 1.0.0-rc.2 1.0.0-rc.10" \
-    "$(nv 0.51) $(nv 0.51 --version 1.0.0) $(nv 0.51 --version 1.0.0-rc.1) $(nv 0.51 --bump major) $(nv 1.0.0) $(nv 1.0.0 --bump minor) $(nv 1.4.2 --bump major) $(nv 1.0.0-rc.1) $(nv 1.0.0-rc.1 --version 1.0.0) $(nv 1.0.0-rc.1 --version 1.0.0-rc.2) $(nv 1.0.0-rc.9 --version 1.0.0-rc.10)"
-  check "release.sh refuses older, malformed and build-tagged versions" "refused refused refused refused refused refused refused" \
-    "$(nv 1.0.0-rc.2 --version 1.0.0-rc.1) $(nv 1.0.0 --version 1.0.0-rc.1) $(nv 1.0.0 --version 0.99.0) $(nv 1.0.0 --version 1.0.1+b) $(nv 1.0.0 --version 1.0.1-rc.01) $(nv 1.0.0 --version 1.0) $(nv 1.0.0-rc.1 --bump patch)"
-}
-t_release_versions_tom() { # the same table through the Tomato port, dev/release.tom (stage 5): it must pick and refuse the very same versions
+t_release_versions() { # the version dev/release.tom picks (--next-version: no clone, no tag or GitHub checks), and the ones it refuses
   need_install
   nv() { cur="$1"; shift; r="$(PATH="$home/bin:$PATH" "$t" run dev/release.tom main "$@" --next-version "$cur" 2>&1)" && echo "$r" || echo refused; }
   check "release.tom picks MAJOR.MINOR.PATCH and SemVer pre-releases" "refused 1.0.0 1.0.0-rc.1 1.0.0 1.0.1 1.1.0 2.0.0 refused 1.0.0 1.0.0-rc.2 1.0.0-rc.10" \
@@ -3533,23 +3539,27 @@ t_release_versions_tom() { # the same table through the Tomato port, dev/release
   check "release.tom refuses older, malformed and build-tagged versions" "refused refused refused refused refused refused refused" \
     "$(nv 1.0.0-rc.2 --version 1.0.0-rc.1) $(nv 1.0.0 --version 1.0.0-rc.1) $(nv 1.0.0 --version 0.99.0) $(nv 1.0.0 --version 1.0.1+b) $(nv 1.0.0 --version 1.0.1-rc.01) $(nv 1.0.0 --version 1.0) $(nv 1.0.0-rc.1 --bump patch)"
 }
-t_release_resume_tom() { # dev/release.tom after a failure, in the sandbox of dev/release_resume.tom (fakebin.tom's fake Mac tools and a local "origin"): the same 141 checks under the same names as tests/release_resume.sh
+t_release_resume() { # dev/release.tom after a failure (--resume, --from, --restart), in the sandbox of dev/release_resume.tom: fakebin.tom has the fake Mac tools, gh, curl and the release tools of the repository, and "origin" is a local bare repository, so nothing is signed, published or pushed anywhere
   need_install
   PATH="$home/bin:$PATH" TOMATO="$t" "$t" run dev/release_resume.tom main "$work/rrt" > "$work/rrt.out" 2>&1; rc=$?
   while IFS= read -r l; do case "$l" in "ok   "*) echo x >> "$shared/passed" ;; "FAIL "*) echo x >> "$shared/failed" ;; esac; done < "$work/rrt.out"
   cat "$work/rrt.out"
-  [ "$rc" = 0 ] || [ -n "$(grep '^FAIL' "$work/rrt.out")" ] || bad "release resume sandbox tests (Tomato) ran (status $rc)"
+  [ "$rc" = 0 ] || [ -n "$(grep '^FAIL' "$work/rrt.out")" ] || bad "release resume sandbox tests ran (status $rc)"
 }
-t_release_build_tom() { # dev/build.tom (stage 5) makes the files release/build.sh makes: the same latest.json, and an archive with the same files, contents and modes
-  need_install
-  fo="$work/bo"; fn="$work/bn"; u="file://$work/t.tar.gz"
-  TOMATO_RELEASE_OUT="$fo" sh release/build.sh "$u" > /dev/null 2>&1
-  PATH="$home/bin:$PATH" TOMATO_RELEASE_OUT="$fn" "$t" run dev/build.tom main "$u" > /dev/null 2>&1
-  check "build.tom: latest.json is the same, but for the archive's own sha256" "$(sed 's/"sha256.*//' "$fo/latest.json")" "$(sed 's/"sha256.*//' "$fn/latest.json")"
-  check "build.tom: latest.json has the archive's sha256" "$(sed -n 's/.*"sha256" *: *"\([^"]*\)".*/\1/p' "$fn/latest.json")" "$(if command -v shasum > /dev/null 2>&1; then shasum -a 256 "$fn"/tomato-*.tar.gz; else sha256sum "$fn"/tomato-*.tar.gz; fi | cut -d' ' -f1)"
-  mkdir -p "$fo/x" "$fn/x"; tar -xzf "$fo"/tomato-*.tar.gz -C "$fo/x"; tar -xzf "$fn"/tomato-*.tar.gz -C "$fn/x"
-  check "build.tom: the archive holds the same files with the same contents" "" "$(diff -r "$fo/x" "$fn/x" 2>&1 | head -5)"
-  check "build.tom: ... and the same modes" "$(cd "$fo/x" && find . -type f -exec ls -l {} + | awk '{ print $1, $NF }' | sort)" "$(cd "$fn/x" && find . -type f -exec ls -l {} + | awk '{ print $1, $NF }' | sort)"
+t_release_build() { # dev/build.tom (the release archive and latest.json): the archive holds what install-native.sh needs, is the same every time, and unpacks with the system tar
+  tool_bin build || { bad "release build" "dev/build.tom did not build: $(tail -3 "$shared/tools/build.log")"; return; }
+  fa="$work/ba"; fb="$work/bb"; u="file://$work/t.tar.gz"
+  TOMATO_RELEASE_OUT="$fa" "$shared/tools/build" "$u" > /dev/null 2>&1; rc=$?
+  TOMATO_RELEASE_OUT="$fb" "$shared/tools/build" "$u" > /dev/null 2>&1
+  [ "$rc" = 0 ] || { bad "release build" "dev/build.tom failed"; return; }
+  v="$(cat VERSION)"; a="$fa/tomato-$v.tar.gz"
+  check "build: latest.json names the version, the url and the archive's sha256" "$(printf '{\n  "version": "%s",\n  "url": "%s",\n  "sha256": "%s"\n}' "$v" "$u" "$(sha256 "$a" | cut -d' ' -f1)")" "$(cat "$fa/latest.json")"
+  check "build: the same tree gives the same archive, byte for byte" "$(sha256 "$a" | cut -d' ' -f1)" "$(sha256 "$fb"/tomato-*.tar.gz | cut -d' ' -f1)"
+  mkdir -p "$fa/x"; tar -xzf "$a" -C "$fa/x" || { bad "build: the archive unpacks with the system tar"; return; }
+  ok "build: the archive unpacks with the system tar"
+  x="$fa/x/tomato-$v"
+  check "build: std, runtime, examples and the bootstrap IR are the tree's" "" "$(for d in std runtime examples; do diff -r "$d" "$x/$d" 2>&1 | grep -v '^Only in '"$d"': ' | head -2; done; cmp compiler/bootstrap/tomatoc.ll "$x/compiler/bootstrap/tomatoc.ll" 2>&1; cmp install-native.sh "$x/install-native.sh" 2>&1)"
+  check "build: the commands are executable" "yes yes" "$([ -x "$x/native/tomato" ] && echo yes) $([ -x "$x/install-native.sh" ] && echo yes)"
 }
 t_pkg_scripts() { # the package's installer steps (dev/pkg_scripts.tom, built and installed as preinstall and postinstall): keep a foreign tomato, leave our own link, never fail
   need_install
@@ -3564,17 +3574,14 @@ t_pkg_scripts() { # the package's installer steps (dev/pkg_scripts.tom, built an
   "$work/postinstall" pkg / "$tg" /; rc=$?; "$work/preinstall"; rc2=$?
   check "postinstall and a call with no arguments end with status 0" "0 0" "$rc $rc2"
 }
-t_generated_tables_tom() { # the Unicode tables of runtime/tomato_rt.c, checked by dev/tables.tom (no Python) against the Unicode 16.0.0 data in $TOMATO_UCD_DIR; a skip without it
+# The case, width and letter/digit tables of runtime/tomato_rt.c (written by dev/tables.tom from the Unicode 16.0.0 files, and tools/gen_ctype_table.c for the last) are
+# checked by `dev/tables.tom check-all` against the files in $TOMATO_UCD_DIR; without them it prints a skip (a failure in CI, where $CI is set).
+t_generated_tables() {
   need_install
   PATH="$home/bin:$PATH" "$t" run dev/tables.tom main check-all runtime/tomato_rt.c > "$work/tables.out" 2>&1
   while IFS= read -r l; do case "$l" in "ok   "*) echo x >> "$shared/passed"; echo "$l" ;; "FAIL "*) echo x >> "$shared/failed"; echo "$l" ;; *) echo "$l" ;; esac; done < "$work/tables.out"
 }
-t_release_resume() { # release/release.sh after a failure (--resume, --from, --restart), in a sandbox: tests/release_resume.sh has the fake Mac tools and a local "origin", so nothing is signed, published or pushed anywhere
-  sh tests/release_resume.sh "$work/rr" > "$work/rr.out" 2>&1; rc=$?
-  while IFS= read -r l; do case "$l" in "ok   "*) echo x >> "$shared/passed" ;; "FAIL "*) echo x >> "$shared/failed" ;; esac; done < "$work/rr.out"
-  cat "$work/rr.out"
-  [ "$rc" = 0 ] || [ -n "$(grep '^FAIL' "$work/rr.out")" ] || bad "release resume sandbox tests ran (status $rc)"
-}
+
 t_cli_test() { # tomato test (D81a, D97a): each file in tests/ is one test, in a process of its own; the forms FILE and FILE ENTRY INPUTS..., the summary line, the status, --filter, --timeout, -v
   part="${1:-1}"; cli_setup
   # the lines of the report that do not depend on the traces in the output of a failed file: one line for each file and the summary
@@ -3951,9 +3958,7 @@ spawn_cli t_cli_doctor
 spawn_cli t_cli_toolchain_logic
 spawn_free t_release_versions
 spawn_free t_release_resume
-spawn_free t_release_versions_tom
-spawn_free t_release_resume_tom
-spawn_free t_release_build_tom
+spawn_free t_release_build
 spawn_free t_pkg_scripts
 spawn_cli t_cli_no_lto
 spawn_cli t_cli_require_lto
@@ -4449,27 +4454,6 @@ ready? rc=75" "$out"
 spawn t_input_ask
 
 # ---- error ids ----------------------------------------------------------------------------------------------------------
-# The case tables and the width tables (and, against Python itself, the isalpha/isdigit tables) in runtime/tomato_rt.c are written by tools/gen_case_table.py and tools/gen_width_table.py
-# from Python's unicodedata (Unicode 16.0.0 = Python 3.14): each generator is run in --check mode and must find the file current.
-# A Python with another Unicode version cannot say (the generators exit 2 and name the version they need): that is a skip locally
-# and a failure in CI, as for jsc.
-t_generated_tables() {
-  py=""
-  for p in python3.14 python3; do
-    command -v "$p" >/dev/null 2>&1 && [ "$("$p" -I -c 'import unicodedata; print(unicodedata.unidata_version)' 2>/dev/null)" = "16.0.0" ] && { py="$p"; break; }
-  done
-  if [ -z "$py" ]; then
-    [ -n "$CI" ] && bad "generated tables" "a Python 3.14 (Unicode 16.0.0) is required in CI: the case and width tables cannot be checked" || echo "skip: no Python with Unicode 16.0.0 (Python 3.14) to check the generated case and width tables"
-    return
-  fi
-  for g in case width; do
-    if r="$("$py" -I "tools/gen_${g}_table.py" --check runtime/tomato_rt.c 2>&1)"; then ok "generated $g tables in runtime/tomato_rt.c are what tools/gen_${g}_table.py makes"
-    else bad "generated $g tables" "$r (rewrite with: python3.14 -I tools/gen_${g}_table.py runtime/tomato_rt.c)"; fi
-  done
-  # the letter and digit tables come from tools/gen_ctype_table.c (UnicodeData.txt); here they are checked against Python's own str.isalpha/isdigit
-  if r="$("$py" -I tools/check_ctype_table.py runtime/tomato_rt.c 2>&1)"; then ok "isalpha/isdigit tables in runtime/tomato_rt.c agree with Python 3.14 (tools/check_ctype_table.py)"
-  else bad "isalpha/isdigit tables" "$r (regenerate with tools/gen_ctype_table.c, see its header)"; fi
-}
 t_error_templates() {
   tests/error_templates.sh | awk '{ l=$0; gsub(/\{\}/,"",l); if (length(l) >= 12) print }' > "$work/templates"
   missing=""
@@ -4690,7 +4674,6 @@ t_cli_reserved_seeds() { # a seed may not take a name std keeps for a module it 
 section "== error ids =="
 spawn_free t_error_templates
 spawn_free t_generated_tables
-spawn_free t_generated_tables_tom
 spawn_free t_error_raises
 spawn_free t_errors_append_only
 spawn_free t_sys_version
@@ -4873,14 +4856,12 @@ section "== known gaps (decided behavior the compiler does not have yet) =="
 for f in tests/known_gaps/*.tom; do spawn t_gap "$f"; done
 
 # ---- release files ------------------------------------------------------------------------------------------------------
-t_docs_in_sync() { for d in specification decisions decision-inventory open-questions; do cmp -s "docs/$d.md" "site/docs/$d.md" && ok "site/docs/$d.md is in sync" || bad "site/docs/$d.md is in sync" "run site/build.sh"; done; }
-t_release_pkg() { # macOS only, and serial (last): it builds the installer package and a disk image, which mounts it; "tom" as the argument runs dev/build.tom, pkg.tom and dmg.tom (stage 5) instead of the shell scripts
+t_docs_in_sync() { for d in specification decisions decision-inventory open-questions; do cmp -s "docs/$d.md" "site/docs/$d.md" && ok "site/docs/$d.md is in sync" || bad "site/docs/$d.md is in sync" "run: tomato run dev/site.tom main build"; done; }
+t_release_pkg() { # macOS only, and serial (last): dev/build.tom, pkg.tom and dmg.tom make the installer package and a disk image, which dmg mounts
   fake="$work/fake"; mkdir -p "$fake"
-  if [ "$1" = tom ]; then
-    need_install
-    r_build() { PATH="$home/bin:$PATH" "$t" run dev/build.tom main "$@"; }; r_pkg() { PATH="$home/bin:$PATH" "$t" run dev/pkg.tom main; }
-    r_dmg() { PATH="$home/bin:$PATH" "$t" run dev/dmg.tom main "$@"; }
-  else r_build() { sh release/build.sh "$@"; }; r_pkg() { sh release/pkg.sh; }; r_dmg() { sh release/dmg.sh "$@"; }; fi
+  need_install
+  r_build() { PATH="$home/bin:$PATH" "$t" run dev/build.tom main "$@"; }; r_pkg() { PATH="$home/bin:$PATH" "$t" run dev/pkg.tom main; }
+  r_dmg() { PATH="$home/bin:$PATH" "$t" run dev/dmg.tom main "$@"; }
   TOMATO_RELEASE_OUT="$fake/out" r_build "file://$fake/t.tar.gz" > /dev/null
   TOMATO_RELEASE_OUT="$fake/out" r_pkg > /dev/null 2>&1; pkg="$(ls "$fake"/out/tomato-*.pkg 2>/dev/null)"
   if [ -n "$pkg" ] && pkgutil --expand-full "$pkg" "$work/pkgx" 2>/dev/null; then
@@ -4914,15 +4895,16 @@ t_release_pkg() { # macOS only, and serial (last): it builds the installer packa
 }
 section "== release files =="
 spawn_free t_docs_in_sync
-if [ "$(uname)" = Darwin ] && command -v pkgbuild >/dev/null 2>&1; then last t_release_pkg; last t_release_pkg tom; fi   # the macOS installer package, by the shell scripts and by the Tomato tools
+if [ "$(uname)" = Darwin ] && command -v pkgbuild >/dev/null 2>&1; then last t_release_pkg; fi   # the macOS installer package
 
 # ---- benchmarks and the rest --------------------------------------------------------------------------------------------
-# One benchmark at a time (so they run beside the other tests): benchmarks/run.sh --smoke builds it in Tomato and in the other languages and
+# One benchmark at a time (so they run beside the other tests): dev/bench.tom --smoke builds it in Tomato and in the other languages and
 # checks that every version prints what Tomato's prints. The inputs are tiny and nothing is timed, so it does not matter what else runs.
-# It uses the compiler built above (c1, the same program as the one benchmarks/run.sh would build from the bootstrap IR).
+# It uses the compiler built above (c1, the same program as the one dev/bench.tom would build from the bootstrap IR).
 t_benchmark() { # name, the languages
-  # a missing toolchain is skipped by benchmarks/run.sh, with a "skipping" line: that must not fail the test
-  out="$(sh benchmarks/run.sh --smoke --langs "$2" --only "$1" --out "$work/results" --tomatoc "$c1" 2>&1)"; rc=$?
+  # a missing toolchain is skipped by dev/bench.tom, with a "skipping" line: that must not fail the test
+  tool_bin bench || { bad "benchmarks: $1 prints the same" "dev/bench.tom did not build: $(tail -3 "$shared/tools/bench.log")"; return; }
+  out="$("$shared/tools/bench" --smoke --langs "$2" --only "$1" --out "$work/results" --tomatoc "$c1" 2>&1)"; rc=$?
   line="$(printf '%s\n' "$out" | grep '^ok: every benchmark prints the same in ' | tail -1)"
   if [ $rc -eq 0 ] && [ -n "$line" ]; then
     skipped="$(printf '%s\n' "$out" | sed -n 's/^skipping \([a-z]*\):.*/\1/p' | tr '\n' ' ' | sed 's/ $//')"
@@ -4930,7 +4912,7 @@ t_benchmark() { # name, the languages
   else bad "benchmarks: $1 prints the same" "$(printf '%s\n' "$out" | grep -v -e " done$" -e " built$" -e " runs$" | tail -20)"; fi
 }
 t_versions() {
-  cmp -s docs/provisional.md site/docs/PROVISIONAL.md && ok "site/docs/PROVISIONAL.md is in sync" || bad "site/docs/PROVISIONAL.md is in sync" "run site/build.sh"
+  cmp -s docs/provisional.md site/docs/PROVISIONAL.md && ok "site/docs/PROVISIONAL.md is in sync" || bad "site/docs/PROVISIONAL.md is in sync" "run: tomato run dev/site.tom main build"
   # a stable VERSION is in site/latest.json and site/config.js; a pre-release (1.1.0-rc.1) in site/latest-pre.json, while those two keep
   # the latest stable release (docs/releasing.md, Version numbers)
   man=site/latest.json; case "$(cat VERSION)" in *-*) man=site/latest-pre.json ;; esac
@@ -4941,33 +4923,37 @@ t_versions() {
   check "the checked-in wasm files are the ones that were built" "$(sed -n 2,3p site/wasm/SOURCE.sha256)" "$(sha256 site/wasm/tomatoc.wasm site/wasm/runtime.wasm | cut -d' ' -f1)"
 }
 t_wasm_sections() {
-  # the wasm files must be the same on every host (site/wasm/build.sh): no debug sections, which name the SDK's build folder
+  tool_bin wasm || { bad "dev/wasm.tom builds" "$(tail -3 "$shared/tools/wasm.log")"; return; }
+  wasm="$shared/tools/wasm"
+  # the wasm files must be the same on every host (dev/wasm.tom build): no debug sections, which name the SDK's build folder
   for f in tomatoc runtime; do
-    sh site/wasm/sections.sh "site/wasm/$f.wasm" > "$work/sections" 2>&1 || bad "site/wasm/sections.sh reads $f.wasm" "$(tail -3 "$work/sections")"
-    check "site/wasm/sections.sh accounts for every byte of $f.wasm" "$(wc -c < "site/wasm/$f.wasm" | tr -d ' ')" "$(awk '{ n += $2 } END { print n + 8 }' "$work/sections")"
+    "$wasm" sections "site/wasm/$f.wasm" > "$work/sections" 2>&1 || bad "dev/wasm.tom sections reads $f.wasm" "$(tail -3 "$work/sections")"
+    check "dev/wasm.tom sections accounts for every byte of $f.wasm" "$(wc -c < "site/wasm/$f.wasm" | tr -d ' ')" "$(awk '{ n += $2 } END { print n + 8 }' "$work/sections")"
     r="$(grep -E ' custom:\.debug|custom:external_debug' "$work/sections" | awk '{ print $4 }' | tr '\n' ' ')"
     [ -z "$r" ] && ok "$f.wasm has no debug sections (they differ between the macOS and Linux WASI SDKs)" || bad "$f.wasm has no debug sections" "found: $r
-run site/wasm/build.sh (it links with --strip-debug) and commit"
+run dev/wasm.tom build (it links with --strip-debug) and commit"
   done
   # sections.sh names the section that differs: change one byte inside the data section of a copy
-  sh site/wasm/sections.sh site/wasm/runtime.wasm > "$work/sections"
+  "$wasm" sections site/wasm/runtime.wasm > "$work/sections"
   awk '$4 == "data" { print $1 + $2 - 1 }' "$work/sections" > "$work/at"
   { head -c "$(cat "$work/at")" site/wasm/runtime.wasm; printf 'X'; tail -c "+$(($(cat "$work/at") + 2))" site/wasm/runtime.wasm; } > "$work/changed.wasm"
-  r="$(sh site/wasm/sections.sh site/wasm/runtime.wasm "$work/changed.wasm" | sed 1d)"
-  check "site/wasm/sections.sh names the section that differs" "  data: same size ($(awk '$4 == "data" { print $2 }' "$work/sections") bytes), different bytes" "$r"
-  sh site/wasm/sections.sh site/wasm/runtime.wasm site/wasm/runtime.wasm && ok "site/wasm/sections.sh: identical files compare equal" || bad "site/wasm/sections.sh: identical files compare equal"
+  r="$("$wasm" sections site/wasm/runtime.wasm "$work/changed.wasm" | sed 1d)"
+  check "dev/wasm.tom sections names the section that differs" "  data: same size ($(awk '$4 == "data" { print $2 }' "$work/sections") bytes), different bytes" "$r"
+  "$wasm" sections site/wasm/runtime.wasm site/wasm/runtime.wasm && ok "dev/wasm.tom sections: identical files compare equal" || bad "dev/wasm.tom sections: identical files compare equal"
 }
 t_wasm_rebuild() { # serial (last): it rewrites site/wasm, which the other tests read
+  tool_bin wasm || { bad "wasm files rebuild identically" "dev/wasm.tom did not build: $(tail -3 "$shared/tools/wasm.log")"; return; }
+  wasm="$shared/tools/wasm"
   cp -R site/wasm "$work/wasm_orig"
-  if WASI_SDK="$WASI_SDK" sh site/wasm/build.sh > "$work/wasm_build.log" 2>&1; then
+  if WASI_SDK="$WASI_SDK" "$wasm" build > "$work/wasm_build.log" 2>&1; then
     r=""; for f in tomatoc runtime; do
-      cmp -s "$work/wasm_orig/$f.wasm" "site/wasm/$f.wasm" || r="$r$(sh site/wasm/sections.sh "$work/wasm_orig/$f.wasm" "site/wasm/$f.wasm" | sed "s|$work/wasm_orig/$f.wasm|the committed $f.wasm|; s|site/wasm/$f.wasm|the rebuilt one|")
+      cmp -s "$work/wasm_orig/$f.wasm" "site/wasm/$f.wasm" || r="$r$("$wasm" sections "$work/wasm_orig/$f.wasm" "site/wasm/$f.wasm" | sed "s|$work/wasm_orig/$f.wasm|the committed $f.wasm|; s|site/wasm/$f.wasm|the rebuilt one|")
 "; done
     [ -z "$r" ] && ok "wasm files rebuild identically" || bad "wasm files rebuild identically" "${r}the rebuilt files are now in site/wasm; docs/releasing.md (The wasm files) says what each kind of difference means"
-  else bad "wasm files rebuild identically" "site/wasm/build.sh failed:
+  else bad "wasm files rebuild identically" "dev/wasm.tom build failed:
 $(cat "$work/wasm_build.log")"; fi
 }
-section "== benchmarks (tiny inputs only; the real run is benchmarks/run.sh) =="
+section "== benchmarks (tiny inputs only; the real run is dev/bench.tom) =="
 for b in $(grep -v '^#' benchmarks/sizes.txt | awk 'NF { print $1 }'); do
   case " fib sieve strings sort wordcount hof " in
     *" $b "*) if [ -n "$fast" ]; then register t long t_benchmark "$b" c,python; else register t long t_benchmark "$b" go,rust,python,c,javascript; fi ;;   # (the fast tier: six, and only C and Python besides Tomato)

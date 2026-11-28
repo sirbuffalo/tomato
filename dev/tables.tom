@@ -31,8 +31,8 @@
 #   isalpha, isdigit                      category Lu Ll Lt Lm Lo; UnicodeData field 7 (the digit value) not empty
 #   <..., First> and <..., Last> pairs    in UnicodeData.txt stand for every code point between them (CJK, Hangul, Private Use, surrogates)
 #
-# Everything in the generated text is as the Python scripts wrote it, including `as Python 3.14 has it` in the comment line (the data is
-# the data of Python 3.14); the BEGIN line is kept as the file has it, so renaming the generator in the file's marker is an edit of the file.
+# The generated text keeps the shape the Python scripts gave it (the data is CPython 3.14's); the comment lines under the BEGIN markers name this tool.
+# The BEGIN line itself is kept as the file has it.
 import sys
 import os
 import ospath
@@ -399,7 +399,7 @@ def case_text(u: Ucd, begin: str) -> str:
             runs.append('0x' + hexu(cp * 4 + f) + ',')
             prev = f
     s: list[str] = [begin]
-    s.append(f'/* Unicode {UNICODE} case mapping as Python {PYTHON} has it: str.upper, str.lower and str.title of every code point from 0x80 up. */\n')
+    s.append(f'/* Unicode {UNICODE} case mapping (CPython {PYTHON}\'s rules, from the Unicode Character Database): str.upper, str.lower and str.title of every code point from 0x80 up. */\n')
     s.append(rows_text('case_upper_rows', up_keys, ups))
     s.append(rows_text('case_lower_rows', low_keys, lows))
     s.append(rows_text('case_title_rows', title_keys, titles))
@@ -458,7 +458,7 @@ def width_text(u: Ucd, begin: str) -> str:
         if w == 'W' or w == 'F':
             wide[cp] = True
     s: list[str] = [begin]
-    s.append(f'/* Unicode {UNICODE} as Python {PYTHON} has it (unicodedata): width 0 for Mn, Me and Cf, width 2 for East Asian Width W and F. */\n')
+    s.append(f'/* Unicode {UNICODE} (the Unicode Character Database): width 0 for Mn, Me and Cf, width 2 for East Asian Width W and F. */\n')
     s.append(ranges_text('width0', zero))
     s.append(ranges_text('width2', wide))
     s.append(WIDTH_END)

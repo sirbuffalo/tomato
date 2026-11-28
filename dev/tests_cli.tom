@@ -413,17 +413,18 @@ async def logic_manifest(r: Run, t: Test):
     d = t.work + '/ml'
     host.copy_files(['compiler/src/manifest.tom', 'compiler/src/config.tom', 'compiler/src/diag.tom', 'compiler/src/modnames.tom', 'tests/manifest_logic.tom'], d)
     _ok = await test_file(r, t, 'manifest_logic.tom', "manifest: the reader's rules", "manifest: the reader's rules", '', d)
-    # the order of versions: Tomato's compare_versions and the shell's semver_cmp give the same answer for every pair
+    # the order of versions: Tomato's compare_versions and the release tool's semver_cmp (dev/semver.tom) give the same answer for every pair
     versions = '0.9 0.51 0.51.0 1.0.0-alpha 1.0.0-alpha.1 1.0.0-alpha.beta 1.0.0-beta 1.0.0-beta.2 1.0.0-beta.11 1.0.0-rc.1 1.0.0-rc.2 1.0.0-rc.10 1.0.0 1.0 1.0.1 1.0.10 1.0.9 1.1.0 2.0.0 10.0.0 1.0.0-0 1.0.0-1 1.0.0-x-y'
-    script = 'eval "$(sed -n \'/^semver_cmp() {/,/^}/p\' release/release.sh)"; for a in $1; do for b in $1; do printf " %s" "$(semver_cmp "$a" "$b")"; done; done'
-    want = await host.shell_out(script, [versions], r.root)
+    host.copy_files(['dev/semver.tom'], d)
     pairs: list[str] = []
     for a in versions.split(' '):
         for b in versions.split(' '):
             pairs.append(a + ':' + b)
+    os.write_text(d + '/ref.tom', 'from semver import semver_cmp\n@main\ndef main(*pairs: tuple[str]):\n    out: list[str] = []\n    for p in pairs:\n        w = p.split(":")\n        out.append(str(semver_cmp(w[0], w[1])))\n    print(" ".join(out))\n')
+    want = await tom(r, t, ['run', 'ref.tom', 'main'] + pairs, None, '', d)
     os.write_text(d + '/order.tom', 'from manifest import compare_versions\n@main\ndef main(*pairs: tuple[str]):\n    out: list[str] = []\n    for p in pairs:\n        w = p.split(":")\n        out.append(str(compare_versions(w[0], w[1])))\n    print(" ".join(out))\n')
     got = await tom(r, t, ['run', 'order.tom', 'main'] + pairs, None, '', d)
-    t.check("manifest: compare_versions agrees with release/release.sh's semver_cmp on every pair", want.stdout.lstrip(' '), got.text)
+    t.check("manifest: compare_versions agrees with dev/semver.tom's semver_cmp on every pair", want.text, got.text)
 
 async def logic_repledit(r: Run, t: Test):
     if not await cli_setup(r, t):

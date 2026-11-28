@@ -40,12 +40,12 @@ TypeScript runs on Node with its types stripped, so its times are JavaScript's.
 ## Running
 
 ```sh
-benchmarks/run.sh                 # full inputs, 10 runs each in one shuffled order (--seed N, default 1); writes benchmarks/results/results.{json,md}
-benchmarks/run.sh --runs 3 --only fib,sort   # also --python-runs N and --out DIR
-benchmarks/run.sh --langs go,rust # only these other languages (default: every installed one)
-benchmarks/run.sh --smoke         # tiny inputs, only checks that the versions agree (tests/run.sh does this for a few languages)
-benchmarks/run.sh --site          # also copies the JSON to site/benchmarks.json for the Benchmarks page
-benchmarks/run.sh --max-minutes 60 # stop scheduling runs after 60 minutes and save completed results
+tomato run dev/bench.tom main                 # full inputs, 10 runs each in one shuffled order (--seed N, default 1); writes benchmarks/results/results.{json,md}
+tomato run dev/bench.tom main --runs 3 --only fib,sort   # also --python-runs N and --out DIR
+tomato run dev/bench.tom main --langs go,rust # only these other languages (default: every installed one)
+tomato run dev/bench.tom main --smoke         # tiny inputs, only checks that the versions agree (tests/run.sh does this for a few languages)
+tomato run dev/bench.tom main --site          # also copies the JSON to site/benchmarks.json for the Benchmarks page
+tomato run dev/bench.tom main --max-minutes 60 # stop scheduling runs after 60 minutes and save completed results
 ```
 
 It needs `clang` (it builds Tomato from this checkout, using `compiler/bootstrap/tomatoc.ll`, `measure.c`, the timing helper, and
@@ -76,8 +76,8 @@ back). Results are in docs/performance.md.
 
 ## count.sh: instructions executed, not time
 
-`benchmarks/count.sh` runs the same programs under Valgrind (callgrind) and reports instructions executed, which do not
-depend on machine load. On a Mac it runs them in a Linux arm64 VM (Lima): `benchmarks/count.sh --setup` once, then
-`benchmarks/count.sh`. On a Linux machine that has `valgrind`, `clang`, `gcc`, `go`, `rustc` and `python3`,
-`benchmarks/count.sh --guest` does the counting directly (this is what the release's Linux step runs). It reports
+`tomato run dev/bench.tom main count` runs the same programs under Valgrind (callgrind) and reports instructions executed, which do not
+depend on machine load. On a Mac it runs them in a Linux arm64 VM (Lima): `tomato run dev/bench.tom main count --setup` once, then
+`tomato run dev/bench.tom main count`. On a Linux machine that has `valgrind`, `clang`, `gcc`, `go`, `rustc` and `python3`,
+`tomato run dev/bench.tom main count --guest` does the counting directly (this is what the release's Linux step runs). It reports
 instructions, not cycles. Details and results: docs/performance.md.

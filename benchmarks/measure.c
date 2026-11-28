@@ -2,7 +2,7 @@
  *   measure OUTFILE PROGRAM [ARGS...]
  * The program's standard output goes to OUTFILE. One line goes to standard error:
  *   wall_seconds user_seconds system_seconds peak_memory_bytes exit_status
- * Used by benchmarks/run.sh; it needs only a C compiler, which every Tomato installation already has. */
+ * Used by dev/bench.tom; it needs only a C compiler, which every Tomato installation already has. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/resource.h>

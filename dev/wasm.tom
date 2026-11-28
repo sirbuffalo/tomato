@@ -23,7 +23,7 @@ import ospath
 import rtool as rt
 
 # The names the messages of the old scripts used for these two tools (kept so that the text is the same).
-const BUILD_NAME = 'site/wasm/build.sh'
+const BUILD_NAME = 'dev/wasm.tom build'
 const SECTIONS_NAME = 'tomato run dev/wasm.tom main sections'
 
 const WANT_CLANG = 'clang version 18.1.2-wasi-sdk (https://github.com/llvm/llvm-project 26a1d6601d727a96f4301d0d8647b5a42760ae0c)'

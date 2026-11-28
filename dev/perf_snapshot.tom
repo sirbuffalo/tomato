@@ -18,7 +18,7 @@ import re
 import rtool as rt
 
 # The name the section's first paragraph gives for the tool that wrote it (the script's own name in the old text).
-const WRITTEN_BY = 'release/perf-snapshot.sh'
+const WRITTEN_BY = 'dev/perf_snapshot.tom'
 
 const USAGE = 'usage: tomato run dev/perf_snapshot.tom main VERSION [DOC]'
 
@@ -180,7 +180,7 @@ def build_section(version: str, res: str, lin: str, have_linux: bool, mac_secs: 
         mac_i = ratio_rows(ic, pat_i)
         lin_i = ratio_rows(lic, pat_i)
         s.append('')
-        s.append("Instructions executed (deterministic, `benchmarks/count.sh`, callgrind), Tomato's count divided by each language's (below 1.0 Tomato executes fewer): arm64 in a Linux VM on the Mac, and x86-64 on the Linux machine.")
+        s.append("Instructions executed (deterministic, `dev/bench.tom count`, callgrind), Tomato's count divided by each language's (below 1.0 Tomato executes fewer): arm64 in a Linux VM on the Mac, and x86-64 on the Linux machine.")
         s.append('')
         s.append('| benchmark | Tomato ÷ Go (arm64) | Tomato ÷ Rust (arm64) | Tomato ÷ Python (arm64) | Tomato ÷ Go (x86-64) | Tomato ÷ Rust (x86-64) | Tomato ÷ Python (x86-64) |')
         s.append('| --- | ---: | ---: | ---: | ---: | ---: | ---: |')
@@ -193,7 +193,7 @@ def build_section(version: str, res: str, lin: str, have_linux: bool, mac_secs: 
             which = ', Linux x86-64'
         one_i = ratio_rows(f, pat_i)
         s.append('')
-        s.append(f"Instructions executed (deterministic, `benchmarks/count.sh`, callgrind{which}), Tomato's count divided by each language's (below 1.0 Tomato executes fewer):")
+        s.append(f"Instructions executed (deterministic, `dev/bench.tom count`, callgrind{which}), Tomato's count divided by each language's (below 1.0 Tomato executes fewer):")
         s.append('')
         s.append('| benchmark | Tomato ÷ Go | Tomato ÷ Rust | Tomato ÷ Python |')
         s.append('| --- | ---: | ---: | ---: |')

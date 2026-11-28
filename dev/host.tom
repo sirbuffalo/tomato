@@ -279,19 +279,6 @@ export async def rtcache_object(root: str, fallback: str, ext: str, source: str,
         return here
     return ''
 
-# The first of these programs that is Python with the given Unicode data version, or ''.
-export def python_with_unicode(version: str) -> str:
-    for p in ['python3.14', 'python3']:
-        if which(p) is None:
-            continue
-        try:
-            r = sys.run([p, '-I', '-c', 'import unicodedata; print(unicodedata.unidata_version)'])
-            if r.status == 0 and r.stdout.strip() == version:
-                return p
-        catch Error:
-            pass
-    return ''
-
 # The sha256 of the files one after the other, as one text (cat A B | sha256).
 export def sha256_concat(paths: list[str]) -> str:
     r = sys.run(['sh', '-c', 'cat "$@" | { shasum -a 256 2>/dev/null || sha256sum; }', 'sh'] + paths, True, None, None, '', True)

@@ -11,6 +11,7 @@
 import sys
 import os
 import ospath
+import tarfile
 import rtool as rt
 
 def say(text: str):
@@ -29,6 +30,16 @@ def entries_with(folder: str, ext: str) -> list[str]:
         if n.endswith(ext) and ospath.isfile(folder + '/' + n):
             found.append(n)
     return found
+
+# The time every entry of the archive gets (seconds since the epoch)
+def archive_time(root: str) -> int:
+    given = os.getenv('SOURCE_DATE_EPOCH')
+    if given is not None and given.isdigit():
+        return int(given)
+    commit = rt.out(['git', 'log', '-1', '--format=%ct'], root)
+    if commit.isdigit():
+        return int(commit)
+    return int(ospath.getmtime(root + '/VERSION'))
 
 # the file that the 0.51 shell command's update runs (it has the same text in release/build.sh)
 const HOP = '#!/bin/sh\nset -e\nhere="$(cd "$(dirname "$0")" && pwd)"\nbin="$here/prebuilt/$(uname -s | tr \'A-Z\' \'a-z\')-$(uname -m)/tomato"\nif [ ! -x "$bin" ] || ! "$bin" version >/dev/null 2>&1; then\n  command -v clang >/dev/null || { echo "clang is required (on a Mac: xcode-select --install)" >&2; exit 1; }\n  echo "building tomato from compiler/bootstrap/tomatoc.ll ..."\n  clang -O1 -Wno-override-module -o "$here/tomato" "$here/compiler/bootstrap/tomatoc.ll" "$here/runtime/tomato_rt.c" -pthread -lm $([ "$(uname)" = Linux ] && echo -ldl)\n  bin="$here/tomato"\nfi\nexec "$bin" install\n'
@@ -117,9 +128,9 @@ def build(root: str, url_arg: str):
     put(root, stage, ['compiler/src/repledit.tom', 'compiler/src/lexer.tom', 'compiler/src/hltomato.tom'], 'compiler/src')   # the repl's line editor, which `tomato install` builds
     rt.copy_tree(root + '/examples', stage + '/examples')
     tarball = f'{outd}/tomato-{version}.tar.gz'
-    t = rt.run(['tar', '-czf', tarball, '-C', outd, f'tomato-{version}'])
-    if t.status != 0:
-        raise rt.Fatal('tar failed: ' + t.stderr.strip())
+    # std's tarfile and gzip (not the system tar): the same folder and the same time give the same archive, byte for byte. The time is
+    # SOURCE_DATE_EPOCH when it is set, else the time of the commit being released, else the time of VERSION
+    tarfile.create(tarball, stage, f'tomato-{version}', 6, archive_time(root))   # allow: unstable
     rt.rmtree(stage)
     total = rt.sha256_file(tarball)
     rt.write(outd + '/latest.json', '{\n  "version": "' + version + '",\n  "url": "' + url + '",\n  "sha256": "' + total + '"\n}\n')

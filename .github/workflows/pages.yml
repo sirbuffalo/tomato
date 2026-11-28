@@ -18,10 +18,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - name: Quick, compiler-free checks of the website
-        run: sh site/check.sh
+      - name: Install tomato (the site tools are Tomato programs, dev/site.tom; one clang command builds tomato from the checked-in IR, then it installs itself)
+        run: |
+          clang -O1 -Wno-override-module -o tomato compiler/bootstrap/tomatoc.ll runtime/tomato_rt.c -pthread -lm -ldl   # the one command of compiler/bootstrap/README.md
+          ./tomato install
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Quick checks of the website (they read files; nothing of the site is compiled or run)
+        run: tomato run dev/site.tom main check
       - name: Assemble the site (copies the docs in; latest.json is committed with each release)
-        run: sh site/build.sh
+        run: tomato run dev/site.tom main build
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

@@ -1,5 +1,5 @@
 # Checks that std/cache.tom operations take constant time: 1,000,000 set and get calls on caches of very different
-# sizes should cost about the same per call. Run by hand (it is not part of benchmarks/run.sh, which compares
+# sizes should cost about the same per call. Run by hand (it is not part of dev/bench.tom, which compares
 # languages):
 #   tomato run benchmarks/cache_scaling.tom
 from cache import Cache

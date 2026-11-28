@@ -451,6 +451,20 @@ get the std additions and the binary early; stages 4 to 6 are for the project it
   signing Mac and on Linux with a real notarization (the TODO.md item "Run `release/release.sh --dry-run`" is its precondition,
   not a substitute); the produced `.pkg`, `.dmg`, tarball and `latest.json` are byte-compared with the old pipeline's, except the
   files that name times and paths.
+- *Status (2026-11-28):* built. `dev/release.tom` runs the 13 steps; `dev/release_resume.tom` runs the 141 checks through it under the old names
+  (the shell run and the port reported the same 141 names before `release/release.sh` and `tests/release_resume.sh` were deleted), with
+  `dev/fakebin.tom` as the one multi-call program for the fakes (the Mac tools, `gh`, `curl`, `ssh`, the git hook and the release tools of the
+  repository, which `release.tom` calls as `tomato run dev/NAME.tom main`). The other tools are `build`, `pkg` (with the installer steps as
+  the universal program `pkg_scripts`), `sign`, `dmg`, `site`, `wasm`, `perf_snapshot`, `bench` (run and count), `linux_setup` (with
+  `check_lto`), `linux_run` (what the Linux step runs on the other machine) and `tables` (the Python generators of decision 8, followed as
+  recommended: it reads the Unicode 16.0.0 files from a folder and was checked against fixtures made from Python 3.14's data; one run on the
+  real files is a TODO item). Compared with the shell pipeline, on Linux and on Davis's MacBook Pro (temp folders only): the archive's tree,
+  `latest.json`, the package payload and `Distribution`, the disk image's contents, `examples.json`, the wasm files and `sections` output are
+  identical; the archive is now written by std's `tarfile` and `gzip` and is the same bytes every time (so it differs from the shell's, which
+  had tar's and gzip's timestamps), and the installer scripts of the package are a compiled program, not shell text (built, and run by hand on
+  temp folders, on the Mac; whether `installer` itself runs them is still to be seen on a real install). A full `--dry-run --no-sign` of
+  `release.tom` ran on the Mac against a local origin. Not done here, and still the precondition of 1.0.0: the real `--dry-run` with signing and
+  notarization on the signing Mac (the TODO item), which also exercises the Linux step over ssh.
 
 **Stage 6: the bootstrap (last).**
 - `tomatoc.ll` becomes `tomato.ll` (one IR, decision 2); `bootstrap/README.md` and the download page carry the one command; `refresh` is an entry; the split build is

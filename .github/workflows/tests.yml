@@ -29,8 +29,14 @@ jobs:
         if: failure()
         run: tests/ci_report.sh "$RUNNER_TEMP/tests.log"
   site-check:
-    # the quick, compiler-free checks of the website itself (the deploy workflow runs the same before publishing)
+    # the quick checks of the website itself (the deploy workflow runs the same before publishing); the tool is a Tomato program, dev/site.tom,
+    # so the compiler is built first from the checked-in IR (clang is on the runner)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - run: sh site/check.sh
+      - name: Install tomato
+        run: |
+          clang -O1 -Wno-override-module -o tomato compiler/bootstrap/tomatoc.ll runtime/tomato_rt.c -pthread -lm -ldl   # the one command of compiler/bootstrap/README.md
+          ./tomato install
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: tomato run dev/site.tom main check

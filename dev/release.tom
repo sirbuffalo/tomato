@@ -1,6 +1,6 @@
 # Cuts a complete Tomato release, on the Mac that holds the signing identities (Davis's iMac; see docs/releasing.md). The port of
-# release/release.sh (docs/shell-to-tomato-plan.md, stage 5): the same 13 steps, state file, --resume/--from/--restart rules, messages
-# and exit statuses; tests/release_resume.sh's 141 checks (dev/release_resume.tom) are its acceptance. Run it ON that Mac (a terminal
+# the old release/release.sh (docs/shell-to-tomato-plan.md, stage 5): the same 13 steps, state file, --resume/--from/--restart rules, messages
+# and exit statuses; the 141 checks of dev/release_resume.tom (once tests/release_resume.sh) are its acceptance. Run it ON that Mac (a terminal
 # there, or byre's bash tool with that client), from any checkout of this repository, with a `tomato` on PATH:
 #
 #   tomato run dev/release.tom main [options]
@@ -1444,8 +1444,6 @@ def read_conf(r: Rel):
     path = os.getenv('TOMATO_RELEASE_CONF')
     if path is None or path == '':
         path = 'dev/release.conf'
-        if not ospath.isfile(path) and ospath.isfile('release/release.conf'):
-            path = 'release/release.conf'   # where it was while the release tools were shell scripts
     if not ospath.isfile(path):
         return
     for line in rt.read_or(path).split('\n'):   # key=value lines; read, never executed

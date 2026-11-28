@@ -222,9 +222,6 @@ def f_gh(args: list[str]):
             sys.exit(1)
         if ospath.isfile(fake + '/inject/signal'):   # an interrupt: our parent and this stand-in both get the signal, as from Ctrl-C
             targets = [rt.parent_pid(os.getpid()), os.getpid()]
-            levels = os.getenv('FAKE_PARENT_LEVELS')
-            if levels is not None and levels == '2':   # the old release.sh runs each step in a subshell: that and the script above it
-                targets = [rt.parent_pid(targets[0]), targets[0], os.getpid()]
             rt.kill(rt.read_or(fake + '/inject/signal').strip(), targets)
             _s = rt.run(['sleep', '5'])
             sys.exit(1)

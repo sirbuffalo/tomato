@@ -1,11 +1,11 @@
 # Sandbox tests of the release program: what happens when a run fails and is resumed (--resume, --from, --restart). The port of
 # tests/release_resume.sh (docs/shell-to-tomato-plan.md, section 10.2): the same 141 checks under the same names.
 #
-#     tomato run dev/release_resume.tom main WORKDIR [--old]
+#     tomato run dev/release_resume.tom main WORKDIR
 #
 # It prints "ok   NAME" or "FAIL NAME" (and the reason under it), one per line, and exits 1 if any failed. `tomato` must be on PATH (it
-# builds dev/fakebin.tom, dev/release.tom and dev/sign.tom into WORKDIR). --old runs the checks on release/release.sh instead of
-# dev/release.tom (the two must report the same names: that was the acceptance of the move; release.sh goes with the last slice).
+# builds dev/fakebin.tom, dev/release.tom and dev/sign.tom into WORKDIR). The tests of release/release.sh (tests/release_resume.sh) it replaced were
+# these same 141 checks, and the two reported the same names before the shell script went.
 #
 # Nothing real is touched. The "GitHub" origin is a bare repository in WORKDIR (git's url.insteadOf maps git@github.com:sirbuffalo/tomato.git
 # to it, ssh is replaced by a program that fails), the repository holds no tools of its own (a fake `tomato`, dev/fakebin.tom, answers
@@ -26,12 +26,11 @@ const EXPECTED = 141
 class Rig:
     root: str = ''
     w: str = ''                 # the work folder
-    old: bool = False
     tomato: str = 'tomato'
     real_path: str = ''
     bin: str = ''
     tmpl: str = ''
-    script: str = ''            # the program that is tested: release (built) or `sh release.sh`
+    script: str = ''            # the program that is tested: release (built)
     sign_tool: list[str] = []
     fakebin: str = ''
     sb: str = ''                # the sandbox of the scenario
@@ -43,10 +42,9 @@ class Rig:
     output: str = ''            # the output of the last run
 
     @init
-    def make(self, root: str, w: str, old: bool):
+    def make(self, root: str, w: str):
         self.root = root
         self.w = w
-        self.old = old
         self.sign_tool = []
 
     def pass_(self, name: str):
@@ -147,8 +145,6 @@ class Rig:
         env['GIT_CONFIG_COUNT'] = '1'
         env['GIT_CONFIG_KEY_0'] = f'url.{sb}/bare.git.insteadOf'
         env['GIT_CONFIG_VALUE_0'] = 'git@github.com:sirbuffalo/tomato.git'
-        if self.old:
-            env['FAKE_PARENT_LEVELS'] = '2'
         argv = self.script_argv() + ['--work-dir', sb + '/work', '--wasi-sdk', sb + '/wasi', '--no-load-check', '--skip-bench', '--no-linux'] + args
         r = rt.run(argv, sb, env)
         self.output = r.stdout + r.stderr
@@ -157,8 +153,6 @@ class Rig:
         self.rc = r.status
 
     def script_argv(self) -> list[str]:
-        if self.old:
-            return ['sh', self.w + '/script/release.sh']
         return [self.w + '/script/release']
 
     # a real run (it can only reach the sandbox's bare repository and gh stand-in)
@@ -221,8 +215,6 @@ class Rig:
         self.fakebin = w + '/tools/fakebin'
         ok_all = True
         for pair in [['dev/fakebin.tom', self.fakebin], ['dev/release.tom', w + '/script/release'], ['dev/sign.tom', w + '/tools/sign']]:
-            if self.old and pair[0] != 'dev/fakebin.tom':
-                continue
             if not ospath.isfile(self.root + '/' + pair[0]):
                 continue
             r = rt.run([self.tomato, 'build', self.root + '/' + pair[0], '-o', pair[1], '--entry', 'main'])
@@ -231,8 +223,6 @@ class Rig:
                 for line in (r.stdout + r.stderr).split('\n')[:20]:
                     print('     ' + line)
                 ok_all = False
-        if self.old:
-            rt.copy(self.root + '/release/release.sh', w + '/script/release.sh')   # no release.conf next to this copy
         return ok_all
 
     def make_bin(self):
@@ -264,12 +254,8 @@ class Rig:
         rt.write(seed + '/docs/performance.md', '# performance\n')
         rt.write(seed + '/benchmarks/results/results.md', 'x\n')
         rt.write(seed + '/.gitignore', 'release/out/\n')
-        if self.old:   # release.sh runs the tools of the repository as scripts: each hands over to the fake `tomato`
-            for pair in [['tests/run.sh', 'test'], ['release/build.sh', 'build'], ['release/pkg.sh', 'pkg'], ['release/sign-pkg.sh', 'sign'], ['release/dmg.sh', 'dmg'], ['site/build.sh', 'site']]:
-                rt.write(seed + '/' + pair[0], '#!/bin/sh\nexec tomato run dev/' + pair[1] + '.tom main "$@"\n')
-        else:
-            rt.rmtree(seed + '/release')
-            rt.rmtree(seed + '/tests')
+        rt.rmtree(seed + '/release')   # the tools of a release are not files of the repository: the fake `tomato` answers for them
+        rt.rmtree(seed + '/tests')
         steps: list[list[str]] = [
             ['git', 'init', '-q', '.'],
             ['git', 'symbolic-ref', 'HEAD', 'refs/heads/main'],
@@ -595,15 +581,12 @@ def _sysver(text: str) -> str:
 
 @main
 def main(*args: tuple[str]):
-    old = False
     w = ''
     for a in args:
-        if a == '--old':
-            old = True
-        elif w == '':
+        if w == '':
             w = a
     if w == '':
-        sys.write_stderr('usage: tomato run dev/release_resume.tom main WORKDIR [--old]\n')
+        sys.write_stderr('usage: tomato run dev/release_resume.tom main WORKDIR\n')
         sys.exit(2)
     rt.mkdirs(w)
     w = ospath.abspath(w)
@@ -611,7 +594,7 @@ def main(*args: tuple[str]):
     if not ospath.isfile(root + '/dev/release_resume.tom'):
         sys.write_stderr('dev/release_resume.tom: run it from the root of the repository: tomato run dev/release_resume.tom main WORKDIR\n')
         sys.exit(2)
-    r = Rig(root, w, old)
+    r = Rig(root, w)
     tomato = os.getenv('TOMATO')
     if tomato is not None and tomato != '':
         r.tomato = tomato
@@ -621,10 +604,7 @@ def main(*args: tuple[str]):
     r.tmpl = w + '/template'
     if not r.build_pieces():
         sys.exit(1)
-    if old:
-        r.sign_tool = ['sh', root + '/release/sign-pkg.sh']
-    else:
-        r.sign_tool = [w + '/tools/sign']
+    r.sign_tool = [w + '/tools/sign']
     r.make_bin()
     if not r.make_template():
         print('FAIL release sandbox: cannot build the fake repository')

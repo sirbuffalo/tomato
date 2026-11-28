@@ -135,13 +135,13 @@ keep growing builtins.
 **Answered.** Davis accepted the recommendation of `docs/provisional-triage.md` judgment 13 (2026-11-27, D126a): the promise says nothing about the Unicode version, so a release may change it, and the changelog of the release that does names the new version. The proposal below, to promise that it changes only in minor releases, is not adopted (freeze less).
 
 **Problem.** `upper()`, `lower()`, `title()`, `isalpha()` and `isdigit()` follow Unicode 16.0 tables in the runtime
-(D17d, P89). The terminal width table was Unicode 15.1 until it was regenerated for 16.0 (`tools/gen_width_table.py`). A new Unicode
+(D17d, P89). The terminal width table was Unicode 15.1 until it was regenerated for 16.0 (`dev/tables.tom width`, once `tools/gen_width_table.py`). A new Unicode
 version changes results: U+2630-2637 and U+4DC0-4DFF are wide in 16 and were narrow in 15.1, for example.
 
 **Proposal.** Say in the promise that the Unicode version changes only in minor releases and is named in the changelog
 (Python changes it in minor releases too *(general knowledge)*). Keep all tables on one version.
 
-**Cost.** One sentence, and a rule for whoever regenerates `tools/gen_case_table.py`'s or `tools/gen_width_table.py`'s output (both need Python 3.14, and the suite's "generated tables" check runs them with `--check`, and `tools/check_ctype_table.py` checks the isalpha/isdigit tables against Python).
+**Cost.** One sentence, and a rule for whoever regenerates the output of `dev/tables.tom` (it reads the Unicode files of the version named in its header from `--ucd DIR`; the suite's "generated tables" check runs `check-all` when `TOMATO_UCD_DIR` is set, and it also checks the isalpha/isdigit tables of `tools/gen_ctype_table.c`).
 
 ### 1.6 Calling C from any program (`!name`) makes the runtime's internals public (Blocks 1.0; decided and built, D112a)
 
