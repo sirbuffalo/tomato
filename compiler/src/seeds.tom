@@ -37,7 +37,7 @@ export class Locked:
     key: str = ''              # source 'registry': the fingerprint of the owner key that signed this version (the lock's pin)
     requires: list[str] = []   # source 'registry': the seeds it needs, `name minimum`, as its version entry says (so the lock alone can be resolved)
 
-# what the command line asked for (native/tomato passes the words)
+# what the command line asked for (cli_seed.tom passes the words)
 export class Opts:
     locked: bool = False       # install --locked: write nothing, fail when the lock would change
     offline: bool = False      # never run git: a seed missing from the store (and the vendor folder) is an error

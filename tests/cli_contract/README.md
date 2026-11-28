@@ -2,8 +2,8 @@
 
 A black-box suite of the `tomato` command: every command and flag, the exit statuses, the text of the help and of the errors, what `init`
 writes, the build tables, `config`, `version`, `explain`, and the paths of `update` that end before anything is downloaded. It is stage 0 of
-`docs/shell-to-tomato-plan.md` (sections 6 and 12): the shell script `native/tomato` passes it today, and the compiled Tomato program that
-replaces it must pass it **unchanged**. So a case may look only at what a user sees (standard output, standard error, the exit status, the
+`docs/shell-to-tomato-plan.md` (sections 6 and 12): it was written against the shell script `native/tomato` of 0.51, and the compiled
+Tomato program that replaced it (`compiler/src/tomato.tom`) passes it **unchanged**. So a case may look only at what a user sees (standard output, standard error, the exit status, the
 files left behind) and must not assume how the command is made: no sourcing of its files, no reading of its install folder, no shell
 functions, no shell-specific wording (the `Terminated` line a shell prints about a dead child is not part of the contract).
 
@@ -16,8 +16,7 @@ sh tests/cli_contract/run.sh --update CASE    rewrite the golden files of a case
 TOMATO=/path/to/tomato sh tests/cli_contract/startup_times.sh   the startup numbers of plan section 2 (reports only)
 ```
 
-`tests/run.sh` runs it as its own section ("CLI contract") against the installed command, one job per case, and again against the
-command written in Tomato (`compiler/src/tomato.tom`, built by the suite: its lines say "cli contract (binary)"); its fast tier skips the cases
+`tests/run.sh` runs it as its own section ("CLI contract") against the installed command, one job per case; its fast tier skips the cases
 whose second line is `# tier: full` (they build and run a program per check). The cases that look only at what `tomato` prints before it
 compiles anything (`help`, `version`, `explain`, `config`, `init`, `args`, `update`) are in both tiers.
 

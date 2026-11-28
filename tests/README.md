@@ -86,7 +86,7 @@ The fast tier still builds the compiler and the installed `tomato` and runs the 
   install); the WebAssembly and other checks that need neither start at once, in the time the compiler takes; then the longest tests
   (benchmarks, AddressSanitizer builds), then the rest. A test that is waiting for the install is not given a job slot until it is done.
 * **One compiled runtime.** `runtime/tomato_rt.c` is compiled once per flag set and kept in the cache that `tomato run` uses
-  (`native/rtcache.sh`: `~/.cache/tomato`, `~/Library/Caches/tomato` on macOS, or `$TOMATO_CACHE_DIR`; `TOMATO_CACHE=off` turns it
+  (`compiler/src/cli_rtcache.tom`: `~/.cache/tomato`, `~/Library/Caches/tomato` on macOS, or `$TOMATO_CACHE_DIR`; `TOMATO_CACHE=off` turns it
   off). A test links the stored object instead of compiling 5,000 lines of C again (10 s of CPU each). The variants (the leak test's
   runtime without a free, the heapsort fallback, no entropy) are cached by their flags and text too. The first run on a machine fills
   the cache; after that a runtime that did not change costs nothing.
@@ -100,17 +100,11 @@ The fast tier still builds the compiler and the installed `tomato` and runs the 
   different build than it was before: the plain `-O1` build of those 90 programs is no longer made separately.
 * **Long tests are split.** The command-line tests that were one long test each (`modes`, `repl`, `color`, `warnings`, `runtime_cache`,
   `no_lto`, and the requests) are several independent parts, so they spread across jobs. `update` starts from a stand-in install (the
-  `tomato` script and a VERSION, laid out as `install-native.sh` lays them out) rather than a full second install, because the update
+  `tomato` program and a VERSION, laid out as `tomato install` lays them out) rather than a full second install, because the update
   makes the real one. `runtime_cache` uses a copy of the command made from the compiler just built, so it does not wait for the install.
 * **The benchmark smoke is one test per benchmark**, beside the others: it checks only that every version prints what Tomato prints
   (tiny inputs; nothing is timed), so it does not have to run alone.
-* **`install-native.sh` compiles the IR and the runtime at the same time**, and then links them (same flags, same program). The IR is
-  compiled by `compiler/bootstrap/build-object.sh`, in eight parts at once (`split.awk` cuts it; the checked-in file is unchanged), and
-  falls back to one clang process if that fails. In the suite, the compiler build uses that script, and both installs (the installed
-  command and the update's) are given its object through `TOMATO_TEST_BOOTSTRAP_OBJECT` (a test-only variable the script honours), so the
-  13 MB is compiled once, not three times; the runtime compile and the link in the installer are still done for real. A separate test
-  checks that the release archive ships the script and `split.awk` and that the unpacked `split.awk` splits its IR.
-
+* **The install is `tomato install`**, run by the package made of links to the checkout and the program built above (`package_of` in `tests/run.sh`): nothing is compiled by it but the repl line editor and the smoke test's program, so it starts as soon as the program is built. The compiler build compiles the IR with `compiler/bootstrap/build-object.sh` in eight parts at once (`split.awk` cuts it; the checked-in file is unchanged) and falls back to one clang process if that fails. A separate test checks that the release archive ships the script and `split.awk` and that the unpacked `split.awk` splits its IR, and `t_update_swap` builds a release that has no program for this machine from the IR with one clang command (full tier only).
 * **`release/release.sh` is tested after a failure, in a sandbox** (`tests/release_resume.sh`, one test of the suite): the script's resume paths (`--resume`, `--from`, `--restart`, a failed sign, publish or push) run against a local bare repository standing in for GitHub, with stand-ins for `gh`, `curl`, `codesign`, `pkgutil`, `xcrun` and the other Mac tools (the script's `TOMATO_RELEASE_TEST_BIN` puts them first on its `PATH`) and fake build and sign scripts in the repository, with failures injected per step. No network, no signing, nothing is published; it takes a few seconds on a quiet machine. Run it alone with `sh tests/release_resume.sh DIR`.
 
 ## What bounds the wall time

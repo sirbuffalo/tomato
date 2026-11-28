@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds release/out/tomato-VERSION.pkg: a macOS installer that needs no build step at install time. It ships a universal
-# (arm64 + x86_64) tomatoc and repl line editor (tomato-repl-edit), installs into /usr/local/lib/tomato/native (the same layout
-# install-native.sh makes, so `tomato update` keeps working) and links /usr/local/bin/tomato. Programs still need clang to compile (Xcode command line tools).
+# (arm64 + x86_64) tomato (the command and the compiler in one program; bin/tomatoc is a link to it) and repl line editor (tomato-repl-edit), installs into /usr/local/lib/tomato/native (the same layout
+# `tomato install` makes, so `tomato update` keeps working) and links /usr/local/bin/tomato. Programs still need clang to compile (Xcode command line tools).
 # The package is always unsigned here; release/sign-pkg.sh signs and notarizes it (see docs/releasing.md).
 # Usage: release/pkg.sh   (macOS only; needs clang, lipo, pkgbuild, productbuild; run release/build.sh first so latest.json lists the package)
 set -e
@@ -12,16 +12,18 @@ out="${TOMATO_RELEASE_OUT:-$root/release/out}"
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP      # (dash skips an EXIT trap on a signal)
 payload="$work/payload"; mkdir -p "$payload/usr/local/bin" "$out"
-# the usual install layout, into the payload
-TOMATO_HOME="$payload/usr/local/lib/tomato" TOMATO_BIN="$work/unused" sh "$root/install-native.sh" >/dev/null
-rm -rf "$work/unused" "$payload/usr/local/lib/tomato/native/bin/tomatoc"
-# universal compiler, built from the checked-in IR
+# the universal program, built from the checked-in IR (bin/tomatoc, which the install makes, is a link to it)
 for arch in arm64 x86_64; do
-  clang -arch "$arch" -O1 -Wno-override-module -o "$work/tomatoc.$arch" "$root/compiler/bootstrap/tomatoc.ll" "$root/runtime/tomato_rt.c" -pthread -lm
+  clang -arch "$arch" -O1 -Wno-override-module -o "$work/tomato.$arch" "$root/compiler/bootstrap/tomatoc.ll" "$root/runtime/tomato_rt.c" -pthread -lm
 done
-lipo -create "$work/tomatoc.arm64" "$work/tomatoc.x86_64" -output "$payload/usr/local/lib/tomato/native/bin/tomatoc"
-# the repl's line editor, universal too: its IR once (the IR names no target), with the universal tomatoc just made, then per architecture
-# with the runtime, as for tomatoc. Fatal here, unlike in install-native.sh (where it is optional): a package never ships without it, or
+# a package folder: this checkout, with that program in it, installed by `tomato install` into the payload (the usual install layout,
+# which is what `tomato update` replaces); the install builds the repl line editor for this Mac only, replaced by the universal one below
+mkdir -p "$work/package"; for f in VERSION std compiler runtime examples native site; do ln -s "$root/$f" "$work/package/$f"; done
+lipo -create "$work/tomato.arm64" "$work/tomato.x86_64" -output "$work/package/tomato"
+TOMATO_HOME="$payload/usr/local/lib/tomato" TOMATO_BIN="$work/unused" "$work/package/tomato" install >/dev/null
+rm -rf "$work/unused"
+# the repl's line editor, universal too: its IR once (the IR names no target), with the universal program just made (as tomatoc), then per
+# architecture with the runtime, as for the program. Fatal here, unlike in `tomato install` (where it is optional): a package never ships without it, or
 # with it for one architecture only
 lib="$payload/usr/local/lib/tomato/native"
 mkdir -p "$work/repledit"; cp "$root/compiler/src/repledit.tom" "$root/compiler/src/lexer.tom" "$root/compiler/src/hltomato.tom" "$work/repledit/"

@@ -1,0 +1,365 @@
+# `tomato install`, and the install that `tomato update` makes: the same code, so the way an install is replaced is written once
+# (docs/shell-to-tomato-plan.md, section 8; docs/decisions.md, the atomic install).
+#
+#   tomato install        install the program and the folders next to it into $TOMATO_HOME/native (default ~/.tomato/native), link
+#                         $TOMATO_BIN/tomato (default ~/.local/bin/tomato) to it
+#
+# What it installs from: a release package (the folder of the archive: VERSION, std/, runtime/, examples/, native/, compiler/, and the
+# program, either the one that runs `install` or prebuilt/OS-ARCH/tomato) or a checkout of the repository with the program built at its
+# root (the one clang command of compiler/bootstrap/README.md, then `./tomato install`).
+#
+# The install is never changed in place. The new one is made whole in a folder beside it ($TOMATO_HOME/.native.new.PID, the same file system);
+# the program in it is started (version, a compile, doctor, a run of a small program) and only when it works does one swap put it where `native`
+# is, so a `tomato run` at any moment sees one whole install, never a half-written one, and a failure or a signal at any earlier point leaves the
+# old install as it was. The install that was replaced is kept as $TOMATO_HOME/previous (one generation): `tomato update --rollback`, or, from
+# a program that no longer runs, `mv ~/.tomato/previous ~/.tomato/native`. A folder of a process that was killed (SIGKILL, a power cut) is
+# removed by the next install, and an old install that was moved aside and never replaced is put back first.
+import os
+import sys
+from hashlib import sha256
+from ospath import isfile, isdir, islink, dirname, basename, exists
+from cli_term import Settings, die, die_usage, show_error, CliExit
+from cli_sys import exe_path, tomato_home, default_bin_dir, copy_file, copy_tree, make_link, replace_link, exchange, pid_alive, platform_key, mkdtemp, rmtree, real_path, run_nested, watch_signals, check_signals
+from cli_toolchain import require_clang, system_libs
+
+# What an install is made of: the folder that holds VERSION, the folders and the program to install.
+export class Source:
+    root: str = ''
+    binary: str = ''
+    version: str = ''
+
+# the options of the tests (TOMATO_INSTALL_TEST, words separated by commas): no-exchange (swap with two renames, as on a file system that
+# cannot exchange), fail-rename (the second of those renames fails)
+def test_option(word: str) -> bool:
+    given = os.getenv('TOMATO_INSTALL_TEST')
+    return given is not None and word in given.split(',')
+
+def is_package_root(r: str) -> bool:
+    return isfile(r + '/VERSION') and isdir(r + '/std') and isdir(r + '/compiler')
+
+# The folder that holds this program's package or checkout, or '' (this program is an install already, or somewhere else).
+def running_root(exe: str) -> str:
+    d = dirname(exe)
+    if is_package_root(d):
+        return d
+    if basename(d) == 'bin' and is_package_root(dirname(d)):
+        return dirname(d)
+    if basename(dirname(d)) == 'prebuilt' and is_package_root(dirname(dirname(d))):
+        return dirname(dirname(d))
+    return ''
+
+export def read_version(root: str) -> str:
+    try:
+        return os.read_text(root + '/VERSION').strip()
+    catch IOError:
+        return ''
+
+export def install_command(s: Settings, words: list[str], home: str, version: str) -> int:
+    if len(words) > 0:
+        die_usage(s, f'tomato install takes no arguments, not {words[0]} (it installs this program: TOMATO_HOME says where, TOMATO_BIN where the tomato link goes)')
+    exe = exe_path()
+    root = running_root(exe)
+    if root == '':
+        die(s, 'tomato install installs a release package or a checkout, and this program is neither: run it from the unpacked package (prebuilt/OS-ARCH/tomato install) or from the root of a checkout (./tomato install); an install is replaced with tomato update')
+    src = Source()
+    src.root = root
+    src.binary = exe
+    src.version = read_version(root)
+    if src.version == '':
+        die(s, f'{root}/VERSION is missing or empty')
+    watch_signals()
+    install_tree(s, src, tomato_home(), default_bin_dir())
+    return 0
+
+# the files of a package (or checkout) that go into an install, as (path in the package, path in the install); one that is not there is skipped
+# (the program and VERSION are checked on their own), so a package that carries less than this one knows installs what it has
+def file_items(root: str) -> list[tuple[str, str]]:
+    items: list[tuple[str, str]] = []
+    for f in ['tomato_rt.c', 'tomato_inline.ll']:
+        items.append((f'{root}/runtime/{f}', f'runtime/{f}'))
+    items.append((root + '/VERSION', 'VERSION'))
+    items.append((root + '/native/tomato-repl', 'bin/tomato-repl'))
+    for f in ['tomatoc.wasm', 'runtime.wasm', 'wasi.js', 'llvm.js', 'tomato.js']:
+        items.append((f'{root}/site/wasm/{f}', f'wasm/{f}'))
+    items.append((root + '/native/tomato-jsc.js', 'wasm/tomato-jsc.js'))
+    return items
+
+def put_dir(src: str, dst: str):
+    if isdir(src):
+        copy_tree(src, dst)
+
+# The names of the leftovers of an install that could not clean up after itself, and what to do with each (see the header).
+export def clean_leftovers(th: str):
+    native = th + '/native'
+    names: list[str] = []
+    try:
+        names = os.listdir(th)
+    catch IOError:
+        return
+    names.sort()
+    for n in names:
+        if not (n.startswith('.native.new.') or n.startswith('.native.old.') or n.startswith('.native.drop.')):
+            continue
+        tail = n[n.rfind('.') + 1:]
+        if tail.isdigit() and pid_alive(int(tail)):
+            continue
+        d = th + '/' + n
+        if n.startswith('.native.old.') and not exists(native) and not islink(native):
+            try:
+                os.rename(d, native)
+                continue
+            catch IOError:
+                pass
+        rmtree(d)
+
+# Does one step swap two folders here? Tried on two empty folders of its own in the install folder.
+def can_exchange(th: str) -> bool:
+    if test_option('no-exchange'):
+        return False
+    a = f'{th}/.native.new.{os.getpid()}.probe-a'
+    b = f'{th}/.native.new.{os.getpid()}.probe-b'
+    try:
+        os.mkdir(a)
+        os.mkdir(b)
+        # the swap function falls back to renames where the system has no exchange, and says so
+        one = exchange(a, b)
+        return one
+    catch IOError:
+        return False
+    finally:
+        rmtree(a)
+        rmtree(b)
+
+# Puts the staged folder where `native` is. With an exchange the two folders trade names in one step, so there is no moment without an install;
+# without one the old install is renamed away and the new one renamed into place (two renames, `native` missing between them), and if the second
+# fails the first is undone. Gives where the old install lies now ('' for a first install). Signals are not taken here: a watched signal is only
+# recorded, and no call of this waits.
+def swap_in(th: str, stage: str, native: str, old: str) -> str:
+    if not exists(native) and not islink(native):
+        os.rename(stage, native)
+        return ''
+    if can_exchange(th):
+        exchange(stage, native)
+        return stage
+    os.rename(native, old)
+    try:
+        if test_option('fail-rename'):
+            raise IOError('stand-in failure', 'E515')
+        os.rename(stage, native)
+    catch IOError:
+        os.rename(old, native)
+        raise
+    return old
+
+# Trades the places of two folders of the install folder (`native` and `previous`): in one step where the system can, else with three renames,
+# each undone if a later one fails.
+export def swap_dirs(th: str, a: str, b: str):
+    spare = f'{th}/.native.old.{os.getpid()}'
+    if can_exchange(th):
+        exchange(a, b)
+        return
+    os.rename(a, spare)
+    try:
+        os.rename(b, a)
+    catch IOError:
+        os.rename(spare, a)
+        raise
+    try:
+        os.rename(spare, b)
+    catch IOError:
+        os.rename(a, b)
+        os.rename(spare, a)
+        raise
+
+# the old install becomes `previous`; the one that was there goes. Failing here is not a failure of the install (the new one is in place).
+def keep_previous(th: str, lies: str, drop: str):
+    if lies == '':
+        return
+    prev = th + '/previous'
+    try:
+        if exists(prev) or islink(prev):
+            os.rename(prev, drop)
+        os.rename(lies, prev)
+    catch IOError:
+        pass
+
+# Writes the whole install into `stage` from a package or checkout. Any failure to write (a full disk, a folder that cannot be written) is an IOError.
+def populate(src: Source, stage: str, with_edit: bool):
+    root = src.root
+    os.makedirs(stage + '/bin')
+    copy_file(src.binary, stage + '/bin/tomato')
+    make_link('tomato', stage + '/bin/tomatoc')                  # the compiler command of the scripts that still call one
+    os.makedirs(stage + '/runtime')
+    os.makedirs(stage + '/wasm')
+    for it in file_items(root):
+        if isfile(it[0]):
+            copy_file(it[0], stage + '/' + it[1])
+    put_dir(root + '/std', stage + '/std')
+    put_dir(root + '/std', stage + '/wasm/std')
+    put_dir(root + '/examples', stage + '/examples')
+    # the website's WebAssembly build is only used by the repl while it matches this compiler (it cannot be rebuilt without the WASI SDK)
+    mark = root + '/site/wasm/SOURCE.sha256'
+    ir = root + '/compiler/bootstrap/tomatoc.ll'
+    rt = root + '/runtime/tomato_rt.c'
+    if isfile(mark) and isfile(ir) and isfile(rt):
+        h = sha256(os.read_bytes(ir))
+        h.update(os.read_bytes(rt))
+        lines = os.read_text(mark).split('\n')
+        if len(lines) > 0 and lines[0] == h.hexdigest():
+            os.write_text(stage + '/wasm/current', '')
+
+# The repl's line editor (compiler/src/repledit.tom, with the lexer and the highlighter beside it), built with the staged tomato. It is optional:
+# when it cannot be built the install goes on and the repl uses plain input, with a warning that keeps the reason.
+def build_repl_edit(src: Source, stage: str, work: str):
+    ed = work + '/edit'
+    sources = [src.root + '/compiler/src/' + f for f in ['repledit.tom', 'lexer.tom', 'hltomato.tom']]
+    for f in sources:
+        if not isfile(f):
+            return
+    print('building the repl line editor ...')
+    sys.flush()
+    os.makedirs(ed)
+    for f in sources:
+        copy_file(f, ed + '/' + basename(f))
+    r = run_nested([stage + '/bin/tomato', 'build', ed + '/repledit.tom', '--entry', 'main', '-o', stage + '/bin/tomato-repl-edit', '--mode', 'release'], {})
+    if r.status != 0:
+        for line in tail_lines(r.stdout + r.stderr, 5):
+            sys.write_stderr(line + '\n')
+        rmtree(stage + '/bin/tomato-repl-edit')
+        sys.write_stderr('warning: the repl line editor could not be built (the reason is above); the repl will use plain input\n')
+
+export def tail_lines(text: str, n: int) -> list[str]:
+    lines = text.strip().split('\n')
+    return lines[max(0, len(lines) - n):]
+
+# What a new install must do before it replaces the old one: its program runs (`version` says the version the package has), compiles a program
+# to IR, says how the toolchain is (`doctor`; a missing or broken C compiler is the machine's, not the program's, and does not refuse the
+# install), and, when the toolchain works, builds and runs a program. Raises CliExit after saying why not.
+def smoke_test(s: Settings, stage: str, version: str, work: str):
+    tomato = stage + '/bin/tomato'
+    hello = work + '/hello.tom'
+    os.write_text(hello, '@main\ndef main():\n    print("hello from the new tomato")\n')
+    r = run_nested([tomato, 'version'], {})
+    want = f'Tomato v{version} (compiler written in Tomato)'
+    if r.status != 0 or r.stdout.strip() != want:
+        refuse(s, f'the new program does not report its version (it said {quote(r.stdout.strip())}, not {quote(want)})', r)
+    c = run_nested([tomato, 'compile', hello], {})
+    if c.status != 0 or 'define ' not in c.stdout:
+        refuse(s, 'the new program does not compile a program', c)
+    d = run_nested([tomato, 'doctor'], {})
+    if d.status > 1:
+        refuse(s, 'the new program crashes in tomato doctor', d)
+    sys.write_stdout(d.stdout)
+    if d.status == 0:
+        b = run_nested([tomato, 'run', hello], {})
+        if b.status != 0 or b.stdout != 'hello from the new tomato\n':
+            refuse(s, 'the new program does not build and run a program', b)
+    else:
+        print('the new install is not checked by running a program, because doctor found a problem (above)')
+
+def quote(text: str) -> str:
+    return "'" + text + "'"
+
+def refuse(s: Settings, what: str, r: sys.RunResult):
+    sys.flush()
+    show_error(s, f'error: {what}: leaving the old install alone')
+    for line in tail_lines(r.stdout + r.stderr, 6):
+        if line != '':
+            sys.write_stderr('  ' + line + '\n')
+    raise CliExit(1)
+
+# The program that makes the install, from a package that holds one for this machine (prebuilt/OS-ARCH/tomato), else built from the checked-in
+# IR with the one clang command (a minute). Gives the path, or ends the command with the reason.
+export def package_binary(s: Settings, root: str, work: str) -> str:
+    pre = f'{root}/prebuilt/{platform_key()}/tomato'
+    if isfile(pre):
+        print(f'installing the prebuilt tomato for {platform_key()} ...')
+        return pre
+    ir = root + '/compiler/bootstrap/tomatoc.ll'
+    rt = root + '/runtime/tomato_rt.c'
+    if not isfile(ir) or not isfile(rt):
+        die(s, f'this release has no prebuilt tomato for {platform_key()}, and its package holds no IR to build one from')
+    require_clang(s)
+    print('building tomato from compiler/bootstrap/tomatoc.ll (about a minute) ...')
+    sys.flush()
+    out = work + '/tomato'
+    argv = ['clang', '-O1', '-Wno-override-module', '-o', out, ir, rt, '-pthread', '-lm'] + system_libs()
+    r = run_nested(argv, {})
+    if r.status != 0 or not isfile(out):
+        for line in tail_lines(r.stdout + r.stderr, 6):
+            sys.write_stderr(line + '\n')
+        die(s, 'cannot build tomato from the IR')
+    return out
+
+# Makes the install from `src` in `th` and links `bindir`/tomato to it. The old install is replaced as a whole or not at all.
+export def install_tree(s: Settings, src: Source, th: str, bindir: str):
+    try:
+        os.makedirs(th, True)
+        os.makedirs(bindir, True)
+    catch IOError as e:
+        die(s, f'cannot make {e.message}')
+    clean_leftovers(th)
+    pid = os.getpid()
+    stage = f'{th}/.native.new.{pid}'
+    old = f'{th}/.native.old.{pid}'
+    drop = f'{th}/.native.drop.{pid}'
+    native = th + '/native'
+    try:
+        os.mkdir(stage)
+    catch IOError:
+        die(s, f'cannot write to {th}: the install is replaced as a whole, so the folder needs to be writable')
+    work = mkdtemp('tomato-install-')
+    try:
+        try:
+            populate(src, stage, True)
+        catch IOError as e:
+            die(s, f'cannot write the new install in {th}: {e.message}')
+        build_repl_edit(src, stage, work)
+        smoke_test(s, stage, src.version, work)
+        check_signals()
+        lies = ''
+        try:
+            lies = swap_in(th, stage, native, old)
+        catch IOError as e:
+            die(s, f'cannot put the new install in place: the old one is kept ({e.message})')
+        keep_previous(th, lies, drop)
+    finally:
+        # the staged folder (the old install, after an exchange), the old install moved aside and the dropped previous one all go; a first
+        # install has none of them
+        rmtree(stage)
+        rmtree(old)
+        rmtree(drop)
+        rmtree(work)
+    print(f'installed to {native}')
+    link_command(s, native, bindir)
+
+# `bindir`/tomato is a link to the install. An existing `tomato` that is not a link (somebody else's) is kept as tomato.old rather than overwritten.
+# A link that already goes to this install is left alone: the package install keeps /usr/local/bin root-owned, so `tomato update` must not need
+# to write there.
+export def link_command(s: Settings, native: str, bindir: str):
+    cmd = bindir + '/tomato'
+    target = native + '/bin/tomato'
+    try:
+        if exists(cmd) and not islink(cmd):
+            os.rename(cmd, bindir + '/tomato.old')
+            print(f'kept the existing {cmd} as {bindir}/tomato.old')
+        same = False
+        if islink(cmd):
+            try:
+                same = real_path(cmd) == real_path(target)
+            catch IOError:
+                same = False
+        if not same:
+            replace_link(target, cmd)
+    catch IOError as e:
+        die(s, f'cannot link {cmd}: {e.message}')
+    print(f'linked {cmd}')
+    path = os.getenv('PATH')
+    on_path = False
+    if path is not None:
+        for p in path.split(':'):
+            if p == bindir:
+                on_path = True
+    if not on_path:
+        print(f"add {bindir} to your PATH to run 'tomato'")
+    print(f'try: tomato run {native}/examples/compiled.tom main 12')

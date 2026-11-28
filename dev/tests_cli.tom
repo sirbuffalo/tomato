@@ -80,7 +80,7 @@ async def need_install(r: Run, t: Test) -> bool:
         await sleep(0.05)
         i += 1
         if i > 12000:
-            t.bad('install-native.sh did not finish')
+            t.bad('tomato install did not finish')
             return False
     return True
 
@@ -278,9 +278,9 @@ async def cli_modes(r: Run, t: Test, part: str):
         if ospath.exists(r.shared + '/install.rc'):
             code = os.read_text(r.shared + '/install.rc').rstrip('\n')
         if code == '0':
-            t.ok('install-native.sh')
+            t.ok('tomato install')
         else:
-            t.bad('install-native.sh')
+            t.bad('tomato install')
         top = await out2(r, t, ['run', w + '/top.tom'])
         if 'put it inside a function marked @main' in top:
             t.ok('top-level code gives a clear hint')
@@ -415,7 +415,7 @@ async def logic_manifest(r: Run, t: Test):
     _ok = await test_file(r, t, 'manifest_logic.tom', "manifest: the reader's rules", "manifest: the reader's rules", '', d)
     # the order of versions: Tomato's compare_versions and the shell's semver_cmp give the same answer for every pair
     versions = '0.9 0.51 0.51.0 1.0.0-alpha 1.0.0-alpha.1 1.0.0-alpha.beta 1.0.0-beta 1.0.0-beta.2 1.0.0-beta.11 1.0.0-rc.1 1.0.0-rc.2 1.0.0-rc.10 1.0.0 1.0 1.0.1 1.0.10 1.0.9 1.1.0 2.0.0 10.0.0 1.0.0-0 1.0.0-1 1.0.0-x-y'
-    script = 'eval "$(sed -n \'/^semver_cmp() {/,/^}/p\' native/tomato)"; for a in $1; do for b in $1; do printf " %s" "$(semver_cmp "$a" "$b")"; done; done'
+    script = 'eval "$(sed -n \'/^semver_cmp() {/,/^}/p\' release/release.sh)"; for a in $1; do for b in $1; do printf " %s" "$(semver_cmp "$a" "$b")"; done; done'
     want = await host.shell_out(script, [versions], r.root)
     pairs: list[str] = []
     for a in versions.split(' '):
@@ -423,7 +423,7 @@ async def logic_manifest(r: Run, t: Test):
             pairs.append(a + ':' + b)
     os.write_text(d + '/order.tom', 'from manifest import compare_versions\n@main\ndef main(*pairs: tuple[str]):\n    out: list[str] = []\n    for p in pairs:\n        w = p.split(":")\n        out.append(str(compare_versions(w[0], w[1])))\n    print(" ".join(out))\n')
     got = await tom(r, t, ['run', 'order.tom', 'main'] + pairs, None, '', d)
-    t.check("manifest: compare_versions agrees with native/tomato's semver_cmp on every pair", want.stdout.lstrip(' '), got.text)
+    t.check("manifest: compare_versions agrees with release/release.sh's semver_cmp on every pair", want.stdout.lstrip(' '), got.text)
 
 async def logic_repledit(r: Run, t: Test):
     if not await cli_setup(r, t):
@@ -436,7 +436,7 @@ async def logic_repledit(r: Run, t: Test):
     built = 'no'
     if ospath.isfile(r.shared + '/home/native/bin/tomato-repl-edit'):
         built = 'yes'
-    t.check('install-native.sh built the repl line editor', 'yes', built)
+    t.check('tomato install built the repl line editor', 'yes', built)
     # standard input that is not a terminal never uses the editor, even when one is named (this one would fail)
     failing = host.which('false')
     if failing is None:

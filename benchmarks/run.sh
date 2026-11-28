@@ -15,7 +15,7 @@
 #     --max-minutes N  stop timing after N minutes (default: no limit); SIGINT or SIGTERM stops it too. Either way the runs that finished
 #                  are kept: the results are written from them, and results.json says how many runs each program got ("partial": true)
 #     --site       also copy results.json to site/benchmarks.json for the website's Benchmarks page
-#     --tomatoc F  use this compiler binary (built from compiler/bootstrap/tomatoc.ll) instead of building one: tests/run.sh,
+#     --tomatoc F  use this tomato program (built from compiler/bootstrap/tomatoc.ll) instead of building one: tests/run.sh,
 #                  which has just built it, runs one smoke run per benchmark at the same time, and passes it here
 # Tomato is built from this checkout (compiler/bootstrap/tomatoc.ll), so the numbers always describe the source tree.
 # Tomato is built twice: "tomato" in release mode (what Davis calls the real thing: no leak checks, one-line errors with no trace) and
@@ -48,9 +48,9 @@ say() { echo "$*" >&2; }
 
 # --- the Tomato compiler from this checkout, and the timing helper
 home="$work/tomato"; mkdir -p "$home/bin"
-if [ -n "$tomatoc" ]; then cp "$tomatoc" "$home/bin/tomatoc" || exit 1
-else clang -O1 -w -o "$home/bin/tomatoc" "$root/compiler/bootstrap/tomatoc.ll" "$root/runtime/tomato_rt.c" -pthread -lm || exit 1; fi
-cp "$root/native/tomato" "$root/native/rtcache.sh" "$home/bin/"; cp -R "$root/runtime" "$root/std" "$root/VERSION" "$home/"
+if [ -n "$tomatoc" ]; then cp "$tomatoc" "$home/bin/tomato" || exit 1
+else clang -O1 -w -o "$home/bin/tomato" "$root/compiler/bootstrap/tomatoc.ll" "$root/runtime/tomato_rt.c" -pthread -lm $([ "$(uname)" = Linux ] && echo -ldl) || exit 1; fi
+ln -s tomato "$home/bin/tomatoc"; cp -R "$root/runtime" "$root/std" "$root/VERSION" "$home/"
 clang -O2 -o "$work/measure" "$here/measure.c" || exit 1
 # a clang wrapper that records which optimization level each Tomato build really used
 mkdir -p "$work/shim"; : > "$work/clang.log"

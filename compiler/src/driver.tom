@@ -1,6 +1,6 @@
 # What a compile is, given the files the `tomato` command found: the program's IR, the report of `tomato config`, and the `tomato seed`
-# commands. Two callers share it: the old compiler command (ctool.tom, the entry `compile`, which prints) and the `tomato` program itself
-# (tomato.tom and the cli_*.tom modules), which calls it in the same process. Each function gives its text back and raises a Diagnostic
+# commands. The `tomato` program (tomato.tom and the cli_*.tom modules) calls it in its own process, and so does its old compiler
+# command (tomato.tom started as `tomatoc`, which prints). Each function gives its text back and raises a Diagnostic
 # whose message is the finished error text (docs/errors.md); nothing here prints or reads the command line.
 from compiler import compile_module
 from config import ConfigError, load_limits, describe

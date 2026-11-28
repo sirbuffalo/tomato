@@ -238,7 +238,7 @@ export def lent_loops_ok(ll: str, name: str) -> bool:
 
 # the programs that write files get the folder of their test; some take inputs
 export def program_arg(name: str, work: str) -> list[str]:
-    for w in ['toml_api', 'json_files', 'msgpack_files', 'msgpack_file_basics', 'os_files', 'file_lines', 'file_loop_close', 'file_modes', 'file_closed', 'file_drop_loop', 'bytes_files', 'sys_run', 'sys_async']:
+    for w in ['gzip_basic', 'hashlib_file', 'os_exchange', 'os_tree', 'signal_cleanup', 'sys_tee', 'tarfile_roundtrip', 'toml_api', 'json_files', 'msgpack_files', 'msgpack_file_basics', 'os_files', 'file_lines', 'file_loop_close', 'file_modes', 'file_closed', 'file_drop_loop', 'bytes_files', 'sys_run', 'sys_async']:
         if name == w:
             return [work]
     if name == 'sys_basics':
@@ -250,12 +250,12 @@ export def program_arg(name: str, work: str) -> list[str]:
 # compiles a program with the compiler of this run (c1) and keeps the IR in `ll`
 # (the IR goes straight to the file, as `> ll` does: it is megabytes, and this one process reads the output of every test)
 export async def compile_ir(r: Run, t: Test, args: list[str], ll: str) -> sys.RunResult:
-    rc = await host.redirect([r.shared + '/c1'] + args, ll, r.root, None, r.cpu_of(t), None, '', ll + '.err')
+    rc = await host.redirect([r.shared + '/c1/tomatoc'] + args, ll, r.root, None, r.cpu_of(t), None, '', ll + '.err')
     return sys.RunResult(rc, 0, '', host.read_text_lossy(ll + '.err'))
 
 # a compile of which only the messages are wanted (`2>&1 >/dev/null`): its status and standard error
 export async def compile_messages(r: Run, t: Test, args: list[str], work: str) -> sys.RunResult:
-    rc = await host.redirect([r.shared + '/c1'] + args, '/dev/null', r.root, None, r.cpu_of(t), None, '', work + '/messages')
+    rc = await host.redirect([r.shared + '/c1/tomatoc'] + args, '/dev/null', r.root, None, r.cpu_of(t), None, '', work + '/messages')
     return sys.RunResult(rc, 0, '', host.read_text_lossy(work + '/messages'))
 
 # a clang that links `ll` with the runtime object `rt` into `exe`: its status

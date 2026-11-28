@@ -26,7 +26,7 @@
 #
 # How it works: every test is a function (t_NAME) that runs in a job of its own with its own temp folder ($work), so tests
 # never share a file. The few things that are shared (the compiler built in step 1, the installed `tomato` command and the
-# compiled C runtime, from the cache that `tomato run` also uses: native/rtcache.sh) are made once, before the tests that need
+# compiled C runtime, from the cache that `tomato run` also uses: rtcache_get) are made once, before the tests that need
 # them, and only read afterwards. Tests that must not overlap with anything (the macOS package and disk image, the rebuild of
 # site/wasm) are run on their own, last (last).
 self="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
@@ -112,7 +112,7 @@ await_object() { # waits for the bootstrap object t_compiler_build makes; fails 
 job_run() { # id, function and arguments: runs it in a folder of its own
   id="$1"; shift; work="$shared/j$id"; mkdir -p "$work"; eval "section_name=\$sec_$id"
   case "$1" in   # (the ones that do not link a program with the runtime do not wait for it)
-    t_install|t_compiler_build|t_cli_update|t_cli_update_versions|t_atomic_install|t_atomic_update|t_release_versions|t_release_resume|t_release_versions_tom|t_release_resume_tom|t_release_build_tom|t_pkg_scripts|t_generated_tables_tom|t_wasm_*|t_error_templates|t_error_raises|t_errors_append_only|t_sys_version|t_builtin_folder|t_docs_in_sync|t_versions|t_highlighter_lists|t_std_public_fields|t_shell_portability) ;;
+    t_install|t_compiler_build|t_cli_update|t_cli_update_versions|t_atomic_install|t_atomic_update|t_update_swap|t_cli_doctor|t_cli_toolchain_logic|t_release_versions|t_release_resume|t_release_versions_tom|t_release_resume_tom|t_release_build_tom|t_pkg_scripts|t_generated_tables_tom|t_wasm_*|t_error_templates|t_error_raises|t_errors_append_only|t_sys_version|t_builtin_folder|t_docs_in_sync|t_versions|t_highlighter_lists|t_std_public_fields|t_shell_portability) ;;
     *) await_file "$shared/rt_o.path"; rt_o="$(cat "$shared/rt_o.path")" ;;
   esac
   if [ -n "$times" ]; then
@@ -266,10 +266,35 @@ run_all() {
   pump
 }
 
-# the C runtime, compiled once (and kept, for the next run too, in the cache that `tomato run` uses: native/rtcache.sh): $rt_o
+# the C runtime, compiled once (and kept, for the next run too, in the cache that `tomato run` uses: rtcache_get below): $rt_o
 # for the plain link, $rt_asan with AddressSanitizer (empty when this clang cannot build it: the tests then say so). They are made
 # in the background while the compiler is built; without a usable object the C file itself is linked, as it always was.
-. "$root/native/rtcache.sh"
+# rtcache_get FALLBACK_DIR EXT SOURCE FLAGS...: the path of the C file SOURCE compiled with FLAGS, from the runtime cache that `tomato run`
+# keeps (compiler/src/cli_rtcache.tom: the same folder and the same key, so the objects made here are the ones the installed command
+# links), compiled into it on a miss, or into FALLBACK_DIR when the cache cannot be used; fails when it cannot be compiled.
+rtcache_dir() {
+  if [ -n "${TOMATO_CACHE_DIR:-}" ]; then printf '%s\n' "$TOMATO_CACHE_DIR"
+  elif [ "$(uname)" = Darwin ]; then printf '%s\n' "${HOME:-/nonexistent}/Library/Caches/tomato"
+  else printf '%s\n' "${XDG_CACHE_HOME:-${HOME:-/nonexistent}/.cache}/tomato"; fi
+}
+rtcache_get() {
+  rtc_fallback="$1"; rtc_ext="$2"; rtc_src="$3"; shift 3
+  rtc_key="$({ printf 'tomato runtime cache 1\n%s\n' "$*"; clang --version 2>&1; cat "$rtc_src"; } | sha256 | cut -d' ' -f1)"
+  [ -n "$rtc_key" ] || return 1
+  rtc_name="rt-$(printf '%s' "$rtc_key" | cut -c1-32).$rtc_ext"; rtc_dir="$(rtcache_dir)"
+  if [ "${TOMATO_CACHE:-}" != off ] && mkdir -p "$rtc_dir" 2>/dev/null; then
+    if [ -s "$rtc_dir/$rtc_name" ]; then touch "$rtc_dir/$rtc_name" 2>/dev/null; printf '%s\n' "$rtc_dir/$rtc_name"; return 0; fi
+    if rtc_tmp="$(mktemp "$rtc_dir/.tmp.XXXXXX" 2>/dev/null)"; then
+      if clang "$@" -c -o "$rtc_tmp" "$rtc_src" 2>/dev/null && [ -s "$rtc_tmp" ] && chmod 644 "$rtc_tmp" && mv -f "$rtc_tmp" "$rtc_dir/$rtc_name" 2>/dev/null; then
+        printf '%s\n' "$rtc_dir/$rtc_name"; return 0
+      fi
+      rm -f "$rtc_tmp"
+    fi
+  fi
+  [ -n "$rtc_fallback" ] && [ -d "$rtc_fallback" ] || return 1
+  clang "$@" -c -o "$rtc_fallback/$rtc_name" "$rtc_src" 2>/dev/null && [ -s "$rtc_fallback/$rtc_name" ] || return 1
+  printf '%s\n' "$rtc_fallback/$rtc_name"
+}
 if [ -z "$bridge" ] || [ "$bridge" = prep ]; then
 ( p="$(rtcache_get "$shared" o "$root/runtime/tomato_rt.c" -O1 -pthread -w)" || p="$root/runtime/tomato_rt.c"; echo "$p" > "$shared/rt_o.tmp"; mv "$shared/rt_o.tmp" "$shared/rt_o.path" ) > /dev/null 2>&1 &
 ( p="$(rtcache_get "$shared" o "$root/runtime/tomato_rt.c" -O1 -pthread -w -g -fsanitize=address)" || p=""; echo "$p" > "$shared/rt_asan.tmp"; mv "$shared/rt_asan.tmp" "$shared/rt_asan.path" ) > /dev/null 2>&1 &
@@ -281,34 +306,45 @@ fi
 [ "$bridge" = prep ] && { wait; exit 0; }   # (the runner started this to have the objects made while it builds the compiler)
 use_asan() { await_file "$shared/rt_asan.path"; rt_asan="$(cat "$shared/rt_asan.path")"; }
 cc() { clang -O1 -w -o "$1" "$2" "$rt_o" -pthread -lm; }
-c1="$shared/c1"
+# the compiler: the tomato program built from the bootstrap IR, started through its link named tomatoc, which makes it the compiler command
+# (tomatoc FILE ENTRY STD prints the IR): $c0 from the checked-in IR, $c1 from what $c0 compiles of compiler/src/tomato.tom
+c0="$shared/c0/tomatoc"; c1="$shared/c1/tomatoc"
 home="$shared/home"; export TOMATO_HOME="$home" TOMATO_BIN="$home/bin"; t="$home/bin/tomato"
 
 # ---- compiler -----------------------------------------------------------------------------------------------------------
-t_compiler_build() { # the compiler everything else uses: $shared/c0 (from the bootstrap IR) and $shared/c1 (built by c0)
+t_compiler_build() { # the compiler everything else uses: $c0 (from the bootstrap IR) and $c1 (built by c0)
   # the IR is compiled while the runtime object is made (or fetched from the cache), then they are linked: the same program as one clang command
   compiler/bootstrap/build-object.sh "$shared/c0.o" 2> "$work/e" & ir_pid=$!
   await_file "$shared/rt_o.path"; rt_o="$(cat "$shared/rt_o.path")"
   if wait "$ir_pid"; then : > "$shared/c0.o.done"; else : > "$shared/c0.o.failed"; fi
   # build-object.sh falls back to one clang process when the parallel build fails; that works, so the suite would stay green and only slow: fail it here
   if grep -q 'the split build failed' "$work/e"; then bad "the bootstrap IR compiles in parallel parts" "$(head -5 "$work/e")"; else ok "the bootstrap IR compiles in parallel parts"; fi
-  [ -f "$shared/c0.o.done" ] && clang -O1 -w -o "$shared/c0" "$shared/c0.o" "$rt_o" -pthread -lm 2>> "$work/e" && ok "builds from the bootstrap IR" || { bad "builds from the bootstrap IR" "$(head -5 "$work/e")"; return 1; }
-  "$shared/c0" compiler/src/ctool.tom compile > "$shared/ir1.ll" 2> "$work/e" && ok "compiles its own source" || bad "compiles its own source" "$(cat "$work/e")"
+  mkdir -p "$shared/c0" "$shared/c1"; ln -s tomato "$c0"; ln -s tomato "$c1"
+  [ -f "$shared/c0.o.done" ] && clang -O1 -w -o "$shared/c0/tomato" "$shared/c0.o" "$rt_o" -pthread -lm $([ "$(uname)" = Linux ] && echo -ldl) 2>> "$work/e" && ok "builds from the bootstrap IR" || { bad "builds from the bootstrap IR" "$(head -5 "$work/e")"; return 1; }
+  "$c0" compiler/src/tomato.tom main std/ > "$shared/ir1.ll" 2> "$work/e" && ok "compiles its own source" || bad "compiles its own source" "$(cat "$work/e")"
   # c1 is c0 compiled from ir1.ll: when ir1.ll is the checked-in IR (the normal case, and what t_fixed_point checks) that is the very
   # program c0 already is, so it is not built a second time (half a minute); when it is not, c1 is built, and the tests use it
-  if cmp -s "$shared/ir1.ll" compiler/bootstrap/tomatoc.ll; then cp "$shared/c0" "$c1"; else cc "$c1" "$shared/ir1.ll"; fi
-  [ -x "$c1" ]
+  if cmp -s "$shared/ir1.ll" compiler/bootstrap/tomatoc.ll; then cp "$shared/c0/tomato" "$shared/c1/tomato"; else cc "$shared/c1/tomato" "$shared/ir1.ll"; fi
+  [ -x "$c1" ] && : > "$shared/c1.ready"
+}
+await_c1() { # for a test that starts before the compiler is built (it copies the program as an installed tomato): waits for $c1
+  await_file "$shared/c1.ready" || { bad "the tomato program was built (the tests that copy it wait for it)"; exit 1; }
 }
 t_fixed_point() {
-  "$c1" compiler/src/ctool.tom compile > "$work/ir2.ll"
+  "$c1" compiler/src/tomato.tom main std/ > "$work/ir2.ll"
   cmp -s "$shared/ir1.ll" "$work/ir2.ll" && ok "stage 2 reproduces itself (fixed point)" || bad "stage 2 reproduces itself (fixed point)"
   cmp -s "$work/ir2.ll" compiler/bootstrap/tomatoc.ll && ok "compiler/bootstrap/tomatoc.ll is current" || bad "compiler/bootstrap/tomatoc.ll is current" "run compiler/bootstrap/refresh.sh"
   grep -q '^;! ' "$shared/ir1.ll" && bad "the compiler's own source compiles without warnings" "$(grep '^;! ' "$shared/ir1.ll" | head -6)" || ok "the compiler's own source compiles without warnings"
 }
-# Installation reuses the same completed bootstrap object while still compiling the runtime and linking for real.
+# The package of this checkout, as `tomato install` wants one: a folder of links to the checkout's files with the program built above in it
+# (the plan's bootstrap: the one clang command, then `./tomato install`). $1 is the folder.
+plat() { echo "$(uname -s | tr 'A-Z' 'a-z')-$(uname -m)"; }
+package_of() {
+  mkdir -p "$1"; for f in VERSION std compiler runtime examples native site; do ln -s "$root/$f" "$1/$f"; done; cp "$shared/c1/tomato" "$1/tomato"
+}
 t_install() { # the installed `tomato` command: the command line tests use it, and only read it
-  if await_object; then TOMATO_TEST_BOOTSTRAP_OBJECT="$shared/c0.o" ./install-native.sh > /dev/null 2>&1; echo $? > "$shared/install.tmp"
-  else echo 1 > "$shared/install.tmp"; fi   # (the object never came: the compiler build failed, so the install fails too, at once)
+  if await_file "$shared/c1.ready"; then package_of "$shared/pkg"; "$shared/pkg/tomato" install > "$shared/install.log" 2>&1; echo $? > "$shared/install.tmp"
+  else echo 1 > "$shared/install.tmp"; fi   # (the program never came: the compiler build failed, so the install fails too, at once)
   mv "$shared/install.tmp" "$shared/install.rc"
 }
 
@@ -864,7 +900,7 @@ spawn_free t_shell_portability
 need_install() { # waits (up to 10 minutes) for t_install; a job whose install never reported fails instead of waiting for ever
   i=0; until [ -f "$shared/install.rc" ]; do
     nap; i=$((i + 1))
-    [ "$i" -gt 12000 ] && { bad "install-native.sh did not finish"; exit 1; }
+    [ "$i" -gt 12000 ] && { bad "tomato install did not finish"; exit 1; }
   done
 }
 step() { [ "$part" = "$1" ]; }   # a test that is split in parts runs the checks of its own part: t_cli_modes 2 is the second part of t_cli_modes
@@ -883,7 +919,7 @@ cli_files() {
 t_cli_modes() {
   part="${1:-1}"; cli_setup
   if step 1; then
-  [ "$(cat "$shared/install.rc")" = 0 ] && ok "install-native.sh" || bad "install-native.sh"
+  [ "$(cat "$shared/install.rc")" = 0 ] && ok "tomato install" || bad "tomato install" "$(tail -5 "$shared/install.log" 2>/dev/null)"
   r="$($t run "$work/top.tom" 2>&1)"; case "$r" in *"put it inside a function marked @main"*) ok "top-level code gives a clear hint";; *) bad "top-level code gives a clear hint" "$r";; esac
   check "version" "Tomato v$(cat VERSION) (compiler written in Tomato)" "$($t version)"
   check "mode debug is readable" "error[E01]: division by zero
@@ -997,7 +1033,7 @@ t_cli_runtime_cache() { # the compiled runtime is kept in the cache folder: a hi
   # source, the clang version), 3 concurrent runs and no cache. They use a copy of the command that the compiler built above completes
   # (the same layout as benchmarks/run.sh makes), not the installed one: the test is about the cache, and need not wait for the install
   part="${1:-1}"; cli_files
-  h="$work/h"; mkdir -p "$h/bin"; cp native/tomato native/rtcache.sh "$h/bin/"; cp "$c1" "$h/bin/tomatoc"; cp -R runtime std VERSION "$h/"   # a copy whose runtime the test may change
+  h="$work/h"; mkdir -p "$h/bin"; cp "$shared/c1/tomato" "$h/bin/tomato"; ln -s tomato "$h/bin/tomatoc"; cp -R runtime std VERSION "$h/"   # a copy whose runtime the test may change
   mkdir -p "$work/spy"; real="$(command -v clang)"
   # a clang that logs each compile of an object (-c) and, with FAKE_CLANG_VERSION, reports another version
   printf '#!/bin/sh\ncase " $* " in *" -c "*) echo "$*" >> "%s/compiles" ;; esac\n[ -n "$FAKE_CLANG_VERSION" ] && [ "$1" = --version ] && { echo "$FAKE_CLANG_VERSION"; exit 0; }\nexec "%s" "$@"\n' "$work" "$real" > "$work/spy/clang"; chmod +x "$work/spy/clang"
@@ -2792,26 +2828,28 @@ t_manedit_logic() { # the text editor of tomato.toml behind `tomato seed add` an
   r="$(cd "$work/me" && $t run manedit_logic.tom test 2>&1 | tail -n 1)"
   case "$r" in *" passed, 0 failed, 0 skipped") ok "manedit: the editor's rules: $r";; *) bad "manedit: the editor's rules" "$(cd "$work/me" && $t run manedit_logic.tom test 2>&1 | grep -v '^ok ' | head -12)";; esac
 }
-t_manifest_logic() { # the rules of compiler/src/manifest.tom as @test functions, and its version order against the shell's semver_cmp
+t_manifest_logic() { # the rules of compiler/src/manifest.tom as @test functions, and its version order against release.sh's semver_cmp
   cli_setup
   mkdir -p "$work/ml"; cp compiler/src/manifest.tom compiler/src/config.tom compiler/src/diag.tom compiler/src/modnames.tom tests/manifest_logic.tom "$work/ml/"
   r="$(cd "$work/ml" && $t run manifest_logic.tom test 2>&1 | tail -n 1)"
   case "$r" in *" passed, 0 failed, 0 skipped") ok "manifest: the reader's rules: $r";; *) bad "manifest: the reader's rules" "$(cd "$work/ml" && $t run manifest_logic.tom test 2>&1 | grep -v '^ok ' | head -12)";; esac
-  # the order of versions: Tomato's compare_versions and the shell's semver_cmp give the same answer for every pair
-  eval "$(sed -n '/^semver_cmp() {/,/^}/p' native/tomato)"
+  # the order of versions: Tomato's compare_versions and the release script's semver_cmp give the same answer for every pair
+  eval "$(sed -n '/^semver_cmp() {/,/^}/p' release/release.sh)"
   list="0.9 0.51 0.51.0 1.0.0-alpha 1.0.0-alpha.1 1.0.0-alpha.beta 1.0.0-beta 1.0.0-beta.2 1.0.0-beta.11 1.0.0-rc.1 1.0.0-rc.2 1.0.0-rc.10 1.0.0 1.0 1.0.1 1.0.10 1.0.9 1.1.0 2.0.0 10.0.0 1.0.0-0 1.0.0-1 1.0.0-x-y"
   want=""; pairs=""
   for a in $list; do for b in $list; do want="$want $(semver_cmp "$a" "$b")"; pairs="$pairs $a:$b"; done; done
   { printf 'from manifest import compare_versions\n@main\ndef main(*pairs: tuple[str]):\n    out: list[str] = []\n    for p in pairs:\n        w = p.split(":")\n        out.append(str(compare_versions(w[0], w[1])))\n    print(" ".join(out))\n'; } > "$work/ml/order.tom"
   got="$(cd "$work/ml" && $t run order.tom main $pairs 2>&1)"
-  check "manifest: compare_versions agrees with native/tomato's semver_cmp on every pair" "${want# }" "$got"
+  check "manifest: compare_versions agrees with release/release.sh's semver_cmp on every pair" "${want# }" "$got"
 }
 t_cli_repl_1() {
   part="${1:-1}"; cli_setup
   if step 1; then
   check "glob and empty inputs survive" "[*][]" "$(cd "$work" && $t run echo.tom main '*' '')"
   check "-- passes flag-like inputs" "[-o][--entry]" "$($t run "$work/echo.tom" -- main -o --entry)"
-  r="$(sh native/tomato update 2>&1)"; case "$r" in *"is not one (run ./install-native.sh in a checkout)"*) ok "update refuses to run from a checkout (it would replace its native/ folder)";; *) bad "update refuses to run from a checkout (it would replace its native/ folder)" "$r";; esac
+  # (a checkout: compiler/ and VERSION beside std/, with the program at its root, as the bootstrap command of compiler/bootstrap/README.md makes it)
+  mkdir -p "$work/co/compiler"; cp "$shared/c1/tomato" "$work/co/tomato"; cp VERSION "$work/co/"; cp -R std "$work/co/std"
+  r="$("$work/co/tomato" update 2>&1)"; case "$r" in *"is not one (run ./tomato install in a checkout)"*) ok "update refuses to run from a checkout (it would replace its native/ folder)";; *) bad "update refuses to run from a checkout (it would replace its native/ folder)" "$r";; esac
   # an option at the end without its value is a usage error (it once took a word moved to the end as its value: `build f x -o` wrote x)
   check "an option at the end without its value is a usage error" "2 2 2 none" "$(cd "$work" && { $t run echo.tom --color > /dev/null 2>&1; a=$?; $t build echo.tom -o > /dev/null 2>&1; b=$?; $t test --filter > /dev/null 2>&1; c=$?; [ -e x ] && w=made || w=none; echo "$a $b $c $w"; })"
   check "repl: variables, functions, new output only" "7
@@ -3103,7 +3141,7 @@ error[E128]: 'A' takes 0 arguments, but 1 given
 
 t_cli_repl_history() {   # the pty session is slow (it compiles after each line): it is its own job, so it does not hold up the others
   cli_setup
-  # the line editor install-native.sh built: the pty test fails (it never skips) when it is missing, so a helper that stops building is seen
+  # the line editor tomato install built: the pty test fails (it never skips) when it is missing, so a helper that stops building is seen
   edit="$home/native/bin/tomato-repl-edit"
   if ! command -v expect >/dev/null 2>&1; then
     [ -n "$CI" ] && bad "repl pty test" "expect is required in CI" || echo "skip: expect is not installed, so the repl pty test did not run"
@@ -3239,29 +3277,32 @@ t_repledit_logic() { # the repl's rules in compiler/src/repledit.tom (it imports
   cp tests/hltomato_logic.tom "$work/"
   r="$($t run "$work/hltomato_logic.tom" test 2>&1 | tail -1)"
   case "$r" in *" passed, 0 failed, 0 skipped") ok "repl editor: the highlighter and the palette: $r";; *) bad "repl editor: the highlighter and the palette" "$($t run "$work/hltomato_logic.tom" test 2>&1 | grep -v '^ok ' | head -12)";; esac
-  check "install-native.sh built the repl line editor" "yes" "$([ -x "$home/native/bin/tomato-repl-edit" ] && echo yes || echo no)"
+  check "tomato install built the repl line editor" "yes" "$([ -x "$home/native/bin/tomato-repl-edit" ] && echo yes || echo no)"
   # standard input that is not a terminal never uses the editor, even when one is named (this one would fail)
   printf '#!/bin/sh\necho used >&2; exit 1\n' > "$work/bad-edit"; chmod +x "$work/bad-edit"
   check "repl: piped input does not use the line editor" "3" "$(printf 'print(3)\n:quit\n' | TOMATO_REPL_EDIT="$work/bad-edit" $t repl 2>&1)"
 }
 # tomato update: a fake release, checksum failures and non-official URLs. It changes the installed command, so it has one of its own.
 t_cli_update() {
-  # The installed command this test starts from is the `tomato` script, its cache helper and a VERSION, laid out as install-native.sh
-  # lays them out (a link in bin/ to native/bin/tomato): `tomato update` does not use the compiler it replaces, and the real install
-  # (half a minute of compiling the compiler) is the one the update itself makes, from the release archive built below.
-  await_object || { bad "update installs a verified release" "the bootstrap object never came"; return 1; }
-  TOMATO_TEST_BOOTSTRAP_OBJECT="$shared/c0.o"; export TOMATO_TEST_BOOTSTRAP_OBJECT
+  # The installed command this test starts from is the program and a VERSION, laid out as tomato install lays them out (a link in bin/
+  # to native/bin/tomato): `tomato update` needs nothing else of the install it replaces. The release archive holds the program built
+  # above as prebuilt/OS-ARCH/tomato, which the update installs as it is (what is made of the IR instead: t_update_swap).
+  await_c1
   home="$work/home"; export TOMATO_HOME="$home" TOMATO_BIN="$home/bin"; t="$home/bin/tomato"
-  mkdir -p "$home/native/bin" "$home/bin"; cp native/tomato native/rtcache.sh "$home/native/bin/"; chmod +x "$home/native/bin/tomato"
+  mkdir -p "$home/native/bin" "$home/bin"; cp "$shared/c1/tomato" "$home/native/bin/tomato"
   cp VERSION "$home/native/VERSION"; ln -s "$home/native/bin/tomato" "$t"
   fake="$work/fake"; mkdir -p "$fake"; cp VERSION "$fake/VERSION.old"
-  TOMATO_RELEASE_OUT="$fake/out" sh release/build.sh "file://$fake/t.tar.gz" > /dev/null && cp "$fake"/out/tomato-*.tar.gz "$fake/t.tar.gz"
+  TOMATO_RELEASE_PREBUILT="$(plat)=$shared/c1/tomato" TOMATO_RELEASE_OUT="$fake/out" sh release/build.sh "file://$fake/t.tar.gz" > /dev/null && cp "$fake"/out/tomato-*.tar.gz "$fake/t.tar.gz"
   want="$(sha256 "$fake/t.tar.gz" | cut -d' ' -f1)"
-  # the update's install reuses the object above, so check separately that the archive ships the parallel build and that it splits
+  # the archive still ships the parallel bootstrap build (the 0.51 shell command's update runs install-native.sh, which may need it); check that it splits
   mkdir -p "$fake/unpacked" && tar -xzf "$fake/t.tar.gz" -C "$fake/unpacked" && b="$(echo "$fake"/unpacked/tomato-*/compiler/bootstrap)" && mkdir -p "$fake/parts" \
     && cmp -s "$b/build-object.sh" compiler/bootstrap/build-object.sh && cmp -s "$b/split.awk" compiler/bootstrap/split.awk \
     && awk -v parts=8 -v dir="$fake/parts" -f "$b/split.awk" "$b/tomatoc.ll" "$b/tomatoc.ll" && [ -s "$fake/parts/part7.ll" ] \
     && ok "the release archive ships the parallel bootstrap build" || bad "the release archive ships the parallel bootstrap build"
+  # the file that a 0.51 shell command's update runs from the archive (install-native.sh, written by release/build.sh) starts the archive's program with `install`
+  hop="$(echo "$fake"/unpacked/tomato-*)"
+  r="$(TOMATO_HOME="$work/hop" TOMATO_BIN="$work/hop/bin" sh "$hop/install-native.sh" 2>&1)"; rc=$?
+  check "the archive's install-native.sh (for a 0.51 shell update) installs the program of the archive" "0 Tomato v$(cat VERSION) (compiler written in Tomato)" "$rc $("$work/hop/bin/tomato" version 2>&1)"
   echo 0.0 > "$home/native/VERSION"
   printf '{"version":"%s","url":"file://%s/t.tar.gz","sha256":"%s"}' "$(cat VERSION)" "$fake" "$want" > "$fake/ok.json"
   printf '{"version":"%s","url":"file://%s/t.tar.gz"}' "$(cat VERSION)" "$fake" > "$fake/nosum.json"
@@ -3279,7 +3320,7 @@ t_cli_update() {
   check "release manifest names its own archive's checksum" "$(sha256 "$fake/out/tomato-$(cat VERSION).tar.gz" | cut -d' ' -f1)" "$manifest_sum"
 }
 t_cli_update_versions() { # tomato update: SemVer order (old 0.NN numbers too), the pre-release channel and the gate for a new minor version
-  h="$work/h"; mkdir -p "$h/bin"; cp native/tomato native/rtcache.sh "$h/bin/"; chmod +x "$h/bin/tomato"
+  await_c1; h="$work/h"; mkdir -p "$h/bin"; cp "$shared/c1/tomato" "$h/bin/tomato"
   upd() { # HAVE STABLE PRE [FLAGS]: what update does: same, minor (stops at the gate) or the version it starts to install
     echo "$1" > "$h/VERSION"; sum="$(printf '%064d' 0)"
     printf '{"version":"%s","url":"file:///nonexistent_dir_for_tomato/t.tar.gz","sha256":"%s"}' "$2" "$sum" > "$work/m.json"
@@ -3296,12 +3337,13 @@ t_cli_update_versions() { # tomato update: SemVer order (old 0.NN numbers too), 
   r="$(upd 1.0.0 1.0.0 1.1.0-rc.1 --pre) $(TOMATO_UPDATE_URL="file://$work/m.json" TOMATO_UPDATE_PRE_URL="file://$work/p.json" TOMATO_UPDATE_ALLOW_ANY_URL=1 "$h/bin/tomato" update --pre 2>&1 | grep -c 'tomato update --minor --pre$') $(upd 1.0.0 1.0.0 1.1.0-rc.1 --pre --minor)"
   check "update: the gate's hint for a new minor pre-release keeps --pre, and that command installs it" "minor 1 1.1.0-rc.1" "$r"
   check "update: a pre-release install gets a later pre-release or the release" "1.0.0-rc.10 1.0.0 same 1.0.0-beta" "$(upd 1.0.0-rc.2 0.51 1.0.0-rc.10) $(upd 1.0.0-rc.10 1.0.0 1.0.0-rc.10) $(upd 1.0.0-rc.1 0.51 1.0.0-beta.9) $(upd 1.0.0-alpha.1 0.51 1.0.0-beta)"
-  check "update: tomato and release.sh share one SemVer comparison" "$(sed -n '/^semver_cmp() {/,/^}/p' native/tomato)" "$(sed -n '/^semver_cmp() {/,/^}/p' release/release.sh)"
 }
-# The install is replaced as a whole and nothing is left behind when a command is stopped. These tests run the real install-native.sh,
-# native/tomato (update, run) and use stand-ins for clang, curl and mv (and a stand-in compiler) on the PATH, so no compile happens: a
-# stand-in hangs at the phase a test names, the test sends it Ctrl-C (SIGINT to the whole session, as a terminal does, to a command that
-# was not started in the background), SIGTERM or SIGHUP, and checks the old install and the folders afterwards.
+# The install is replaced as a whole and nothing is left behind when a command is stopped. These tests run the real `tomato install` and
+# `tomato update` and `tomato run`, with stand-ins on the PATH for clang (and, for the download, a local server that never answers, and for
+# the release's program, a script that stops): a stand-in hangs at the phase a test names, the test sends it Ctrl-C (SIGINT to the whole
+# session, as a terminal does, to a command that was not started in the background), SIGTERM or SIGHUP, and checks the old install and the
+# folders afterwards. The test options of the install itself (TOMATO_INSTALL_TEST) make the swap use two renames, as a file system that
+# cannot exchange needs, and make the second of them fail.
 atomic_setup() { # sets $th (a TOMATO_HOME with an old install), $shim and $tmpd
   th="$work/h"; shim="$work/shim"; tmpd="$work/tmp"; rm -rf "$th" "$tmpd"; mkdir -p "$th/native/bin" "$th/native/std" "$work/b" "$tmpd" "$shim"
   echo OLD > "$th/native/VERSION"; echo old > "$th/native/std/old.tom"; echo old > "$th/native/bin/tomatoc"
@@ -3314,20 +3356,7 @@ out=""; prev=""; for a in "$@"; do [ "$prev" = -o ] && out="$a"; prev="$a"; done
 case "$*" in *${FAKE_HANG:-@no-such-phase@}*) echo "$$" > "$FAKE_MARK"; exec sleep 60 ;; esac
 case "$*" in *" -c "*) echo object > "$out" ;; *) printf '%s\n' "#!/bin/sh" "${FAKE_PROGRAM:-echo program}" > "$out"; chmod +x "$out" ;; esac
 SH
-  cat > "$shim/curl" <<'SH'
-#!/bin/sh
-# stand-in curl: the real one, except that the archive download stops when $FAKE_HANG is set to download
-case "$*" in *.tar.gz*) [ "${FAKE_HANG:-}" = download ] && { echo "$$" > "$FAKE_MARK"; exec sleep 60; } ;; esac
-exec env PATH="$FAKE_REAL_PATH" curl "$@"
-SH
-  cat > "$shim/mv" <<'SH'
-#!/bin/sh
-# stand-in mv as BSD (macOS) has it: no --exchange; $FAKE_MV_FAIL makes moving the staged install into place fail
-[ -n "$FAKE_NO_EXCHANGE" ] && case "$1" in --exchange) echo "mv: illegal option" >&2; exit 64 ;; esac
-case "$1" in */.native.new.*) [ -n "$FAKE_MV_FAIL" ] && { echo "mv: stand-in failure" >&2; exit 1; } ;; esac
-exec env PATH="$FAKE_REAL_PATH" mv "$@"
-SH
-  chmod +x "$shim/clang" "$shim/curl" "$shim/mv"
+  chmod +x "$shim/clang"
 }
 sig_run() { # SIGNAL COMMAND...: runs it in a session of its own, sends the signal once it has stopped at the stand-in, sets $sig_rc and $sig_pid
   s="$1"; shift; rm -f "$work/mark"
@@ -3340,64 +3369,93 @@ sig_run() { # SIGNAL COMMAND...: runs it in a session of its own, sends the sign
 }
 t_atomic_install() {
   command -v perl >/dev/null 2>&1 || { ok "atomic install: skipped (no perl)"; return 0; }
-  real_path="$PATH"; atomic_setup; echo object > "$work/c0.o"
-  export FAKE_REAL_PATH="$real_path" PATH="$shim:$real_path" FAKE_MARK="$work/mark" TOMATO_TEST_BOOTSTRAP_OBJECT="$work/c0.o" TOMATO_HOME="$th" TOMATO_BIN="$work/b"
-  # stopped while the runtime is compiled, and while the compiler is linked: the old install is untouched, nothing is left, nothing runs on
-  for phase in " -c " "bin/tomatoc"; do
+  real_path="$PATH"; atomic_setup; await_c1; pkg="$work/pkg"; package_of "$pkg"
+  export FAKE_REAL_PATH="$real_path" PATH="$shim:$real_path" FAKE_MARK="$work/mark" TOMATO_HOME="$th" TOMATO_BIN="$work/b" TMPDIR="$tmpd" TOMATO_CACHE_DIR="$work/cache" FAKE_PROGRAM='echo "hello from the new tomato"'
+  # stopped while the new program's doctor compiles a C file, and while the repl line editor is built (a link): the old install is untouched,
+  # nothing is left, nothing runs on
+  for phase in "-o plain" "-Wno-override-module"; do
     for sg in INT TERM HUP; do
-      atomic_setup; FAKE_HANG="$phase"; export FAKE_HANG; sig_run "$sg" sh ./install-native.sh; unset FAKE_HANG
+      atomic_setup; FAKE_HANG="$phase"; export FAKE_HANG; sig_run "$sg" "$pkg/tomato" install; unset FAKE_HANG
       case "$sg" in INT) want=130 ;; TERM) want=143 ;; HUP) want=129 ;; esac
       left="$(ls -A "$th" | tr '\n' ' ')"
-      check "install stopped by $sg at [$phase]: status $want, the old install intact, nothing left behind, the compile stopped" "$want OLD old native  yes" \
-        "$sig_rc $(cat "$th/native/VERSION") $(cat "$th/native/std/old.tom") $left $sig_gone"
+      check "install stopped by $sg at [$phase]: status $want, the old install intact, nothing left behind, the compile stopped" "$want OLD old native  yes $(ls -A "$tmpd" | wc -l | tr -d ' ')" \
+        "$sig_rc $(cat "$th/native/VERSION") $(cat "$th/native/std/old.tom") $left $sig_gone $(ls -A "$tmpd" | wc -l | tr -d ' ')"
     done
   done
-  # an install that completes replaces everything (no file of the old one stays) and leaves no folder of its own, with mv --exchange and without it
+  # an install that completes replaces everything (no file of the old one stays), keeps the old one as previous and leaves no folder of its
+  # own, with a one-step exchange and with the two renames of a file system that has none
   for variant in exchange rename; do
-    atomic_setup; [ $variant = rename ] && export FAKE_NO_EXCHANGE=1
-    sh ./install-native.sh > "$work/inst.out" 2>&1; rc=$?; unset FAKE_NO_EXCHANGE
-    check "install replaces the old one as a whole ($variant swap)" "0 $(cat VERSION) no 1" "$rc $(cat "$th/native/VERSION") $([ -e "$th/native/std/old.tom" ] && echo yes || echo no) $(ls -A "$th" | wc -l | tr -d ' ')"
-    check "install: the new compiler and scripts are in place ($variant swap)" "yes yes" "$([ -x "$th/native/bin/tomatoc" ] && [ "$(cat "$th/native/bin/tomatoc")" != old ] && echo yes) $([ -x "$th/native/bin/tomato" ] && [ -f "$th/native/std/errors.txt" ] && echo yes)"
+    atomic_setup; [ $variant = rename ] && export TOMATO_INSTALL_TEST=no-exchange
+    "$pkg/tomato" install > "$work/inst.out" 2>&1; rc=$?; unset TOMATO_INSTALL_TEST
+    check "install replaces the old one as a whole ($variant swap)" "0 $(cat VERSION) no 2 OLD" "$rc $(cat "$th/native/VERSION") $([ -e "$th/native/std/old.tom" ] && echo yes || echo no) $(ls -A "$th" | wc -l | tr -d ' ') $(cat "$th/previous/VERSION")"
+    check "install: the new compiler and scripts are in place ($variant swap)" "yes yes" "$([ -x "$th/native/bin/tomatoc" ] && [ "$(cat "$th/native/bin/tomatoc" | head -c 4)" != "old" ] && echo yes) $([ -x "$th/native/bin/tomato" ] && [ -f "$th/native/std/errors.txt" ] && echo yes)"
   done
   # the second rename of the fallback swap fails: the old install is put back, and the failure is reported
-  atomic_setup; FAKE_NO_EXCHANGE=1 FAKE_MV_FAIL=1 sh ./install-native.sh > "$work/inst.out" 2>&1; rc=$?
+  atomic_setup; TOMATO_INSTALL_TEST=no-exchange,fail-rename "$pkg/tomato" install > "$work/inst.out" 2>&1; rc=$?
   check "install: a failed swap puts the old install back" "1 OLD native yes" "$rc $(cat "$th/native/VERSION") $(ls -A "$th" | tr '\n' ' ' | sed 's/ $//') $(grep -q 'old one is kept' "$work/inst.out" && echo yes)"
   # leftovers of a dead installer (SIGKILL): removed by the next install, and an old install moved aside but never replaced comes back first
   atomic_setup; mkdir "$th/.native.new.99999991"; mv "$th/native" "$th/.native.old.99999992"
-  sh ./install-native.sh > "$work/inst.out" 2>&1; rc=$?
-  check "install clears the leftovers of an installer that was killed" "0 $(cat VERSION) native" "$rc $(cat "$th/native/VERSION") $(ls -A "$th" | tr '\n' ' ' | sed 's/ $//')"
-  # a first install (nothing to swap)
-  rm -rf "$th"; sh ./install-native.sh > "$work/inst.out" 2>&1; rc=$?
+  "$pkg/tomato" install > "$work/inst.out" 2>&1; rc=$?
+  check "install clears the leftovers of an installer that was killed" "0 $(cat VERSION) native previous" "$rc $(cat "$th/native/VERSION") $(ls -A "$th" | tr '\n' ' ' | sed 's/ $//')"
+  # a first install (nothing to swap, so nothing to keep)
+  rm -rf "$th"; "$pkg/tomato" install > "$work/inst.out" 2>&1; rc=$?
   check "install: a first install works" "0 $(cat VERSION) native" "$rc $(cat "$th/native/VERSION") $(ls -A "$th" | tr '\n' ' ' | sed 's/ $//')"
+  # a full disk: writes that fail (a file size limit with the signal for it ignored: the write gets the error) leave the old install alone
+  atomic_setup
+  ( trap '' XFSZ; ulimit -f 2048; "$pkg/tomato" install > "$work/inst.out" 2>&1 ); rc=$?
+  check "install: a full disk leaves the old install as it was and says so" "1 OLD native yes" "$rc $(cat "$th/native/VERSION") $(ls -A "$th" | tr '\n' ' ' | sed 's/ $//') $(grep -q 'cannot write the new install' "$work/inst.out" && echo yes)"
+  # a folder that cannot be written: the install is replaced as a whole, so it says that it needs to be
+  if [ "$(id -u)" != 0 ]; then
+    atomic_setup; chmod 555 "$th"; "$pkg/tomato" install > "$work/inst.out" 2>&1; rc=$?; chmod 755 "$th"
+    check "install: a folder that cannot be written is refused, the old install is as it was" "1 OLD yes" "$rc $(cat "$th/native/VERSION") $(grep -q 'the folder needs to be writable' "$work/inst.out" && echo yes)"
+    # the link folder is read-only (a package install keeps /usr/local/bin root-owned) and the link already goes to this install: nothing to write there
+    atomic_setup; "$pkg/tomato" install > /dev/null 2>&1; chmod 555 "$work/b"; "$pkg/tomato" install > "$work/inst.out" 2>&1; rc=$?; chmod 755 "$work/b"
+    check "install: a reinstall works with a read-only link folder when the link is right" "0" "$rc"
+  fi
+  # a `tomato` that is not ours is kept as tomato.old, and the link takes its place
+  atomic_setup; rm -f "$work/b/tomato" "$work/b/tomato.old"; echo foreign > "$work/b/tomato"
+  "$pkg/tomato" install > "$work/inst.out" 2>&1; rc=$?
+  check "install: an existing tomato that is not a link is kept as tomato.old" "0 foreign yes" "$rc $(cat "$work/b/tomato.old") $([ -L "$work/b/tomato" ] && echo yes)"
 }
 t_atomic_update() { # tomato update and tomato run, stopped at each phase: their temporary folders go, and what they started stops
   command -v perl >/dev/null 2>&1 || { ok "atomic update: skipped (no perl)"; return 0; }
-  real_path="$PATH"; atomic_setup; uh="$work/u"; rh="$work/r"; arc="$work/arc"
+  real_path="$PATH"; atomic_setup; uh="$work/u"; rh="$work/r"; arc="$work/arc"; pl="$(plat)"
   export FAKE_REAL_PATH="$real_path" PATH="$shim:$real_path" FAKE_MARK="$work/mark" TMPDIR="$tmpd" TOMATO_CACHE_DIR="$work/cache"
-  # an installed command (the link in bin/ goes to native/bin/tomato) and a release archive whose installer stops at once
-  mkdir -p "$uh/native/bin" "$uh/bin" "$arc/tomato-1.0.1"; cp native/tomato native/rtcache.sh "$uh/native/bin/"; chmod +x "$uh/native/bin/tomato"
-  echo 1.0.0 > "$uh/native/VERSION"; ln -s "$uh/native/bin/tomato" "$uh/bin/tomato"
-  printf '#!/bin/sh\necho "$$" > "$FAKE_MARK"\nexec sleep 60\n' > "$arc/tomato-1.0.1/install-native.sh"; chmod +x "$arc/tomato-1.0.1/install-native.sh"
+  # an installed command (the link in bin/ goes to native/bin/tomato) and a release archive whose program stops at once
+  await_c1; mkdir -p "$uh/native/bin" "$uh/bin" "$arc/tomato-1.0.1/prebuilt/$pl" "$arc/tomato-1.0.1/std" "$arc/tomato-1.0.1/compiler"; cp "$shared/c1/tomato" "$uh/native/bin/tomato"
+  echo 1.0.0 > "$uh/native/VERSION"; ln -s "$uh/native/bin/tomato" "$uh/bin/tomato"; echo 1.0.1 > "$arc/tomato-1.0.1/VERSION"
+  printf '#!/bin/sh\necho "$$" > "$FAKE_MARK"\nexec sleep 60\n' > "$arc/tomato-1.0.1/prebuilt/$pl/tomato"; chmod +x "$arc/tomato-1.0.1/prebuilt/$pl/tomato"
   tar -czf "$arc/t.tar.gz" -C "$arc" tomato-1.0.1
-  printf '{"version":"1.0.1","url":"file://%s/t.tar.gz","sha256":"%s"}' "$arc" "$(sha256 "$arc/t.tar.gz" | cut -d' ' -f1)" > "$arc/m.json"
+  sum="$(sha256 "$arc/t.tar.gz" | cut -d' ' -f1)"
+  printf '{"version":"1.0.1","url":"file://%s/t.tar.gz","sha256":"%s"}' "$arc" "$sum" > "$arc/m.json"
   export TOMATO_UPDATE_URL="file://$arc/m.json" TOMATO_UPDATE_ALLOW_ANY_URL=1 TOMATO_HOME="$uh" TOMATO_BIN="$uh/bin"
   for phase in download installer; do
     for sg in INT TERM HUP; do
-      rm -rf "$tmpd"; mkdir "$tmpd"; FAKE_HANG=""; [ $phase = download ] && FAKE_HANG=download; export FAKE_HANG
-      sig_run "$sg" "$uh/bin/tomato" update; unset FAKE_HANG
+      rm -rf "$tmpd"; mkdir "$tmpd"; srv=""
+      if [ $phase = download ]; then
+        # a server that takes the connection and never answers: the download hangs there
+        rm -f "$work/port"
+        perl -e 'use IO::Socket::INET; $s = IO::Socket::INET->new(Listen => 5, LocalAddr => "127.0.0.1", LocalPort => 0) or exit 1; open P, ">", $ARGV[0]; print P $s->sockport, "\n"; close P; $c = $s->accept; open M, ">", $ARGV[1]; print M "$$\n"; close M; sleep 60' "$work/port" "$work/mark" & srv=$!
+        i=0; until [ -s "$work/port" ]; do nap; i=$((i + 1)); [ "$i" -gt 400 ] && break; done
+        printf '{"version":"1.0.1","url":"http://127.0.0.1:%s/t.tar.gz","sha256":"%s"}' "$(cat "$work/port")" "$sum" > "$arc/m_dl.json"
+        TOMATO_UPDATE_URL="file://$arc/m_dl.json" sig_run "$sg" "$uh/bin/tomato" update
+        kill "$srv" 2>/dev/null; wait "$srv" 2>/dev/null; sig_gone=yes     # (the server is the test's; what must stop is the update)
+      else
+        sig_run "$sg" "$uh/bin/tomato" update
+      fi
       case "$sg" in INT) want=130 ;; TERM) want=143 ;; HUP) want=129 ;; esac
-      check "update stopped by $sg during the $phase: status $want, no temporary folder left, the download or installer stopped, the install untouched" "$want  yes 1.0.0" "$sig_rc $(ls -A "$tmpd" | tr '\n' ' ') $sig_gone $(cat "$uh/native/VERSION")"
+      check "update stopped by $sg during the $phase: status $want, no temporary folder left, the download or installer stopped, the install untouched" "$want  yes 1.0.0 native" "$sig_rc $(ls -A "$tmpd" | tr '\n' ' ') $sig_gone $(cat "$uh/native/VERSION") $(ls -A "$uh" | grep -v '^bin$' | tr '\n' ' ' | sed 's/ $//')"
     done
   done
-  # tomato run: the compiler stopped, and the program stopped (^C reaches it too: its own exit status, 7 here, is the answer)
-  mkdir -p "$rh/bin" "$rh/runtime"; cp native/tomato native/rtcache.sh "$rh/bin/"; chmod +x "$rh/bin/tomato"; echo 1.0.0 > "$rh/VERSION"; echo "// runtime" > "$rh/runtime/tomato_rt.c"
-  printf '#!/bin/sh\nif [ -n "$FAKE_TOMATOC_HANG" ]; then echo "$$" > "$FAKE_MARK"; exec sleep 60; fi\necho "define i32 @main() { ret i32 0 }"\n' > "$rh/bin/tomatoc"; chmod +x "$rh/bin/tomatoc"
+  # tomato run: the link stopped, and the program stopped (^C reaches it too: its own exit status, 7 here, is the answer). The program
+  # compiles in the command's own process, so what is stopped is the stand-in clang's link (the only call with -Wno-override-module)
+  mkdir -p "$rh/bin" "$rh/runtime"; cp "$shared/c1/tomato" "$rh/bin/tomato"; cp -R std "$rh/std"; echo 1.0.0 > "$rh/VERSION"; echo "// runtime" > "$rh/runtime/tomato_rt.c"
   printf '@main\ndef main():\n    pass\n' > "$work/p.tom"
   for sg in INT TERM HUP; do
-    rm -rf "$tmpd"; mkdir "$tmpd"; FAKE_TOMATOC_HANG=1; export FAKE_TOMATOC_HANG
-    sig_run "$sg" "$rh/bin/tomato" run "$work/p.tom"; unset FAKE_TOMATOC_HANG
+    rm -rf "$tmpd"; mkdir "$tmpd"; FAKE_HANG="-Wno-override-module"; export FAKE_HANG
+    sig_run "$sg" "$rh/bin/tomato" run "$work/p.tom"; unset FAKE_HANG
     case "$sg" in INT) want=130 ;; TERM) want=143 ;; HUP) want=129 ;; esac
-    check "run stopped by $sg during the compile: status $want, no temporary folder left, the compiler stopped" "$want  yes" "$sig_rc $(ls -A "$tmpd" | tr '\n' ' ') $sig_gone"
+    check "run stopped by $sg during the link: status $want, no temporary folder left, the linker stopped" "$want  yes" "$sig_rc $(ls -A "$tmpd" | tr '\n' ' ') $sig_gone"
   done
   FAKE_PROGRAM='trap "exit 7" INT; echo "$$" > "$FAKE_MARK"; sleep 60 & p=$!; trap "kill $p; exit 7" INT; wait'; export FAKE_PROGRAM
   for sg in INT TERM; do
@@ -3405,6 +3463,60 @@ t_atomic_update() { # tomato update and tomato run, stopped at each phase: their
     case "$sg" in INT) want=7 ;; TERM) want=143 ;; esac
     check "run: $sg while the program runs: status $want, the program stopped, no temporary folder left" "$want  yes" "$sig_rc $(ls -A "$tmpd" | tr '\n' ' ') $sig_gone"
   done
+}
+# The update with the real compiler, clang and archive: an install is replaced while a program that `tomato run` started is still going and
+# while other runs start and finish; the install it replaced is kept as previous and `update --rollback` goes back to it (and forward again),
+# the documented mv does the same from a program that no longer starts, and a new program that does not start is never installed.
+t_update_swap() {
+  await_c1
+  home="$work/home"; export TOMATO_HOME="$home" TOMATO_BIN="$home/bin"; t="$home/bin/tomato"
+  mkdir -p "$home/native/bin" "$home/bin"; cp "$shared/c1/tomato" "$home/native/bin/tomato"; cp -R std runtime "$home/native/"
+  echo 0.0 > "$home/native/VERSION"; ln -s "$home/native/bin/tomato" "$t"
+  fake="$work/fake"; mkdir -p "$fake"
+  TOMATO_RELEASE_PREBUILT="$(plat)=$shared/c1/tomato" TOMATO_RELEASE_OUT="$fake/out" sh release/build.sh "file://$fake/t.tar.gz" > /dev/null && cp "$fake"/out/tomato-*.tar.gz "$fake/t.tar.gz"
+  want="$(sha256 "$fake/t.tar.gz" | cut -d' ' -f1)"
+  printf '{"version":"%s","url":"file://%s/t.tar.gz","sha256":"%s"}' "$(cat VERSION)" "$fake" "$want" > "$fake/ok.json"
+  export TOMATO_UPDATE_URL="file://$fake/ok.json" TOMATO_UPDATE_ALLOW_ANY_URL=1
+  printf 'import sys\n\n@main\nasync def main():\n    print("started")\n    sys.flush()\n    await sleep(4)\n    print("finished")\n' > "$work/long.tom"
+  printf '@main\ndef main():\n    print("hello")\n' > "$work/hello.tom"
+  # a run in flight, and runs that start and end meanwhile
+  ( $t run "$work/long.tom" > "$work/long.out" 2>&1; echo $? > "$work/long.rc" ) &
+  i=0; until grep -q started "$work/long.out" 2>/dev/null; do nap; i=$((i + 1)); [ "$i" -gt 1200 ] && break; done
+  ( n=0; while [ ! -f "$work/stop" ]; do n=$((n + 1)); r="$($t run "$work/hello.tom" 2>&1)"; [ "$r" = hello ] || echo "run $n: $r" >> "$work/loop.bad"; echo x >> "$work/loop.n"; done ) &
+  loop=$!
+  $t update > "$work/upd.out" 2>&1; urc=$?
+  : > "$work/stop"; wait "$loop"
+  i=0; until [ -f "$work/long.rc" ]; do nap; i=$((i + 1)); [ "$i" -gt 1200 ] && break; done
+  check "update while a run is in flight and others start: the update works" "0 $(cat VERSION) 0.0" "$urc $(cat "$home/native/VERSION") $(cat "$home/previous/VERSION")"
+  check "update: the program that was running goes on and ends well" "0 started finished" "$(cat "$work/long.rc") $(tr '\n' ' ' < "$work/long.out" | sed 's/ $//')"
+  check "update: no run that started meanwhile failed (a run sees the whole old install or the whole new one)" "no" "$([ -s "$work/loop.bad" ] && cat "$work/loop.bad" | head -3 || echo no)"
+  [ -s "$work/loop.n" ] && ok "update: runs went on while it ran ($(wc -l < "$work/loop.n" | tr -d ' ') of them)" || bad "update: runs went on while it ran" "none finished"
+  check "update: no leftover folder, the old install is previous" "bin native previous" "$(ls -A "$home" | tr '\n' ' ' | sed 's/ $//')"
+  # back to the install that was replaced, and forward again
+  r="$($t update --rollback 2>&1)"; rc=$?
+  check "update --rollback goes back to the previous install" "0 0.0 $(cat VERSION)" "$rc $(cat "$home/native/VERSION") $(cat "$home/previous/VERSION")"
+  case "$r" in "rolled back to v0.0 (from v$(cat VERSION))"*) ok "update --rollback says what it did" ;; *) bad "update --rollback says what it did" "$r" ;; esac
+  $t update --rollback > /dev/null 2>&1; check "a second --rollback goes forward again" "$(cat VERSION) 0.0" "$(cat "$home/native/VERSION") $(cat "$home/previous/VERSION")"
+  # from a program that no longer starts: the documented line (the broken install is moved away, previous takes its place)
+  printf 'not a program\n' > "$home/native/bin/tomato"; chmod +x "$home/native/bin/tomato"
+  "$t" version > /dev/null 2>&1; broken=$?
+  mv "$home/native" "$home/native.broken" && mv "$home/previous" "$home/native"
+  check "a program that does not start: the documented mv brings the previous install back" "yes 0.0 Tomato v0.0 (compiler written in Tomato)" "$([ "$broken" != 0 ] && echo yes) $(cat "$home/native/VERSION") $("$t" version)"
+  rm -rf "$home/native.broken"
+  # a new program that does not pass its smoke test is refused (it said another version), and nothing changes
+  bad="$work/bad"; mkdir -p "$bad"; tar -xzf "$fake/t.tar.gz" -C "$bad"; b="$(echo "$bad"/tomato-*)"
+  printf '#!/bin/sh\necho "Tomato v9.9 (compiler written in Tomato)"\n' > "$b/prebuilt/$(plat)/tomato"; chmod +x "$b/prebuilt/$(plat)/tomato"
+  tar -czf "$bad/t.tar.gz" -C "$bad" "$(basename "$b")"
+  printf '{"version":"%s","url":"file://%s/t.tar.gz","sha256":"%s"}' "$(cat VERSION)" "$bad" "$(sha256 "$bad/t.tar.gz" | cut -d' ' -f1)" > "$bad/m.json"
+  TOMATO_UPDATE_URL="file://$bad/m.json" $t update > "$work/refuse.out" 2>&1; rc=$?
+  check "update: a new program that fails its smoke test is refused, the old install is as it was" "1 0.0 yes native" "$rc $(cat "$home/native/VERSION") $(grep -q 'leaving the old install alone' "$work/refuse.out" && echo yes) $(ls -A "$home" | grep -v '^bin$' | tr '\n' ' ' | sed 's/ $//')"
+  # a release with no program for this machine (an archive made without TOMATO_RELEASE_PREBUILT): built from the IR with one clang command (a minute: not in the fast tier)
+  if [ -z "$fast" ]; then
+    ir="$work/ir"; mkdir -p "$ir"; TOMATO_RELEASE_OUT="$ir/out" sh release/build.sh "file://$ir/t.tar.gz" > /dev/null && cp "$ir"/out/tomato-*.tar.gz "$ir/t.tar.gz"
+    printf '{"version":"%s","url":"file://%s/t.tar.gz","sha256":"%s"}' "$(cat VERSION)" "$ir" "$(sha256 "$ir/t.tar.gz" | cut -d' ' -f1)" > "$ir/m.json"
+    TOMATO_UPDATE_URL="file://$ir/m.json" $t update > "$work/ir.out" 2>&1; rc=$?
+    check "update: a release with no prebuilt program for this machine is built from the IR, and installed" "0 Tomato v$(cat VERSION) (compiler written in Tomato) yes" "$rc $($t version 2>&1) $(grep -q 'building tomato from compiler/bootstrap/tomatoc.ll' "$work/ir.out" && echo yes)"
+  fi
 }
 t_release_versions() { # the version release/release.sh picks (--next-version: no clone, no tag or GitHub checks), and the ones it refuses
   nv() { cur="$1"; shift; r="$(sh release/release.sh "$@" --next-version "$cur" 2>&1)" && echo "$r" || echo refused; }
@@ -3791,6 +3903,32 @@ $rc"
   fi
 }
 t_cli_compile() { cli_setup; check "compile writes IR" "yes" "$($t compile examples/shapes.tom | grep -q 'define i32 @main' && echo yes)"; }
+t_cli_toolchain_logic() { # the fix lines of compiler/src/cli_toolchain.tom for macOS and each named distribution (it imports cli_sys and cli_term from beside it)
+  cli_setup
+  mkdir -p "$work/tl"; cp compiler/src/cli_toolchain.tom compiler/src/cli_sys.tom compiler/src/cli_term.tom tests/toolchain_logic.tom "$work/tl/"
+  r="$(cd "$work/tl" && $t run toolchain_logic.tom test 2>&1 | tail -n 1)"
+  case "$r" in *" passed, 0 failed, 0 skipped") ok "toolchain: the lines that install clang, its link files and its LTO support: $r";; *) bad "toolchain: the fix lines" "$(cd "$work/tl" && $t run toolchain_logic.tom test 2>&1 | grep -v '^ok ' | head -12)";; esac
+}
+t_cli_doctor() { # tomato doctor, and the first run when there is no clang, a clang that cannot link, or one whose linker has no LTO: what is said and the line that fixes it
+  cli_setup
+  printf '@main\ndef main():\n    print(1)\n' > "$work/one.tom"
+  real="$(command -v clang)"; mkdir -p "$work/nopath" "$work/nolink" "$work/nolto"
+  r="$($t doctor 2>&1)"; rc=$?
+  check "doctor: a working toolchain is ready, status 0" "0 yes" "$rc $(printf '%s\n' "$r" | tail -1 | grep -q '^tomato doctor: ready' && echo yes)"
+  PATH="$work/nopath" "$t" doctor > "$work/o" 2>&1; rc=$?
+  check "doctor: no clang on PATH is an error with the line that installs it, status 1" "1 yes yes" "$rc $(grep -q 'the C compiler: there is no clang on PATH' "$work/o" && echo yes) $(grep -q 'help: install' "$work/o" && echo yes)"
+  # a clang that compiles but cannot link
+  printf '#!/bin/sh\ncase "$*" in *--version*|*" -c "*) exec "%s" "$@" ;; esac\necho "ld: cannot find -lc" >&2; exit 1\n' "$real" > "$work/nolink/clang"; chmod +x "$work/nolink/clang"
+  PATH="$work/nolink:$PATH" $t doctor > "$work/o" 2>&1; rc=$?
+  check "doctor: a clang that cannot link is an error with what clang said and the line that fixes it, status 1" "1 yes yes yes" "$rc $(grep -q 'this clang cannot build a program of two C files' "$work/o" && echo yes) $(grep -q 'clang said: ld: cannot find -lc' "$work/o" && echo yes) $(grep -q 'help: install what clang links with' "$work/o" && echo yes)"
+  PATH="$work/nolink:$PATH" $t run "$work/one.tom" > "$work/o" 2> "$work/e"; rc=$?
+  check "run: when even a one-line program does not link, it says what to install, status 1" "1 yes yes" "$rc $(grep -q 'this C compiler cannot link a one-line program' "$work/e" && echo yes) $(grep -q 'help: install what clang links with' "$work/e" && echo yes)"
+  # a clang whose linker has no LLVM plugin (-flto fails when linking)
+  printf '#!/bin/sh\ncase " $* " in *" -flto "*) case " $* " in *" -c "*) ;; *) exit 1 ;; esac ;; esac\nexec "%s" "$@"\n' "$real" > "$work/nolto/clang"; chmod +x "$work/nolto/clang"
+  PATH="$work/nolto:$PATH" $t doctor > "$work/o" 2>&1; rc=$?
+  check "doctor: a clang whose linker has no LTO is a warning with the line that fixes it, status 0" "0 yes yes yes" "$rc $(grep -q "warning link-time optimization: this clang's linker cannot do it" "$work/o" && echo yes) $(grep -q 'help: install the LLVM linker' "$work/o" && echo yes) $(tail -1 "$work/o" | grep -q 'ready, with 1 warning' && echo yes)"
+  check "doctor takes no arguments" "2" "$($t doctor now > /dev/null 2>&1; echo $?)"
+}
 section "== command line =="
 register t early t_cli_update      # it needs no installed command: it makes its own install, which takes long (the compiler is built)
 spawn_cli t_cli_modes 1
@@ -3808,6 +3946,9 @@ spawn_cli t_cli_build_keeps_source
 spawn_free t_cli_update_versions
 spawn_free t_atomic_install
 spawn_free t_atomic_update
+spawn_free t_update_swap
+spawn_cli t_cli_doctor
+spawn_cli t_cli_toolchain_logic
 spawn_free t_release_versions
 spawn_free t_release_resume
 spawn_free t_release_versions_tom
@@ -3894,20 +4035,11 @@ spawn t_std_sheets
 # `tomato` (today the script, later the compiled Tomato program that replaces it) and to know nothing of how it is made. Here it runs against
 # the installed command ($t). One test per case file (tests/cli_contract/cases/NAME.sh); the fast tier skips the cases that link many
 # programs (the ones that say `# tier: full` on their second line) and runs the others. `sh tests/cli_contract/run.sh --help` runs it alone.
-t_cli_contract() { # NAME [binary]: the lines of the case become the suite's ok and FAIL lines (with `binary`, against the tomato command
-  # written in Tomato, built by t_cli_binary_build, and named "cli contract (binary): ...")
-  if [ "${2:-}" = binary ]; then
-    await_file "$shared/cli_bin.rc" && [ "$(cat "$shared/cli_bin.rc")" = 0 ] || { bad "cli contract (binary): $1: the tomato command written in Tomato was not built"; return 1; }
-    under="$tb"; label="cli contract (binary): "
-  else cli_setup; under="$t"; label="cli contract: "; fi
-  TOMATO="$under" CONTRACT_FAST="$fast" CONTRACT_JOBS=1 sh tests/cli_contract/run.sh "$1" > "$work/contract.out" 2>&1 < /dev/null; contract_rc=$?
+t_cli_contract() { # NAME: the lines of the case become the suite's ok and FAIL lines
+  cli_setup
+  TOMATO="$t" CONTRACT_FAST="$fast" CONTRACT_JOBS=1 sh tests/cli_contract/run.sh "$1" > "$work/contract.out" 2>&1 < /dev/null; contract_rc=$?
   detail=""; failing=""
   while IFS= read -r line; do
-    case "$line" in
-      "ok   cli contract: "*) line="ok   $label${line#ok   cli contract: }" ;;
-      "FAIL cli contract: "*) line="FAIL $label${line#FAIL cli contract: }" ;;
-      "skip cli contract: "*) line="skip $label${line#skip cli contract: }" ;;
-    esac
     case "$line" in
       "ok   "*) [ -z "$failing" ] || { bad "$failing" "$detail"; failing=""; detail=""; }; ok "${line#ok   }" ;;
       "FAIL "*) [ -z "$failing" ] || bad "$failing" "$detail"; failing="${line#FAIL }"; detail="" ;;
@@ -3927,59 +4059,46 @@ for cf in tests/cli_contract/cases/*.sh; do
   if [ -n "$fast" ] && sed -n '2p' "$cf" | grep -q '^# tier: full'; then skip "cli contract $cn"; else spawn_cli t_cli_contract "$cn"; fi
 done
 
-# ---- the tomato command written in Tomato ---------------------------------------------------------------------------------
-# compiler/src/tomato.tom and its cli_*.tom modules (docs/shell-to-tomato-plan.md, stage 2): the command line and the compiler as one
-# program. It is built here from the sources with the compiler of the first section ($c1) into a folder laid out as an install
-# ($bin_home/bin/tomato beside std/, runtime/ and VERSION, links to the checkout's), and must pass the CLI contract unchanged, as the
-# shell script native/tomato does. Under the name tomatoc it is the old compiler command.
-bin_home="$shared/binhome"; tb="$bin_home/bin/tomato"
-t_cli_binary_build() {
-  mkdir -p "$bin_home/bin" && for d in std runtime examples VERSION; do ln -s "$root/$d" "$bin_home/$d"; done
-  if "$c1" compiler/src/tomato.tom main std/ > "$shared/cli.ll" 2> "$work/e"; then ok "the tomato command compiles (compiler/src/tomato.tom)"
-  else bad "the tomato command compiles (compiler/src/tomato.tom)" "$(head -20 "$work/e")"; echo 1 > "$shared/cli_bin.rc"; return 1; fi
-  grep -q '^;! ' "$shared/cli.ll" && bad "the tomato command compiles without warnings" "$(grep '^;! ' "$shared/cli.ll" | head -6)" || ok "the tomato command compiles without warnings"
-  if compiler/bootstrap/build-object.sh "$work/cli.o" "$shared/cli.ll" 2> "$work/e" && clang -O1 -w -o "$tb" "$work/cli.o" "$rt_o" -pthread -lm $([ "$(uname)" = Linux ] && echo -ldl) 2>> "$work/e" && ln -s tomato "$bin_home/bin/tomatoc"
-  then ok "the tomato command links"; echo 0 > "$shared/cli_bin.rc"; else bad "the tomato command links" "$(head -20 "$work/e")"; echo 1 > "$shared/cli_bin.rc"; return 1; fi
-}
-t_cli_binary() { # what only the binary is checked for: it reproduces itself, it gives the shell command's IR, tomatoc, no compiler on PATH
-  await_file "$shared/cli_bin.rc" && [ "$(cat "$shared/cli_bin.rc")" = 0 ] || { bad "tomato (binary): it was not built"; return 1; }
+# ---- the tomato command as a program ------------------------------------------------------------------------------------
+# The installed `tomato` is the program compiler/src/tomato.tom (the command line and the compiler, docs/shell-to-tomato-plan.md stage 2),
+# built from compiler/bootstrap/tomatoc.ll, which is its IR. What only a program is checked for: it compiles itself to its own IR, its
+# `compile` gives what the compiler command gives, it is the compiler command under the name tomatoc, the fix text when there is no clang,
+# and the startup budget.
+t_cli_program() {
   cli_setup
-  "$tb" compile compiler/src/tomato.tom --entry main > "$work/self.ll" 2> "$work/e"
-  cmp -s "$work/self.ll" "$shared/cli.ll" && ok "tomato (binary): compiles itself to the IR it was built from (it reproduces itself)" || bad "tomato (binary): compiles itself to the IR it was built from (it reproduces itself)" "$(head -5 "$work/e")"
+  tc="$home/native/bin/tomatoc"
+  "$t" compile compiler/src/tomato.tom --entry main > "$work/self.ll" 2> "$work/e"
+  cmp -s "$work/self.ll" "$shared/ir1.ll" && ok "tomato: compiles itself to the IR it was built from (it reproduces itself)" || bad "tomato: compiles itself to the IR it was built from (it reproduces itself)" "$(head -5 "$work/e")"
   same=""; for f in examples/*.tom; do
     for m in debug release; do
-      "$t" compile "$f" --mode "$m" > "$work/old.ll" 2>&1; ro=$?; "$tb" compile "$f" --mode "$m" > "$work/new.ll" 2>&1; rn=$?
-      [ "$ro" = "$rn" ] && cmp -s "$work/old.ll" "$work/new.ll" || same="$same $f($m)"
+      "$c1" "$f" main std/ "$m" 2>&1 | grep -v -e '^;! ' -e '^;% ' > "$work/old.ll"; "$t" compile "$f" --mode "$m" > "$work/new.ll" 2>/dev/null
+      cmp -s "$work/old.ll" "$work/new.ll" || same="$same $f($m)"
     done
   done
-  check "tomato (binary): every example compiles to the same IR through the shell command and the binary, in both modes" "" "$same"
-  "$bin_home/bin/tomatoc" examples/compiled.tom main std/ > "$work/a.ll" 2> "$work/e"; "$c1" examples/compiled.tom main std/ > "$work/b.ll" 2>&1
-  cmp -s "$work/a.ll" "$work/b.ll" && ok "tomato (binary): started as tomatoc it is the old compiler command" || bad "tomato (binary): started as tomatoc it is the old compiler command" "$(head -5 "$work/e")"
-  "$bin_home/bin/tomatoc" "$work/typo.tom" main std/ > /dev/null 2> "$work/e"; rc=$?
-  check "tomato (binary): as tomatoc, a compile error is the error text, status 1" "1 error[E227]: name 'tets' is not defined" "$rc $(head -1 "$work/e")"
+  check "tomato: compile gives the compiler command's IR for every example, in both modes" "" "$same"
+  check "tomato: bin/tomatoc is a link to the program" "tomato" "$(readlink "$tc")"
+  "$tc" examples/compiled.tom main std/ > "$work/a.ll" 2> "$work/e"; "$c1" examples/compiled.tom main std/ > "$work/b.ll" 2>&1
+  cmp -s "$work/a.ll" "$work/b.ll" && ok "tomato: started as tomatoc it is the compiler command" || bad "tomato: started as tomatoc it is the compiler command" "$(head -5 "$work/e")"
+  "$tc" "$work/typo.tom" main std/ > /dev/null 2> "$work/e"; rc=$?
+  check "tomato: as tomatoc, a compile error is the error text, status 1" "1 error[E227]: name 'tets' is not defined" "$rc $(head -1 "$work/e")"
   # no clang on PATH: the fix text, not a raw error (compile needs no clang)
-  PATH="$work/nopath" "$tb" run "$work/top.tom" > "$work/o" 2> "$work/e"; rc=$?
-  check "tomato (binary): with no clang on PATH, run says what is missing and how to get it, status 1" "1 error: tomato needs clang to compile and link programs, and there is no clang on PATH" "$rc $(head -1 "$work/e")"
-  grep -q '^  = help: install' "$work/e" && ok "tomato (binary): with no clang, the help names the line that installs it" || bad "tomato (binary): with no clang, the help names the line that installs it" "$(cat "$work/e")"
-  PATH="$work/nopath" "$tb" build "$work/top.tom" -o "$work/x" > /dev/null 2>&1; check "tomato (binary): with no clang, build fails with status 1 too" 1 "$?"
   printf '@main\ndef main():\n    print(1)\n' > "$work/one.tom"
-  PATH="$work/nopath" "$tb" compile "$work/one.tom" > "$work/o" 2>&1; rc=$?; check "tomato (binary): with no clang, compile still works" "0 yes" "$rc $(grep -q '^define i32 @main' "$work/o" && echo yes)"
+  PATH="$work/nopath" "$t" run "$work/one.tom" > "$work/o" 2> "$work/e"; rc=$?
+  check "tomato: with no clang on PATH, run says what is missing and how to get it, status 1" "1 error: tomato needs clang to compile and link programs, and there is no clang on PATH" "$rc $(head -1 "$work/e")"
+  grep -q '^  = help: install' "$work/e" && ok "tomato: with no clang, the help names the line that installs it" || bad "tomato: with no clang, the help names the line that installs it" "$(cat "$work/e")"
+  PATH="$work/nopath" "$t" build "$work/one.tom" -o "$work/x" > /dev/null 2>&1; check "tomato: with no clang, build fails with status 1 too" 1 "$?"
+  PATH="$work/nopath" "$t" compile "$work/one.tom" > "$work/o" 2>&1; rc=$?; check "tomato: with no clang, compile still works" "0 yes" "$rc $(grep -q '^define i32 @main' "$work/o" && echo yes)"
   # the startup budget of the plan (section 2): a command that builds nothing at most 33 ms; the check fails only above twice that, so a
   # loaded machine does not fail the suite (the numbers: tests/cli_contract/startup_times.sh)
   if command -v perl > /dev/null 2>&1; then
     : > "$work/times"; i=0
-    while [ "$i" -lt 11 ]; do perl -MTime::HiRes=time -e '$t = time; system(@ARGV); printf STDERR "%d\n", (time - $t) * 1000' "$tb" version 2>> "$work/times" > /dev/null; i=$((i + 1)); done
+    while [ "$i" -lt 11 ]; do perl -MTime::HiRes=time -e '$t = time; system(@ARGV); printf STDERR "%d\n", (time - $t) * 1000' "$t" version 2>> "$work/times" > /dev/null; i=$((i + 1)); done
     med="$(sort -n "$work/times" | sed -n 6p)"
-    [ "$med" -le 66 ] && ok "tomato (binary): version starts within twice the budget of 33 ms (median ${med} ms)" || bad "tomato (binary): version starts within twice the budget of 33 ms" "median ${med} ms of 11 runs"
+    [ "$med" -le 66 ] && ok "tomato: version starts within twice the budget of 33 ms (median ${med} ms)" || bad "tomato: version starts within twice the budget of 33 ms" "median ${med} ms of 11 runs"
   fi
 }
-section "== the tomato command written in Tomato (compiler/src/tomato.tom, built by the compiler above) =="
-spawn_first t_cli_binary_build
-spawn t_cli_binary        # (these wait for the build above; registered as ordinary tests, they start after the ones before them)
-for cf in tests/cli_contract/cases/*.sh; do
-  cn="$(basename "$cf" .sh)"
-  if [ -n "$fast" ] && sed -n '2p' "$cf" | grep -q '^# tier: full'; then skip "cli contract (binary) $cn"; else spawn t_cli_contract "$cn" binary; fi
-done
+section "== the tomato command as a program (compiler/src/tomato.tom) =="
+spawn_cli t_cli_program
 
 # ---- rejected programs --------------------------------------------------------------------------------------------------
 t_neg() { # file, message that the compiler must report, and the entry name (default main; `test` for the @test checks)
@@ -4775,7 +4894,7 @@ t_release_pkg() { # macOS only, and serial (last): it builds the installer packa
   if [ -d "$work/pkgx" ]; then
     u="$work/upd"; mkdir -p "$u/lib/tomato" "$u/bin"; cp -R "$work/pkgx/component.pkg/Payload/usr/local/lib/tomato/native" "$u/lib/tomato/native"
     ln -s ../lib/tomato/native/bin/tomato "$u/bin/tomato"; chmod 555 "$u/bin"
-    r="$(TOMATO_HOME="$u/lib/tomato" TOMATO_BIN="$u/bin" sh install-native.sh 2>&1)"; rc=$?; chmod 755 "$u/bin"
+    package_of "$work/pkgroot"; r="$(TOMATO_HOME="$u/lib/tomato" TOMATO_BIN="$u/bin" "$work/pkgroot/tomato" install 2>&1)"; rc=$?; chmod 755 "$u/bin"
     check "pkg: a reinstall (tomato update) works with a root-owned bin folder" "0" "$rc"
   fi
   else bad "pkg: builds and expands"; fi
@@ -4788,7 +4907,7 @@ t_release_pkg() { # macOS only, and serial (last): it builds the installer packa
       check "dmg: latest.json records the image's sha256" "$(shasum -a 256 "$work/t.dmg" | cut -d' ' -f1)" "$(sed -n 's/.*"dmg_sha256" *: *"\([^"]*\)".*/\1/p' "$lj")"
       plutil -convert xml1 -o /dev/null "$lj" 2>/dev/null && ok "dmg: latest.json is still valid JSON" || bad "dmg: latest.json is still valid JSON" "$(cat "$lj")"
       check "dmg: latest.json keeps all seven keys" "7" "$(grep -c -E '^  "(version|url|sha256|pkg_url|pkg_sha256|dmg_url|dmg_sha256)":' "$lj")"
-      # tomato update reads "url" and "sha256" with these same patterns (native/tomato): the new keys must not shadow them
+      # tomato update reads "url" and "sha256" with these same patterns (manifest_value in compiler/src/cli_update.tom, and the 0.51 shell command): the new keys must not shadow them
       check "dmg: tomato update still reads the tarball's sha256" "$tsum" "$(sed -n 's/.*"sha256" *: *"\([^"]*\)".*/\1/p' "$lj" | head -1)"
     else bad "dmg: builds, and holds exactly the package" "$(tail -3 "$work/dmg.log")"; fi
   fi

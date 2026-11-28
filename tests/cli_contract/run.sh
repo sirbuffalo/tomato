@@ -3,7 +3,7 @@
 #   sh tests/cli_contract/run.sh [-j N] [--fast] [--update] [--list] [CASE ...]
 # A CASE is a file of tests/cli_contract/cases (cases/init.sh is the case `init`); with none, every case runs. The cases are plain sh files
 # that start the command and check what a user sees (standard output, standard error, exit status, files written): they know nothing of how
-# the command is made, so the same suite must pass the shell script `native/tomato` today and the compiled Tomato program that replaces it
+# the command is made, so the same suite passed the shell script `native/tomato` (0.51) and passes the compiled Tomato program that replaced it
 # (docs/shell-to-tomato-plan.md, sections 6 and 12). The text it expects is in tests/cli_contract/golden/ and in the cases themselves.
 #   -j N      cases at a time (CONTRACT_JOBS, default 4); a case has a folder of its own and shares nothing with the others
 #   --fast    the fast tier: skips the cases that say `# tier: full` on their second line (the ones that build many programs or wait)

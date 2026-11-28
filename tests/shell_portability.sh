@@ -4,7 +4,7 @@
 # commands ("an: command not found"). Build the text in a variable before the line instead. Prints ok, or one line per place.
 cd "$(dirname "$0")/.." || exit 1
 bad=""
-for f in $(git ls-files | grep -E '(\.sh$|^native/tomato$|^release/)'); do
+for f in $(git ls-files | grep -E '(\.sh$|^release/)'); do
   [ -f "$f" ] || continue
   # the pattern is written in two halves so that this file does not match itself
   if tr '\n' ' ' < "$f" | grep -qE '[$]\([[:space:]]*'"case"'[[:space:]]'; then bad="$bad $f"; fi

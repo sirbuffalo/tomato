@@ -1,8 +1,8 @@
 ; Inline copies of the runtime's small-number and reference-count fast paths, for the link that `tomato run` and `tomato build` make in
-; debug mode (native/tomato). The runtime's own functions (the ALWAYS ones in tomato_rt.c: tomato_int_add_c, tomato_retain, ...) are
+; debug mode (compiler/src/cli_build.tom). The runtime's own functions (the ALWAYS ones in tomato_rt.c: tomato_int_add_c, tomato_retain, ...) are
 ; compiled apart from the program, so a plain link makes a call for every integer operation; the debug link used to avoid that with
 ; link-time optimisation, which costs about a second per build and, with clang 21 on Linux at -O1, inlined nothing anyway. Instead
-; native/tomato puts this file in front of the program IR, and renames the program's calls to tomato_X into calls to tomato_inl_X (the
+; tomato run and build put this file in front of the program IR, and renames the program's calls to tomato_X into calls to tomato_inl_X (the
 ; ones defined here), so clang's ordinary -O1 inlines them. Nothing else is linked in: whatever a fast path does not handle (a big
 ; number, an overflow) calls the real tomato_X, which repeats the test and takes the slow path, so a copy here can only go wrong on
 ; the cases it claims to decide itself.

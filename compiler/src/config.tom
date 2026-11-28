@@ -1,5 +1,5 @@
 # The configuration the compiler reads when it builds a program (D77g): the [limits] table of a project's tomato.toml and of the
-# user's config.toml, both TOML (std/toml.tom). The `tomato` command finds the two files (native/tomato) and gives their paths to
+# user's config.toml, both TOML (std/toml.tom). The `tomato` command finds the two files (cli_config.tom) and gives their paths to
 # the compiler; nothing here looks for a file itself, so the compiler's own build and the website (which has no files) see only
 # the built-in defaults. The limits are written into the program (compiler.tom, entry_wrapper), so a built program reads no
 # configuration file when it runs.

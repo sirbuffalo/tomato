@@ -1,5 +1,5 @@
 # The manifest, tomato.toml (docs/package-registry-design.md sections 2 and 13; decisions D92a, D92c and D94b): the one file that says what a
-# folder is and how it builds. The `tomato` command finds it (native/tomato: the first tomato.toml at or above the program's folder)
+# folder is and how it builds. The `tomato` command finds it (cli_config.tom: the first tomato.toml at or above the program's folder)
 # and gives its path to the compiler, which reads it here with std/toml. Tables:
 #
 #   [project]  name, version, tomato                 a program that uses seeds        (a folder has [project] or [seed], never both)
@@ -207,7 +207,7 @@ def core_part(nums: list[str], i: int) -> int:
         return int(nums[i])
     return 0
 
-# SemVer 2.0 precedence, as `semver_cmp` of native/tomato (tests/run.sh checks the two agree): -1, 0 or 1. A missing part is 0, a
+# SemVer 2.0 precedence, as `semver_cmp` of release/release.sh (tests/run.sh checks the two agree; `tomato update` uses this one): -1, 0 or 1. A missing part is 0, a
 # pre-release is below the release, its identifiers are compared in turn (numbers by value and below words, words in ASCII order,
 # a longer list above its prefix).
 export def compare_versions(a: str, b: str) -> int:

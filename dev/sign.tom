@@ -8,7 +8,7 @@
 #   TOMATO_NOTARY_PROFILE  notarytool keychain profile (default: tomato-notary; created once with
 #                          `xcrun notarytool store-credentials tomato-notary`, so no password is ever written down)
 #   TOMATO_APP_SIGN        code-signing identity for the binaries inside the package (default: Developer ID Application: Davis McDowell (39BK8TGQ26)).
-#                          Apple notarization rejects unsigned Mach-O files, so every one in the payload (tomatoc) is re-signed with the
+#                          Apple notarization rejects unsigned Mach-O files, so every one in the payload (tomato and tomato-repl-edit) is re-signed with the
 #                          hardened runtime and a secure timestamp before the package itself is signed. This needs a Developer ID *Application*
 #                          certificate, a different certificate from the Installer one.
 #   TOMATO_SKIP_NOTARIZE   testing only: sign but do not notarize or staple (the result is not distributable; release.tom allows it only with --dry-run)

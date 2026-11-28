@@ -7,8 +7,8 @@
 # temporary name in the same folder and renamed, which is atomic: concurrent runs may both compile, but each only ever sees a whole file.
 # Files not used for 30 days are removed when a new one is stored. The folder is $TOMATO_CACHE_DIR, else ~/Library/Caches/tomato (macOS)
 # or ${XDG_CACHE_HOME:-~/.cache}/tomato; TOMATO_CACHE=off turns the cache off. When the folder cannot be used (off, read-only, full) the
-# object is built in the command's temporary folder instead. The key is the one native/rtcache.sh computes, so the shell command, the
-# test suite and this program share the stored files.
+# object is built in the command's temporary folder instead. The key is the one the 0.51 shell command computed and tests/run.sh's
+# rtcache_get computes, so the suite and this program share the stored files.
 import os
 import sys
 import time

@@ -3,13 +3,13 @@
 #     tomato build compiler/src/tomato.tom --entry main -o tomato --mode release
 # and run from an install (native/bin/tomato, with std/, runtime/ and VERSION in native/) or from the root of a checkout (std/ beside it).
 #
-# The contract of the command (its words, texts, exit statuses and files) is tests/cli_contract: it passed the shell script native/tomato,
-# and this program passes it unchanged. Statuses: 0 done, 1 an error with a message, 2 a usage error (the help on standard error); a
+# The contract of the command (its words, texts, exit statuses and files) is tests/cli_contract: it was written against the shell script
+# that this program replaced (native/tomato, 0.51), and this program passes it unchanged. compiler/bootstrap/tomatoc.ll is this program's IR. Statuses: 0 done, 1 an error with a message, 2 a usage error (the help on standard error); a
 # program that `tomato run` ran gives its own status.
 #
 # Started under the name `tomatoc` (bin/tomatoc is a link to it), the program is the old compiler command instead, for the scripts that still
 # call it (the repl, compiler/bootstrap/refresh.sh, release/pkg.sh, the benchmarks): tomatoc FILE [ENTRY [STD [MODE [PROJECT [USER [FLAGS]]]]]]
-# prints the IR (ENTRY --config and --seed as in ctool.tom).
+# prints the IR (ENTRY --config prints the settings report and --seed runs a seed command, see as_tomatoc).
 import os
 import sys
 from ospath import basename
@@ -25,6 +25,8 @@ from cli_build import build_command
 from cli_test import test_command
 from cli_seed import seed_cmd
 from cli_update import update_command
+from cli_install import install_command
+from cli_doctor import doctor
 from cli_repl import repl_command
 
 @main
@@ -126,7 +128,11 @@ async def command(all_words: list[str]) -> int:
     if cmd == 'seed':
         return seed_cmd(s, words, home, version)
     if cmd == 'update':
-        return update_command(s, words, home, version)
+        return await update_command(s, words, home, version)
+    if cmd == 'install':
+        return install_command(s, words, home, version)
+    if cmd == 'doctor':
+        return doctor(s, words, home, version)
     if cmd == 'repl' or cmd == 'shell':
         return repl_command(s, words, home)
     sys.write_stderr(f"error: unknown command '{cmd}'\nrun 'tomato help' for the commands\n")

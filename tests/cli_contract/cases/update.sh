@@ -19,7 +19,7 @@ if grep -q 'is not one' "$W/e"; then skip "tomato is a checkout here, not an ins
   exit 0
 fi
 # (every run of update here has TOMATO_UPDATE_URL set to a file: nothing ever reaches the network)
-try "update: an unknown flag" 1 "" "error: tomato update takes --minor and --pre, not --bogus" update --bogus
+try "update: an unknown flag" 1 "" "error: tomato update takes --minor, --pre and --rollback, not --bogus" update --bogus
 upd "update: an older manifest version is left alone" 0 "tomato v$version is the latest" "" old.json
 upd "update: --minor and --pre are accepted" 0 "tomato v$version is the latest" "" old.json --minor --pre
 mk same.json "$version" "$official" "$zeros"

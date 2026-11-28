@@ -1,0 +1,115 @@
+# `tomato doctor`: is this machine ready to build and run Tomato programs? It checks what `tomato run` and `tomato build` need and, for each
+# thing that is missing, says what it is and the line to type. The probes are cli_toolchain.tom's (each is a real compile in a temporary
+# folder). Status 0 when nothing is wrong (warnings are not wrong: the programs still build), 1 when a program cannot be built.
+#   tomato doctor
+import sys
+from ospath import isfile, isdir
+from cli_term import Settings, die_usage, want_color
+from cli_sys import exe_path, cache_dir, mkdtemp_in, rmtree, tomato_home
+from cli_toolchain import check, install_line, link_line, lto_line, first_lines
+
+def label(s: Settings, word: str) -> str:
+    if not want_color(s):
+        return word
+    code = '32' if word == 'ok' else ('33' if word == 'warning' else ('31' if word == 'error' else '36'))
+    return chr(27) + '[1;' + code + 'm' + word + chr(27) + '[0m'
+
+# A folder this user can make files in: make a folder in it (and remove it again). A folder that is not there yet counts when its nearest
+# parent that is there can be written.
+def writable(folder: str) -> bool:
+    d = folder
+    while d != '' and d != '/' and not isdir(d):
+        i = d.rfind('/')
+        d = d[:i] if i > 0 else ('/' if i == 0 else '')
+    if d == '':
+        d = '.'
+    try:
+        t = mkdtemp_in('.tomato-doctor-', d)
+        rmtree(t)
+        return True
+    catch IOError:
+        return False
+
+def libcurl_path() -> str:
+    names = ['libcurl.4.dylib'] if sys.platform() == 'darwin' else ['libcurl.so.4']
+    folders = ['/usr/lib', '/usr/lib64', '/usr/lib/x86_64-linux-gnu', '/usr/lib/aarch64-linux-gnu', '/lib/x86_64-linux-gnu', '/lib/aarch64-linux-gnu', '/usr/local/lib', '/opt/homebrew/lib', '/lib64', '/lib']
+    for f in folders:
+        for n in names:
+            if isfile(f + '/' + n):
+                return f + '/' + n
+    return ''
+
+# One line of the report: `  LABEL  text`, the lines after it (the fix) indented under the text.
+def say(s: Settings, word: str, text: str, helps: list[str]):
+    print(f'  {label(s, word)}{" " * (8 - len(word))}{text}')
+    for h in helps:
+        print(f'          = help: {h}')
+
+export def doctor(s: Settings, words: list[str], home: str, version: str) -> int:
+    if len(words) > 0:
+        die_usage(s, f'tomato doctor takes no arguments, not {words[0]}')
+    print(f'tomato v{version} at {exe_path()}')
+    problems = 0
+    warnings = 0
+    r = check(True)
+    if r.compiler == '':
+        line = install_line()
+        say(s, 'error', 'the C compiler: there is no clang on PATH (tomato run and build need it to compile and link programs)',
+            [f'install it with: {line}' if line != '' else "install clang with your system's package manager: macOS `xcode-select --install`, Debian and Ubuntu `sudo apt install clang`, Fedora `sudo dnf install clang`, Arch `sudo pacman -S clang`, Alpine `apk add clang musl-dev`",
+             'then run tomato doctor again (tomato compile, which prints the LLVM IR, works without it)'])
+        problems += 1
+    else:
+        say(s, 'ok', f'the C compiler: {r.clang_version} ({r.compiler})', [])
+        if r.link_ok:
+            say(s, 'ok', 'compile and link: a program of two C files built with -pthread -lm and ran', [])
+        else:
+            said = first_lines(r.link_said, 4)
+            helps: list[str] = []
+            for l in said:
+                helps.append('clang said: ' + l)
+            line = link_line()
+            helps.append(f'install what clang links with: {line}' if line != '' else "install the C library's development files (libc6-dev on Debian and Ubuntu, glibc-devel on Fedora, musl-dev on Alpine) and gcc")
+            say(s, 'error', 'compile and link: this clang cannot build a program of two C files, so no Tomato program can be built', helps)
+            problems += 1
+        if r.link_ok:
+            if r.lto == 'ok':
+                say(s, 'ok', 'link-time optimization: --mode release links with it (the linker merged the two files)', [])
+            else:
+                line = lto_line()
+                fix = f'install the LLVM linker support with: {line}' if line != '' else 'install the LLVM linker plugin (LLVMgold or lld) for your clang'
+                if r.lto == 'nomerge':
+                    say(s, 'warning', 'link-time optimization: -flto links, but the linker did not merge the two files; --mode release programs will be slower', [fix])
+                else:
+                    helps = []
+                    for l in first_lines(r.lto_said, 3):
+                        helps.append('the linker said: ' + l)
+                    helps.append(fix)
+                    say(s, 'warning', "link-time optimization: this clang's linker cannot do it; --mode release still works (clang merges the runtime itself, or links without optimizing across files), 2 to 3 times slower at worst", helps)
+                warnings += 1
+    th = tomato_home()
+    if isdir(th + '/native') or isdir(th):
+        if writable(th):
+            say(s, 'ok', f'the install folder {th} is writable (tomato update replaces the install there)', [])
+        else:
+            say(s, 'warning', f'the install folder {th} is not writable: tomato update cannot replace the install in it', [f'make it yours, or install with TOMATO_HOME set to a folder you own'])
+            warnings += 1
+    c = cache_dir()
+    if writable(c):
+        say(s, 'ok', f'the cache folder {c} is writable (the compiled runtime is kept there)', [])
+    else:
+        say(s, 'warning', f'the cache folder {c} is not writable: every build compiles the runtime again (a few seconds)', ['set TOMATO_CACHE_DIR to a folder you can write'])
+        warnings += 1
+    curl = libcurl_path()
+    if curl != '':
+        say(s, 'ok', f'libcurl: {curl} (programs that use requests, and tomato update, need it)', [])
+    else:
+        say(s, 'note', 'libcurl: not found in the usual folders (only programs that use requests, and tomato update, need it)', [])
+    if problems > 0:
+        print(f'tomato doctor: {problems} {"problem" if problems == 1 else "problems"}: programs cannot be built until it is fixed')
+        sys.flush()
+        return 1
+    if warnings > 0:
+        print(f'tomato doctor: ready, with {warnings} {"warning" if warnings == 1 else "warnings"}')
+    else:
+        print('tomato doctor: ready: programs build and run')
+    return 0

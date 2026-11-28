@@ -106,7 +106,7 @@ mode = "debug"                         # tomato test uses debug
 
 - A version (`version` of a project or a seed, and a minimum in `[seeds]`) is `MAJOR.MINOR.PATCH` with an optional SemVer
   pre-release after a hyphen: `1.2.0`, `1.0.0-rc.1`. No leading zeros, no `+build` part (E560). They are ordered by SemVer
-  precedence (`1.0.0-rc.2 < 1.0.0-rc.10 < 1.0.0`); `tests/run.sh` checks the order against `semver_cmp` in `native/tomato`.
+  precedence (`1.0.0-rc.2 < 1.0.0-rc.10 < 1.0.0`); `tests/run.sh` checks the order against `semver_cmp` in `release/release.sh`.
 - `tomato` is a **minimum**: `MAJOR.MINOR` or `MAJOR.MINOR.PATCH` (`1.0` is `1.0.0`; the old `0.51` is `0.51.0`), with the same
   optional pre-release. If `tomato version` is older, the build stops with E562 and "install a newer release with `tomato
   update`". `1.2.0-rc.1` is older than `1.2`, so a pre-release compiler does not satisfy a release.

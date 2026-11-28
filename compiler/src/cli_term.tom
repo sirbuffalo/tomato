@@ -1,5 +1,5 @@
 # What the `tomato` command prints and how it ends: the colors of error text (docs/errors.md), the error and usage messages, the exit
-# statuses (0 done, 1 an error with a message, 2 a usage error) and the SemVer comparison of `update` and `init`.
+# statuses (0 done, 1 an error with a message, 2 a usage error).
 import sys
 import os
 from terminal import is_tty
@@ -131,6 +131,7 @@ def gutter_at(line: str) -> int:
 export def show_error(s: Settings, text: str):
     if text == '':
         return
+    sys.flush()                 # what was printed so far comes first, as when the compiler was a process of its own
     body = text
     if body.endswith('\n'):
         body = body[:len(body) - 1]
@@ -152,74 +153,3 @@ export def die_usage(s: Settings, message: str):
 export def die_id(s: Settings, id: str, message: str):
     show_error(s, f'error[{id}]: {message}')
     raise CliExit(1)
-
-# SemVer 2.0 precedence of two version texts: -1, 0 or 1 (the first below, equal to or above the second). MAJOR.MINOR.PATCH by number, a
-# missing part counting as 0 (the old 0.NN numbers are 0.NN.0); then a -PRERELEASE is below the release itself, its dot-separated
-# identifiers compared in turn (numbers by value and below words, words in ASCII order, a longer list above its prefix: 1.0.0-alpha <
-# 1.0.0-alpha.1 < 1.0.0-beta < 1.0.0-rc.2 < 1.0.0-rc.10 < 1.0.0); +BUILD is ignored. The same rule as release/release.sh.
-export def semver_cmp(a: str, b: str) -> int:
-    for i in range(3):
-        x = version_part(a, i)
-        y = version_part(b, i)
-        if x != y:
-            return -1 if x < y else 1
-    xp = prerelease(a)
-    yp = prerelease(b)
-    if xp == yp:
-        return 0
-    if xp == '':
-        return 1
-    if yp == '':
-        return -1
-    u = xp.split('.')
-    t = yp.split('.')
-    i = 0
-    while i < len(u) and i < len(t):
-        xn = all_digits(u[i])
-        yn = all_digits(t[i])
-        if xn and yn:
-            if int(u[i]) != int(t[i]):
-                return -1 if int(u[i]) < int(t[i]) else 1
-        elif xn != yn:
-            return -1 if xn else 1
-        elif u[i] != t[i]:
-            return -1 if u[i] < t[i] else 1
-        i += 1
-    if len(u) == len(t):
-        return 0
-    return -1 if len(u) < len(t) else 1
-
-def all_digits(w: str) -> bool:
-    if w == '':
-        return False
-    for c in w:
-        if c not in '0123456789':
-            return False
-    return True
-
-# the number of the part MAJOR (0), MINOR (1) or PATCH (2): the leading digits of it, 0 when there are none (as awk's `+ 0`)
-def version_part(v: str, i: int) -> int:
-    core = v
-    for cut in ['-', '+']:
-        k = core.find(cut)
-        if k >= 0:
-            core = core[:k]
-    parts = core.split('.')
-    if i >= len(parts):
-        return 0
-    p = parts[i]
-    j = 0
-    while j < len(p) and p[j] in '0123456789':
-        j += 1
-    if j == 0:
-        return 0
-    return int(p[:j])
-
-# the -PRERELEASE of a version ('' for none), without its +BUILD
-def prerelease(v: str) -> str:
-    text = v
-    k = text.find('+')
-    if k >= 0:
-        text = text[:k]
-    d = text.find('-')
-    return text[d + 1:] if d >= 0 else ''

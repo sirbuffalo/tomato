@@ -135,7 +135,7 @@ the runtime is inlined into the program, and no leak report or exit-time cycle c
   and show. Add a check there, give it a kind word, keep it quiet when unsure, and make the repo's own code pass it.
 - The `unstable` warning is not made by `lint.tom` (it needs the names the compiler resolved): `warn_unstable` in `compiler/src/compiler.tom` reads `compiler/src/unstable.tom`, the one list of the unstable features. Add a feature there and in the table of `docs/provisional.md`; `tests/run.sh` (`t_unstable_features`) fails when the two differ. The `deprecated` warning (`warn_deprecated`) is the same kind of thing and reads `compiler/src/deprecated.tom`; `t_deprecated` checks it against std and the table "Deprecated names" above.
 - `tests/errors/NAME.tom` with the whole expected text in `NAME.out` (the error, or the warnings) is checked by `tests/run.sh`.
-- Color is not the compiler's job: `tomato paint` (awk, in `native/tomato`), `use_color` in `runtime/tomato_rt.c` and
+- Color is not the compiler's job: `tomato paint` (`paint` in `compiler/src/cli_term.tom`), `use_color` in `runtime/tomato_rt.c` and
   `tomatoErrors` in `site/site.js` implement the same table.
 
 ## Types that are written but not built

@@ -167,11 +167,17 @@ for when Enter submits, the indent of a new line and colors (`Validator`, `Inden
 
 ### Tools
 
+- `tomato doctor` checks that this machine can build and run programs: the C compiler, that a program links, link-time optimization
+  (a warning), and the install and cache folders, and says exactly what to install (`xcode-select --install`, `sudo apt install clang`, ...).
+  A `tomato run` or `build` whose link fails because even a one-line program does not link says the same (D145a).
 - `tomato build` and `tomato run` have a fast non-LTO debug build path, and the compiled C runtime is cached
   (`~/.cache/tomato`, `TOMATO_CACHE_DIR`, `TOMATO_CACHE=off`).
-- `tomato update` (and `install-native.sh`) builds the new install beside the old one and swaps it in with one rename:
-  a failure or Ctrl-C part way leaves the old install as it was, and a `tomato run` at that moment sees one whole
-  install. Ctrl-C no longer leaves temporary folders behind.
+- `tomato update` (and `tomato install`, which replaces `install-native.sh`) builds the new install beside the old one, starts the new
+  program to check it (`version`, a compile, `doctor`, a run of a small program) and swaps it in in one step: a failure, a program
+  that does not work or Ctrl-C part way leaves the old install as it was, and a `tomato run` at that moment sees one whole
+  install. Ctrl-C no longer leaves temporary folders behind. The install that was replaced is kept as `~/.tomato/previous`:
+  `tomato update --rollback` goes back to it (D145a). The update downloads and unpacks with std (`requests.download`, gzip and
+  tar), so it needs the system libcurl, not the `curl` program.
 - `tomato config` shows the settings in effect and the files they come from.
 - `~/.tomato/config.toml` may hold `[build] mode = "release"` (or `"debug"`), the default of every build on the machine; a project's
   `[build]` and the `--mode` flag win (D99a). `tomato seed check` warns about a `[build.ENTRY]` that names no entry (`[build.mian]`).

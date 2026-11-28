@@ -79,7 +79,7 @@ q() { printf "'%s'" "$(printf %s "$1" | sed "s/'/'\\\\''/g")"; }   # one argumen
 # by number, a missing part counting as 0 (the old 0.NN numbers are 0.NN.0); then a -PRERELEASE is below the release itself,
 # its dot-separated identifiers compared in turn (numbers by value and below words, words in ASCII order, a longer list above
 # its prefix: 1.0.0-alpha < 1.0.0-alpha.1 < 1.0.0-beta < 1.0.0-rc.2 < 1.0.0-rc.10 < 1.0.0); +BUILD is ignored.
-# The same text is in native/tomato and release/release.sh; tests/run.sh checks that they agree.
+# tests/run.sh (t_manifest_logic) checks that it agrees with compare_versions in compiler/src/manifest.tom, which `tomato update` uses.
 semver_cmp() {
   LC_ALL=C awk -v a="$1" -v b="$2" '
     function part(v, i,   c) { c = v; sub(/[-+].*/, "", c); split(c, w, "."); return w[i] + 0 }

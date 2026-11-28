@@ -6,6 +6,7 @@ import sys
 import os
 import ospath
 import time
+import hashlib
 
 # The first whole number a program prints, or -1 when it cannot be run or prints none.
 def _number_from(args: list[str]) -> int:
@@ -235,13 +236,48 @@ export def find_named(roots: list[str], name: str) -> list[str]:
             out.append(line)
     return out
 
-# The compiled runtime for a source file and flags, from the cache that `tomato run` uses (native/rtcache.sh: the key is the flags, clang's
-# version and the source), or '' when it cannot be made. `fallback` is where it is built when the cache is off or unusable.
+# The compiled runtime for a source file and flags, from the cache that `tomato run` uses (compiler/src/cli_rtcache.tom: the same folder,
+# and the same key, a hash of the flags, clang's version and the source, so the objects made here are the ones the command links), or ''
+# when it cannot be made. `fallback` is where it is built when the cache is off or unusable.
 export async def rtcache_object(root: str, fallback: str, ext: str, source: str, flags: list[str]) -> str:
-    r = await sys.run_async(['sh', '-c', '. "$1"; shift; rtcache_get "$@"', 'sh', root + '/native/rtcache.sh', fallback, ext, source] + flags)
-    if r.status != 0:
+    h = hashlib.sha256(f'tomato runtime cache 1\n{" ".join(flags)}\n'.encode())
+    try:
+        v = await sys.run_async(['clang', '--version'])
+        h.update((v.stdout + v.stderr).encode())
+        h.update(os.read_bytes(source))
+    catch IOError:
         return ''
-    return r.stdout.strip()
+    name = 'rt-' + h.hexdigest()[:32] + '.' + ext
+    given = os.getenv('TOMATO_CACHE_DIR')
+    folder = given if given is not None else ''
+    if folder == '':
+        try:
+            folder = os.cache_dir() + '/tomato'        # allow: unstable
+        catch IOError:
+            folder = ''
+    off = os.getenv('TOMATO_CACHE')
+    if folder != '' and (off is None or off != 'off'):
+        try:
+            os.makedirs(folder, True)
+            stored = folder + '/' + name
+            if ospath.isfile(stored) and ospath.getsize(stored) > 0:
+                return stored
+            part = os.mkstemp('.tmp.', '', folder)       # allow: unstable
+            c = await sys.run_async(['clang'] + flags + ['-c', '-o', part, source])
+            if c.status == 0 and ospath.getsize(part) > 0:
+                os.chmod(part, 420)                     # allow: unstable
+                os.rename(part, stored)
+                return stored
+            os.remove(part)
+        catch IOError:
+            pass
+    if fallback == '' or not ospath.isdir(fallback):
+        return ''
+    here = fallback + '/' + name
+    c = await sys.run_async(['clang'] + flags + ['-c', '-o', here, source])
+    if c.status == 0 and ospath.isfile(here) and ospath.getsize(here) > 0:
+        return here
+    return ''
 
 # The first of these programs that is Python with the given Unicode data version, or ''.
 export def python_with_unicode(version: str) -> str:
@@ -283,6 +319,11 @@ export def same_file(a: str, b: str) -> bool:
     if not ospath.exists(a) or not ospath.exists(b):
         return False
     return sys.run(['cmp', '-s', a, b]).status == 0
+
+# The libraries a program of the runtime links besides libc and libm: -ldl on Linux (the runtime loads libcurl with dlopen, and an older
+# glibc keeps dlopen in libdl).
+export def system_libs() -> list[str]:
+    return ['-ldl'] if sys.platform() == 'linux' else []
 
 # Does a file hold a line that matches the regular expression (grep -q; -E: extended)? How many lines (grep -c)?
 export def count_lines_matching(path: str, pattern: str, extended: bool = False) -> int:

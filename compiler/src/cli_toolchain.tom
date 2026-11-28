@@ -1,16 +1,22 @@
 # The C compiler and linker a program is built with (docs/shell-to-tomato-plan.md, section 4). `tomato run` and `tomato build` need clang:
-# the program's LLVM IR, the runtime's C and the link all go through it. Stage 2 of the plan only finds it and, when there is none, says
-# exactly what to install; `tomato doctor` (stage 3) will also check that it links and does LTO.
+# the program's LLVM IR, the runtime's C and the link all go through it. This module is the one place that knows what a working toolchain is
+# and what to tell the user when it is not: `tomato doctor` prints the whole check, the first `run` or `build` says what is missing (no
+# compiler, a compiler that cannot link) and what to type, `install` and `update` run the same probes on the new binary's behalf.
+#
+# The checks (each is a real compile of a small C file in a temporary folder, never a guess from a version number):
+#   compiler   clang is on the PATH and says its version
+#   link       two C files compile, link with the libraries the runtime needs (-pthread -lm, -ldl on Linux) and the program runs
+#   lto        the same with -flto (what `--mode release` uses): it links, and the linker really merged the two files (release/check-lto.sh
+#              probes this with `nm`; here the program's bytes are searched for the name of the function the merge removes)
 import os
 import sys
-from cli_sys import which
+from cli_sys import which, mkdtemp, rmtree
 from cli_term import Settings, show_error, CliExit
 
-# The line that installs clang here: macOS's command line tools, else the package manager of the Linux distribution /etc/os-release names
-# (its ID, then the IDs in ID_LIKE). '' when the system is not one we know.
-export def install_line() -> str:
-    if sys.platform() == 'darwin':
-        return 'xcode-select --install'
+# ---- what to type to fix it ---------------------------------------------------------------------------------------------------------
+
+# The distribution this is: the IDs of /etc/os-release (its ID, then the words of ID_LIKE), '' list when it is not Linux or unknown.
+def os_ids() -> list[str]:
     ids: list[str] = []
     try:
         for line in os.read_text('/etc/os-release').split('\n'):
@@ -21,18 +27,61 @@ export def install_line() -> str:
                             ids.append(w)
     catch IOError:
         pass
+    return ids
+
+# The line for a system out of a table of (the distribution IDs, the line): macOS (platform 'darwin') is `mac`, a Linux distribution is the first
+# of its IDs (or of the IDs it is like) that is in the table; '' when the system is not in it.
+def line_for(platform: str, ids: list[str], mac: str, table: list[tuple[list[str], str]]) -> str:
+    if platform == 'darwin':
+        return mac
     for id in ids:
-        if id == 'debian' or id == 'ubuntu':
-            return 'sudo apt install clang'
-        if id == 'fedora' or id == 'rhel' or id == 'centos':
-            return 'sudo dnf install clang'
-        if id == 'arch':
-            return 'sudo pacman -S clang'
-        if id == 'alpine':
-            return 'apk add clang musl-dev'
-        if id == 'opensuse' or id == 'suse':
-            return 'sudo zypper install clang'
+        for row in table:
+            if id in row[0]:
+                return row[1]
     return ''
+
+# The line that installs clang: macOS's command line tools, else the package manager of the Linux distribution `ids` name (the IDs of
+# /etc/os-release). '' when the system is not one we know.
+export def install_line_for(platform: str, ids: list[str]) -> str:
+    return line_for(platform, ids, 'xcode-select --install', [
+        (['debian', 'ubuntu'], 'sudo apt install clang'),
+        (['fedora', 'rhel', 'centos'], 'sudo dnf install clang'),
+        (['arch'], 'sudo pacman -S clang'),
+        (['alpine'], 'apk add clang musl-dev'),
+        (['opensuse', 'suse'], 'sudo zypper install clang')])
+
+# The line that gives clang what it links with (the C library's files and headers, the compiler's own runtime): the Xcode command line tools
+# on a Mac (a missing or moved SDK is the usual cause), `libc6-dev` and `gcc` on Debian and Ubuntu, and so on.
+export def link_line_for(platform: str, ids: list[str]) -> str:
+    return line_for(platform, ids, 'xcode-select --install   (or, when the tools are installed but moved, sudo xcode-select --reset)', [
+        (['debian', 'ubuntu'], 'sudo apt install libc6-dev gcc'),
+        (['fedora', 'rhel', 'centos'], 'sudo dnf install glibc-devel gcc'),
+        (['arch'], 'sudo pacman -S base-devel'),
+        (['alpine'], 'apk add musl-dev gcc'),
+        (['opensuse', 'suse'], 'sudo zypper install glibc-devel gcc')])
+
+# The line that gives clang's linker the LLVM plugin that link-time optimisation needs (a Mac's linker has it already).
+export def lto_line_for(platform: str, ids: list[str]) -> str:
+    return line_for(platform, ids, 'xcode-select --install   (the Xcode linker does link-time optimisation; the tools may be missing or out of date)', [
+        (['debian', 'ubuntu'], 'sudo apt install llvm lld'),
+        (['fedora', 'rhel', 'centos'], 'sudo dnf install llvm lld'),
+        (['arch'], 'sudo pacman -S llvm lld'),
+        (['alpine'], 'apk add llvm lld'),
+        (['opensuse', 'suse'], 'sudo zypper install llvm lld')])
+
+export def install_line() -> str:
+    return install_line_for(sys.platform(), os_ids())
+
+export def link_line() -> str:
+    return link_line_for(sys.platform(), os_ids())
+
+export def lto_line() -> str:
+    return lto_line_for(sys.platform(), os_ids())
+
+def help_line(what: str, line: str) -> str:
+    if line != '':
+        return f'  = help: {what}: {line}'
+    return f'  = help: {what}'
 
 # The text when there is no clang on PATH: what is missing, then the line that installs it (or the lines for the systems we know).
 export def missing_text() -> str:
@@ -47,3 +96,86 @@ export def require_clang(s: Settings):
     if which('clang') is None:
         show_error(s, missing_text())
         raise CliExit(1)
+
+# -ldl: the runtime loads libcurl with dlopen (older glibc keeps it in libdl)
+export def system_libs() -> list[str]:
+    return ['-ldl'] if sys.platform() == 'linux' else []
+
+# ---- the probes -----------------------------------------------------------------------------------------------------------------------
+
+# What the check found. `level` per probe: ok, warn (works, but not as well as it should) or fail.
+export class Report:
+    compiler: str = ''              # the path of clang, '' when there is none
+    clang_version: str = ''         # the first line of `clang --version`
+    link_ok: bool = False
+    link_said: str = ''             # what clang said when the link failed
+    lto: str = ''                   # '' not checked, 'ok', 'nomerge' (links, but the two files were not merged), 'fail' (does not link)
+    lto_said: str = ''
+
+export def first_lines(text: str, n: int) -> list[str]:
+    lines = text.strip().split('\n')
+    if len(lines) == 1 and lines[0] == '':
+        return []
+    return lines[:n]
+
+# a program run with its output kept; one that cannot be started is a failed run whose text says why
+def run_kept(argv: list[str], cwd: str) -> sys.RunResult:
+    try:
+        return sys.run(argv, cwd=cwd, timeout=120.0)
+    catch sys.ProcessTimeout:
+        return sys.RunResult(124, 0, '', f'{argv[0]} did not finish within two minutes\n')
+    catch IOError as e:
+        return sys.RunResult(127, 0, '', e.message + '\n')
+
+def contains_bytes(path: str, needle: str) -> bool:
+    try:
+        return os.read_bytes(path).find(needle.encode()) >= 0
+    catch IOError:
+        return False
+
+# Runs the probes in a temporary folder of its own (removed on any way out). With lto=False only the compiler and the link are checked.
+export def check(lto: bool) -> Report:
+    r = Report()
+    found = which('clang')
+    if found is None:
+        return r
+    r.compiler = found
+    v = run_kept(['clang', '--version'], '.')
+    first = first_lines(v.stdout + v.stderr, 1)
+    r.clang_version = first[0] if len(first) > 0 else ''
+    work = mkdtemp('tomato-doctor-')
+    try:
+        os.write_text(work + '/a.c', 'int tomato_probe_value(void) { return 42; }\n')
+        os.write_text(work + '/b.c', 'int tomato_probe_value(void);\nint main(void) { return tomato_probe_value() != 42; }\n')
+        libs = ['-pthread', '-lm'] + system_libs()
+        plain = run_kept(['clang', '-O1', '-o', 'plain', 'a.c', 'b.c'] + libs, work)
+        ran = False
+        if plain.status == 0:
+            ran = run_kept([work + '/plain'], work).status == 0
+        r.link_ok = plain.status == 0 and ran
+        if not r.link_ok:
+            r.link_said = plain.stderr if plain.status != 0 else 'the program it linked did not run'
+            return r
+        if lto:
+            opt = run_kept(['clang', '-O2', '-flto', '-o', 'lto', 'a.c', 'b.c'] + libs, work)
+            if opt.status != 0:
+                r.lto = 'fail'
+                r.lto_said = opt.stderr
+            elif run_kept([work + '/lto'], work).status != 0:
+                r.lto = 'fail'
+                r.lto_said = 'the program it linked did not run'
+            elif contains_bytes(work + '/lto', 'tomato_probe_value'):
+                r.lto = 'nomerge'
+            else:
+                r.lto = 'ok'
+    finally:
+        rmtree(work)
+    return r
+
+# After a link that failed in `run` or `build`: does a one-line program link? When it does not, the failure is the toolchain's, and this says
+# what to install (a failure that the probe does not reproduce is the program's, and says nothing more).
+export def explain_link_failure(s: Settings):
+    r = check(False)
+    if r.compiler == '' or r.link_ok:
+        return
+    show_error(s, 'error: this C compiler cannot link a one-line program, so no program can be built with it\n' + '\n'.join(['  ' + l for l in first_lines(r.link_said, 4)]) + '\n' + help_line('install what clang links with', link_line()) + '\n  = help: tomato doctor checks the whole toolchain')

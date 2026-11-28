@@ -14,7 +14,7 @@ import sys
 import time
 from ospath import isdir, isfile, dirname
 from cli_term import Settings, check_color, die, die_usage, show_error, CliExit
-from cli_sys import mkdtemp, rmtree, exe_path, watch_signals
+from cli_sys import mkdtemp, rmtree, exe_path, watch_signals, check_signals, run_nested
 from cli_config import find_config
 from diag import Diagnostic
 from driver import config_report
@@ -242,7 +242,7 @@ async def run_all(s: Settings, items: list[Item], tfilter: str, tmode: str, seco
             argv += ['-o', prog]
             if isfile(prog):
                 os.remove(prog)      # (the program of the file before this one is not left for a failed build to remove, and say so)
-            b = sys.run(argv, env={'TOMATO_WARNINGS': 'on' if s.warnings else 'off'})
+            b = run_nested(argv, {'TOMATO_WARNINGS': 'on' if s.warnings else 'off'})
             out += b.stderr
             if b.status != 0:
                 verdict = 'FAIL'
@@ -392,9 +392,14 @@ async def run_prog(argv: list[str], seconds: int) -> Ran:
     nap = 0.001
     out = ''
     while True:
-        out += p.stdout.read_available() + p.stderr.read_available()
+        out += gathered(p)
         if p.done():
             break
+        try:
+            check_signals()            # (Ctrl-C reaches the test program too; this command stops at once, its temporary folder removed)
+        catch Error as stopped:
+            p.stop()
+            raise stopped
         if seconds > 0 and time.monotonic() - started >= float(seconds):
             ran.timed_out = True
             tree = proc_tree(p.pid)
@@ -409,15 +414,26 @@ async def run_prog(argv: list[str], seconds: int) -> Ran:
         if nap < 0.02:
             nap = nap * 2.0
     out += read_rest(p)
+    check_signals()                    # (a program that Ctrl-C ended first is not reported as a failure: the whole run stops here)
     ran.out = out
     ran.status = p.status
     p.close()
     return ran
 
+# What the program has written since the last look, its output before its errors. Standard output is read again after standard error: a
+# program that prints and then fails (the runtime writes what was printed before the error) may do both between the two reads, and the
+# printed lines then still come first, as they do in a file both streams go to.
+def gathered(p: sys.Process) -> str:
+    first = p.stdout.read_available()
+    err = p.stderr.read_available()
+    if err == '':
+        return first
+    return first + p.stdout.read_available() + err
+
 def read_rest(p: sys.Process) -> str:
     got = ''
     for _ in range(100000):
-        more = p.stdout.read_available() + p.stderr.read_available()
+        more = gathered(p)
         if more == '':
             break
         got += more

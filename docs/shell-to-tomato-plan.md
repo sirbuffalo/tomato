@@ -390,13 +390,20 @@ get the std additions and the binary early; stages 4 to 6 are for the project it
 - Acceptance: all CLI contract tests and the whole current suite pass with the binary; the startup budget of section 2 on both
   systems; a PATH with no compiler gives the fix text; the binary reproduces itself; the same program through the old and the new
   `tomato` gives the same IR; signals during `run`, `build` and `test` leave no temp folder or cache file.
-- *Status (2026-11-27):* every command of `native/tomato` is written in Tomato (section 6, "As built"). `tests/run.sh` builds the
-  program from the sources with the bootstrap compiler and runs the whole CLI contract against it beside the shell script (483 checks
-  each). It also checks that the program reproduces itself, that every example gives the same IR through both commands, that it works
-  as `tomatoc`, the fix text with no clang on PATH, and the startup budget of `version`. Still to come: the stand-ins of `cli_sys.tom`
-  swapped for stage 1's std and the signal acceptance (both wait for stage 1 on main); then the packaging. Packaging means the bootstrap
-  IR becomes this program (one IR), `install-native.sh` and the Mac package install it, the suite's install and update tests are
-  rewritten for it, `native/tomato` and `native/rtcache.sh` are deleted, and the release archives get the Linux binaries.
+- *Status (2026-11-28): done, except the official Linux binaries.* Every command of `native/tomato` is written in Tomato (section 6,
+  "As built"), on stage 1's std (`cli_sys.tom` is the one place that calls it: `sys.executable`, `os.realpath`, `os.mkdtemp`, `os.rmtree`,
+  `os.which`, `os.utime`, `os.cache_dir`, `hashlib.sha256_file`, `tarfile`, `signal.watch`, and `sys.run(forward=False)` for the program
+  of `tomato run` and the repl, which keep the terminal). `compiler/bootstrap/tomatoc.ll` is this program's IR (one IR: one clang command
+  gives a working `tomato`, and as `tomatoc` it is the compiler command). `install-native.sh` and `release/pkg.sh` install it
+  (`bin/tomato`, and `bin/tomatoc` a link), `native/tomato`, `native/rtcache.sh` and `ctool.tom` are deleted, and the suite's install,
+  update, cache and signal tests run on it. Measured: the CLI contract 483/483 on Linux and macOS; it reproduces itself; every example
+  gives the same IR as through the shell script; `version` 15 ms on a Mac (26 ms for the script), 9 ms here; a release `run` of hello
+  within noise of the script (fastest runs 1388 against 1396 ms); INT, TERM and HUP during `run`, `build`, `test` and `update` end with
+  130, 143 and 129 and leave no temporary folder. `release/build.sh` puts prebuilt binaries into the archive as
+  `prebuilt/OS-ARCH/tomato` (`TOMATO_RELEASE_PREBUILT`), and `install-native.sh` installs the one for its machine instead of compiling;
+  where the official Linux x86-64 and arm64 binaries are built (the glibc 2.34 container, an arm64 host) is still to be set up, so the
+  release's Linux archive builds from the IR as before. The 0.51 shell command's update can install this release: it runs the archive's
+  `install-native.sh`, which builds or copies the binary.
 
 **Stage 3: install, update, `doctor` (3) and the repl (3b).**
 - `cli/install.tom`, `cli/update.tom`, `cli/doctor.tom` with the full `toolchain.tom`, `install-native.sh` deleted; `previous`
@@ -404,6 +411,14 @@ get the std additions and the binary early; stages 4 to 6 are for the project it
   **3c: embed `std/` and the runtime source in the binary** (decision 4), after 3 and 3b work: the install holds the
   binary, `examples/` and `VERSION`; the runtime is written to the cache by hash on first use; a test runs `tomato` with the folders
   of std moved away.
+- *Status (2026-11-28): slice A built, 3b and 3c not yet (D145a).* `tomato install`, `tomato update` (in process, with std's download, gzip and
+  tar; `previous`; `--rollback`; the new program is started before the swap and refused when it does not work) and `tomato doctor`
+  (compiler, link, LTO, folders, libcurl; the fix line per system) are in the program; `install-native.sh` is deleted from the
+  repository, and `release/build.sh` writes the ten-line hop file that a 0.51 shell update runs into the archive of the first release
+  that has this program (the earlier text of this plan that kept it for a release after a shell 1.0 is superseded: 1.0.0 is the first
+  release with the Tomato program, so it is needed once, in that archive). `native/tomato-repl` and the editor helper are still files
+  (3b), and std and the runtime are still folders in the install (3c). Open plan decisions 3, 6, 8, 9 and 10 were taken as recommended
+  and are listed in D145a. Checked on Linux only (no Mac of Davis's was connected): the Mac checks of the acceptance below are open.
 - Acceptance: `doctor` and the first run with no compiler, a compiler that cannot link and one without LTO, on both systems,
   with the exact fix line for macOS and each named distro; the update and install tests of `run.sh` (`t_atomic_*` and the `t_cli*` update cases: interrupt at each point,
   full disk, an unwritable `/usr/local`, a stale manifest, a bad checksum, an `http` URL, a foreign `tomato` kept as

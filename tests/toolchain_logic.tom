@@ -1,0 +1,46 @@
+# The fix lines of compiler/src/cli_toolchain.tom: for macOS and each distribution named in docs/shell-to-tomato-plan.md (section 4), what to
+# type to install clang, what clang links with, and the LLVM linker support for link-time optimisation. cli_toolchain.tom imports cli_sys.tom
+# and cli_term.tom from beside it, so tests/run.sh copies the three files with this one into a folder and runs `tomato test` there.
+from cli_toolchain import install_line_for, link_line_for, lto_line_for
+from testing import assert_equal
+
+@test.install_line_names_the_package_manager
+def install_line_names_the_package_manager():
+    assert_equal(install_line_for('darwin', []), 'xcode-select --install')
+    assert_equal(install_line_for('linux', ['debian']), 'sudo apt install clang')
+    assert_equal(install_line_for('linux', ['ubuntu', 'debian']), 'sudo apt install clang')
+    assert_equal(install_line_for('linux', ['fedora']), 'sudo dnf install clang')
+    assert_equal(install_line_for('linux', ['arch']), 'sudo pacman -S clang')
+    assert_equal(install_line_for('linux', ['alpine']), 'apk add clang musl-dev')
+
+@test.a_derivative_follows_the_distribution_it_is_like
+def a_derivative_follows_the_distribution_it_is_like():
+    assert_equal(install_line_for('linux', ['linuxmint', 'ubuntu', 'debian']), 'sudo apt install clang')
+    assert_equal(install_line_for('linux', ['rocky', 'rhel', 'centos', 'fedora']), 'sudo dnf install clang')
+    assert_equal(install_line_for('linux', ['manjaro', 'arch']), 'sudo pacman -S clang')
+
+@test.an_unknown_system_has_no_line
+def an_unknown_system_has_no_line():
+    assert_equal(install_line_for('linux', ['plan9']), '')
+    assert_equal(install_line_for('linux', []), '')
+    assert_equal(link_line_for('linux', ['plan9']), '')
+    assert_equal(lto_line_for('linux', []), '')
+
+@test.link_line_names_what_clang_links_with
+def link_line_names_what_clang_links_with():
+    assert_equal(link_line_for('linux', ['debian']), 'sudo apt install libc6-dev gcc')
+    assert_equal(link_line_for('linux', ['fedora']), 'sudo dnf install glibc-devel gcc')
+    assert_equal(link_line_for('linux', ['arch']), 'sudo pacman -S base-devel')
+    assert_equal(link_line_for('linux', ['alpine']), 'apk add musl-dev gcc')
+    assert_true_starts(link_line_for('darwin', []), 'xcode-select --install')
+
+@test.lto_line_names_the_linker_support
+def lto_line_names_the_linker_support():
+    assert_equal(lto_line_for('linux', ['ubuntu']), 'sudo apt install llvm lld')
+    assert_equal(lto_line_for('linux', ['fedora']), 'sudo dnf install llvm lld')
+    assert_equal(lto_line_for('linux', ['arch']), 'sudo pacman -S llvm lld')
+    assert_equal(lto_line_for('linux', ['alpine']), 'apk add llvm lld')
+    assert_true_starts(lto_line_for('darwin', []), 'xcode-select --install')
+
+def assert_true_starts(text: str, start: str):
+    assert_equal(text.startswith(start), True)
