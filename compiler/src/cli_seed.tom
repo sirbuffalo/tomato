@@ -64,7 +64,7 @@ export def seed_cmd(s: Settings, words: list[str], home: str, version: str) -> i
         asub = ''
         aword = ''
         areg = ''
-        addusage = 'usage: tomato seed add NAME[@VERSION] [--registry NAME] [--allow-yanked] | --path DIR | --git URL | gh:USER/REPO (--rev COMMIT | --tag TAG | --branch BRANCH) [--subdir DIR] [--test] [--yes] [--offline]'
+        addusage = 'usage: tomato seed add NAME[@VERSION] [--registry NAME] [--allow-yanked] [--from-owner | --index-only] | --path DIR | --git URL | gh:USER/REPO (--rev COMMIT | --tag TAG | --branch BRANCH) [--subdir DIR] [--test] [--yes] [--offline]'
         i = 0
         while i < len(rest):
             w = rest[i]
@@ -108,6 +108,10 @@ export def seed_cmd(s: Settings, words: list[str], home: str, version: str) -> i
                 i += 1
             elif w == '--allow-yanked':
                 add_flag(flags, 'allow-yanked')
+            elif w == '--from-owner':
+                add_flag(flags, 'from-owner')
+            elif w == '--index-only':
+                add_flag(flags, 'index-only')
             elif w == '--test':
                 add_flag(flags, 'test')
             elif w == '--yes':

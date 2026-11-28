@@ -10,12 +10,14 @@
 # deterministic, the stamps are written here). The test keys are public test data: nothing is secret in this folder.
 set -e
 here="$(cd "$(dirname "$0")" && pwd)"
+arg1="${1:-}"   # (the `set --` of ver below changes $1)
 out="${1:-$here/index}"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 chmod 600 "$here"/keys/* 2>/dev/null || true
 # ssh-keygen wants private keys that nobody else can read: work on copies
 mkdir -p "$tmp/keys"; for k in "$here"/keys/*; do cp "$k" "$tmp/keys/"; done; chmod 600 "$tmp"/keys/*
-rm -rf "$out"; mkdir -p "$out/owners" "$out/seeds" "$out/requests"
+wk="${1:+$1-wellknown}"; wk="${wk:-$here/wellknown}"
+rm -rf "$out" "$wk"; mkdir -p "$out/owners" "$out/seeds" "$out/requests"
 sum256() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 | cut -d' ' -f1; else sha256sum | cut -d' ' -f1; fi; }
 "$here/build-sources.sh" "$tmp/src"
 commit_of() { awk -v n="$1" -v v="$2" '$1 == n && $2 == v { print $3 }' "$tmp/src/commits.txt"; }
@@ -147,10 +149,25 @@ emit request request acme.example acme2 2026-12-02T11:00:00Z s:ask=name s:seed=a
   emit yank maint-yank acme.example/json5 maint 2026-12-07T09:00:00Z s:seed=acme.example/json5 s:version=1.3.0 s:kind=malware "s:reason=exfiltrates ~/.ssh: see the advisory"
   emit yank maint-yank acme.example/json5 rogue 2026-12-07T09:30:00Z s:seed=acme.example/json5 s:version=1.2.0 s:kind=malware "s:reason=not a maintainer"
 } > "$out/yanks.toml"
+# ---- the owner's own servers (design 18.2): what https://DOMAIN/.well-known/ serves, for the tests' curl stand-in. Not part of the index.
+mkdir -p "$wk/acme.example/.well-known/tomato-seeds" "$wk/other.example/.well-known/tomato-seeds"
+# (acme.example lists both its keys: the owner's server has no history, so a statement signed by the retired key verifies only if the domain still lists it)
+printf '[[key]]\npublic = "%s"\n\n[[key]]\npublic = "%s"\n' "$(pub acme1)" "$(pub acme2)" > "$wk/acme.example/.well-known/tomato-seeds.toml"
+printf '[[key]]\npublic = "%s"\n' "$(pubc other)" > "$wk/other.example/.well-known/tomato-seeds.toml"
+cp "$out/seeds/acme.example/json5.toml" "$wk/acme.example/.well-known/tomato-seeds/json5.toml"
+# a seed that only the owner's server has, and one whose statement is signed by a key the domain does not list
+{
+  emit source source other.example/solo other 2026-12-10T09:00:00Z "s:git=$URL/other.example/solo.git"
+  ver other.example solo 1.0.0 other 2026-12-10T10:00:00Z "" 2026-12-10
+} > "$wk/other.example/.well-known/tomato-seeds/solo.toml"
+{
+  emit source source other.example/wrongkey rogue 2026-12-10T09:00:00Z "s:git=$URL/other.example/solo.git"
+  emit version version other.example/wrongkey rogue 2026-12-10T10:00:00Z s:version=1.0.0 "s:commit=$(commit_of other.example/solo 1.0.0)" "s:hash=$(hash_of other.example/solo 1.0.0)" s:tomato=0.51 l:modules=solo
+} > "$wk/other.example/.well-known/tomato-seeds/wrongkey.toml"
 # the maintainer's and the other keys' public lines and fingerprints, for the tests to use
 {
   for k in acme1 acme2 other dave maint rogue; do printf '%s %s\n' "$k" "$(fp $k)"; done
 } > "$tmp/fingerprints.txt"
 # with no argument the files the tests read beside the index are written too
-if [ -z "${1:-}" ]; then cp "$tmp/fingerprints.txt" "$here/fingerprints.txt"; cp "$tmp/src/commits.txt" "$here/commits.txt"; fi
+if [ -z "$arg1" ]; then cp "$tmp/fingerprints.txt" "$here/fingerprints.txt"; cp "$tmp/src/commits.txt" "$here/commits.txt"; fi
 echo "wrote $out"

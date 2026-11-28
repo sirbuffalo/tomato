@@ -30,7 +30,7 @@ are not built (stage 4).
 (`config.toml`, `policy.toml`, `owners/`, `seeds/`, `requests/`, `names.toml`, `yanks.toml`) and their reading, the signed text and its check through `ssh-keygen -Y verify`, key
 rotation and revocation, `tomato seed registry add|update|list`, `alias`, `unalias`, `tomato seed add NAME[@VERSION]` (an alias, a short name, `owner/name`, a handle), `--registry`,
 `--allow-yanked`, minimal version selection over the index or over the lock, `source = "registry"` entries in `tomato.lock`, and `install`, `verify`, `vendor` and the builds for them, tested against a
-signed fixture index in `tests/registry/`. The second part (D144a) built `update` (with the lock's key pin and `--accept-owner-change`), `outdated`, `tree`, `why`, `search`, `info` and the yank warnings for a seed already locked. Not yet built: the owner's own server and the live proof of a domain.
+signed fixture index in `tests/registry/`. The second part (D144a) built `update` (with the lock's key pin and `--accept-owner-change`), `outdated`, `tree`, `why`, `search`, `info` and the yank warnings for a seed already locked. The third part (D146a) built the owner's own server (`--from-owner`, `--index-only`, the fallback) and the live check of a domain owner; **stage 4 is complete**.
 Choices where this design left a fork or a number open are listed in D141a (they are the implementer's, for Davis to confirm).
 
 **Update, 2026-11-27 (D100a in `docs/decisions.md`):** Davis added that **short (bare) names** are granted by a **reviewed

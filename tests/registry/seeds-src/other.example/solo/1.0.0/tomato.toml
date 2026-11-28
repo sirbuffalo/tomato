@@ -1,0 +1,4 @@
+[seed]
+name = "other.example/solo"
+version = "1.0.0"
+tomato = "0.51"

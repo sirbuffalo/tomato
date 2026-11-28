@@ -1,0 +1,17 @@
+[[source]]
+git = "https://git.fixture.example/other.example/solo.git"
+signed_by = "SHA256:VbfkYkFlZ143yn+wlNZGLJBTgHGivXrU6Vgf66JsfV8"
+accepted = 2026-12-10T09:00:00Z
+signature = "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgaY2oLNokHbkWAvM5Dif2v4SBsi\nx/FPNK92mgQjcu8lkAAAAPdG9tYXRvLXNlZWRzLXYxAAAAAAAAAAZzaGE1MTIAAABTAAAA\nC3NzaC1lZDI1NTE5AAAAQNMhik24BgtvA0dNMz2vSeD/js/eyWQy7wB2ASHGFeepHuECnd\nMBFliz3w1Hlv/v79VVoEZCUUAOPetioQnrZQM=\n-----END SSH SIGNATURE-----\n"
+
+[[version]]
+version = "1.0.0"
+commit = "e3b8c41925650602e35e20e6c0d7d71b950bdc04"
+hash = "sha256:03fef9a00e5bec65c78114111bc9bffcd051437a15d6ac99f4d7ffc23efe12c0"
+tomato = "0.51"
+modules = ["solo"]
+published = "2026-12-10"
+signed_by = "SHA256:VbfkYkFlZ143yn+wlNZGLJBTgHGivXrU6Vgf66JsfV8"
+accepted = 2026-12-10T10:00:00Z
+signature = "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgaY2oLNokHbkWAvM5Dif2v4SBsi\nx/FPNK92mgQjcu8lkAAAAPdG9tYXRvLXNlZWRzLXYxAAAAAAAAAAZzaGE1MTIAAABTAAAA\nC3NzaC1lZDI1NTE5AAAAQC2f6d+qhDs59pOm4R/y73NbII5TpJUkS61gFCXgPMJWQG+7KI\nIH5RE2X+2ckbhTTlV9rB+F8shvKqy64STuUAs=\n-----END SSH SIGNATURE-----\n"
+

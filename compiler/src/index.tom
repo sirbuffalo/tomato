@@ -395,6 +395,7 @@ export class Index:
     yanks_cache: list[Stmt] = []
     yanks_loaded: bool = False
     problems: list[str] = []         # statements ignored and why, in the order they were met
+    owns_root: bool = False          # root is a scratch folder made for this index (the owner's own server): close_index removes it
 
 export def open_index(root: str, name: str, maintainers: list[str], honor_maintainer_yanks: bool) -> Index:
     idx = Index()
@@ -413,6 +414,24 @@ export def close_index(idx: Index):
     if idx.scratch != '':
         remove_tree(idx.scratch)
         idx.scratch = ''
+    if idx.owns_root and idx.root != '':
+        remove_tree(idx.root)
+        idx.root = ''
+
+# the owner of an owner-direct seed (design 18.2): a domain whose well-known file lists these public keys. There is no key chain to read (no rotation or revocation
+# statements come with the owner's own server), so every listed key is a current root key; the statements it signed carry no stamp
+export def owner_from_keys(owner: str, keys: list[str]) -> OwnerRec:
+    rec = OwnerRec()
+    rec.name = owner
+    rec.kind = 'domain'
+    for text in keys:
+        k = KeyRec()
+        k.public = key_line(text)
+        k.fingerprint = key_fingerprint(text)
+        k.kind = 'root'
+        rec.keys.append(k)
+    rec.exists = len(rec.keys) > 0
+    return rec
 
 # ---------------------------------------------------------------------------------------------------------------------
 # config.toml and policy.toml

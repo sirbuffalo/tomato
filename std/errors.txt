@@ -684,3 +684,4 @@ ConfigError {}: the requirements of the seeds cannot all be met: two requirement
 ConfigError {}: a registry seed is not what its signed entry says: its tomato.toml, modules or requirements differ, or the lock and the index disagree about a published version
 ConfigError {}: a version its owner yanked as malware is not fetched or added without --allow-yanked
 ConfigError {}: the owner key of a registry seed changed: a new version is signed by a key that is not the one tomato.lock pins or a rotation of it
+ConfigError {}: the owner's own server cannot be used: https://DOMAIN/.well-known/tomato-seeds.toml or the seed file cannot be fetched or is not usable, or the domain does not list a key the index gives its owner

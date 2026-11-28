@@ -12,17 +12,18 @@ only `tomato seed add`, `install` and `registry add` and `update` do.
 
 ## Built in this slice, and what is not
 
-| Built | Not built yet (slice 3 of stage 4, and stage 5) |
+| Built (stage 4 is complete) | Not built yet (stage 5 and later) |
 | --- | --- |
-| the formats of `config.toml`, `policy.toml`, `owners/`, `seeds/`, `requests/`, `names.toml` and `yanks.toml`, and reading them | the owner's own server (`--from-owner`, `--index-only`, the automatic fallback) and the live check of a domain's `/.well-known/tomato-seeds.toml` on the first `add` of an owner |
-| signatures through `ssh-keygen -Y verify`, key rotation and revocation, a handle's grant by the maintainers | the "first seen under 30 days ago" line of `add` |
-| `tomato seed registry add`, `update`, `list`; `alias`, `unalias` | `tomato seed request-handle` and `request-name` (stage 5 writes requests), `only_listed`, the generated `listing.toml`, scores and endorsements (stages 5 and 5b) |
-| `tomato seed add NAME[@VERSION]` (an alias, a short name, `owner/name`, a handle), `--registry NAME`, `--allow-yanked`, `--test` | the registry itself, its acceptor `index-check` and `publish` (stage 5); the hosted form of `index` (stage 6) |
-| minimal version selection, over the index or over the lock alone; `source = "registry"` entries in `tomato.lock` (`index`, `key`, `seeds`) | |
-| `install` (with `--locked` and `--offline`), `verify`, `vendor` and every build for registry seeds | |
+| the formats of `config.toml`, `policy.toml`, `owners/`, `seeds/`, `requests/`, `names.toml` and `yanks.toml`, and reading them | `tomato seed request-handle` and `request-name` (stage 5 writes requests), `only_listed`, the generated `listing.toml`, scores and endorsements (stages 5 and 5b) |
+| signatures through `ssh-keygen -Y verify`, key rotation and revocation, a handle's grant by the maintainers | the registry itself, its acceptor `index-check` and `publish` (stage 5); the hosted form of `index`, the DNS proof of a domain, re-root and mirrors (stage 6) |
+| `tomato seed registry add`, `update`, `list`; `alias`, `unalias` | the "first seen under 30 days ago" line of `add` (it needs the clock; not done) |
+| `tomato seed add NAME[@VERSION]` (an alias, a short name, `owner/name`, a handle), `--registry NAME`, `--allow-yanked`, `--test` | |
+| minimal version selection, over the index or over the lock alone; `source = "registry"` and `source = "owner"` entries in `tomato.lock` | |
+| `install` (with `--locked` and `--offline`), `verify`, `vendor` and every build for registry and owner seeds | |
 | owner yanks and the maintainers' emergency yanks: `add` skips a yanked version, a named one warns, `honor_maintainer_yanks` | |
 | `tomato seed update` of registry seeds (`--dry-run`, `--offline`, `--registry`, `--accept-owner-change`), `outdated`, `tree`, `why`, `search`, `info` | |
 | the warning for a yanked version of a seed that is already locked, at `install`, `verify`, `outdated` and `tree`, from the local copy of the index | |
+| the owner's own server: `add --from-owner`, `--index-only`, the automatic fallback, and the live check of a domain owner's well-known file on the first `add` of that owner | |
 
 ## The user's settings (`${TOMATO_HOME:-$HOME/.tomato}/config.toml`)
 
@@ -53,7 +54,7 @@ tomato seed registry add NAME URL [--maintainer KEY]... [--default]   write the 
 tomato seed registry update [NAME]       fetch the index again (all registries with no NAME); the new files replace the old only when they check out
 tomato seed registry list                the registries, the commit each local copy is at, and how many maintainer keys
 tomato seed alias [--list]               the aliases;  tomato seed alias NAME OWNER/NAME sets one;  tomato seed unalias NAME removes it
-tomato seed add WORD [--registry NAME] [--allow-yanked] [--test] [--yes]
+tomato seed add WORD [--registry NAME] [--allow-yanked] [--from-owner | --index-only] [--test] [--yes]
 tomato seed update [NAME...] [--dry-run] [--yes] [--offline] [--registry NAME] [--accept-owner-change OWNER]
 tomato seed outdated | tree | why NAME     what the lock holds: newer versions, the graph, who needs a seed
 tomato seed search TEXT | info NAME[@VERSION] [--registry NAME]    read the registry's local index; no project needed
@@ -88,6 +89,26 @@ note: the owner has changed its key 1 time; this version is signed by the key SH
 A handle owner reads `signed by handle dave (granted 2026-11-20 by the registry NAME)`; an owner the index marks as looking like another one
 (`similar = "other.example"` in its file) gets a warning line. **The registry's word is checked, not trusted**: nothing is believed that is not
 signed (below), and the files fetched must hash to the signed content hash.
+
+## The owner's own server, and the live check of a domain (design sections 12 and 18.2)
+
+A **domain** owner may serve its signed statements itself: `https://DOMAIN/.well-known/tomato-seeds/NAME.toml` holds the seed's file (the same `[[source]]`, `[[version]]`,
+`[[yank]]` statements as `seeds/OWNER/NAME.toml` of an index) and `https://DOMAIN/.well-known/tomato-seeds.toml` lists the owner's keys (`[[key]] public = "ssh-ed25519 ..."`).
+Both are fetched with `curl --proto =https` (no redirect is followed; 1 MB and 30 s limits) and nothing on the server is believed: a statement must still verify against **one of the listed keys**,
+and the seed's files must hash to what the statement says. **A server has no history**: the file has no stamps, so a key the domain still lists is current, one it no longer lists signs nothing, and
+a domain that wants old versions to verify keeps listing the keys that signed them; there are no revocations and **no maintainer yanks** (those belong to a registry's index), only the owner's own `[[yank]]`.
+So `add` says so, and the lock **pins the key and the hash** (`source = "owner"`; the entry has no registry, so a lock of owner seeds alone has no `index` line).
+
+`add` takes the owner's server **only** when it is asked to (`--from-owner`, which needs a full name or an alias of a domain owner's seed and ignores the index) or when the registry has nothing to say:
+no registry set up, a registry whose index was never fetched, or an index with no file for that exact `owner/name`. **`--index-only` turns the fallback off** (a name that is not in the index is then an
+error). A handle has no server of its own. A seed that only the owner's server has can still use registry seeds as dependencies (the selection reads both). `install` of a manifest with no lock cannot find an
+owner-only seed (add it with `--from-owner` first, and commit the lock); `update` leaves an owner seed alone and says how to raise it (`add --from-owner NAME@VERSION`); `outdated` does not read the server.
+
+**The live check.** The first time `add` takes a **domain owner's** seed from an index (the project's lock has no seed of that owner yet), it fetches the domain's well-known key file and requires one of the keys
+the index gives the owner as current to be listed there: a hostile index can name a domain with a key of its own but cannot make the domain's web server list it. `add` prints
+`owner proof: https://acme.example/.well-known/tomato-seeds.toml lists the owner's key SHA256:... (checked now)`. A domain whose server cannot be reached, lists no key, or lists none of the owner's current
+keys stops the add with E687 and nothing is written; `--offline` refuses (the check needs the network). A domain with no web server cannot be added from an index until the DNS proof of stage 6; an owner can
+use a handle instead. Only the seed that is **added** is checked, not the seeds it needs (the lock pins their keys). A handle owner has no domain to ask.
 
 ## The lock
 
@@ -198,7 +219,7 @@ fetch of that version refuse unless `--allow-yanked` is given (the one consequen
 E679 the settings (`[registry]`, `[registries.NAME]`, `[aliases]`, a registry name or URL, the words of `registry`, `alias`, `unalias`); E680 the index (no `config.toml`,
 another format, not TOML); E681 `ssh-keygen` is missing; E682 a name or version that the registry does not have or does not vouch for (the ignored statements are listed in
 the message); E683 requirements that cannot all be met; E684 a seed that is not what its signed entry says, or a lock and an index that disagree about a published version; E685 an
-owner's malware yank without `--allow-yanked`; E686 the owner's key changed (`update`). E571 is also raised when a name needs a registry and none is set up. `docs/errors.md` has the one-line meanings.
+owner's malware yank without `--allow-yanked`; E686 the owner's key changed (`update`); E687 the owner's own server or a domain's well-known file cannot be used (not fetched, not valid, lists no key, or does not list a key the index gives the owner). E571 is also raised when a name needs a registry and none is set up. `docs/errors.md` has the one-line meanings.
 
 ## The fixture and the tests
 

@@ -47,6 +47,8 @@ def source_tag(e: Locked) -> str:
         return ' (git)'
     if e.source == 'path':
         return ' (path)'
+    if e.source == 'owner':
+        return ' (owner)'
     return ''
 
 # the names a locked seed needs (a registry seed lists them in the lock; git and path seeds need none)
@@ -152,6 +154,9 @@ def date_of(v: VersionRec) -> str:
 export def outdated(manifest_path: str, have: str) -> list[str]:
     v = view_of(manifest_path, have)
     mine: list[Locked] = [e for e in v.lock if e.source == 'registry']
+    direct = len([e for e in v.lock if e.source == 'owner'])
+    if len(mine) == 0 and direct > 0:
+        return [f'tomato.lock holds no registry seeds; {direct} seed' + ('' if direct == 1 else 's') + ' come from their owners\' own servers, which outdated does not read']
     if len(mine) == 0:
         return ['tomato.lock holds no registry seeds: nothing to compare with an index']
     cfg = read_user_config()
@@ -186,6 +191,8 @@ export def outdated(manifest_path: str, have: str) -> list[str]:
     finally:
         close_index(idx)
     lines.append(f'{stale} of {len(mine)} registry seed' + ('' if len(mine) == 1 else 's') + ' can be updated')
+    if direct > 0:
+        lines.append(f'{direct} seed' + ('' if direct == 1 else 's') + ' from their owners\' own servers not compared')
     return lines
 
 # ---------------------------------------------------------------------------------------------------------------------

@@ -10,12 +10,14 @@
 #
 # Nothing here writes a lock or a manifest; it answers questions and keeps the copy of the index.
 from value import Value
+from toml import loads
 from config import ConfigError, read_toml, is_table, is_array, value_word
 from manifest import compare_versions, same_line
 from manedit import add_entry, remove_entry_in
 from seedstore import tomato_home, store_root, make_scratch, remove_tree, fetch_tree, resolve_head, git_url_problem
-from index import Index, SeedRec, VersionRec, open_index, close_index, read_index_config, read_policy, load_seed, load_owner, load_names, list_seed_names, version_named, full_name_problem, seed_name_problem, key_problem, key_line
+from index import Index, OwnerRec, SeedRec, VersionRec, open_index, close_index, owner_from_keys, read_index_config, read_policy, load_seed, load_owner, load_names, list_seed_names, version_named, full_name_problem, seed_name_problem, key_problem, key_line
 from os import write_text, read_text, makedirs, rename
+from sys import run
 from ospath import exists, isfile, isdir, dirname
 
 def fail(code: int, text: str):
@@ -703,3 +705,75 @@ export def yank_warnings(names: list[str], versions: list[str], registry: str) -
     if idx is not None:
         close_index(idx)
     return out
+
+# ---------------------------------------------------------------------------------------------------------------------
+# the owner's own server (design sections 1.5, 9 and 18.2): a domain owner publishes its signed statements at
+# https://DOMAIN/.well-known/tomato-seeds/NAME.toml and its public keys at https://DOMAIN/.well-known/tomato-seeds.toml (`[[key]] public = "ssh-ed25519 ..."`).
+# Both come over https only (curl with --proto =https, no redirect is followed, a size and a time limit). Nothing here is believed on the server's word: a statement
+# still has to verify against a key the domain lists, and a seed's files still have to hash to what the statement says.
+
+# the text at an https URL, or E687
+def fetch_https(url: str) -> str:
+    out = ''
+    try:
+        r = run(['curl', '--proto', '=https', '--fail', '--silent', '--show-error', '--max-time', '30', '--max-filesize', '1048576', '--', url])
+        if r.status != 0:
+            why = r.stderr.strip().split('\n')[-1] if r.stderr.strip() != '' else f'curl ended with status {r.status}'
+            fail(687, f'{url} could not be fetched: {why}')
+        out = r.stdout
+    catch FileNotFoundError as e:
+        fail(687, 'curl is needed to read the owner\'s own server, and the command `curl` was not found')
+    return out
+
+# the public keys a domain lists in its well-known file
+def well_known_keys(domain: str) -> list[str]:
+    url = f'https://{domain}/.well-known/tomato-seeds.toml'
+    text = fetch_https(url)
+    keys: list[str] = []
+    try:
+        doc = loads(text)
+        if doc.has('key'):
+            t = doc['key']
+            items = t.as_list() if is_array(t) else [t]
+            for item in items:
+                if is_table(item) and item.has('public') and item['public'].kind() == 'str':
+                    why = key_problem(item['public'].as_str())
+                    if why != '':
+                        fail(687, f'{url} lists a key that is not usable: {why}')
+                    keys.append(key_line(item['public'].as_str()))
+    catch RuntimeError as e:
+        fail(687, f'{url} is not valid TOML: {e.message}')
+    if len(keys) == 0:
+        fail(687, f'{url} lists no key: a domain proves its owner by listing the owner\'s ssh-ed25519 key in [[key]] public = "..."')
+    return keys
+
+# the live check of a domain owner of the index (design section 12: on the first `add` of an owner): the well-known file of the domain must list one of the keys
+# the index says are the owner's current ones. A hostile index can claim a domain with a key of its own, but cannot make the domain's web server list it.
+# Returns the line `add` prints
+export def domain_proof(owner: OwnerRec) -> str:
+    keys = well_known_keys(owner.name)
+    for k in owner.keys:
+        if k.ended == '' and k.public in keys:
+            return f'owner proof: https://{owner.name}/.well-known/tomato-seeds.toml lists the owner\'s key {k.fingerprint} (checked now)'
+    have = ', '.join([k.fingerprint for k in owner.keys if k.ended == ''])
+    fail(687, f'the domain {owner.name} does not list a key that the index gives its owner (the index: {have if have != "" else "none that is current"}; the domain lists {len(keys)} other key' + ('' if len(keys) == 1 else 's') + f'): https://{owner.name}/.well-known/tomato-seeds.toml\n  = help: the index and the domain disagree about who {owner.name} is; do not add this seed until the owner says which is right')
+    return ''
+
+# the seed `full` (a domain owner's) as the owner's own server gives it: an index of its own in a scratch folder, whose one seed file is what the server sent and whose
+# owner has the keys the domain lists. The statements are checked exactly as an index's are (load_seed)
+export def open_owner_direct(full: str) -> Index:
+    parts = full.split('/')
+    why = full_name_problem(full)
+    if why != '':
+        fail(682, f'"{full}" is not a seed name: {why}')
+    if '.' not in parts[0]:
+        fail(682, f'{full} has a handle for an owner, and a handle is granted by a registry: only a domain owner serves its own statements')
+    keys = well_known_keys(parts[0])
+    text = fetch_https(f'https://{parts[0]}/.well-known/tomato-seeds/{parts[1]}.toml')
+    root = make_scratch()
+    makedirs(root + '/seeds/' + parts[0], True)
+    write_text(root + '/seeds/' + parts[0] + '/' + parts[1] + '.toml', text)
+    idx = open_index(root, 'the owner ' + parts[0], [], True)
+    idx.owns_root = True
+    idx.owners[parts[0]] = owner_from_keys(parts[0], keys)
+    return idx

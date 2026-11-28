@@ -354,9 +354,9 @@ All are `ConfigError` (`tomato explain E555`); the message starts with the file'
 | E612 | a seed declares a `!tomato_*` function (D112a); `seed add` and `install` refuse it |
 | E621 | `seed add`: a word that is no host shortcut or seed name, a bad shortcut, or a shortcut with none of `--rev`, `--tag`, `--branch` (D124a) |
 | E622 | the `# seeds:` line of a program cannot be used: not `NAME[>=VERSION]` entries, no project to lock the seeds, a seed the project does not list, or a locked version below the minimum (D124a) |
-| E679 to E686 | the index client (D141a, D144a): the registry settings, an index this Tomato cannot read, `ssh-keygen` missing, a seed or version the registry does not have, requirements on two incompatible lines, a registry seed that is not what its signed entry says, an owner's malware yank (`docs/registry.md`, "Errors") |
+| E679 to E687 | the index client (D141a, D144a, D146a): the registry settings, an index this Tomato cannot read, `ssh-keygen` missing, a seed or version the registry does not have, requirements on two incompatible lines, a registry seed that is not what its signed entry says, an owner's malware yank (`docs/registry.md`, "Errors") |
 
 ## Not built yet
 
-The `# seeds:` line of a program outside a project, `seed verify --inputs`, git and path seeds that use seeds (a registry seed's own seeds are resolved, D141a), the owner's own server (`--from-owner`), the live check of a domain owner, the index listing's record of symbols, visibility of which seed may import which
+The `# seeds:` line of a program outside a project, `seed verify --inputs`, git and path seeds that use seeds (a registry seed's own seeds are resolved, D141a), the index listing's record of symbols, visibility of which seed may import which
 (`docs/package-registry-design.md` sections 5 to 8, 12 and 15 stages 4 to 7).

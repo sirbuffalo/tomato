@@ -1838,11 +1838,11 @@ tomato.lock is up to date" "$(cd "$A" && tm $t seed install --locked < /dev/null
   urlcheck --git "$gsurl" --rev v1.0; case "$r" in *"is not a full commit id (40 lowercase hex digits)"*) ok "seed add --git: a tag as the rev is refused (a tag moves)";; *) bad "seed add --git: a tag as the rev is refused" "$r";; esac
   check "seed add --git: a rev of 40 digits that the repository does not have is a git error, and nothing is stored" "error[E599]:" "$(cd "$A" && tm $t seed add --git "$gsurl" --rev 0123456789012345678901234567890123456789 2>&1 | cut -c1-12)"
   check "seed add --offline: a git seed that the lock does not know is an error, git is not run" "error[E605]:" "$(cd "$A" && tm $t seed add --git "$gsurl" --rev "$C1" --offline 2>&1 | cut -c1-12)"
-  check "seed add: --git needs --rev" "error: a git seed needs one of --rev COMMIT (the full commit id), --tag TAG or --branch BRANCH (usage: tomato seed add NAME[@VERSION] [--registry NAME] [--allow-yanked] | --path DIR | --git URL | gh:USER/REPO (--rev COMMIT | --tag TAG | --branch BRANCH) [--subdir DIR] [--test] [--yes] [--offline])" "$(cd "$A" && tm $t seed add --git "$gsurl" 2>&1)"
+  check "seed add: --git needs --rev" "error: a git seed needs one of --rev COMMIT (the full commit id), --tag TAG or --branch BRANCH (usage: tomato seed add NAME[@VERSION] [--registry NAME] [--allow-yanked] [--from-owner | --index-only] | --path DIR | --git URL | gh:USER/REPO (--rev COMMIT | --tag TAG | --branch BRANCH) [--subdir DIR] [--test] [--yes] [--offline])" "$(cd "$A" && tm $t seed add --git "$gsurl" 2>&1)"
   check "seed add: --path takes no --rev" "error: --rev, --tag, --branch and --subdir go with --git, not with --path" "$(cd "$A" && tm $t seed add --path ../loc --rev "$C1" 2>&1)"
   check "seed add: a registry name with no registry set up is E571, and says how to set one up" "error[E571]: there is no registry set up, so a seed cannot be looked up by name
-  = help: tomato seed registry add NAME URL [--maintainer KEY] sets one up; or add the seed from where it lives: tomato seed add gh:USER/REPO --rev COMMIT, tomato seed add --git URL --rev COMMIT, or --path DIR" "$(cd "$A" && tm $t seed add acme.example/x 2>&1 | norm)"
-  check "seed add: with no source" "error: tomato seed add takes --path DIR, --git URL or a host shortcut such as gh:USER/REPO, one of them once, with --rev COMMIT, --tag TAG or --branch BRANCH for a git seed (usage: tomato seed add NAME[@VERSION] [--registry NAME] [--allow-yanked] | --path DIR | --git URL | gh:USER/REPO (--rev COMMIT | --tag TAG | --branch BRANCH) [--subdir DIR] [--test] [--yes] [--offline])" "$(cd "$A" && tm $t seed add --test 2>&1)"
+  = help: tomato seed registry add NAME URL [--maintainer KEY] sets one up; or add the seed from where it lives: tomato seed add gh:USER/REPO --rev COMMIT, tomato seed add --git URL --rev COMMIT, or --path DIR" "$(cd "$A" && tm $t seed add acme.example/x --index-only 2>&1 | norm)"
+  check "seed add: with no source" "error: tomato seed add takes --path DIR, --git URL or a host shortcut such as gh:USER/REPO, one of them once, with --rev COMMIT, --tag TAG or --branch BRANCH for a git seed (usage: tomato seed add NAME[@VERSION] [--registry NAME] [--allow-yanked] [--from-owner | --index-only] | --path DIR | --git URL | gh:USER/REPO (--rev COMMIT | --tag TAG | --branch BRANCH) [--subdir DIR] [--test] [--yes] [--offline])" "$(cd "$A" && tm $t seed add --test 2>&1)"
   # ---- seed vendor and [seed-store] vendor
   (cd "$A" && printf '%s' "$head" > tomato.toml && rm -f tomato.lock && tm $t seed add --path ../loc --yes >/dev/null 2>&1 && tm $t seed add --git "$gsurl" --rev "$C1" >/dev/null 2>&1)
   r="$(cd "$A" && tm $t seed vendor 2>&1 | norm)"
@@ -1947,14 +1947,14 @@ got:      $r" ;; esac
   bads "a URL is pointed at --git" 'error[E621]: "https://example.org/x.git" is not a seed:' https://example.org/x.git --rev "$C1"
   bads "a handle is recognised, and with no registry set up it is E571" 'error[E571]: there is no registry set up, so a seed cannot be looked up by name' dave/thing
   bads "a name with a version too" 'error[E571]: there is no registry set up' dave/thing@1.2.0
-  bads "a domain owner is a registry seed as well" 'error[E571]: there is no registry set up' acme.example/json5
+  bads "a domain owner is a registry seed as well" 'error[E571]: there is no registry set up' acme.example/json5 --index-only
   bads "a reserved handle is not one" 'error[E621]: "local/x" is not a seed name: the owner local has no dot, so it would be a handle, and it is not one (that name is reserved)' local/x
   bads "a std module's name is a reserved handle" 'error[E621]: "json/x" is not a seed name: the owner json has no dot, so it would be a handle, and it is not one (that name is reserved)' json/x
   bads "a key-like owner is not a handle" 'error[E621]: "k-abc/x" is not a seed name: the owner k-abc has no dot, so it would be a handle, and it is not one (a handle does not start with k-, which is for keys)' k-abc/x
   bads "a one-letter handle is too short" 'error[E621]: "d/x" is not a seed name: the owner d has no dot, so it would be a handle, and it is not one (a handle is 2 to 32 characters)' d/x
   bads "a capital letter is no seed name" 'error[E621]: "Dave/x" is not a seed name or a host shortcut: the owner has lowercase letters, digits, dots and hyphens only' Dave/x
   bads "a bad version after @" 'error[E621]: "dave/thing@1.2" has a version that is not one: it needs three numbers, MAJOR.MINOR.PATCH, such as 1.2.0' dave/thing@1.2
-  usage_add='usage: tomato seed add NAME[@VERSION] [--registry NAME] [--allow-yanked] | --path DIR | --git URL | gh:USER/REPO (--rev COMMIT | --tag TAG | --branch BRANCH) [--subdir DIR] [--test] [--yes] [--offline]'
+  usage_add='usage: tomato seed add NAME[@VERSION] [--registry NAME] [--allow-yanked] [--from-owner | --index-only] | --path DIR | --git URL | gh:USER/REPO (--rev COMMIT | --tag TAG | --branch BRANCH) [--subdir DIR] [--test] [--yes] [--offline]'
   check "seed handles: two words are one too many" "error: tomato seed add takes one seed at a time: 'gh:dave/gs' and 'gh:a/b' ($usage_add)" "$(cd "$W/app" && tm $t seed add gh:dave/gs gh:a/b 2>&1)"
   check "seed handles: a word does not go with --git" "error: tomato seed add takes --path DIR, --git URL or a host shortcut such as gh:USER/REPO, one of them once, with --rev COMMIT, --tag TAG or --branch BRANCH for a git seed ($usage_add)" "$(cd "$W/app" && tm $t seed add gh:dave/gs --git "$W/gs.git" --rev "$C1" 2>&1)"
   check "seed handles: none of the refused words touched tomato.toml" "$(printf '%s' "$head")" "$(cat "$W/app/tomato.toml")"
@@ -2053,6 +2053,20 @@ done
 GIT_ALLOW_PROTOCOL=https:ssh:file exec "$real_git" "\$@"
 EOS
   chmod +x "$W/shim/git"; : > "$W/urls.log"; PATH="$W/shim:$PATH"; export PATH
+  # a stand-in for curl, which the owner's own server and the live check of a domain use: only https is served (the call must say --proto =https), from the fixture's
+  # wellknown folder copied to $W/wk (so a test may change what a domain serves); every request is logged
+  cp -R "$RG/wellknown" "$W/wk"
+  cat > "$W/shim/curl" <<EOS
+#!/bin/sh
+proto=""; url=""
+while [ \$# -gt 0 ]; do case "\$1" in --proto) proto="\$2"; shift ;; --) shift; url="\$1" ;; esac; shift; done
+echo "\$proto \$url" >> "$W/curl.log"
+[ "\$proto" = "=https" ] || { echo "curl: protocol not restricted to https" >&2; exit 2; }
+p="\${url#https://}"
+if [ "\$p" != "\$url" ] && [ -f "$W/wk/\$p" ]; then cat "$W/wk/\$p"; exit 0; fi
+echo "curl: (22) The requested URL returned error: 404" >&2; exit 22
+EOS
+  chmod +x "$W/shim/curl"; : > "$W/curl.log"
   MAINT="$(cat "$RG/keys/maint.pub")"
   head='[project]
 name = "app"
@@ -2066,7 +2080,7 @@ tomato = "0.51"
   if step 1; then
   # ---- the fixture itself: the commits are deterministic, and index/ is what gen.sh writes
   check "fixture: the commits of the seed repositories are the ones the checked-in index names" "$(cat "$RG/commits.txt")" "$(cat "$W/src/commits.txt")"
-  sh "$RG/gen.sh" "$W/regen" >/dev/null 2>&1; diff -r "$W/regen" "$RG/index" >/dev/null 2>&1 && ok "fixture: tests/registry/index is exactly what gen.sh writes (signed with the test keys)" || bad "fixture: tests/registry/index is exactly what gen.sh writes" "$(diff -r "$W/regen" "$RG/index" | head -5)"
+  sh "$RG/gen.sh" "$W/regen" >/dev/null 2>&1; diff -r "$W/regen" "$RG/index" >/dev/null 2>&1 && diff -r "$W/regen-wellknown" "$RG/wellknown" >/dev/null 2>&1 && ok "fixture: tests/registry/index and wellknown are exactly what gen.sh writes (signed with the test keys)" || bad "fixture: tests/registry/index and wellknown are exactly what gen.sh writes" "$(diff -r "$W/regen" "$RG/index" | head -5; diff -r "$W/regen-wellknown" "$RG/wellknown" | head -5)"
   # ---- no registry set up, aliases, and a settings file that already has other content
   fresh
   check "registry: with none set up, list says how to set one up" "no registry is set up (tomato seed registry add NAME URL [--maintainer KEY])" "$(tm $t seed registry list 2>&1)"
@@ -2085,7 +2099,7 @@ j5 = \"acme.example/json5\"" "$(cat "$th/config.toml")"
   check "alias: an alias is a bare name" "error[E679]: \"a/b\" cannot be an alias: a seed name has lowercase letters, digits, underscores and hyphens only" "$(tm $t seed alias a/b acme.example/json5 2>&1)"
   check "alias: it stands for a full name" "error[E679]: \"json5\" is not a seed name: a seed name is owner/name with exactly one slash (an alias stands for a full owner/name)" "$(tm $t seed alias k json5 2>&1)"
   check "alias: with no registry, a bare name that is an alias is E571" "error[E571]: there is no registry set up, so a seed cannot be looked up by name
-  = help: tomato seed registry add NAME URL [--maintainer KEY] sets one up; or add the seed from where it lives: tomato seed add gh:USER/REPO --rev COMMIT, tomato seed add --git URL --rev COMMIT, or --path DIR" "$(ap seed add j5)"
+  = help: tomato seed registry add NAME URL [--maintainer KEY] sets one up; or add the seed from where it lives: tomato seed add gh:USER/REPO --rev COMMIT, tomato seed add --git URL --rev COMMIT, or --path DIR" "$(ap seed add j5 --index-only)"
   check "alias: unalias" "removed the alias j5 from $th/config.toml" "$(tm $t seed unalias j5 2>&1)"
   check "alias: an unknown alias is an error" "error[E679]: there is no alias \"j5\" in $th/config.toml" "$(tm $t seed unalias j5 2>&1)"
   # ---- registry add: the settings are written, the index is fetched and checked, a bad one leaves nothing behind
@@ -2138,6 +2152,7 @@ imported as: from json5 import ...
 status: listed (policy level 0: structural checks only), no endorsements or test results collected by this client
 short name: json5 (granted 2026-12-03 by a maintainer of fixture)
 note: the owner has changed its key 1 time; this version is signed by the key $(fp acme2)
+owner proof: https://acme.example/.well-known/tomato-seeds.toml lists the owner's key $(fp acme2) (checked now)
 added acme.example/json5 1.2.0 to [seeds] of HERE/app/tomato.toml
 acme.example/json5 1.2.0  $(indep_hash "$RG/seeds-src/acme.example/json5/1.2.0")  (registry fixture, git https://git.fixture.example/acme.example/json5.git $(short "$(commit_of acme.example/json5 1.2.0)"))
 other.example/strutil 0.4.1  $(indep_hash "$RG/seeds-src/other.example/strutil/0.4.1")  (registry fixture, git https://git.fixture.example/other.example/strutil.git $(short "$(commit_of other.example/strutil 0.4.1)"))
@@ -2181,7 +2196,8 @@ wrote tomato.lock (2 seeds)" "$r"
   has "check: a statement signed by another owner's key is ignored, so the seed has no version" "error[E682]: rogue.example/evil has no version that this registry vouches for" "$r"
   has "check: ... and the error names the statement and the key" "version statement 1 is ignored: it is signed by $(fp acme2), which is not a key of rogue.example" "$r"
   r="$(ap seed add nobody.example/x)"
-  has "check: a seed the index does not have" "error[E682]: the registry fixture has no seed nobody.example/x" "$r"
+  has "check: a seed the index does not have is asked of its owner's own server (a domain with none says so)" "error[E687]: https://nobody.example/.well-known/tomato-seeds.toml could not be fetched" "$r"
+  has "check: ... and with --index-only the index is all there is" "error[E682]: the registry fixture has no seed nobody.example/x" "$(ap seed add nobody.example/x --index-only)"
   r="$(ap seed add strutil)"
   check "names: a short name that was released is not one: the candidates are listed" "error[E682]: strutil is not an alias or a short name of the registry fixture, and the index has 1 seed of that name:
   other.example/strutil  (3 versions, owner domain)
@@ -2373,6 +2389,88 @@ versions (5, newest first):
   has "info: a seed with no version the registry vouches for lists the ignored statements" "none: this registry vouches for no version of it" "$(tm $t seed info rogue.example/evil 2>&1)"
   has "info: a version it does not have" "error[E682]: acme.example/json5 has no version 9.9.9 in the registry fixture" "$(tm $t seed info acme.example/json5@9.9.9 2>&1)"
   check "tree: takes no words" "error: tomato seed tree takes no words (usage: tomato seed tree)" "$(ap seed tree extra)"
+  fi
+  if step 5; then
+  tm $t seed registry add fixture "$W/idx" --maintainer "$MAINT" >/dev/null 2>&1
+  curl_calls() { grep -c "$1" "$W/curl.log"; }
+  # ---- the live check of a domain owner on the first add of that owner
+  fresh; : > "$W/curl.log"; ap seed add other.example/strutil@0.4.1 >/dev/null
+  check "proof: the first seed of a domain owner asks the domain, over https only" "=https https://other.example/.well-known/tomato-seeds.toml" "$(cat "$W/curl.log")"
+  ap seed add other.example/strutil@0.4.1 >/dev/null
+  check "proof: a second add of a seed of an owner the project already has asks nothing" "1" "$(wc -l < "$W/curl.log" | tr -d ' ')"
+  fresh; r="$(ap seed add dave/thing)"
+  check "proof: a handle owner has no domain to ask" "1" "$(wc -l < "$W/curl.log" | tr -d ' ')"
+  # the domain lists only the owner's retired key: it does not say the index has the right owner
+  cp "$W/wk/acme.example/.well-known/tomato-seeds.toml" "$W/wk.acme.good"
+  printf '[[key]]\npublic = "%s"\n' "$(awk '{print $1 " " $2}' "$RG/keys/acme1.pub")" > "$W/wk/acme.example/.well-known/tomato-seeds.toml"
+  fresh; r="$(ap seed add acme.example/json5)"
+  has "proof: a domain that lists no current key of the owner stops the add" "error[E687]: the domain acme.example does not list a key that the index gives its owner (the index: $(fp acme2); the domain lists 1 other key): https://acme.example/.well-known/tomato-seeds.toml" "$r"
+  has "proof: ... and says what to do" "= help: the index and the domain disagree about who acme.example is" "$r"
+  [ ! -f "$W/app/tomato.lock" ] && [ "$(grep -c json5 "$W/app/tomato.toml")" = 0 ] && ok "proof: ... and nothing was written" || bad "proof: a refused add wrote something"
+  rm -f "$W/wk/acme.example/.well-known/tomato-seeds.toml"
+  fresh; r="$(ap seed add acme.example/json5)"
+  has "proof: a domain with no well-known file stops the add (the fetch failed)" "error[E687]: https://acme.example/.well-known/tomato-seeds.toml could not be fetched: curl: (22) The requested URL returned error: 404" "$r"
+  cp "$W/wk.acme.good" "$W/wk/acme.example/.well-known/tomato-seeds.toml"
+  r="$(ap seed add acme.example/json5 --offline)"
+  has "proof: --offline does not fetch it" "error[E605]: HERE/app/tomato.toml: --offline does not fetch https://acme.example/.well-known/tomato-seeds.toml" "$r"
+  # ---- the owner's own server: a seed the index does not have
+  fresh; r="$(ap seed add other.example/solo)"
+  check "owner: a domain owner's seed that the registry has no entry for comes from the owner's own server" "the registry fixture has no entry for other.example/solo: using the owner's own server
+other.example/solo 1.0.0  signed by domain other.example (key $(fp other)), from the owner's own server (https://other.example/.well-known/tomato-seeds/solo.toml), not from a registry
+note: the signatures and the content hash are checked; the owner's server gives no history, no acceptance stamps, no revocations and no maintainer yanks (design section 1.5): the lock pins the key and the hash
+imported as: from solo import ...
+added other.example/solo 1.0.0 to [seeds] of HERE/app/tomato.toml
+other.example/solo 1.0.0  $(indep_hash "$RG/seeds-src/other.example/solo/1.0.0")  (from its owner, git https://git.fixture.example/other.example/solo.git $(short "$(commit_of other.example/solo 1.0.0)"))
+wrote tomato.lock (1 seed)" "$r"
+  check "owner: the lock says source owner, pins the key, and names no registry" "owner|$(fp other)|0" "$(lock_field source other.example/solo)|$(lock_field key other.example/solo)|$(grep -c '^index' "$W/app/tomato.lock")"
+  printf 'from solo import version\n\n@main\ndef main():\n    print(version())\n' > "$W/app/src/main.tom"
+  check "owner: a program uses it" "solo 1.0.0" "$(ap run)"
+  has "tree: marks a seed from its owner" "\`-- other.example/solo 1.0.0 (owner)" "$(ap seed tree)"
+  has "update: leaves it alone, and says how to raise it" "other.example/solo: comes from its owner's own server, which is not read again by update: raise it with tomato seed add --from-owner other.example/solo@VERSION" "$(ap seed update)"
+  has "outdated: says it does not read the owner's server" "come from their owners' own servers, which outdated does not read" "$(ap seed outdated)"
+  rm -rf "${th:?}/seeds/index"
+  has "install: --locked needs no index and no server" "tomato.lock is up to date" "$(ap seed install --locked --offline)"
+  has "verify: it is checked like the others" "verified 1 copy of 1 locked seed: all match tomato.lock" "$(ap seed verify)"
+  tm $t seed registry update >/dev/null 2>&1
+  fresh; r="$(ap seed add other.example/solo --index-only)"
+  has "owner: --index-only never falls back" "error[E682]: the registry fixture has no seed other.example/solo" "$r"
+  # --from-owner uses the owner's server even when the index has the seed; its dependency still comes from the index
+  fresh; r="$(ap seed add acme.example/json5@1.2.0 --from-owner)"
+  has "owner: --from-owner takes the seed from the owner's own server (and, with no registry yanks to see, the newest one is the maintainers' yanked 1.3.0: name the version)" "acme.example/json5 1.2.0  signed by domain acme.example (key $(fp acme2)), from the owner's own server" "$r"
+  check "owner: the seed is from the owner and its dependency from the registry" "owner|registry|fixture" "$(lock_field source acme.example/json5)|$(lock_field source other.example/strutil)|$(sed -n 's/^index = "\(.*\)"/\1/p' "$W/app/tomato.lock")"
+  fresh; r="$(ap seed add acme.example/json5@1.1.0 --from-owner)"
+  has "owner: a version its owner yanked is added with a warning, from the owner's file too" "warning: acme.example/json5 1.1.0 is yanked by its owner (bug)" "$r"
+  r="$(ap seed add dave/thing --from-owner)"
+  has "owner: a handle has no server of its own" "error[E682]: HERE/app/tomato.toml: --from-owner needs the full name of a seed of a domain owner" "$r"
+  r="$(ap seed add json5 --from-owner)"
+  has "owner: --from-owner needs a full name (or an alias for one)" "error[E682]: HERE/app/tomato.toml: --from-owner needs the full name of a seed of a domain owner (acme.example/json5), or an alias for one: \"json5\" is not one" "$r"
+  r="$(ap seed add acme.example/json5 --from-owner --index-only)"
+  has "owner: the two flags contradict" "error[E679]: HERE/app/tomato.toml: --from-owner and --index-only contradict each other" "$r"
+  # what the owner's server sends is checked: a changed statement, a key the domain does not list
+  cp "$W/wk/acme.example/.well-known/tomato-seeds/json5.toml" "$W/wk.json5.good"
+  sed 's/^version = "1.2.0"/version = "1.2.2"/' "$W/wk.json5.good" > "$W/wk/acme.example/.well-known/tomato-seeds/json5.toml"
+  fresh; r="$(ap seed add acme.example/json5@1.2.2 --from-owner)"
+  has "owner: a statement changed after it was signed is ignored, whatever the server says" "has no version 1.2.2 in the owner's own server" "$r"
+  has "owner: ... and the error says the signature does not verify" "version statement 3 is ignored: the signature does not verify" "$r"
+  cp "$W/wk.json5.good" "$W/wk/acme.example/.well-known/tomato-seeds/json5.toml"
+  r="$(ap seed add other.example/wrongkey --from-owner)"
+  has "owner: a statement signed by a key the domain does not list is ignored" "error[E682]: HERE/app/tomato.toml: the owner's own server gives no version of other.example/wrongkey that verifies against the keys the domain lists" "$r"
+  has "owner: ... and the error says why" "is signed by $(fp rogue), which is not a key of other.example" "$r"
+  r="$(ap seed add other.example/nothing --from-owner)"
+  has "owner: a seed the owner's server does not have" "error[E687]: https://other.example/.well-known/tomato-seeds/nothing.toml could not be fetched" "$r"
+  # no registry at all: a domain owner's seed still works, a name needs a registry
+  th2="$W/home2"; mkdir -p "$th2"; tm2() { TOMATO_HOME="$th2" "$@"; }
+  fresh; r="$(cd "$W/app" && tm2 $t seed add other.example/solo 2>&1 | norm)"
+  has "owner: with no registry set up the owner's own server answers" "no registry is set up: using the owner's own server" "$r"
+  has "owner: ... and the seed is added" "added other.example/solo 1.0.0 to [seeds]" "$r"
+  fresh; r="$(cd "$W/app" && tm2 $t seed add other.example/solo --index-only 2>&1 | norm)"
+  has "owner: --index-only with no registry says there is none" "error[E571]: there is no registry set up" "$r"
+  fresh; r="$(cd "$W/app" && tm2 $t seed add solo 2>&1 | norm)"
+  has "owner: a bare name needs a registry" "error[E571]: there is no registry set up" "$r"
+  # a registry whose index was never fetched
+  tm2 $t seed registry add nofetch "$W/idx" >/dev/null 2>&1; rm -rf "${th2:?}/seeds/index"
+  fresh; r="$(cd "$W/app" && tm2 $t seed add other.example/solo 2>&1 | norm)"
+  has "owner: a registry with no local copy of its index lets the owner's server answer" "the registry nofetch has no local copy of its index: using the owner's own server" "$r"
   fi
 }
 t_registry_logic() { # the rules of compiler/src/index.tom as @test functions, against the signed fixture index of tests/registry (ssh-keygen -Y verify)
@@ -3983,6 +4081,7 @@ spawn_cli t_cli_registry 1
 spawn_cli t_cli_registry 2
 spawn_cli t_cli_registry 3
 spawn_cli t_cli_registry 4
+spawn_cli t_cli_registry 5
 spawn_cli t_cli_project
 spawn_cli t_manifest_logic
 spawn_cli t_manedit_logic
