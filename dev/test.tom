@@ -20,11 +20,13 @@ import os
 import ospath
 import time
 import asyncio
+import signal
 import host
 import tests_programs
 import tests_wasm
 import tests_build
 import tests_cli
+import tests_projects
 import tests_misc
 import highlighter_lists as hl
 import error_templates as et
@@ -72,7 +74,7 @@ async def prepare(r: Run):
 # ---- running a test ------------------------------------------------------------------------------------------------------------
 
 def pump(r: Run):
-    while r.next_print < len(r.tests) and r.tests[r.next_print].done:
+    while not r.stopping and r.next_print < len(r.tests) and r.tests[r.next_print].done:
         sys.write_stdout(r.tests[r.next_print].text)
         r.next_print += 1
 
@@ -92,7 +94,7 @@ async def run_legacy(r: Run, t: Test):
 
 # the modules that port tests: each says which t_NAME functions it does (names) and does one (run)
 def is_native(func: str) -> bool:
-    for lists in [tests_programs.names(), tests_wasm.names(), tests_build.names(), tests_cli.names(), tests_misc.names()]:
+    for lists in [tests_programs.names(), tests_wasm.names(), tests_build.names(), tests_cli.names(), tests_projects.names(), tests_misc.names()]:
         for name in lists:
             if func == name:
                 return True
@@ -130,6 +132,8 @@ async def run_native(r: Run, t: Test):
         if not handled:
             handled = await tests_cli.run(r, t, rt_o)
         if not handled:
+            handled = await tests_projects.run(r, t, rt_o)
+        if not handled:
             handled = await tests_misc.run(r, t, rt_o)
         if not handled:
             t.bad(t.func, 'dev/test.tom lists this test as ported but no dev/tests_*.tom module runs it')
@@ -155,11 +159,42 @@ async def execute(r: Run, t: Test):
             await run_native(r, t)
         else:
             await run_legacy(r, t)
+    catch sys.Interrupted as e:
+        await shutdown(r, e.number)
     catch Error as e:
         t.text += f'FAIL {t.func}: the runner stopped it: {e.message}\n'
         t.failed += 1
     t.done = True
     pump(r)
+
+# ---- an interrupt (INT, TERM or HUP): stop everything that was started, remove the shared folder, end with status 128 plus the number ----
+
+async def shutdown(r: Run, number: int):
+    if r.stopping:
+        while True:                  # (the first to come does it, and ends the program)
+            await sleep(1.0)
+    r.stopping = True
+    await host.stop_children(5.0, r.shared)
+    tries = 0
+    while tries < 5:                 # (a process that was just stopped can still be writing a file as the folder is read)
+        try:
+            host.rmtree(r.shared)
+            break
+        catch IOError:
+            tries += 1
+            await sleep(0.3)
+    if ospath.exists(r.shared):      # still there: let the system's rm have the last word
+        _x = sys.run(['rm', '-rf', r.shared])
+    sys.exit(128 + number)
+
+# looks for a signal now and then: the places that look by themselves (waiting for a program) take it too, and come to shutdown from there
+async def watch_signals(r: Run):
+    while True:
+        await sleep(0.2)
+        try:
+            signal.check()  # allow: unstable
+        catch sys.Interrupted as e:
+            await shutdown(r, e.number)
 
 # a job: it holds one of the slots while it runs
 async def job(r: Run, t: Test) -> int:
@@ -170,6 +205,9 @@ async def job(r: Run, t: Test) -> int:
     return t.rc
 
 async def launch(r: Run, t: Test) -> task[int]:
+    if r.stopping:
+        while True:                  # (an interrupt came: nothing more is started)
+            await sleep(1.0)
     await r.slots.acquire()
     return start job(r, t)  # allow: unstable
 
@@ -429,12 +467,18 @@ async def main(*args: tuple[str]):
         sys.exit(2)
     started = time.time()
     shared = host.mkdtemp()
+    # every program the tests start makes its temporary files (clang's, mktemp's) in a folder of this run, so that an interrupted run removes
+    # them with the rest
+    host.make_dir(shared + '/tmp')
+    os.putenv('TMPDIR', shared + '/tmp')
     r = Run(root, shared, jobs, cores, fast, times)
     r.only = only_words
     r.legacy = legacy
     rc = 0
     passes = 0
     fails = 0
+    signal.watch()  # allow: unstable
+    watcher = start watch_signals(r)  # allow: unstable
     try:
         await load_plan(r)
         prep = start prepare(r)  # allow: unstable
@@ -443,7 +487,10 @@ async def main(*args: tuple[str]):
         passes = count_lines(shared + '/passed')      # the ones tests/run.sh ran count in files of the shared folder
         fails = count_lines(shared + '/failed')
         read_times(r)
+    catch sys.Interrupted as e:
+        await shutdown(r, e.number)
     finally:
+        watcher.cancel()
         host.rmtree(shared)
     if rc != 0:
         sys.exit(rc)

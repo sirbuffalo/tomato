@@ -4,6 +4,7 @@
 import os
 import ospath
 import host
+import checks
 from suite import Test, AsanBuild, Run, words, shared_path, errors_in, warning_lines, own_warnings, lent_loops_ok, program_arg, compile_ir, compile_messages, link, same_bytes, js_shell, tjsc, head_lines, warnings_text
 
 async def native_example(r: Run, t: Test, rt_o: str):
@@ -371,8 +372,9 @@ async def native_release_asan(r: Run, t: Test):
     name = t.args[0]
     rt_asan = await shared_path(r, 'rt_asan.path')
     arg: list[str] = []
-    if name == 'file_closed' or name == 'sys_run' or name == 'sys_async':
-        arg.append(t.work)             # it writes files: into this test's own folder
+    for w in ['file_closed', 'sys_run', 'sys_async', 'os_tree', 'os_exchange', 'hashlib_file', 'sys_tee', 'signal_cleanup', 'gzip_basic', 'tarfile_roundtrip']:
+        if name == w:
+            arg.append(t.work)             # it writes files: into this test's own folder
     ll = t.work + '/p.ll'
     _res = await compile_ir(r, t, ['tests/programs/' + name + '.tom', 'main', 'std/', 'release'], ll)
     c = await host.run(['clang', '-O1', '-w', '-g', '-fsanitize=address', '-o', t.work + '/rel', ll, rt_asan, '-pthread', '-lm'], r.root, None, r.cpu_of(t))
@@ -466,10 +468,14 @@ async def native_release_error_line(r: Run, t: Test):
 
 # the functions of tests/run.sh (t_NAME) that this module ports
 export def names() -> list[str]:
-    return ['t_exit_status', 't_no_entropy', 't_example', 't_program', 't_program_asan', 't_asan', 't_neg', 't_error_text', 't_rt', 't_gap', 't_reserved_all', 't_module_names', 't_input', 't_input_traffic', 't_input_ask', 't_bigfloat', 't_bigdiv', 't_bigmul', 't_bigdec', 't_sort_fallback', 't_lock_gc', 't_release_asan', 't_release_leak', 't_release_error_line']
+    return ['t_unstable_features', 't_deprecated', 't_exit_status', 't_no_entropy', 't_example', 't_program', 't_program_asan', 't_asan', 't_neg', 't_error_text', 't_rt', 't_gap', 't_reserved_all', 't_module_names', 't_input', 't_input_traffic', 't_input_ask', 't_bigfloat', 't_bigdiv', 't_bigmul', 't_bigdec', 't_sort_fallback', 't_lock_gc', 't_release_asan', 't_release_leak', 't_release_error_line']
 
 export async def run(r: Run, t: Test, rt_o: str) -> bool:
-    if t.func == 't_exit_status':
+    if t.func == 't_unstable_features':
+        await native_unstable_features(r, t)
+    elif t.func == 't_deprecated':
+        await native_deprecated(r, t)
+    elif t.func == 't_exit_status':
         await native_exit_status(r, t, rt_o)
     elif t.func == 't_no_entropy':
         await native_no_entropy(r, t)
@@ -566,3 +572,43 @@ async def native_no_entropy(r: Run, t: Test):
             t.bad('runtime ' + n, f'exit status {ran.status}, wanted 1')
     else:
         t.bad('runtime ' + n, 'wanted the entropy error, got: ' + seen.rstrip('\n'))
+
+# the unstable list (D121a): compiler/src/unstable.tom against section 1 of docs/provisional.md, and the warning in a project
+async def native_unstable_features(r: Run, t: Test):
+    t.outcomes(checks.unstable_list())
+    # a file of the project warns (once for the feature, naming its own line), a project file with the name of the module does not (it is its own code)
+    d = t.work + '/us'
+    host.make_dir(d)
+    os.write_text(d + '/helper.tom', 'from random import Random, choice\nexport def pick(xs: list[int]) -> int:\n    return choice(Random(1), xs)\n')
+    os.write_text(d + '/app.tom', 'import helper\nfrom helper import pick\n\n@main\ndef main():\n    print(pick([1]), helper.pick([2]))\n')
+    ll = t.work + '/us.ll'
+    res = await compile_ir(r, t, [d + '/app.tom', 'main', 'std/'], ll)
+    got = res.stderr
+    for line in host.marked_lines(ll):
+        got += line[3:] + '\n'
+    t.check('unstable list: a project file that imports a feature warns, at its own line', "warning: 'choice' is an unstable feature (U4, random.choice, random.shuffle and random.sample)\n --> " + d + "/helper.tom:1:28\n  |\n1 | from random import Random, choice\n  |                            ^^^^^^\n  = help: it may change in any release, a patch release included: they may become methods, such as rng.choice(items)\n  = help: see docs/provisional.md; to use it anyway and hide this, write '# allow: unstable' on this line", got)
+    host.make_dir(d + '/own')
+    os.write_text(d + '/own/random.tom', 'export def choice(xs: list[int]) -> int:\n    return xs[0]\n')
+    os.write_text(d + '/own/app.tom', 'import random\n\n@main\ndef main():\n    print(random.choice([4]))\n')
+    _res = await compile_ir(r, t, [d + '/own/app.tom', 'main', 'std/'], ll)
+    count = 0
+    for line in host.marked_lines(ll):
+        if 'unstable feature' in line:
+            count += 1
+    t.check('unstable list: a project file named like the module is its own code, not the unstable function', '0', str(count))
+
+# the deprecation warning (D129a): compiler/src/deprecated.tom against std and the table in docs/errors.md, and the text of the warning
+async def native_deprecated(r: Run, t: Test):
+    t.outcomes(checks.deprecated_list())
+    # no real std name is deprecated yet when no row is real; the fixture rows are the only ones the compiler warns for here
+    for n in ['use', 'module', 'allow', 'quiet']:
+        ll = t.work + '/dp.ll'
+        res = await compile_ir(r, t, ['tests/deprecated/' + n + '.tom', 'main', 'std/'], ll)
+        got = res.stderr
+        for line in host.marked_lines(ll):
+            got += line[3:] + '\n'
+        os.write_text(t.work + '/dp.out', got)
+        if same_bytes(t.work + '/dp.out', 'tests/deprecated/' + n + '.out'):
+            t.ok('deprecation warning: ' + n)
+        else:
+            t.bad('deprecation warning: ' + n, '\n'.join(host.diff_head(t.work + '/dp.out', 'tests/deprecated/' + n + '.out', 6)))

@@ -101,6 +101,9 @@ export class Run:
     slots: asyncio.Semaphore = asyncio.Semaphore(1)
     asan: dict[str, AsanBuild] = {}
     rows: list[Row] = []
+    spy_lock: asyncio.Lock = asyncio.Lock()   # the clang stand-in (dev/clangspy.tom) is built once, by the first test that needs it
+    spy_path: str = ''
+    stopping: bool = False    # an interrupt came: nothing more is printed while the runner stops its children and cleans up
     legacy: bool = False      # --legacy: run every test through tests/run.sh (to compare a port with the function it replaced)
     only: list[str] = []      # --only: run just the tests whose function (t_NAME) holds one of these words (for working on a test)
 
@@ -117,6 +120,7 @@ export class Run:
         self.skipped = []
         self.slots = asyncio.Semaphore(jobs)
         self.asan = {}
+        self.spy_lock = asyncio.Lock()
         self.rows = []
         self.only = []
 
@@ -350,3 +354,19 @@ export def lines_with(text: str, word: str, at_start: bool) -> list[str]:
 export async def jsc_script(r: Run, t: Test, args: list[str]) -> str:
     res = await host.run(js_shell(r) + args, r.root, None, r.cpu_of(t))
     return res.stdout + res.stderr
+
+# The clang stand-in of dev/clangspy.tom, built once per run (compiled by the compiler of this run, linked with its runtime): its path.
+export async def clangspy(r: Run, t: Test) -> str:
+    await r.spy_lock.acquire()
+    try:
+        if r.spy_path == '':
+            rt_o = await shared_path(r, 'rt_o.path')
+            ll = r.shared + '/clangspy.ll'
+            res = await compile_ir(r, t, ['dev/clangspy.tom', 'main', 'std/'], ll)
+            if res.status == 0:
+                c = await host.run(['clang', '-O1', '-w', '-o', r.shared + '/clangspy', ll, rt_o, '-pthread', '-lm'], r.root, None, r.cpu_of(t))
+                if c.status == 0:
+                    r.spy_path = r.shared + '/clangspy'
+    finally:
+        r.spy_lock.release()
+    return r.spy_path

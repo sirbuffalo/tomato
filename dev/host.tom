@@ -1,79 +1,25 @@
-# The test runner's calls into the system, all in this one file (docs/shell-to-tomato-plan.md, stage 4). Each function here is
-# what a std function of stage 1 (os.cpu_count, os.loadavg, os.mkdtemp, os.rmtree, os.which, sys.run with stdout to a file) will
-# replace: when those are on main, only this file changes. Until then they start the system's own programs through sys.run
-# (never a shell script of this repository). The three that need a shell (`redirect`, the `times` accounting) say why.
+# The test runner's calls into the system, all in this one file (docs/shell-to-tomato-plan.md, stage 4). Stage 1's std is used where it
+# answers (os.cpu_count, loadavg, mkdtemp, rmtree, which, copy, walk, hashlib.sha256_file: marked `allow: unstable`, the std functions are
+# new); what std cannot do yet is done with the system's own programs through sys.run (never a shell script of this repository): the
+# shell's `> file 2>&1`, `times` and `cmp`, `grep` over files of megabytes.
 import sys
 import os
 import ospath
 import time
 import hashlib
+import signal
 
-# The first whole number a program prints, or -1 when it cannot be run or prints none.
-def _number_from(args: list[str]) -> int:
-    try:
-        r = sys.run(args)
-        if r.status != 0:
-            return -1
-        words = r.stdout.strip().split(' ')
-        if len(words) == 0 or words[0] == '':
-            return -1
-        return int(float(words[0]))
-    catch Error:
-        return -1
-
-# How many cores: getconf works on macOS and Linux.
+# How many cores.
 export def cpu_count() -> int:
-    n = _number_from(['getconf', '_NPROCESSORS_ONLN'])
-    if n < 1:
-        n = _number_from(['nproc'])
-    if n < 1:
-        n = _number_from(['sysctl', '-n', 'hw.ncpu'])
-    if n < 1:
-        return 4
-    return n
+    return os.cpu_count()  # allow: unstable
 
-# The load average of the last minute, as a whole number (-1 when it cannot be read): /proc on Linux, sysctl on macOS, else uptime.
+# The load average of the last minute, as a whole number.
 export def load() -> int:
-    if ospath.exists('/proc/loadavg'):
-        try:
-            return int(float(os.read_text('/proc/loadavg').split(' ')[0]))
-        catch Error:
-            pass
-    try:
-        r = sys.run(['sysctl', '-n', 'vm.loadavg'])
-        if r.status == 0:
-            words = r.stdout.strip().replace('{', ' ').replace('}', ' ').strip().split(' ')
-            if len(words) > 0 and words[0] != '':
-                return int(float(words[0]))
-    catch Error:
-        pass
-    try:
-        r = sys.run(['uptime'])
-        text = r.stdout
-        i = text.find('load average')
-        if i >= 0:
-            rest = text[i:].partition(':')[2].strip().split(' ')
-            if len(rest) > 0:
-                return int(float(rest[0].strip(',')))
-    catch Error:
-        pass
-    return -1
+    return int(os.loadavg()[0])  # allow: unstable
 
-# The first line of load as the shell script printed it at the end of --times: the one-minute load average as the system gives it.
+# The one-minute load average as text, as the shell printed it at the end of --times.
 export def load_text() -> str:
-    if ospath.exists('/proc/loadavg'):
-        try:
-            return os.read_text('/proc/loadavg').split(' ')[0]
-        catch Error:
-            pass
-    try:
-        r = sys.run(['uptime'])
-        i = r.stdout.find('load average')
-        if i >= 0:
-            return r.stdout[i:].partition(':')[2].strip().split(' ')[0].strip(',')
-    catch Error:
-        pass
-    return '?'
+    return f'{os.loadavg()[0]:.2f}'  # allow: unstable
 
 def _tmp_root() -> str:
     folder = os.getenv('TMPDIR')
@@ -81,15 +27,15 @@ def _tmp_root() -> str:
         return '/tmp'
     return folder.rstrip('/')
 
-# Is a process with this id running (kill -0; signal 0 of std, stage 1, will replace it)?
+# Is a process with this id running (kill -0; there is no signal 0 in std's signal module)?
 def _alive(pid: int) -> bool:
     try:
         return sys.run(['kill', '-0', str(pid)]).status == 0
     catch Error:
         return False
 
-# A new folder in the system's temp folder named after this process (tomato-test.PID.XXXXXX), made by mktemp (os.mkdtemp, stage 1).
-# A run that was killed (SIGKILL, a power cut) cannot remove its folder: the next run removes the folders of processes that are gone.
+# A new folder in the system's temp folder named after this process (tomato-test.PID.XXXXXXXXXX). A run that was killed with SIGKILL (a
+# power cut) cannot remove its folder: the next run removes the folders of processes that are gone.
 export def mkdtemp() -> str:
     root = _tmp_root()
     for name in os.listdir(root):
@@ -98,17 +44,74 @@ export def mkdtemp() -> str:
         pid = name[len('tomato-test.'):].partition('.')[0]
         if pid.isdigit() and not _alive(int(pid)):
             rmtree(root + '/' + name)
-    r = sys.run(['mktemp', '-d', root + '/tomato-test.' + str(os.getpid()) + '.XXXXXX'], True, None, None, '', True)
-    return r.stdout.strip()
+    return os.mkdtemp('tomato-test.' + str(os.getpid()) + '.', root)  # allow: unstable
 
-# Removes a folder and everything in it (os.rmtree, stage 1); a path that is not there is not an error.
+# Removes a folder and everything in it; a path that is not there is not an error.
 export def rmtree(path: str):
     if path == '' or path == '/':
         raise ValueError('rmtree: refusing to remove ' + path)
-    _r = sys.run(['rm', '-rf', path])
+    os.rmtree(path, True)  # allow: unstable
 
 export def make_dir(path: str):
     os.makedirs(path, True)
+
+# Every process below this one (children, their children, ...), the deepest first: what the shell script's kill_tree walked.
+export def descendants(pid: int) -> list[int]:
+    out: list[int] = []
+    try:
+        r = sys.run(['pgrep', '-P', str(pid)])
+    catch Error:
+        return out
+    for word in r.stdout.split('\n'):
+        if word.strip().isdigit():
+            child = int(word.strip())
+            for d in descendants(child):
+                out.append(d)
+            out.append(child)
+    return out
+
+# Stops every process below this one, and anything else that was started with `marker` (a folder of this run) in its command line, which a
+# parent that died left behind: TERM at first, again for what a task started meanwhile, then KILL for what is still there after `grace`
+# seconds; gives when nothing is left.
+export async def stop_children(grace: float, marker: str):
+    told: list[int] = []
+    waited = 0.0
+    while True:
+        pids = descendants(os.getpid())
+        for p in _marked(marker):
+            if p not in pids:
+                pids.append(p)
+        if len(pids) == 0:
+            return
+        for p in pids:
+            if waited >= grace:
+                _send(p, 'KILL')
+            elif p not in told:
+                told.append(p)
+                _send(p, 'TERM')
+        await sleep(0.1)
+        waited += 0.1
+        if waited > grace + 3.0:
+            return
+
+def _send(pid: int, name: str):
+    try:
+        signal.send(pid, name)  # allow: unstable
+    catch Error:
+        pass
+
+# the processes whose command line holds the text (pgrep -f), not this one
+def _marked(marker: str) -> list[int]:
+    out: list[int] = []
+    try:
+        r = sys.run(['pgrep', '-f', marker])
+    catch Error:
+        return out
+    me = os.getpid()
+    for word in r.stdout.split('\n'):
+        if word.strip().isdigit() and int(word.strip()) != me:
+            out.append(int(word.strip()))
+    return out
 
 # The CPU time, in milliseconds, in the text `times` of the shell prints for the children it waited for ("0m0.05s 0m0.01s").
 def _cpu_from_times(text: str) -> int:
@@ -202,38 +205,25 @@ export def diff_head(a: str, b: str, lines: int) -> list[str]:
             out.append(line)
     return out
 
-# The first program called `name` on PATH (os.which, stage 1), or None.
+# The first program called `name` on PATH, or None.
 export def which(name: str) -> str | None:
-    path = os.getenv('PATH')
-    if path is None:
-        return None
-    for folder in path.split(':'):
-        if folder == '':
-            continue
-        candidate = folder + '/' + name
-        if ospath.isfile(candidate):
-            return candidate
-    return None
+    return os.which(name)  # allow: unstable
 
-# The sha256 of each file, as 64 hex digits (hashlib.sha256_file, stage 1): shasum on macOS, sha256sum where that is all there is.
+# The sha256 of each file, as 64 hex digits.
 export def sha256_files(paths: list[str]) -> list[str]:
-    tool = ['sha256sum']
-    if which('shasum') is not None:
-        tool = ['shasum', '-a', '256']
-    r = sys.run(tool + paths, True, None, None, '', True)
     out: list[str] = []
-    for line in r.stdout.split('\n'):
-        if line != '':
-            out.append(line.partition(' ')[0])
+    for p in paths:
+        out.append(hashlib.sha256_file(p))  # allow: unstable
     return out
 
-# The paths (below `roots`) of the files called `name` (find: os.walk, stage 1).
+# The paths (below `roots`) of the files called `name`.
 export def find_named(roots: list[str], name: str) -> list[str]:
-    r = sys.run(['find'] + roots + ['-name', name])
     out: list[str] = []
-    for line in r.stdout.split('\n'):
-        if line != '':
-            out.append(line)
+    for root in roots:
+        for entry in os.walk(root):  # allow: unstable
+            for f in entry[2]:
+                if f == name:
+                    out.append(entry[0] + '/' + f)
     return out
 
 # The compiled runtime for a source file and flags, from the cache that `tomato run` uses (compiler/src/cli_rtcache.tom: the same folder,
@@ -326,13 +316,11 @@ export def count_lines_matching(path: str, pattern: str, extended: bool = False)
 export def file_has(path: str, pattern: str, extended: bool = False) -> bool:
     return count_lines_matching(path, pattern, extended) > 0
 
-# Copies files into a folder (cp), keeping what is needed to run them.
+# Copies files into a folder (made when it is not there).
 export def copy_files(paths: list[str], dest: str):
-    host_make_dir_if(dest)
-    _r = sys.run(['cp'] + paths + [dest], True, None, None, '', True)
-
-def host_make_dir_if(path: str):
-    os.makedirs(path, True)
+    os.makedirs(dest, True)
+    for p in paths:
+        os.copy(p, dest + '/' + ospath.basename(p))  # allow: unstable
 
 # What a program prints when started by the shell with this redirection text, as a string: the one place where the redirections that std
 # cannot express yet (a closed descriptor, /dev/full, a pipe into `head`) are left to `sh -c`. `args` are $1, $2 ... of the script.

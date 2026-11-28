@@ -1,0 +1,340 @@
+# The ported command-line tests that build a small project in a folder of their own and read what `tomato` says about its tomato.toml:
+# t_cli_config ([limits], D77g), t_cli_manifest (the strict reader, D92a, D92b, D95a) and t_cli_build_tables ([build] and [build.ENTRY],
+# D92c). Each makes its project and an empty user folder (TOMATO_HOME) in the test's folder. `run` does the test named by t.func and says
+# whether it was one of these.
+import os
+import ospath
+import host
+from suite import Test, Run
+from tests_cli import cli_setup, tom, Said
+
+# the functions of tests/run.sh (t_NAME) that this module ports
+export def names() -> list[str]:
+    return ['t_cli_config', 't_cli_manifest', 't_cli_build_tables']
+
+export async def run(r: Run, t: Test, rt_o: str) -> bool:
+    if t.func == 't_cli_config':
+        await cli_config(r, t)
+    elif t.func == 't_cli_manifest':
+        await cli_manifest(r, t)
+    elif t.func == 't_cli_build_tables':
+        await cli_build_tables(r, t)
+    else:
+        return False
+    return True
+
+# `noconf $t ...`: the installed tomato with an empty user folder; the output (standard error joined, as `2>&1`, or standard output alone)
+async def noconf(r: Run, t: Test, user: str, args: list[str], joined: bool = True, cwd: str = '', extra: dict[str, str] | None = None) -> Said:
+    env: dict[str, str] = {}
+    env['TOMATO_HOME'] = user
+    if extra is not None:
+        for k, v in extra.items():
+            env[k] = v
+    return await tom(r, t, args, env, '', cwd, joined, False)
+
+# the folder with its links resolved (cd DIR && pwd -P)
+def real(path: str) -> str:
+    return os.realpath(path)  # allow: unstable
+
+def rm_f(path: str):
+    if ospath.exists(path):
+        os.remove(path)
+
+# ---- t_cli_config ----
+
+async def cli_config(r: Run, t: Test):
+    if not await cli_setup(r, t):
+        return
+    w = t.work
+    p = w + '/proj'
+    uh = w + '/uh'
+    host.make_dir(p + '/sub/deep')
+    host.make_dir(uh)
+    lim = p + '/sub/deep/lim.tom'
+    os.write_text(lim, "from math import exp\n@main\ndef main():\n    try:\n        print(len(str(exp(float('1e5000')))) > 0)\n    catch OverflowError as e:\n        print(e.message, e.id)\n    try:\n        print(len(f\"{float('1e1500'):.1f}\"))\n    catch OverflowError as e:\n        print(e.message, e.id)\n    try:\n        print(len(str(float('1e5000') ** float('1e5000'))) > 0)\n    catch OverflowError as e:\n        print(e.message, e.id)\n".replace('\\n', '\n').replace('\\"', '"'))
+    here = real(p)
+    t.check('config: no files, the built-in defaults', 'project file: none found\nuser file: none found\nlimits.exp_bits = 65536  (built-in default)\nlimits.format_digits = 100000  (built-in default)', (await noconf(r, t, uh, ['config'], False, p)).text)
+    t.check('config: with no limits set the program prints as before', 'True\n1503\nTrue', (await noconf(r, t, uh, ['run', lim], False)).text)
+    compiled = await noconf(r, t, uh, ['compile', lim])
+    if host.file_has(compiled.out, 'tomato_set_limits'):
+        t.bad('config: default limits add nothing to the IR')
+    else:
+        t.ok('config: default limits add nothing to the IR')
+    os.write_text(p + '/tomato.toml', '[limits]\nexp_bits = 2048\nformat_digits = 1_000\n')
+    t.check('config: the nearest tomato.toml is found from a parent folder', 'project file: ' + here + '/tomato.toml\nuser file: none found\nlimits.exp_bits = 2048  (' + here + '/tomato.toml)\nlimits.format_digits = 1000  (' + here + '/tomato.toml)', (await noconf(r, t, uh, ['config', lim], False)).text)
+    want = 'the result is too large to calculate: its exponent would have more than 2048 bits E528\nthe number is too large to write with f: it has more than 1000 digits before the point E529\nthe result is too large to calculate: its exponent would have more than 2048 bits E528'
+    t.check('config: run uses the project limits (E528 and E529 say the number)', want, (await noconf(r, t, uh, ['run', lim], False)).text)
+    t.check('config: release mode uses them too', want, (await noconf(r, t, uh, ['run', lim, '--mode', 'release'], False)).text)
+    _b = await noconf(r, t, uh, ['build', lim, '-o', w + '/lim_bin'])
+    rm_f(p + '/tomato.toml')
+    _rc = await host.redirect([w + '/lim_bin'], w + '/lim.out', r.root, None, r.cpu_of(t))
+    t.check('config: a built program keeps its limits and reads no file', want, host.read_text_lossy(w + '/lim.out'))
+    os.write_text(uh + '/config.toml', '[limits]\nexp_bits = 4096\nformat_digits = 7000\n')
+    os.write_text(p + '/sub/tomato.toml', '# a seed manifest too\n[seed]\nname = "a.example/x"\nversion = "1.0.0"\ntomato = "0.51"\n\n[limits]\nformat_digits = 9000\n')
+    t.check("config: the project file overrides the user's file, setting by setting; other tables are left alone", 'project file: ' + here + '/sub/tomato.toml\nuser file: ' + uh + '/config.toml\nlimits.exp_bits = 4096  (' + uh + '/config.toml)\nlimits.format_digits = 9000  (' + here + '/sub/tomato.toml)\nseed: a.example/x 1.0.0 (needs Tomato 0.51 or newer)', (await noconf(r, t, uh, ['config', lim], False)).text)
+    rm_f(p + '/sub/tomato.toml')
+    os.write_text(uh + '/config.toml', '[limits]\nformat_digits = 1000\n')
+    t.check("config: the user's file alone (the other limit stays at its default)", 'True\nthe number is too large to write with f: it has more than 1000 digits before the point E529\nTrue', (await noconf(r, t, uh, ['run', lim], False)).text)
+    rm_f(uh + '/config.toml')
+    prefix = 'error[E543]: ' + here + '/tomato.toml: limits.'
+    await bad_config(r, t, uh, lim, 'a limit below what a double reaches is refused', '[limits]\nexp_bits = 100\n', prefix + 'exp_bits must be a whole number from 2048 to 2147483647, not 100', p)
+    await bad_config(r, t, uh, lim, 'a limit above what the runtime can build is refused', '[limits]\nformat_digits = 2147483648\n', prefix + 'format_digits must be a whole number from 1000 to 2147483647, not 2147483648', p)
+    await bad_config(r, t, uh, lim, 'a limit that is not an integer is refused', '[limits]\nformat_digits = "many"\n', prefix + 'format_digits must be a whole number from 1000 to 2147483647, not "many"', p)
+    await bad_config(r, t, uh, lim, 'an unknown setting is an error', '[limits]\nexp_bit = 5000\n', 'error[E542]: ' + here + '/tomato.toml: unknown setting limits.exp_bit (the settings are exp_bits and format_digits)', p)
+    await bad_config(r, t, uh, lim, 'limits must be a table', 'limits = 5\n', 'error[E541]: ' + here + '/tomato.toml: limits must be a table ([limits]), not an integer', p)
+    os.write_text(p + '/tomato.toml', '[limits\n')
+    said = (await noconf(r, t, uh, ['config', lim])).text.rstrip('\n')
+    if said.startswith('error[E540]: the configuration file ' + here + '/tomato.toml is not valid TOML: '):
+        t.ok('config: text that is not TOML is an error naming the file')
+    else:
+        t.bad('config: text that is not TOML is an error naming the file', said)
+    rm_f(p + '/tomato.toml')
+    os.write_text(uh + '/config.toml', '[limits]\n')
+    os.chmod(uh + '/config.toml', 0)  # allow: unstable
+    readable = True
+    try:
+        _x = os.read_text(uh + '/config.toml')
+    catch PermissionError:
+        readable = False
+    if not readable:   # (not when the tests run as root, which reads anything)
+        said = (await noconf(r, t, uh, ['config', lim])).text.rstrip('\n')
+        if said.startswith('error[E539]: the configuration file ' + uh + '/config.toml cannot be read: '):
+            t.ok('config: a file that cannot be read is an error naming the file')
+        else:
+            t.bad('config: a file that cannot be read is an error naming the file', said)
+    t.check('explain knows the configuration errors', 'error[E543]: ConfigError: {}: limits.{} must be a whole number from {} to {}, not {}', (await tom(r, t, ['explain', 'E543'], None, '', '', False)).text)
+    helped = (await tom(r, t, ['help'], None, '', '', False)).text.rstrip('\n')
+    if 'tomato config [FILE]' in helped:
+        t.ok('tomato help lists the config command')
+    else:
+        t.bad('tomato help lists the config command', helped)
+
+async def bad_config(r: Run, t: Test, uh: str, lim: str, name: str, content: str, expected: str, p: str):
+    os.write_text(p + '/tomato.toml', content)
+    res = await noconf(r, t, uh, ['run', lim])
+    t.check('config: ' + name, expected + '\n1', res.text.rstrip('\n') + '\n' + str(res.status))
+
+# ---- t_cli_manifest ----
+
+async def cli_manifest(r: Run, t: Test):
+    if not await cli_setup(r, t):
+        return
+    w = t.work
+    p = w + '/mproj'
+    uh = w + '/uh'
+    host.make_dir(p + '/sub')
+    host.make_dir(uh)
+    os.write_text(p + '/sub/prog.tom', '@main\ndef main():\n    print(1)\n')
+    prog = p + '/sub/prog.tom'
+    here = real(p)
+    toml = p + '/tomato.toml'
+    head_text = '[project]\nname = "demo"\nversion = "0.3.0"\ntomato = "0.51"\n'
+    os.write_text(toml, head_text)
+    t.check('manifest: a project manifest is accepted', '1', (await noconf(r, t, uh, ['run', prog])).text)
+    t.check('manifest: tomato config names the kind, the name, the version and the compiler it needs', 'project file: ' + here + '/tomato.toml\nuser file: none found\nlimits.exp_bits = 65536  (built-in default)\nlimits.format_digits = 100000  (built-in default)\nproject: demo 0.3.0 (needs Tomato 0.51 or newer)', (await noconf(r, t, uh, ['config', prog], False)).text)
+    os.write_text(toml, '[seed]\nname = "acme.example/demo"\nversion = "1.0.0-rc.1"\ntomato = "0.51.0"\n')
+    t.check('manifest: a seed manifest is accepted; config shows it', 'seed: acme.example/demo 1.0.0-rc.1 (needs Tomato 0.51.0 or newer)', last_line((await noconf(r, t, uh, ['config', prog], False)).text))
+    os.write_text(toml, '[limits]\nexp_bits = 4096\n')
+    t.check('manifest: a settings-only file (D77g) is still accepted', '1', (await noconf(r, t, uh, ['run', prog])).text)
+    f = here + '/tomato.toml'
+    tables = 'the tables are project, seed, seeds, test-seeds, seed-store, build, limits; every setting is in a table'
+    cases: list[list[str]] = [
+        ['an unknown table is an error, so a typo is caught', '[sedes]\n', 'error[E555]: ' + f + ':1: unknown table [sedes] (' + tables + ')'],
+        ['a key outside every table is an error', 'name = "x"\n', 'error[E555]: ' + f + ':1: unknown key name (' + tables + ')'],
+        ['a project and a seed together', head_text + '[seed]\nname = "a.example/x"\nversion = "1.0.0"\ntomato = "0.51"\n', 'error[E556]: ' + f + ':5: the file has both [project] and [seed]: a folder is a project (a program that uses seeds) or a seed (a package), not both'],
+        ['an unknown key in [project]', head_text + 'license = "MIT"\n', 'error[E558]: ' + f + ':5: unknown setting project.license (the settings of [project] are name, version, tomato)'],
+        ['a missing setting', '[project]\nname = "demo"\nversion = "0.3.0"\n', 'error[E557]: ' + f + ':1: [project] needs the setting tomato'],
+        ['a version needs three numbers', '[project]\nname = "demo"\nversion = "0.3"\ntomato = "0.51"\n', 'error[E560]: ' + f + ':3: project.version is "0.3", which is not a version: it needs three numbers, MAJOR.MINOR.PATCH, such as 1.2.0'],
+        ['a seed name needs an owner', '[seed]\nname = "json5"\nversion = "1.0.0"\ntomato = "0.51"\n', 'error[E561]: ' + f + ':2: seed.name "json5" is not a seed name: a seed name is owner/name with exactly one slash'],
+        ['a git seed in a seed is refused', '[seed]\nname = "a.example/x"\nversion = "1.0.0"\ntomato = "0.51"\n[seeds]\n"b.example/y" = { git = "https://h/y.git", rev = "abc" }\n', 'error[E563]: ' + f + ':6: seeds."b.example/y" is a git seed, and only a project can use those: a seed can use only registered seeds, written as "1.2.0"'],
+        ['[seeds] without a project or a seed', '[seeds]\n"b.example/y" = "1.0.0"\n', 'error[E567]: ' + f + ':1: [seeds] needs a [project] table (a program) or a [seed] table (a package) in the same file'],
+        ['the build mode is checked', head_text + '[build.test]\nmode = "fast"\n', 'error[E565]: ' + f + ':6: build.test.mode must be "debug" or "release", not "fast"'],
+        ['build.target is reserved', head_text + '[build]\ntarget = "wasm"\n', 'error[E566]: ' + f + ':6: build.target is reserved for a later version and cannot be set yet'],
+        ['an unknown build setting', head_text + '[build]\nflags = []\n', 'error[E558]: ' + f + ':6: unknown setting build.flags (the settings of [build] are mode and output, and a table [build.ENTRY] sets them for one entry)'],
+        ['a [seeds.ENTRY] table is refused and points at [test-seeds] (D94b)', head_text + '[seeds.test]\n"a.example/x" = "1.0.0"\n', 'error[E590]: ' + f + ':5: [seeds.test] is not allowed: a table in [seeds] names a seed with a slash, "owner/name"; seeds used only by tests go in [test-seeds], the one table for them'],
+        ['a [test-seeds] table below it is refused too', head_text + '[test-seeds.x]\n"a.example/x" = "1.0.0"\n', 'error[E590]: ' + f + ':5: [test-seeds.x] is not allowed: a table in [test-seeds] names a seed with a slash, "owner/name"; seeds used only by tests go in [test-seeds], the one table for them'],
+        ['[test-seeds] needs a project or a seed', '[test-seeds]\n"a.example/x" = "1.0.0"\n', 'error[E567]: ' + f + ':1: [test-seeds] needs a [project] table (a program) or a [seed] table (a package) in the same file'],
+        ['[test-seeds] takes seeds, not other keys', head_text + '[test-seeds]\nfoo = "1.0.0"\n', 'error[E555]: ' + f + ':6: unknown key "foo" in [test-seeds]: a seed is written "owner/name" with a slash'],
+    ]
+    for c in cases:
+        os.write_text(toml, c[1])
+        t.check('manifest: ' + c[0], c[2], (await noconf(r, t, uh, ['run', prog])).text)
+    os.write_text(toml, head_text + '[test-seeds]\n"a.example/x" = "1.0.0"\n')
+    t.check('manifest: a manifest with [test-seeds] is accepted', '1', (await noconf(r, t, uh, ['run', prog])).text)
+    rm_f(toml)
+    version = os.read_text('VERSION').rstrip('\n')
+    os.write_text(toml, '[project]\nname = "demo"\nversion = "0.3.0"\ntomato = "9.1"\n')
+    t.check('manifest: a minimum compiler version newer than this one stops the build', 'error[E562]: ' + f + ':4: this needs Tomato 9.1 or newer, and this is Tomato ' + version + '\n  = help: install a newer release with `tomato update`', (await noconf(r, t, uh, ['run', prog])).text)
+    os.write_text(toml, '[project]\nname = "demo"\nversion = "0.3.0"\ntomato = "' + version + '"\n')
+    t.check('manifest: a minimum equal to this compiler passes', '1', (await noconf(r, t, uh, ['run', prog])).text)
+    os.write_text(toml, '[x]\n')
+    bad_x = 'error[E555]: ' + f + ':1: unknown table [x] (' + tables + ')'
+    t.check('manifest: the file is checked by every command, config included', bad_x, (await noconf(r, t, uh, ['config', prog])).text)
+    t.check('manifest: so is compile', bad_x, (await noconf(r, t, uh, ['compile', prog])).text)
+    t.check('explain knows the manifest errors', 'error[E555]: ConfigError: {}: unknown {} {} (the tables are {}; every setting is in a table)', (await tom(r, t, ['explain', 'E555'], None, '', '', False)).text)
+    helped = (await tom(r, t, ['help'], None, '', '', False)).text
+    seeds = 0
+    for line in helped.split('\n'):
+        if 'tomato seed ' in line:
+            seeds += 1
+    t.check('tomato help lists the seed commands', '12', str(seeds))
+
+def last_line(text: str) -> str:
+    lines = text.split('\n')
+    if text.endswith('\n'):
+        lines.pop()
+    if len(lines) == 0:
+        return ''
+    return lines[len(lines) - 1]
+
+# ---- t_cli_build_tables ----
+
+# what a failing program shows: the release mode's one line, the debug mode's trace, or something else (the shell's mode_of)
+def mode_of(text: str) -> str:
+    s = text.rstrip('\n')
+    if s.startswith('error[E') and len(s) > 7 and s[7].isdigit():
+        j = s.find(']: ', 7)
+        if j >= 0:
+            k = s.find(' (line ', j + 3)
+            if k >= 0 and k + 7 < len(s) and s[k + 7].isdigit() and s.endswith(')') and len(s) - 1 > k + 7:
+                return 'release'
+    if s.startswith('error: ValueError: boom'):
+        return 'debug'
+    return 'other'
+
+async def cli_build_tables(r: Run, t: Test):
+    if not await cli_setup(r, t):
+        return
+    w = t.work
+    p = w + '/bproj'
+    uh = w + '/uh'
+    host.make_dir(p + '/sub')
+    host.make_dir(uh)
+    here = real(p)
+    toml = p + '/tomato.toml'
+    prog = p + '/sub/prog.tom'
+    # a program that fails: debug mode says what and where, release mode prints the same on one line, with no trace
+    os.write_text(prog, '@main\ndef main():\n    print(1)\n\n@crash\ndef crash():\n    raise ValueError("boom")\n\n@other\ndef other():\n    raise ValueError("boom")\n\n@test\ndef a_test():\n    assert 1 + 1 == 2\n')
+    head_text = '[project]\nname = "demo"\nversion = "0.3.0"\ntomato = "0.51"\n'
+
+    os.write_text(toml, head_text)
+    t.check('build tables: no [build] means debug', 'debug', mode_of((await noconf(r, t, uh, ['run', prog, 'crash'])).text))
+    os.write_text(toml, head_text + '[build]\nmode = "release"\n')
+    t.check('build tables: [build] mode release applies to run', 'release', mode_of((await noconf(r, t, uh, ['run', prog, 'crash'])).text))
+    t.check('build tables: --mode debug wins over the file', 'debug', mode_of((await noconf(r, t, uh, ['run', '--mode', 'debug', prog, 'crash'])).text))
+    os.write_text(toml, head_text + '[build]\nmode = "debug"\n')
+    t.check('build tables: --mode release wins over a debug file', 'release', mode_of((await noconf(r, t, uh, ['run', '--mode', 'release', prog, 'crash'])).text))
+    os.write_text(toml, head_text + '[build]\nmode = "release"\n[build.crash]\nmode = "debug"\n')
+    a = mode_of((await noconf(r, t, uh, ['run', prog, 'crash'])).text)
+    b = mode_of((await noconf(r, t, uh, ['run', prog, 'other'])).text)
+    t.check('build tables: [build.ENTRY] overrides [build] for that entry', 'debug release', a + ' ' + b)
+    t.check('build tables: build takes --entry the same way', 'wrote e1', (await noconf(r, t, uh, ['build', 'sub/prog.tom', '--entry', 'crash', '-o', 'e1'], True, p)).text)
+    os.write_text(toml, head_text + '[build]\nmode = "release"\n[build.test]\nmode = "debug"\n')
+    said = (await noconf(r, t, uh, ['test', prog])).text.rstrip('\n')
+    if said.startswith('ok   ' + prog + '  (1 passed)') and said.endswith('tomato test: 1 file, 1 passed, 0 failed, 0 skipped: ok'):
+        t.ok('build tables: tomato test reads [build.test]')
+    else:
+        t.bad('build tables: tomato test reads [build.test]', said)
+    said = (await noconf(r, t, uh, ['test', '--mode', 'release', prog])).text.rstrip('\n')
+    if '(1 passed)' in said and said.endswith('tomato test: 1 file, 1 passed, 0 failed, 0 skipped: ok'):
+        t.ok('build tables: tomato test --mode release still runs')
+    else:
+        t.bad('build tables: tomato test --mode release still runs', said)
+    # output
+    os.write_text(toml, head_text + '[build]\noutput = "out/app"\n[build.crash]\noutput = "/dev/null/never"\n')
+    got = (await noconf(r, t, uh, ['build', prog])).text.rstrip('\n')
+    t.check("build tables: [build] output is relative to the manifest's folder and its folder is made", 'wrote ' + here + '/out/app', got.replace(w + '/bproj', here))
+    t.check('build tables: the program is there and runs', '1', await run_out(r, t, p + '/out/app', []))
+    host.rmtree(p + '/out')
+    t.check('build tables: -o wins over output', 'wrote other_app', (await noconf(r, t, uh, ['build', prog, '-o', w + '/other_app'], True, w)).text)
+    if not ospath.exists(p + '/out'):
+        t.ok('build tables: -o leaves the output folder alone')
+    else:
+        t.bad('build tables: -o leaves the output folder alone')
+    t.check('build tables: run ignores output', '1', (await noconf(r, t, uh, ['run', prog])).text)
+    # a seed's [build] is read and ignored; a bad one is still an error
+    os.write_text(toml, '[seed]\nname = "acme.example/demo"\nversion = "1.0.0"\ntomato = "0.51"\n[build]\nmode = "release"\n')
+    t.check('build tables: [build] of a seed is ignored', 'debug', mode_of((await noconf(r, t, uh, ['run', prog, 'crash'])).text))
+    t.check('build tables: tomato config says so', 'build: ignored, the [build] of a seed is not read', last_line((await noconf(r, t, uh, ['config', prog], False)).text))
+    os.write_text(toml, '[limits]\n[build]\nmode = "release"\n')
+    t.check('build tables: a settings-only file applies [build]', 'release', mode_of((await noconf(r, t, uh, ['run', prog, 'crash'])).text))
+    t.check('build tables: tomato config shows the top [build] table', 'build.mode = release  (' + here + '/tomato.toml)', last_line((await noconf(r, t, uh, ['config', prog], False)).text))
+    compiled = await noconf(r, t, uh, ['compile', prog], False)
+    t.check('build tables: tomato compile prints no settings comment', '0', str(host.count_lines_matching(compiled.out, '^;%')))
+    # build and test honor the mode (D92c item 3), the flags win, the dotted-prefix rule holds, a seed's folder ignores [build]
+    dot = p + '/sub/dot.tom'
+    os.write_text(dot, '@main\ndef main():\n    print(1)\n\n@oth.x\ndef x():\n    raise ValueError("boom")\n\n@grp.one\ndef one():\n    raise ValueError("boom")\n\n@grp.two\ndef two():\n    raise ValueError("boom")\n\n@test.t\ndef t():\n    assert 1 + 1 == 2\n')
+    os.write_text(toml, head_text + '[build]\nmode = "release"\n')
+    _b = await noconf(r, t, uh, ['build', dot, '-o', w + '/b_rel'])
+    t.check('build tables: build uses [build] mode (the built program prints the release error line)', 'release', mode_of(await run_out(r, t, w + '/b_rel', ['grp.one'])))
+    _b = await noconf(r, t, uh, ['build', dot, '-o', w + '/b_dbg', '--mode', 'debug'])
+    t.check('build tables: build --mode debug wins over [build] mode release', 'debug', mode_of(await run_out(r, t, w + '/b_dbg', ['grp.one'])))
+    os.write_text(toml, head_text + '[build]\nmode = "release"\n[build.grp]\nmode = "debug"\n')
+    t.check('build tables: [build.grp] applies to grp.one (the dotted-prefix rule)', 'debug', mode_of((await noconf(r, t, uh, ['run', dot, 'grp.one'])).text))
+    os.write_text(toml, head_text + '[build]\nmode = "debug"\n[build.grp.one]\nmode = "release"\n')
+    a = mode_of((await noconf(r, t, uh, ['run', dot, 'grp.one'])).text)
+    b = mode_of((await noconf(r, t, uh, ['run', dot, 'grp'])).text)
+    t.check('build tables: [build.grp.one] applies to grp.one and not to grp (a table below the entry is not used)', 'release debug', a + ' ' + b)
+    os.write_text(toml, head_text + '[build]\nmode = "debug"\n[build.grp.o]\nmode = "release"\n')
+    t.check('build tables: a table for the prefix text (grp.o) does not apply', 'debug', mode_of((await noconf(r, t, uh, ['run', '--no-warnings', dot, 'grp.one'])).text))   # (a table that names no entry is a warning now: --no-warnings)
+    os.write_text(toml, head_text + '[build]\nmode = "debug"\n[build.grp.one]\nmode = "release"\n')
+    _b = await noconf(r, t, uh, ['build', dot, '--entry', 'grp.one', '-o', w + '/b_ent'])
+    t.check('build tables: build --entry reads [build.ENTRY]', 'release', mode_of(await run_out(r, t, w + '/b_ent', [])))
+    os.write_text(toml, head_text + '[build]\nmode = "release"\n[build.test]\nmode = "debug"\n[build.test.t]\noutput = "should/not/matter"\n')
+    said = (await noconf(r, t, uh, ['test', dot])).text.rstrip('\n')
+    if '(1 passed)' in said and said.endswith(': ok'):
+        t.ok('build tables: tomato test runs with [build.test] and ignores output')
+    else:
+        t.bad('build tables: tomato test runs with [build.test] and ignores output', said)
+    if not ospath.exists(p + '/should'):
+        t.ok('build tables: tomato test makes no output folder')
+    else:
+        t.bad('build tables: tomato test makes no output folder')
+    # a seed's own folder: its [build] mode and output are ignored by run, build and test
+    os.write_text(toml, '[seed]\nname = "acme.example/demo"\nversion = "1.0.0"\ntomato = "0.51"\n[build]\nmode = "release"\noutput = "seedout/app"\n[build.test]\nmode = "release"\n')
+    t.check("build tables: build in a seed's folder ignores its [build] output", 'wrote sb', (await noconf(r, t, uh, ['build', 'sub/dot.tom', '-o', 'sb'], True, p)).text)
+    t.check('build tables: ... and its mode', 'debug', mode_of(await run_out(r, t, p + '/sb', ['grp.one'])))
+    if not ospath.exists(p + '/seedout'):
+        t.ok('build tables: no seed output folder')
+    else:
+        t.bad('build tables: no seed output folder')
+    _t = await noconf(r, t, uh, ['test', dot])
+    t.check("build tables: tomato test in a seed's folder ignores [build.test]", 'debug', mode_of((await noconf(r, t, uh, ['run', dot, 'grp.one'])).text))
+    # the user's config.toml: [build] mode is the default under the project's [build] and the flags; nothing else of [build] is allowed there
+    os.write_text(uh + '/config.toml', '[build]\nmode = "release"\n')
+    rm_f(toml)
+    t.check("build tables: the user's [build] mode applies with no project file", 'release', mode_of((await noconf(r, t, uh, ['run', dot, 'grp.one'])).text))
+    t.check("build tables: --mode wins over the user's [build] mode", 'debug', mode_of((await noconf(r, t, uh, ['run', '--mode', 'debug', dot, 'grp.one'])).text))
+    os.write_text(toml, head_text)
+    t.check("build tables: a project without [build] still gets the user's mode", 'release', mode_of((await noconf(r, t, uh, ['run', dot, 'grp.one'])).text))
+    os.write_text(toml, head_text + '[build]\nmode = "debug"\n')
+    t.check("build tables: the project's [build] mode wins over the user's", 'debug', mode_of((await noconf(r, t, uh, ['run', dot, 'grp.one'])).text))
+    os.write_text(toml, head_text + '[build.grp]\nmode = "debug"\n')
+    a = mode_of((await noconf(r, t, uh, ['run', dot, 'grp.one'])).text)
+    b = mode_of((await noconf(r, t, uh, ['run', dot, 'oth.x'])).text)
+    t.check("build tables: the user's mode is the base of the project's entry tables", 'debug release', a + ' ' + b)
+    shown = await noconf(r, t, uh, ['config', dot], False)
+    t.check("build tables: tomato config shows the user's mode", '1', str(host.count_lines_matching(shown.out, '^build.mode = release  (' + uh + '/config.toml')))
+    _b = await noconf(r, t, uh, ['build', dot, '-o', w + '/b_user'])
+    t.check("build tables: build uses the user's mode too", 'release', mode_of(await run_out(r, t, w + '/b_user', ['grp.one'])))
+    os.write_text(uh + '/config.toml', '[build]\noutput = "x"\n')
+    said = (await noconf(r, t, uh, ['run', dot])).text.rstrip('\n')
+    if said.startswith('error[E558]: ' + uh + '/config.toml:2: unknown setting build.output'):
+        t.ok("build tables: output is refused in the user's file")
+    else:
+        t.bad("build tables: output is refused in the user's file", said)
+    os.write_text(uh + '/config.toml', '[build]\nmode = "fast"\n')
+    t.check("build tables: a bad mode in the user's file is E565", 'error[E565]: ' + uh + '/config.toml:2: build.mode must be "debug" or "release", not "fast"', (await noconf(r, t, uh, ['run', dot])).text)
+    rm_f(uh + '/config.toml')
+    rm_f(toml)
+    a = mode_of((await noconf(r, t, uh, ['run', '--mode', 'release', prog, 'crash'])).text)
+    b = mode_of((await noconf(r, t, uh, ['run', prog, 'crash'])).text)
+    t.check('build tables: with no manifest --mode alone decides', 'release debug', a + ' ' + b)
+    t.check('build tables: a bad --mode is still refused first', "error[E282]: the mode must be debug or release, not 'fast'", (await noconf(r, t, uh, ['run', prog, '--mode', 'fast'])).text)
+
+# a program's output, standard error joined
+async def run_out(r: Run, t: Test, program: str, args: list[str]) -> str:
+    t.counter += 1
+    out = t.work + '/said.' + str(t.counter)
+    _rc = await host.redirect([program] + args, out, r.root, None, r.cpu_of(t))
+    return host.read_text_lossy(out)

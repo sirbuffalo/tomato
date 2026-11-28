@@ -1,0 +1,63 @@
+# A stand-in for `clang` that does the real thing and watches or spoils it, for the command-line tests of dev/tests_cli.tom that put a
+# different clang on the PATH of `tomato` (the ports of the shell scripts that tests/run.sh wrote into each test's folder; see
+# docs/shell-to-tomato-plan.md, 10.2: one program, behaviour chosen by the environment, no shell). Built once per run, copied as `clang`.
+#
+#   CLANGSPY_REAL   the clang to run (a path)
+#   CLANGSPY_DIR    the folder that the log files go to
+#   CLANGSPY_MODE   words, separated by commas:
+#       nolto       fail a link (not a -c compile) that is given -flto: a linker with no LLVM plugin
+#       nobitcode   fail anything that is given -mlink-bitcode-file: the bitcode merge of the LTO fallback
+#       ltolog      write a line "link" to $CLANGSPY_DIR/lto-links for each link given -flto
+#       inline      copy the *.inl.ll argument to $CLANGSPY_DIR/merged.ll (and fail when FAIL_INLINE is set); log the arguments to args
+#       compiles    write the arguments of each -c compile to $CLANGSPY_DIR/compiles; with FAKE_CLANG_VERSION set, answer --version
+import sys
+import os
+
+def has(words: str, word: str) -> bool:
+    return (' ' + words + ' ').find(' ' + word + ' ') >= 0
+
+@main
+def main(*args: tuple[str]):
+    given: list[str] = []
+    for a in args:
+        given.append(a)
+    joined = ' '.join(given)
+    mode = ''
+    m = os.getenv('CLANGSPY_MODE')
+    if m is not None:
+        mode = m
+    modes = mode.split(',')
+    where = ''
+    d = os.getenv('CLANGSPY_DIR')
+    if d is not None:
+        where = d
+    real = 'clang'
+    rc = os.getenv('CLANGSPY_REAL')
+    if rc is not None and rc != '':
+        real = rc
+    flto = has(joined, '-flto')
+    compiling = has(joined, '-c')
+    for item in modes:
+        if item == 'nolto' and flto and not compiling:
+            sys.exit(1)
+        elif item == 'nobitcode' and has(joined, '-mlink-bitcode-file'):
+            sys.exit(1)
+        elif item == 'ltolog' and flto and not compiling:
+            os.write_text(where + '/lto-links', 'link\n', True)
+        elif item == 'inline':
+            for a in given:
+                if a.endswith('.inl.ll'):
+                    os.copy(a, where + '/merged.ll')
+                    fail = os.getenv('FAIL_INLINE')
+                    if fail is not None and fail != '':
+                        sys.exit(1)
+            os.write_text(where + '/args', joined + '\n', True)
+        elif item == 'compiles':
+            if compiling:
+                os.write_text(where + '/compiles', joined + '\n', True)
+            version = os.getenv('FAKE_CLANG_VERSION')
+            if version is not None and version != '' and len(given) > 0 and given[0] == '--version':
+                print(version)
+                sys.exit(0)
+    result = sys.run([real] + given, False)
+    sys.exit(result.status if result.signal == 0 else 128 + result.signal)

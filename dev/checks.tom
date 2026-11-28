@@ -394,3 +394,168 @@ export def generated_tables() -> list[Outcome]:
     if failing:
         out.append(Outcome(False, name, detail.rstrip('\n')))
     return out
+
+# ---- the unstable list (D121a) and the deprecated list (D129a) against their documents ----
+
+# `export [async ]class|def NAME` followed by a character that cannot continue a name, on a line of a file
+def _exports(path: str, name: str, kinds: list[str]) -> bool:
+    for line in _lines(path):
+        if not line.startswith('export '):
+            continue
+        rest = line[len('export '):]
+        if rest.startswith('async '):
+            rest = rest[len('async '):]
+        for kind in kinds:
+            if rest.startswith(kind + ' '):
+                after = rest[len(kind) + 1:]
+                if after.startswith(name) and (len(after) == len(name) or not _is_word_char(after[len(name)])):
+                    return True
+    return False
+
+def _any_line_starts(path: str, prefix: str) -> bool:
+    for line in _lines(path):
+        if line.startswith(prefix):
+            return True
+    return False
+
+def _has_line_with(path: str, text: str) -> bool:
+    for line in _lines(path):
+        if text in line:
+            return True
+    return False
+
+# compiler/src/unstable.tom against section 1 of docs/provisional.md (the table of features, its count, the names it lists)
+export def unstable_list() -> list[Outcome]:
+    bad_list = ''
+    ids: list[str] = []
+    rows: list[list[str]] = []
+    for line in _lines('compiler/src/unstable.tom'):
+        t = line.lstrip(' ')
+        if not t.startswith("'U"):
+            continue
+        parts = t[1:].split('|')
+        digits = parts[0][1:]
+        if len(parts) >= 2 and digits != '' and digits.isdigit():
+            ids.append(parts[0])
+        if len(parts) >= 4 and digits != '' and digits.isdigit():
+            rows.append([parts[0], parts[1], parts[2]])
+    doc_ids: list[str] = []
+    doc_rows: dict[str, list[str]] = {}
+    for line in _lines('docs/provisional.md'):
+        if line.startswith('| U'):
+            fields = line.split('|')
+            name = fields[1].replace(' ', '')
+            digits = name[1:]
+            if len(fields) >= 4 and digits != '' and digits.isdigit() and line.startswith('| ' + name + ' |'):
+                doc_ids.append(name)
+                doc_rows[name] = [fields[2], fields[3]]
+    ids_text = ' '.join(ids) + ' ' if len(ids) > 0 else ''
+    doc_text = ' '.join(doc_ids) + ' ' if len(doc_ids) > 0 else ''
+    if len(ids) == 0:
+        bad_list += ' compiler/src/unstable.tom has no rows;'
+    if ids_text != doc_text:
+        bad_list += ' the ids differ (unstable.tom: ' + ids_text + '/ docs/provisional.md section 1: ' + doc_text + ');'
+    seen: dict[str, bool] = {}
+    twice = False
+    for i in ids:
+        if seen.get(i) is not None:
+            twice = True
+        seen[i] = True
+    if twice:
+        bad_list += ' an id is listed twice in unstable.tom;'
+    count = len(ids)
+    if not _any_line_starts('docs/provisional.md', f'**{count} features.** '):
+        bad_list += f" docs/provisional.md does not say '**{count} features.**' at the head of section 1;"
+    if not _any_line_starts('docs/provisional.md', f'1. **{count} rows stay provisional**'):
+        bad_list += f" docs/provisional.md does not say '{count} rows stay provisional' in its introduction;"
+    parser = os.read_text('compiler/src/parser.tom')
+    # a name that means a use: `module.name` (a std export), `@name` (U5: a method marker the parser takes) or `start` (U6)
+    for row in rows:
+        ident = row[0]
+        keys = row[2].replace(' ', '_')
+        docrow = ''
+        changes = ''
+        known = doc_rows.get(ident)
+        if known is not None:
+            docrow = known[0]
+            changes = known[1]
+        for key in keys.split(','):
+            if key == '':
+                continue
+            if key.startswith('@'):
+                if key not in changes:
+                    bad_list += f" {ident} lists {key} but the 'what may change' column of its row in docs/provisional.md does not name it;"
+                if "'" + key[1:] + "'" not in parser:
+                    bad_list += f' {key} is not a marker name of compiler/src/parser.tom;'
+            elif key == 'start':
+                if ident != 'U6':
+                    bad_list += ' only U6 is the use of start;'
+                if "t.text == 'start'" not in parser:
+                    bad_list += ' the parser no longer reads start;'
+            else:
+                last = key.rpartition('.')[2]
+                module = key.partition('.')[0]
+                if last not in docrow:
+                    bad_list += f' {ident} lists {key} but the feature column of its row in docs/provisional.md does not name {last};'
+                if not ospath.exists(f'std/{module}.tom') or not _exports(f'std/{module}.tom', last, ['class', 'def']):
+                    bad_list += f' {key} is not exported by std/{module}.tom;'
+    return [_verdict(bad_list == '', 'the unstable list: compiler/src/unstable.tom and docs/provisional.md agree', bad_list)]
+
+# compiler/src/deprecated.tom against std and the table "Deprecated names" of docs/errors.md
+export def deprecated_list() -> list[Outcome]:
+    bad_list = ''
+    rows: list[str] = []
+    for line in _lines('compiler/src/deprecated.tom'):
+        t = line.lstrip(' ')
+        if not t.startswith("'"):
+            continue
+        q = t[1:].find("'")
+        if q < 0:
+            continue
+        inner = t[1:1 + q]
+        if len(inner.split('|')) == 3:
+            rows.append(inner)
+    real: list[str] = []
+    for row in rows:
+        name = row.partition('|')[0]
+        module = name.partition('.')[0]
+        item = name
+        if '.' in name:
+            item = name.partition('.')[2]
+        if module == 'deprecated_fixture' or module == 'deprecated_fixture_module':
+            # test-only: a file of tests/deprecated stands for a std module
+            fixture = f'tests/deprecated/{module}.tom'
+            if not ospath.exists(fixture):
+                bad_list += f' the fixture module {fixture} is missing;'
+            if item != name and (not ospath.exists(fixture) or not _exports(fixture, item, ['class', 'def', 'const'])):
+                bad_list += f' {name} is not exported by {fixture};'
+        else:
+            real.append(row)
+            path = f'std/{module}.tom'
+            if not ospath.exists(path):
+                bad_list += f' {name}: there is no std module {module};'
+            if item != name and (not ospath.exists(path) or not _exports(path, item, ['class', 'def', 'const'])):
+                bad_list += f' {name} is not exported by {path};'
+        i = row.find('|1.')
+        if i < 0 or '|' not in row[i + 3:]:
+            bad_list += f' the row of {name} does not give a version (1.N) as its second field;'
+    have_list: list[str] = []
+    for row in real:
+        have_list.append(row.rpartition('|')[0])
+    have = ''
+    for h in sorted(have_list):
+        have += h + ' '
+    doc_list: list[str] = []
+    for line in _lines('docs/errors.md'):
+        if line.startswith('| `'):
+            fields = line.split('|')
+            if len(fields) >= 3:
+                version = fields[2].replace(' ', '')
+                if version.startswith('1.') and len(version) > 2 and version[2].isdigit():
+                    doc_list.append(fields[1].replace(' ', '').replace('`', '') + '|' + version)
+    doc = ''
+    for d in sorted(doc_list):
+        doc += d + ' '
+    if have != doc:
+        bad_list += ' the rows of compiler/src/deprecated.tom (' + have + ') and the table Deprecated names in docs/errors.md (' + doc + ') differ;'
+    return [_verdict(bad_list == '', 'the deprecated list: compiler/src/deprecated.tom names existing items and agrees with docs/errors.md', bad_list)]
