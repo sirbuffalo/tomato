@@ -1,0 +1,6 @@
+error[E324]: the default of the parameter 'x' has type int, but float is expected
+ --> tests/errors/param_default_float_whole.tom:1:22
+  |
+1 | def scale(x: float = 3):
+  |                      ^
+  = help: an int is not a float: write the number with a point (5.0), or convert it with float(n)

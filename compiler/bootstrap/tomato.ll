@@ -548411,30 +548411,37 @@ entry:
   store i64 0, ptr %for.b.2163
   %v.f.35 = alloca ptr
   store ptr null, ptr %v.f.35
-  %parts.2279 = alloca [6 x i64]
+  %logic.2210 = alloca i64
+  store i64 0, ptr %logic.2210
+  %parts.2232 = alloca [4 x i64]
+  %logic.2243 = alloca i64
+  store i64 0, ptr %logic.2243
+  %logic.2250 = alloca i64
+  store i64 0, ptr %logic.2250
+  %parts.2371 = alloca [6 x i64]
   %v.done.36 = alloca i64
   store i64 0, ptr %v.done.36
   %v.extra.37 = alloca ptr
   store ptr null, ptr %v.extra.37
-  %parts.2410 = alloca [6 x i64]
-  %for.list.2465 = alloca ptr
-  store ptr null, ptr %for.list.2465
-  %for.i.2467 = alloca i64
-  store i64 0, ptr %for.i.2467
-  %for.list.2500 = alloca ptr
-  store ptr null, ptr %for.list.2500
-  %for.i.2502 = alloca i64
-  store i64 0, ptr %for.i.2502
+  %parts.2502 = alloca [6 x i64]
+  %for.list.2557 = alloca ptr
+  store ptr null, ptr %for.list.2557
+  %for.i.2559 = alloca i64
+  store i64 0, ptr %for.i.2559
+  %for.list.2592 = alloca ptr
+  store ptr null, ptr %for.list.2592
+  %for.i.2594 = alloca i64
+  store i64 0, ptr %for.i.2594
   %v.fr.38 = alloca ptr
   store ptr null, ptr %v.fr.38
   %v.order.39 = alloca ptr
   store ptr null, ptr %v.order.39
   %v.funcs_of.40 = alloca ptr
   store ptr null, ptr %v.funcs_of.40
-  %for.list.2571 = alloca ptr
-  store ptr null, ptr %for.list.2571
-  %for.i.2573 = alloca i64
-  store i64 0, ptr %for.i.2573
+  %for.list.2663 = alloca ptr
+  store ptr null, ptr %for.list.2663
+  %for.i.2665 = alloca i64
+  store i64 0, ptr %for.i.2665
   %v.line.41 = alloca ptr
   store ptr null, ptr %v.line.41
   %v.pair.42 = alloca ptr
@@ -548443,41 +548450,41 @@ entry:
   store ptr null, ptr %v.wrapper.43
   %v.usages.44 = alloca ptr
   store ptr null, ptr %v.usages.44
-  %for.list.2703 = alloca ptr
-  store ptr null, ptr %for.list.2703
-  %for.i.2705 = alloca i64
-  store i64 0, ptr %for.i.2705
+  %for.list.2795 = alloca ptr
+  store ptr null, ptr %for.list.2795
+  %for.i.2797 = alloca i64
+  store i64 0, ptr %for.i.2797
   %v.n.45 = alloca ptr
   store ptr null, ptr %v.n.45
-  %parts.2747 = alloca [4 x i64]
-  %parts.2832 = alloca [4 x i64]
+  %parts.2839 = alloca [4 x i64]
+  %parts.2924 = alloca [4 x i64]
   %v.out.46 = alloca ptr
   store ptr null, ptr %v.out.46
   %v.j.47 = alloca i64
   store i64 0, ptr %v.j.47
-  %for.i.2894 = alloca i64
-  store i64 0, ptr %for.i.2894
-  %for.n.2895 = alloca i64
-  store i64 0, ptr %for.n.2895
-  %for.s.2896 = alloca i64
-  store i64 0, ptr %for.s.2896
-  %for.b.2897 = alloca i64
-  store i64 0, ptr %for.b.2897
+  %for.i.2986 = alloca i64
+  store i64 0, ptr %for.i.2986
+  %for.n.2987 = alloca i64
+  store i64 0, ptr %for.n.2987
+  %for.s.2988 = alloca i64
+  store i64 0, ptr %for.s.2988
+  %for.b.2989 = alloca i64
+  store i64 0, ptr %for.b.2989
   %v.s.48 = alloca ptr
   store ptr null, ptr %v.s.48
-  %parts.2938 = alloca [6 x i64]
-  %parts.2958 = alloca [6 x i64]
-  %for.i.2981 = alloca i64
-  store i64 0, ptr %for.i.2981
-  %for.n.2982 = alloca i64
-  store i64 0, ptr %for.n.2982
-  %for.s.2983 = alloca i64
-  store i64 0, ptr %for.s.2983
-  %for.b.2984 = alloca i64
-  store i64 0, ptr %for.b.2984
+  %parts.3030 = alloca [6 x i64]
+  %parts.3050 = alloca [6 x i64]
+  %for.i.3073 = alloca i64
+  store i64 0, ptr %for.i.3073
+  %for.n.3074 = alloca i64
+  store i64 0, ptr %for.n.3074
+  %for.s.3075 = alloca i64
+  store i64 0, ptr %for.s.3075
+  %for.b.3076 = alloca i64
+  store i64 0, ptr %for.b.3076
   %v.d.49 = alloca ptr
   store ptr null, ptr %v.d.49
-  %parts.3025 = alloca [6 x i64]
+  %parts.3117 = alloca [6 x i64]
   store ptr %arg.mod, ptr %v.mod.1
   ; the parameter mod is only lent
   store ptr %arg.src, ptr %v.src.2
@@ -552362,1681 +552369,1837 @@ ok.2181:
   %old.2188 = load ptr, ptr %v.f.35
   store ptr %item.2187, ptr %v.f.35
   call void @tomato_release(ptr %old.2188)
-  %bl.2189 = load ptr, ptr %v.mod.1
-  %bl.2190 = load ptr, ptr %v.mod.1
-  %fld.2191 = getelementptr %class.87, ptr %bl.2190, i32 0, i32 9
-  %f.2192 = load ptr, ptr %fld.2191
-  call void @tomato_retain(ptr %f.2192)
-  %l.2193 = load i64, ptr %v.k.34
-  %t.2194 = ashr i64 %l.2193, 1
-  %lenp.2195 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2192, i32 0, i32 2
-  %len.2196 = load i64, ptr %lenp.2195
-  %oob.2197 = icmp uge i64 %t.2194, %len.2196
-  br i1 %oob.2197, label %stop.2198, label %ok.2199
-stop.2198:
-  call void @tomato_release(ptr %f.2192)
-  %ixtext.2200 = call ptr @tomato_index_message(i32 0, i64 %t.2194, i64 %len.2196)
-  %err.2201 = call ptr @tomato.new.8(ptr %ixtext.2200, ptr @.str.18)
-  call void @tomato_release(ptr %ixtext.2200)
-  store ptr %err.2201, ptr @tomato_exc
+  %bl.2190 = load ptr, ptr %v.f.35
+  %fld.2191 = getelementptr %class.69, ptr %bl.2190, i32 0, i32 12
+  %bl.2192 = load ptr, ptr %fld.2191
+  %raw.2193 = call i64 @tomato_int_raw(i64 13)
+  %lenp.2194 = getelementptr { i64, i64, i64, i64, ptr }, ptr %bl.2192, i32 0, i32 2
+  %len.2195 = load i64, ptr %lenp.2194
+  %oob.2196 = icmp uge i64 %raw.2193, %len.2195
+  br i1 %oob.2196, label %stop.2197, label %ok.2198
+stop.2197:
+  %ixtext.2199 = call ptr @tomato_index_message(i32 0, i64 %raw.2193, i64 %len.2195)
+  %err.2200 = call ptr @tomato.new.8(ptr %ixtext.2199, ptr @.str.18)
+  call void @tomato_release(ptr %ixtext.2199)
+  store ptr %err.2200, ptr @tomato_exc
   store i32 15822, ptr @tomato_exc_line
   store i32 1, ptr @tomato_exc_rt
   call void @tomato_trace_clear()
   call void @tomato_trace(ptr @.str.4419.c, i32 15822)
   store i32 1, ptr @tomato_exc_seen
   br label %epilogue
-ok.2199:
-  %datap.2202 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2192, i32 0, i32 4
-  %data.2203 = load ptr, ptr %datap.2202
-  %addr.2204 = getelementptr i64, ptr %data.2203, i64 %t.2194
-  %item.2205 = load ptr, ptr %addr.2204
-  call void @tomato_retain(ptr %item.2205)
-  call void @tomato_release(ptr %f.2192)
-  call void @tomato.compiler.check_param_defaults(ptr %bl.2189, ptr %item.2205)
-  %ex.2206 = load ptr, ptr @tomato_exc
-  %has.2207 = icmp ne ptr %ex.2206, null
-  br i1 %has.2207, label %raised.2208, label %fine.2209
-raised.2208:
+ok.2198:
+  %datap.2201 = getelementptr { i64, i64, i64, i64, ptr }, ptr %bl.2192, i32 0, i32 4
+  %data.2202 = load ptr, ptr %datap.2201
+  %addr.2203 = getelementptr i64, ptr %data.2202, i64 %raw.2193
+  %bl.2204 = load ptr, ptr %addr.2203
+  %fld.2205 = getelementptr %class.67, ptr %bl.2204, i32 0, i32 2
+  %f.2206 = load ptr, ptr %fld.2205
+  call void @tomato_retain(ptr %f.2206)
+  %cmp32.2207 = call i32 @tomato_str_cmp(ptr %f.2206, ptr @.str.17)
+  %c.2208 = icmp eq i32 %cmp32.2207, 0
+  call void @tomato_release_flat(ptr %f.2206)
+  call void @tomato_release_flat(ptr @.str.17)
+  %b.2209 = zext i1 %c.2208 to i64
+  store i64 %b.2209, ptr %logic.2210
+  %cond.2211 = icmp ne i64 %b.2209, 0
+  br i1 %cond.2211, label %rhs.2212, label %endlogic.2213
+rhs.2212:
+  %bl.2214 = load ptr, ptr %v.f.35
+  %fld.2215 = getelementptr %class.69, ptr %bl.2214, i32 0, i32 12
+  %f.2216 = load ptr, ptr %fld.2215
+  call void @tomato_retain(ptr %f.2216)
+  %raw.2217 = call i64 @tomato_int_raw(i64 13)
+  %lenp.2218 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2216, i32 0, i32 2
+  %len.2219 = load i64, ptr %lenp.2218
+  %oob.2220 = icmp uge i64 %raw.2217, %len.2219
+  br i1 %oob.2220, label %stop.2221, label %ok.2222
+stop.2221:
+  call void @tomato_release(ptr %f.2216)
+  %ixtext.2223 = call ptr @tomato_index_message(i32 0, i64 %raw.2217, i64 %len.2219)
+  %err.2224 = call ptr @tomato.new.8(ptr %ixtext.2223, ptr @.str.18)
+  call void @tomato_release(ptr %ixtext.2223)
+  store ptr %err.2224, ptr @tomato_exc
+  store i32 15822, ptr @tomato_exc_line
+  store i32 1, ptr @tomato_exc_rt
+  call void @tomato_trace_clear()
   call void @tomato_trace(ptr @.str.4419.c, i32 15822)
-  call void @tomato_release(ptr %item.2205)
-  br label %epilogue
-fine.2209:
-  call void @tomato_release(ptr %item.2205)
-  %bl.2211 = load ptr, ptr %v.mod.1
-  %fld.2212 = getelementptr %class.87, ptr %bl.2211, i32 0, i32 9
-  %f.2213 = load ptr, ptr %fld.2212
-  call void @tomato_retain(ptr %f.2213)
-  %l.2214 = load i64, ptr %v.k.34
-  %t.2215 = ashr i64 %l.2214, 1
-  %lenp.2216 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2213, i32 0, i32 2
-  %len.2217 = load i64, ptr %lenp.2216
-  %oob.2218 = icmp uge i64 %t.2215, %len.2217
-  br i1 %oob.2218, label %stop.2219, label %ok.2220
-stop.2219:
-  call void @tomato_release(ptr %f.2213)
-  %ixtext.2221 = call ptr @tomato_index_message(i32 0, i64 %t.2215, i64 %len.2217)
-  %err.2222 = call ptr @tomato.new.8(ptr %ixtext.2221, ptr @.str.18)
-  call void @tomato_release(ptr %ixtext.2221)
-  store ptr %err.2222, ptr @tomato_exc
-  store i32 15823, ptr @tomato_exc_line
-  store i32 1, ptr @tomato_exc_rt
-  call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4419.c, i32 15823)
   store i32 1, ptr @tomato_exc_seen
   br label %epilogue
-ok.2220:
-  %datap.2223 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2213, i32 0, i32 4
-  %data.2224 = load ptr, ptr %datap.2223
-  %addr.2225 = getelementptr i64, ptr %data.2224, i64 %t.2215
-  %item.2226 = load ptr, ptr %addr.2225
-  call void @tomato_retain(ptr %item.2226)
-  call void @tomato_release(ptr %f.2213)
-  %fld.2227 = getelementptr %class.81, ptr %item.2226, i32 0, i32 18
-  %f.2228 = load i64, ptr %fld.2227
-  call void @tomato_release(ptr %item.2226)
-  %t.2229 = xor i64 %f.2228, 1
-  %cond.2230 = icmp ne i64 %t.2229, 0
-  br i1 %cond.2230, label %then.2231, label %next.2232
-then.2231:
-  %bl.2234 = load ptr, ptr %v.mod.1
-  %fld.2235 = getelementptr %class.87, ptr %bl.2234, i32 0, i32 9
-  %f.2236 = load ptr, ptr %fld.2235
-  call void @tomato_retain(ptr %f.2236)
-  %l.2237 = load i64, ptr %v.k.34
-  %t.2238 = ashr i64 %l.2237, 1
-  %lenp.2239 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2236, i32 0, i32 2
-  %len.2240 = load i64, ptr %lenp.2239
-  %oob.2241 = icmp uge i64 %t.2238, %len.2240
-  br i1 %oob.2241, label %stop.2242, label %ok.2243
-stop.2242:
-  call void @tomato_release(ptr %f.2236)
-  %ixtext.2244 = call ptr @tomato_index_message(i32 0, i64 %t.2238, i64 %len.2240)
-  %err.2245 = call ptr @tomato.new.8(ptr %ixtext.2244, ptr @.str.18)
-  call void @tomato_release(ptr %ixtext.2244)
-  store ptr %err.2245, ptr @tomato_exc
-  store i32 15824, ptr @tomato_exc_line
+ok.2222:
+  %datap.2225 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2216, i32 0, i32 4
+  %data.2226 = load ptr, ptr %datap.2225
+  %addr.2227 = getelementptr i64, ptr %data.2226, i64 %raw.2217
+  %item.2228 = load ptr, ptr %addr.2227
+  call void @tomato_retain(ptr %item.2228)
+  call void @tomato_release(ptr %f.2216)
+  %fld.2229 = getelementptr %class.67, ptr %item.2228, i32 0, i32 3
+  %f.2230 = load ptr, ptr %fld.2229
+  call void @tomato_retain(ptr %f.2230)
+  call void @tomato_release(ptr %item.2228)
+  %l.2231 = load ptr, ptr %v.entry_name.5
+  call void @tomato_retain(ptr %l.2231)
+  %pslot.2233 = getelementptr i64, ptr %parts.2232, i64 0
+  store i64 0, ptr %pslot.2233
+  %pword.2234 = ptrtoint ptr @.str.817 to i64
+  %pslot.2235 = getelementptr i64, ptr %parts.2232, i64 1
+  store i64 %pword.2234, ptr %pslot.2235
+  %pslot.2236 = getelementptr i64, ptr %parts.2232, i64 2
+  store i64 0, ptr %pslot.2236
+  %pword.2237 = ptrtoint ptr %l.2231 to i64
+  %pslot.2238 = getelementptr i64, ptr %parts.2232, i64 3
+  store i64 %pword.2237, ptr %pslot.2238
+  %cat.2239 = call ptr @tomato_str_cat(i64 2, ptr %parts.2232)
+  call void @tomato_release_flat(ptr @.str.817)
+  call void @tomato_release_flat(ptr %l.2231)
+  %cmp32.2240 = call i32 @tomato_str_cmp(ptr %f.2230, ptr %cat.2239)
+  %c.2241 = icmp eq i32 %cmp32.2240, 0
+  call void @tomato_release_flat(ptr %f.2230)
+  call void @tomato_release_flat(ptr %cat.2239)
+  %b.2242 = zext i1 %c.2241 to i64
+  store i64 %b.2242, ptr %logic.2243
+  %cond.2244 = icmp ne i64 %b.2242, 0
+  br i1 %cond.2244, label %endlogic.2246, label %rhs.2245
+rhs.2245:
+  %bl.2247 = load ptr, ptr %v.mod.1
+  %fld.2248 = getelementptr %class.87, ptr %bl.2247, i32 0, i32 43
+  %f.2249 = load i64, ptr %fld.2248
+  store i64 %f.2249, ptr %logic.2250
+  %cond.2251 = icmp ne i64 %f.2249, 0
+  br i1 %cond.2251, label %rhs.2252, label %endlogic.2253
+rhs.2252:
+  %bl.2254 = load ptr, ptr %v.f.35
+  %fld.2255 = getelementptr %class.69, ptr %bl.2254, i32 0, i32 12
+  %f.2256 = load ptr, ptr %fld.2255
+  call void @tomato_retain(ptr %f.2256)
+  %raw.2257 = call i64 @tomato_int_raw(i64 13)
+  %lenp.2258 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2256, i32 0, i32 2
+  %len.2259 = load i64, ptr %lenp.2258
+  %oob.2260 = icmp uge i64 %raw.2257, %len.2259
+  br i1 %oob.2260, label %stop.2261, label %ok.2262
+stop.2261:
+  call void @tomato_release(ptr %f.2256)
+  %ixtext.2263 = call ptr @tomato_index_message(i32 0, i64 %raw.2257, i64 %len.2259)
+  %err.2264 = call ptr @tomato.new.8(ptr %ixtext.2263, ptr @.str.18)
+  call void @tomato_release(ptr %ixtext.2263)
+  store ptr %err.2264, ptr @tomato_exc
+  store i32 15822, ptr @tomato_exc_line
   store i32 1, ptr @tomato_exc_rt
   call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4419.c, i32 15824)
+  call void @tomato_trace(ptr @.str.4419.c, i32 15822)
   store i32 1, ptr @tomato_exc_seen
   br label %epilogue
-ok.2243:
-  %datap.2246 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2236, i32 0, i32 4
-  %data.2247 = load ptr, ptr %datap.2246
-  %addr.2248 = getelementptr i64, ptr %data.2247, i64 %t.2238
-  %item.2249 = load ptr, ptr %addr.2248
-  call void @tomato_retain(ptr %item.2249)
-  call void @tomato_release(ptr %f.2236)
-  %fld.2250 = getelementptr %class.81, ptr %item.2249, i32 0, i32 19
-  %f.2251 = load i64, ptr %fld.2250
-  call void @tomato_release(ptr %item.2249)
-  %cond.2252 = icmp ne i64 %f.2251, 0
-  br i1 %cond.2252, label %then.2253, label %next.2254
-then.2253:
-  %bl.2255 = load ptr, ptr %v.bodies.33
-  %bl.2256 = load ptr, ptr %v.f.35
-  %bl.2257 = load ptr, ptr %v.mod.1
-  %bl.2258 = load ptr, ptr %v.mod.1
-  %fld.2259 = getelementptr %class.87, ptr %bl.2258, i32 0, i32 9
-  %f.2260 = load ptr, ptr %fld.2259
-  call void @tomato_retain(ptr %f.2260)
-  %l.2261 = load i64, ptr %v.k.34
-  %t.2262 = ashr i64 %l.2261, 1
-  %lenp.2263 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2260, i32 0, i32 2
-  %len.2264 = load i64, ptr %lenp.2263
-  %oob.2265 = icmp uge i64 %t.2262, %len.2264
-  br i1 %oob.2265, label %stop.2266, label %ok.2267
-stop.2266:
-  call void @tomato_release(ptr %f.2260)
-  %ixtext.2268 = call ptr @tomato_index_message(i32 0, i64 %t.2262, i64 %len.2264)
-  call void @tomato_release_flat(ptr @.str.0)
-  %err.2269 = call ptr @tomato.new.8(ptr %ixtext.2268, ptr @.str.18)
-  call void @tomato_release(ptr %ixtext.2268)
-  store ptr %err.2269, ptr @tomato_exc
+ok.2262:
+  %datap.2265 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2256, i32 0, i32 4
+  %data.2266 = load ptr, ptr %datap.2265
+  %addr.2267 = getelementptr i64, ptr %data.2266, i64 %raw.2257
+  %item.2268 = load ptr, ptr %addr.2267
+  call void @tomato_retain(ptr %item.2268)
+  call void @tomato_release(ptr %f.2256)
+  %fld.2269 = getelementptr %class.67, ptr %item.2268, i32 0, i32 3
+  %f.2270 = load ptr, ptr %fld.2269
+  call void @tomato_retain(ptr %f.2270)
+  call void @tomato_release(ptr %item.2268)
+  %c.2271 = call i32 @tomato_str_startswith(ptr %f.2270, ptr @.str.817)
+  %flag.2272 = icmp ne i32 %c.2271, 0
+  call void @tomato_release_flat(ptr @.str.817)
+  call void @tomato_release_flat(ptr %f.2270)
+  %b.2273 = zext i1 %flag.2272 to i64
+  store i64 %b.2273, ptr %logic.2250
+  br label %endlogic.2253
+endlogic.2253:
+  %logic.2274 = load i64, ptr %logic.2250
+  store i64 %logic.2274, ptr %logic.2243
+  br label %endlogic.2246
+endlogic.2246:
+  %logic.2275 = load i64, ptr %logic.2243
+  store i64 %logic.2275, ptr %logic.2210
+  br label %endlogic.2213
+endlogic.2213:
+  %logic.2276 = load i64, ptr %logic.2210
+  %t.2277 = xor i64 %logic.2276, 1
+  %cond.2278 = icmp ne i64 %t.2277, 0
+  br i1 %cond.2278, label %then.2279, label %next.2280
+then.2279:
+  %bl.2281 = load ptr, ptr %v.mod.1
+  %bl.2282 = load ptr, ptr %v.mod.1
+  %fld.2283 = getelementptr %class.87, ptr %bl.2282, i32 0, i32 9
+  %f.2284 = load ptr, ptr %fld.2283
+  call void @tomato_retain(ptr %f.2284)
+  %l.2285 = load i64, ptr %v.k.34
+  %t.2286 = ashr i64 %l.2285, 1
+  %lenp.2287 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2284, i32 0, i32 2
+  %len.2288 = load i64, ptr %lenp.2287
+  %oob.2289 = icmp uge i64 %t.2286, %len.2288
+  br i1 %oob.2289, label %stop.2290, label %ok.2291
+stop.2290:
+  call void @tomato_release(ptr %f.2284)
+  %ixtext.2292 = call ptr @tomato_index_message(i32 0, i64 %t.2286, i64 %len.2288)
+  %err.2293 = call ptr @tomato.new.8(ptr %ixtext.2292, ptr @.str.18)
+  call void @tomato_release(ptr %ixtext.2292)
+  store ptr %err.2293, ptr @tomato_exc
   store i32 15825, ptr @tomato_exc_line
   store i32 1, ptr @tomato_exc_rt
   call void @tomato_trace_clear()
   call void @tomato_trace(ptr @.str.4419.c, i32 15825)
   store i32 1, ptr @tomato_exc_seen
   br label %epilogue
-ok.2267:
-  %datap.2270 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2260, i32 0, i32 4
-  %data.2271 = load ptr, ptr %datap.2270
-  %addr.2272 = getelementptr i64, ptr %data.2271, i64 %t.2262
-  %item.2273 = load ptr, ptr %addr.2272
-  call void @tomato_retain(ptr %item.2273)
-  call void @tomato_release(ptr %f.2260)
-  %call.2274 = call ptr @tomato.compiler.compile_async_function(ptr %bl.2256, ptr %bl.2257, ptr %item.2273)
-  %ex.2275 = load ptr, ptr @tomato_exc
-  %has.2276 = icmp ne ptr %ex.2275, null
-  br i1 %has.2276, label %raised.2277, label %fine.2278
-raised.2277:
+ok.2291:
+  %datap.2294 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2284, i32 0, i32 4
+  %data.2295 = load ptr, ptr %datap.2294
+  %addr.2296 = getelementptr i64, ptr %data.2295, i64 %t.2286
+  %item.2297 = load ptr, ptr %addr.2296
+  call void @tomato_retain(ptr %item.2297)
+  call void @tomato_release(ptr %f.2284)
+  call void @tomato.compiler.check_param_defaults(ptr %bl.2281, ptr %item.2297)
+  %ex.2298 = load ptr, ptr @tomato_exc
+  %has.2299 = icmp ne ptr %ex.2298, null
+  br i1 %has.2299, label %raised.2300, label %fine.2301
+raised.2300:
   call void @tomato_trace(ptr @.str.4419.c, i32 15825)
-  call void @tomato_release(ptr %item.2273)
-  call void @tomato_release_flat(ptr @.str.0)
+  call void @tomato_release(ptr %item.2297)
   br label %epilogue
-fine.2278:
-  call void @tomato_release(ptr %item.2273)
-  %pslot.2280 = getelementptr i64, ptr %parts.2279, i64 0
-  store i64 0, ptr %pslot.2280
-  %pword.2281 = ptrtoint ptr @.str.0 to i64
-  %pslot.2282 = getelementptr i64, ptr %parts.2279, i64 1
-  store i64 %pword.2281, ptr %pslot.2282
-  %pslot.2283 = getelementptr i64, ptr %parts.2279, i64 2
-  store i64 0, ptr %pslot.2283
-  %pword.2284 = ptrtoint ptr %call.2274 to i64
-  %pslot.2285 = getelementptr i64, ptr %parts.2279, i64 3
-  store i64 %pword.2284, ptr %pslot.2285
-  %pslot.2286 = getelementptr i64, ptr %parts.2279, i64 4
-  store i64 0, ptr %pslot.2286
-  %pword.2287 = ptrtoint ptr @.str.52 to i64
-  %pslot.2288 = getelementptr i64, ptr %parts.2279, i64 5
-  store i64 %pword.2287, ptr %pslot.2288
-  %cat.2289 = call ptr @tomato_str_cat(i64 3, ptr %parts.2279)
-  call void @tomato_release_flat(ptr @.str.0)
-  call void @tomato_release_flat(ptr %call.2274)
-  call void @tomato_release_flat(ptr @.str.52)
-  %slot.2290 = call ptr @tomato_list_push(ptr %bl.2255, i64 8)
-  store ptr %cat.2289, ptr %slot.2290
-  br label %endif.2233
-next.2254:
-  %bl.2291 = load ptr, ptr %v.f.35
-  %bl.2292 = load ptr, ptr %v.mod.1
-  %bl.2293 = load ptr, ptr %v.mod.1
-  %fld.2294 = getelementptr %class.87, ptr %bl.2293, i32 0, i32 9
-  %f.2295 = load ptr, ptr %fld.2294
-  call void @tomato_retain(ptr %f.2295)
-  %l.2296 = load i64, ptr %v.k.34
-  %t.2297 = ashr i64 %l.2296, 1
-  %lenp.2298 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2295, i32 0, i32 2
-  %len.2299 = load i64, ptr %lenp.2298
-  %oob.2300 = icmp uge i64 %t.2297, %len.2299
-  br i1 %oob.2300, label %stop.2301, label %ok.2302
-stop.2301:
-  call void @tomato_release(ptr %f.2295)
-  %ixtext.2303 = call ptr @tomato_index_message(i32 0, i64 %t.2297, i64 %len.2299)
-  %err.2304 = call ptr @tomato.new.8(ptr %ixtext.2303, ptr @.str.18)
-  call void @tomato_release(ptr %ixtext.2303)
-  store ptr %err.2304, ptr @tomato_exc
+fine.2301:
+  call void @tomato_release(ptr %item.2297)
+  br label %endif.2189
+next.2280:
+  br label %endif.2189
+endif.2189:
+  %bl.2303 = load ptr, ptr %v.mod.1
+  %fld.2304 = getelementptr %class.87, ptr %bl.2303, i32 0, i32 9
+  %f.2305 = load ptr, ptr %fld.2304
+  call void @tomato_retain(ptr %f.2305)
+  %l.2306 = load i64, ptr %v.k.34
+  %t.2307 = ashr i64 %l.2306, 1
+  %lenp.2308 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2305, i32 0, i32 2
+  %len.2309 = load i64, ptr %lenp.2308
+  %oob.2310 = icmp uge i64 %t.2307, %len.2309
+  br i1 %oob.2310, label %stop.2311, label %ok.2312
+stop.2311:
+  call void @tomato_release(ptr %f.2305)
+  %ixtext.2313 = call ptr @tomato_index_message(i32 0, i64 %t.2307, i64 %len.2309)
+  %err.2314 = call ptr @tomato.new.8(ptr %ixtext.2313, ptr @.str.18)
+  call void @tomato_release(ptr %ixtext.2313)
+  store ptr %err.2314, ptr @tomato_exc
+  store i32 15826, ptr @tomato_exc_line
+  store i32 1, ptr @tomato_exc_rt
+  call void @tomato_trace_clear()
+  call void @tomato_trace(ptr @.str.4419.c, i32 15826)
+  store i32 1, ptr @tomato_exc_seen
+  br label %epilogue
+ok.2312:
+  %datap.2315 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2305, i32 0, i32 4
+  %data.2316 = load ptr, ptr %datap.2315
+  %addr.2317 = getelementptr i64, ptr %data.2316, i64 %t.2307
+  %item.2318 = load ptr, ptr %addr.2317
+  call void @tomato_retain(ptr %item.2318)
+  call void @tomato_release(ptr %f.2305)
+  %fld.2319 = getelementptr %class.81, ptr %item.2318, i32 0, i32 18
+  %f.2320 = load i64, ptr %fld.2319
+  call void @tomato_release(ptr %item.2318)
+  %t.2321 = xor i64 %f.2320, 1
+  %cond.2322 = icmp ne i64 %t.2321, 0
+  br i1 %cond.2322, label %then.2323, label %next.2324
+then.2323:
+  %bl.2326 = load ptr, ptr %v.mod.1
+  %fld.2327 = getelementptr %class.87, ptr %bl.2326, i32 0, i32 9
+  %f.2328 = load ptr, ptr %fld.2327
+  call void @tomato_retain(ptr %f.2328)
+  %l.2329 = load i64, ptr %v.k.34
+  %t.2330 = ashr i64 %l.2329, 1
+  %lenp.2331 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2328, i32 0, i32 2
+  %len.2332 = load i64, ptr %lenp.2331
+  %oob.2333 = icmp uge i64 %t.2330, %len.2332
+  br i1 %oob.2333, label %stop.2334, label %ok.2335
+stop.2334:
+  call void @tomato_release(ptr %f.2328)
+  %ixtext.2336 = call ptr @tomato_index_message(i32 0, i64 %t.2330, i64 %len.2332)
+  %err.2337 = call ptr @tomato.new.8(ptr %ixtext.2336, ptr @.str.18)
+  call void @tomato_release(ptr %ixtext.2336)
+  store ptr %err.2337, ptr @tomato_exc
   store i32 15827, ptr @tomato_exc_line
   store i32 1, ptr @tomato_exc_rt
   call void @tomato_trace_clear()
   call void @tomato_trace(ptr @.str.4419.c, i32 15827)
   store i32 1, ptr @tomato_exc_seen
   br label %epilogue
-ok.2302:
-  %datap.2305 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2295, i32 0, i32 4
-  %data.2306 = load ptr, ptr %datap.2305
-  %addr.2307 = getelementptr i64, ptr %data.2306, i64 %t.2297
-  %item.2308 = load ptr, ptr %addr.2307
-  call void @tomato_retain(ptr %item.2308)
-  call void @tomato_release(ptr %f.2295)
-  call void @tomato.compiler.compile_function(ptr %bl.2291, ptr %bl.2292, ptr %item.2308, i64 0)
-  %ex.2309 = load ptr, ptr @tomato_exc
-  %has.2310 = icmp ne ptr %ex.2309, null
-  br i1 %has.2310, label %raised.2311, label %fine.2312
-raised.2311:
-  call void @tomato_trace(ptr @.str.4419.c, i32 15827)
-  call void @tomato_release(ptr %item.2308)
+ok.2335:
+  %datap.2338 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2328, i32 0, i32 4
+  %data.2339 = load ptr, ptr %datap.2338
+  %addr.2340 = getelementptr i64, ptr %data.2339, i64 %t.2330
+  %item.2341 = load ptr, ptr %addr.2340
+  call void @tomato_retain(ptr %item.2341)
+  call void @tomato_release(ptr %f.2328)
+  %fld.2342 = getelementptr %class.81, ptr %item.2341, i32 0, i32 19
+  %f.2343 = load i64, ptr %fld.2342
+  call void @tomato_release(ptr %item.2341)
+  %cond.2344 = icmp ne i64 %f.2343, 0
+  br i1 %cond.2344, label %then.2345, label %next.2346
+then.2345:
+  %bl.2347 = load ptr, ptr %v.bodies.33
+  %bl.2348 = load ptr, ptr %v.f.35
+  %bl.2349 = load ptr, ptr %v.mod.1
+  %bl.2350 = load ptr, ptr %v.mod.1
+  %fld.2351 = getelementptr %class.87, ptr %bl.2350, i32 0, i32 9
+  %f.2352 = load ptr, ptr %fld.2351
+  call void @tomato_retain(ptr %f.2352)
+  %l.2353 = load i64, ptr %v.k.34
+  %t.2354 = ashr i64 %l.2353, 1
+  %lenp.2355 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2352, i32 0, i32 2
+  %len.2356 = load i64, ptr %lenp.2355
+  %oob.2357 = icmp uge i64 %t.2354, %len.2356
+  br i1 %oob.2357, label %stop.2358, label %ok.2359
+stop.2358:
+  call void @tomato_release(ptr %f.2352)
+  %ixtext.2360 = call ptr @tomato_index_message(i32 0, i64 %t.2354, i64 %len.2356)
+  call void @tomato_release_flat(ptr @.str.0)
+  %err.2361 = call ptr @tomato.new.8(ptr %ixtext.2360, ptr @.str.18)
+  call void @tomato_release(ptr %ixtext.2360)
+  store ptr %err.2361, ptr @tomato_exc
+  store i32 15828, ptr @tomato_exc_line
+  store i32 1, ptr @tomato_exc_rt
+  call void @tomato_trace_clear()
+  call void @tomato_trace(ptr @.str.4419.c, i32 15828)
+  store i32 1, ptr @tomato_exc_seen
   br label %epilogue
-fine.2312:
-  call void @tomato_release(ptr %item.2308)
-  br label %endif.2233
-endif.2233:
-  br label %endif.2210
-next.2232:
-  br label %endif.2210
-endif.2210:
+ok.2359:
+  %datap.2362 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2352, i32 0, i32 4
+  %data.2363 = load ptr, ptr %datap.2362
+  %addr.2364 = getelementptr i64, ptr %data.2363, i64 %t.2354
+  %item.2365 = load ptr, ptr %addr.2364
+  call void @tomato_retain(ptr %item.2365)
+  call void @tomato_release(ptr %f.2352)
+  %call.2366 = call ptr @tomato.compiler.compile_async_function(ptr %bl.2348, ptr %bl.2349, ptr %item.2365)
+  %ex.2367 = load ptr, ptr @tomato_exc
+  %has.2368 = icmp ne ptr %ex.2367, null
+  br i1 %has.2368, label %raised.2369, label %fine.2370
+raised.2369:
+  call void @tomato_trace(ptr @.str.4419.c, i32 15828)
+  call void @tomato_release(ptr %item.2365)
+  call void @tomato_release_flat(ptr @.str.0)
+  br label %epilogue
+fine.2370:
+  call void @tomato_release(ptr %item.2365)
+  %pslot.2372 = getelementptr i64, ptr %parts.2371, i64 0
+  store i64 0, ptr %pslot.2372
+  %pword.2373 = ptrtoint ptr @.str.0 to i64
+  %pslot.2374 = getelementptr i64, ptr %parts.2371, i64 1
+  store i64 %pword.2373, ptr %pslot.2374
+  %pslot.2375 = getelementptr i64, ptr %parts.2371, i64 2
+  store i64 0, ptr %pslot.2375
+  %pword.2376 = ptrtoint ptr %call.2366 to i64
+  %pslot.2377 = getelementptr i64, ptr %parts.2371, i64 3
+  store i64 %pword.2376, ptr %pslot.2377
+  %pslot.2378 = getelementptr i64, ptr %parts.2371, i64 4
+  store i64 0, ptr %pslot.2378
+  %pword.2379 = ptrtoint ptr @.str.52 to i64
+  %pslot.2380 = getelementptr i64, ptr %parts.2371, i64 5
+  store i64 %pword.2379, ptr %pslot.2380
+  %cat.2381 = call ptr @tomato_str_cat(i64 3, ptr %parts.2371)
+  call void @tomato_release_flat(ptr @.str.0)
+  call void @tomato_release_flat(ptr %call.2366)
+  call void @tomato_release_flat(ptr @.str.52)
+  %slot.2382 = call ptr @tomato_list_push(ptr %bl.2347, i64 8)
+  store ptr %cat.2381, ptr %slot.2382
+  br label %endif.2325
+next.2346:
+  %bl.2383 = load ptr, ptr %v.f.35
+  %bl.2384 = load ptr, ptr %v.mod.1
+  %bl.2385 = load ptr, ptr %v.mod.1
+  %fld.2386 = getelementptr %class.87, ptr %bl.2385, i32 0, i32 9
+  %f.2387 = load ptr, ptr %fld.2386
+  call void @tomato_retain(ptr %f.2387)
+  %l.2388 = load i64, ptr %v.k.34
+  %t.2389 = ashr i64 %l.2388, 1
+  %lenp.2390 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2387, i32 0, i32 2
+  %len.2391 = load i64, ptr %lenp.2390
+  %oob.2392 = icmp uge i64 %t.2389, %len.2391
+  br i1 %oob.2392, label %stop.2393, label %ok.2394
+stop.2393:
+  call void @tomato_release(ptr %f.2387)
+  %ixtext.2395 = call ptr @tomato_index_message(i32 0, i64 %t.2389, i64 %len.2391)
+  %err.2396 = call ptr @tomato.new.8(ptr %ixtext.2395, ptr @.str.18)
+  call void @tomato_release(ptr %ixtext.2395)
+  store ptr %err.2396, ptr @tomato_exc
+  store i32 15830, ptr @tomato_exc_line
+  store i32 1, ptr @tomato_exc_rt
+  call void @tomato_trace_clear()
+  call void @tomato_trace(ptr @.str.4419.c, i32 15830)
+  store i32 1, ptr @tomato_exc_seen
+  br label %epilogue
+ok.2394:
+  %datap.2397 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2387, i32 0, i32 4
+  %data.2398 = load ptr, ptr %datap.2397
+  %addr.2399 = getelementptr i64, ptr %data.2398, i64 %t.2389
+  %item.2400 = load ptr, ptr %addr.2399
+  call void @tomato_retain(ptr %item.2400)
+  call void @tomato_release(ptr %f.2387)
+  call void @tomato.compiler.compile_function(ptr %bl.2383, ptr %bl.2384, ptr %item.2400, i64 0)
+  %ex.2401 = load ptr, ptr @tomato_exc
+  %has.2402 = icmp ne ptr %ex.2401, null
+  br i1 %has.2402, label %raised.2403, label %fine.2404
+raised.2403:
+  call void @tomato_trace(ptr @.str.4419.c, i32 15830)
+  call void @tomato_release(ptr %item.2400)
+  br label %epilogue
+fine.2404:
+  call void @tomato_release(ptr %item.2400)
+  br label %endif.2325
+endif.2325:
+  br label %endif.2302
+next.2324:
+  br label %endif.2302
+endif.2302:
   br label %forstep.2166
 forstep.2166:
-  %cur.2313 = load i64, ptr %for.i.2160
-  %next.2314 = add nsw i64 %cur.2313, 1
-  store i64 %next.2314, ptr %for.i.2160
+  %cur.2405 = load i64, ptr %for.i.2160
+  %next.2406 = add nsw i64 %cur.2405, 1
+  store i64 %next.2406, ptr %for.i.2160
   br label %for.2164
 endfor.2167:
-  %old.2315 = load i64, ptr %v.done.36
+  %old.2407 = load i64, ptr %v.done.36
   store i64 1, ptr %v.done.36
-  call void @tomato_int_free(i64 %old.2315)
-  br label %while.2316
-while.2316:
-  %l.2319 = load i64, ptr %v.done.36
-  %bl.2320 = load ptr, ptr %v.mod.1
-  %fld.2321 = getelementptr %class.87, ptr %bl.2320, i32 0, i32 28
-  %f.2322 = load ptr, ptr %fld.2321
-  call void @tomato_retain(ptr %f.2322)
-  %lenp.2324 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2322, i32 0, i32 2
-  %len.2323 = load i64, ptr %lenp.2324
-  call void @tomato_release(ptr %f.2322)
-  %shl.2325 = shl nsw i64 %len.2323, 1
-  %tag.2326 = or i64 %shl.2325, 1
-  %smallbit.2327 = and i64 %l.2319, 1
-  %small.2328 = icmp ne i64 %smallbit.2327, 0
-  br i1 %small.2328, label %cmpfast.2329, label %cmpslow.2330
-cmpfast.2329:
-  %cmp.2332 = icmp slt i64 %l.2319, %tag.2326
-  br label %cmpjoin.2331
-cmpslow.2330:
-  %icmp.2333 = call i32 @tomato_int_cmp_c(i64 %l.2319, i64 %tag.2326, i32 0)
-  %cmp.2334 = icmp slt i32 %icmp.2333, 0
-  br label %cmpjoin.2331
-cmpjoin.2331:
-  %cmp.2335 = phi i1 [ %cmp.2332, %cmpfast.2329 ], [ %cmp.2334, %cmpslow.2330 ]
-  %b.2336 = zext i1 %cmp.2335 to i64
-  %cond.2337 = icmp ne i64 %b.2336, 0
-  br i1 %cond.2337, label %body.2317, label %endwhile.2318
-body.2317:
-  %bl.2338 = load ptr, ptr %v.mod.1
-  %fld.2339 = getelementptr %class.87, ptr %bl.2338, i32 0, i32 9
-  %f.2340 = load ptr, ptr %fld.2339
-  call void @tomato_retain(ptr %f.2340)
-  %bl.2341 = load ptr, ptr %v.funcs.25
-  %lenp.2343 = getelementptr { i64, i64, i64, i64, ptr }, ptr %bl.2341, i32 0, i32 2
-  %len.2342 = load i64, ptr %lenp.2343
-  %shl.2344 = shl nsw i64 %len.2342, 1
-  %tag.2345 = or i64 %shl.2344, 1
-  %l.2346 = load i64, ptr %v.done.36
-  %int.2347 = call i64 @tomato_int_add(i64 %tag.2345, i64 %l.2346)
-  %rawtag.2348 = and i64 %int.2347, 1
-  %rawsmall.2349 = icmp ne i64 %rawtag.2348, 0
-  br i1 %rawsmall.2349, label %rawready.2351, label %rawcheck.2350
-rawcheck.2350:
-  %rawfits.2352 = call i32 @tomato_int_in_range(i64 %int.2347, i32 64, i32 1)
-  %rawlarge.2353 = icmp eq i32 %rawfits.2352, 0
-  br i1 %rawlarge.2353, label %stop.2354, label %ok.2355
-stop.2354:
-  call void @tomato_release(ptr %f.2340)
-  call void @tomato_int_free(i64 %int.2347)
-  %err.2356 = call ptr @tomato.new.9(ptr @.str.35, ptr @.str.36)
-  store ptr %err.2356, ptr @tomato_exc
-  store i32 15831, ptr @tomato_exc_line
-  store i32 1, ptr @tomato_exc_rt
-  call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4419.c, i32 15831)
-  store i32 1, ptr @tomato_exc_seen
-  br label %epilogue
-ok.2355:
-  br label %rawready.2351
-rawready.2351:
-  %raw.2357 = call i64 @tomato_int_raw_c(i64 %int.2347, i32 1)
-  %lenp.2358 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2340, i32 0, i32 2
-  %len.2359 = load i64, ptr %lenp.2358
-  %oob.2360 = icmp uge i64 %raw.2357, %len.2359
-  br i1 %oob.2360, label %stop.2361, label %ok.2362
-stop.2361:
-  call void @tomato_release(ptr %f.2340)
-  %ixtext.2363 = call ptr @tomato_index_message(i32 0, i64 %raw.2357, i64 %len.2359)
-  %err.2364 = call ptr @tomato.new.8(ptr %ixtext.2363, ptr @.str.18)
-  call void @tomato_release(ptr %ixtext.2363)
-  store ptr %err.2364, ptr @tomato_exc
-  store i32 15831, ptr @tomato_exc_line
-  store i32 1, ptr @tomato_exc_rt
-  call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4419.c, i32 15831)
-  store i32 1, ptr @tomato_exc_seen
-  br label %epilogue
-ok.2362:
-  %datap.2365 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2340, i32 0, i32 4
-  %data.2366 = load ptr, ptr %datap.2365
-  %addr.2367 = getelementptr i64, ptr %data.2366, i64 %raw.2357
-  %item.2368 = load ptr, ptr %addr.2367
-  call void @tomato_retain(ptr %item.2368)
-  call void @tomato_release(ptr %f.2340)
-  %old.2369 = load ptr, ptr %v.extra.37
-  store ptr %item.2368, ptr %v.extra.37
-  call void @tomato_release(ptr %old.2369)
-  %bl.2371 = load ptr, ptr %v.extra.37
-  %fld.2372 = getelementptr %class.81, ptr %bl.2371, i32 0, i32 19
-  %f.2373 = load i64, ptr %fld.2372
-  %cond.2374 = icmp ne i64 %f.2373, 0
-  br i1 %cond.2374, label %then.2375, label %next.2376
-then.2375:
-  %bl.2377 = load ptr, ptr %v.bodies.33
-  %bl.2378 = load ptr, ptr %v.mod.1
-  %fld.2379 = getelementptr %class.87, ptr %bl.2378, i32 0, i32 28
-  %f.2380 = load ptr, ptr %fld.2379
-  call void @tomato_retain(ptr %f.2380)
-  %l.2381 = load i64, ptr %v.done.36
-  %rawtag.2382 = and i64 %l.2381, 1
-  %rawsmall.2383 = icmp ne i64 %rawtag.2382, 0
-  br i1 %rawsmall.2383, label %rawready.2385, label %rawcheck.2384
-rawcheck.2384:
-  %rawfits.2386 = call i32 @tomato_int_in_range(i64 %l.2381, i32 64, i32 1)
-  %rawlarge.2387 = icmp eq i32 %rawfits.2386, 0
-  br i1 %rawlarge.2387, label %stop.2388, label %ok.2389
-stop.2388:
-  call void @tomato_release(ptr %f.2380)
-  call void @tomato_release_flat(ptr @.str.0)
-  %err.2390 = call ptr @tomato.new.9(ptr @.str.35, ptr @.str.36)
-  store ptr %err.2390, ptr @tomato_exc
-  store i32 15833, ptr @tomato_exc_line
-  store i32 1, ptr @tomato_exc_rt
-  call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4419.c, i32 15833)
-  store i32 1, ptr @tomato_exc_seen
-  br label %epilogue
-ok.2389:
-  br label %rawready.2385
-rawready.2385:
-  %raw.2391 = call i64 @tomato_int_raw(i64 %l.2381)
-  %lenp.2392 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2380, i32 0, i32 2
-  %len.2393 = load i64, ptr %lenp.2392
-  %oob.2394 = icmp uge i64 %raw.2391, %len.2393
-  br i1 %oob.2394, label %stop.2395, label %ok.2396
-stop.2395:
-  call void @tomato_release(ptr %f.2380)
-  %ixtext.2397 = call ptr @tomato_index_message(i32 0, i64 %raw.2391, i64 %len.2393)
-  call void @tomato_release_flat(ptr @.str.0)
-  %err.2398 = call ptr @tomato.new.8(ptr %ixtext.2397, ptr @.str.18)
-  call void @tomato_release(ptr %ixtext.2397)
-  store ptr %err.2398, ptr @tomato_exc
-  store i32 15833, ptr @tomato_exc_line
-  store i32 1, ptr @tomato_exc_rt
-  call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4419.c, i32 15833)
-  store i32 1, ptr @tomato_exc_seen
-  br label %epilogue
-ok.2396:
-  %datap.2399 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2380, i32 0, i32 4
-  %data.2400 = load ptr, ptr %datap.2399
-  %addr.2401 = getelementptr i64, ptr %data.2400, i64 %raw.2391
-  %item.2402 = load ptr, ptr %addr.2401
-  call void @tomato_retain(ptr %item.2402)
-  call void @tomato_release(ptr %f.2380)
-  %bl.2403 = load ptr, ptr %v.mod.1
-  %bl.2404 = load ptr, ptr %v.extra.37
-  %call.2405 = call ptr @tomato.compiler.compile_async_function(ptr %item.2402, ptr %bl.2403, ptr %bl.2404)
-  %ex.2406 = load ptr, ptr @tomato_exc
-  %has.2407 = icmp ne ptr %ex.2406, null
-  br i1 %has.2407, label %raised.2408, label %fine.2409
-raised.2408:
-  call void @tomato_trace(ptr @.str.4419.c, i32 15833)
-  call void @tomato_release(ptr %item.2402)
-  call void @tomato_release_flat(ptr @.str.0)
-  br label %epilogue
-fine.2409:
-  call void @tomato_release(ptr %item.2402)
-  %pslot.2411 = getelementptr i64, ptr %parts.2410, i64 0
-  store i64 0, ptr %pslot.2411
-  %pword.2412 = ptrtoint ptr @.str.0 to i64
-  %pslot.2413 = getelementptr i64, ptr %parts.2410, i64 1
-  store i64 %pword.2412, ptr %pslot.2413
-  %pslot.2414 = getelementptr i64, ptr %parts.2410, i64 2
-  store i64 0, ptr %pslot.2414
-  %pword.2415 = ptrtoint ptr %call.2405 to i64
-  %pslot.2416 = getelementptr i64, ptr %parts.2410, i64 3
-  store i64 %pword.2415, ptr %pslot.2416
-  %pslot.2417 = getelementptr i64, ptr %parts.2410, i64 4
-  store i64 0, ptr %pslot.2417
-  %pword.2418 = ptrtoint ptr @.str.52 to i64
-  %pslot.2419 = getelementptr i64, ptr %parts.2410, i64 5
-  store i64 %pword.2418, ptr %pslot.2419
-  %cat.2420 = call ptr @tomato_str_cat(i64 3, ptr %parts.2410)
-  call void @tomato_release_flat(ptr @.str.0)
-  call void @tomato_release_flat(ptr %call.2405)
-  call void @tomato_release_flat(ptr @.str.52)
-  %slot.2421 = call ptr @tomato_list_push(ptr %bl.2377, i64 8)
-  store ptr %cat.2420, ptr %slot.2421
-  br label %endif.2370
-next.2376:
-  %bl.2422 = load ptr, ptr %v.extra.37
-  %fld.2423 = getelementptr %class.81, ptr %bl.2422, i32 0, i32 18
-  %f.2424 = load i64, ptr %fld.2423
-  %t.2425 = xor i64 %f.2424, 1
-  %cond.2426 = icmp ne i64 %t.2425, 0
-  br i1 %cond.2426, label %then.2427, label %next.2428
-then.2427:
-  %bl.2429 = load ptr, ptr %v.mod.1
-  %fld.2430 = getelementptr %class.87, ptr %bl.2429, i32 0, i32 28
-  %f.2431 = load ptr, ptr %fld.2430
-  call void @tomato_retain(ptr %f.2431)
-  %l.2432 = load i64, ptr %v.done.36
-  %rawtag.2433 = and i64 %l.2432, 1
-  %rawsmall.2434 = icmp ne i64 %rawtag.2433, 0
-  br i1 %rawsmall.2434, label %rawready.2436, label %rawcheck.2435
-rawcheck.2435:
-  %rawfits.2437 = call i32 @tomato_int_in_range(i64 %l.2432, i32 64, i32 1)
-  %rawlarge.2438 = icmp eq i32 %rawfits.2437, 0
-  br i1 %rawlarge.2438, label %stop.2439, label %ok.2440
-stop.2439:
-  call void @tomato_release(ptr %f.2431)
-  %err.2441 = call ptr @tomato.new.9(ptr @.str.35, ptr @.str.36)
-  store ptr %err.2441, ptr @tomato_exc
-  store i32 15835, ptr @tomato_exc_line
-  store i32 1, ptr @tomato_exc_rt
-  call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4419.c, i32 15835)
-  store i32 1, ptr @tomato_exc_seen
-  br label %epilogue
-ok.2440:
-  br label %rawready.2436
-rawready.2436:
-  %raw.2442 = call i64 @tomato_int_raw(i64 %l.2432)
-  %lenp.2443 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2431, i32 0, i32 2
-  %len.2444 = load i64, ptr %lenp.2443
-  %oob.2445 = icmp uge i64 %raw.2442, %len.2444
-  br i1 %oob.2445, label %stop.2446, label %ok.2447
+  call void @tomato_int_free(i64 %old.2407)
+  br label %while.2408
+while.2408:
+  %l.2411 = load i64, ptr %v.done.36
+  %bl.2412 = load ptr, ptr %v.mod.1
+  %fld.2413 = getelementptr %class.87, ptr %bl.2412, i32 0, i32 28
+  %f.2414 = load ptr, ptr %fld.2413
+  call void @tomato_retain(ptr %f.2414)
+  %lenp.2416 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2414, i32 0, i32 2
+  %len.2415 = load i64, ptr %lenp.2416
+  call void @tomato_release(ptr %f.2414)
+  %shl.2417 = shl nsw i64 %len.2415, 1
+  %tag.2418 = or i64 %shl.2417, 1
+  %smallbit.2419 = and i64 %l.2411, 1
+  %small.2420 = icmp ne i64 %smallbit.2419, 0
+  br i1 %small.2420, label %cmpfast.2421, label %cmpslow.2422
+cmpfast.2421:
+  %cmp.2424 = icmp slt i64 %l.2411, %tag.2418
+  br label %cmpjoin.2423
+cmpslow.2422:
+  %icmp.2425 = call i32 @tomato_int_cmp_c(i64 %l.2411, i64 %tag.2418, i32 0)
+  %cmp.2426 = icmp slt i32 %icmp.2425, 0
+  br label %cmpjoin.2423
+cmpjoin.2423:
+  %cmp.2427 = phi i1 [ %cmp.2424, %cmpfast.2421 ], [ %cmp.2426, %cmpslow.2422 ]
+  %b.2428 = zext i1 %cmp.2427 to i64
+  %cond.2429 = icmp ne i64 %b.2428, 0
+  br i1 %cond.2429, label %body.2409, label %endwhile.2410
+body.2409:
+  %bl.2430 = load ptr, ptr %v.mod.1
+  %fld.2431 = getelementptr %class.87, ptr %bl.2430, i32 0, i32 9
+  %f.2432 = load ptr, ptr %fld.2431
+  call void @tomato_retain(ptr %f.2432)
+  %bl.2433 = load ptr, ptr %v.funcs.25
+  %lenp.2435 = getelementptr { i64, i64, i64, i64, ptr }, ptr %bl.2433, i32 0, i32 2
+  %len.2434 = load i64, ptr %lenp.2435
+  %shl.2436 = shl nsw i64 %len.2434, 1
+  %tag.2437 = or i64 %shl.2436, 1
+  %l.2438 = load i64, ptr %v.done.36
+  %int.2439 = call i64 @tomato_int_add(i64 %tag.2437, i64 %l.2438)
+  %rawtag.2440 = and i64 %int.2439, 1
+  %rawsmall.2441 = icmp ne i64 %rawtag.2440, 0
+  br i1 %rawsmall.2441, label %rawready.2443, label %rawcheck.2442
+rawcheck.2442:
+  %rawfits.2444 = call i32 @tomato_int_in_range(i64 %int.2439, i32 64, i32 1)
+  %rawlarge.2445 = icmp eq i32 %rawfits.2444, 0
+  br i1 %rawlarge.2445, label %stop.2446, label %ok.2447
 stop.2446:
-  call void @tomato_release(ptr %f.2431)
-  %ixtext.2448 = call ptr @tomato_index_message(i32 0, i64 %raw.2442, i64 %len.2444)
-  %err.2449 = call ptr @tomato.new.8(ptr %ixtext.2448, ptr @.str.18)
-  call void @tomato_release(ptr %ixtext.2448)
-  store ptr %err.2449, ptr @tomato_exc
-  store i32 15835, ptr @tomato_exc_line
+  call void @tomato_release(ptr %f.2432)
+  call void @tomato_int_free(i64 %int.2439)
+  %err.2448 = call ptr @tomato.new.9(ptr @.str.35, ptr @.str.36)
+  store ptr %err.2448, ptr @tomato_exc
+  store i32 15834, ptr @tomato_exc_line
   store i32 1, ptr @tomato_exc_rt
   call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4419.c, i32 15835)
+  call void @tomato_trace(ptr @.str.4419.c, i32 15834)
   store i32 1, ptr @tomato_exc_seen
   br label %epilogue
 ok.2447:
-  %datap.2450 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2431, i32 0, i32 4
-  %data.2451 = load ptr, ptr %datap.2450
-  %addr.2452 = getelementptr i64, ptr %data.2451, i64 %raw.2442
-  %item.2453 = load ptr, ptr %addr.2452
-  call void @tomato_retain(ptr %item.2453)
-  call void @tomato_release(ptr %f.2431)
-  %bl.2454 = load ptr, ptr %v.mod.1
-  %bl.2455 = load ptr, ptr %v.extra.37
-  call void @tomato.compiler.compile_function(ptr %item.2453, ptr %bl.2454, ptr %bl.2455, i64 0)
-  %ex.2456 = load ptr, ptr @tomato_exc
-  %has.2457 = icmp ne ptr %ex.2456, null
-  br i1 %has.2457, label %raised.2458, label %fine.2459
-raised.2458:
-  call void @tomato_trace(ptr @.str.4419.c, i32 15835)
-  call void @tomato_release(ptr %item.2453)
-  br label %epilogue
-fine.2459:
-  call void @tomato_release(ptr %item.2453)
-  br label %endif.2370
-next.2428:
-  br label %endif.2370
-endif.2370:
-  %l.2460 = load i64, ptr %v.done.36
-  %int.2461 = call i64 @tomato_int_add_c(i64 %l.2460, i64 3, i32 1)
-  store i64 %int.2461, ptr %v.done.36
-  br label %while.2316
-endwhile.2318:
-  %bl.2462 = load ptr, ptr %v.mod.1
-  %fld.2463 = getelementptr %class.87, ptr %bl.2462, i32 0, i32 15
-  %f.2464 = load ptr, ptr %fld.2463
-  call void @tomato_retain(ptr %f.2464)
-  %old.2466 = load ptr, ptr %for.list.2465
-  store ptr %f.2464, ptr %for.list.2465
-  call void @tomato_release_flat(ptr %old.2466)
-  store i64 0, ptr %for.i.2467
-  br label %each.2468
-each.2468:
-  %lst.2472 = load ptr, ptr %for.list.2465
-  %i.2473 = load i64, ptr %for.i.2467
-  %lenp.2474 = getelementptr { i64, i64, i64, i64, ptr }, ptr %lst.2472, i32 0, i32 2
-  %n.2475 = load i64, ptr %lenp.2474
-  %go.2476 = icmp slt i64 %i.2473, %n.2475
-  br i1 %go.2476, label %eachbody.2469, label %endeach.2471
-eachbody.2469:
-  %lenp.2477 = getelementptr { i64, i64, i64, i64, ptr }, ptr %lst.2472, i32 0, i32 2
-  %len.2478 = load i64, ptr %lenp.2477
-  %oob.2479 = icmp uge i64 %i.2473, %len.2478
-  br i1 %oob.2479, label %stop.2480, label %ok.2481
-stop.2480:
-  %ixtext.2482 = call ptr @tomato_index_message(i32 0, i64 %i.2473, i64 %len.2478)
-  %err.2483 = call ptr @tomato.new.8(ptr %ixtext.2482, ptr @.str.18)
-  call void @tomato_release(ptr %ixtext.2482)
-  store ptr %err.2483, ptr @tomato_exc
-  store i32 15837, ptr @tomato_exc_line
+  br label %rawready.2443
+rawready.2443:
+  %raw.2449 = call i64 @tomato_int_raw_c(i64 %int.2439, i32 1)
+  %lenp.2450 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2432, i32 0, i32 2
+  %len.2451 = load i64, ptr %lenp.2450
+  %oob.2452 = icmp uge i64 %raw.2449, %len.2451
+  br i1 %oob.2452, label %stop.2453, label %ok.2454
+stop.2453:
+  call void @tomato_release(ptr %f.2432)
+  %ixtext.2455 = call ptr @tomato_index_message(i32 0, i64 %raw.2449, i64 %len.2451)
+  %err.2456 = call ptr @tomato.new.8(ptr %ixtext.2455, ptr @.str.18)
+  call void @tomato_release(ptr %ixtext.2455)
+  store ptr %err.2456, ptr @tomato_exc
+  store i32 15834, ptr @tomato_exc_line
   store i32 1, ptr @tomato_exc_rt
   call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4419.c, i32 15837)
+  call void @tomato_trace(ptr @.str.4419.c, i32 15834)
+  store i32 1, ptr @tomato_exc_seen
+  br label %epilogue
+ok.2454:
+  %datap.2457 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2432, i32 0, i32 4
+  %data.2458 = load ptr, ptr %datap.2457
+  %addr.2459 = getelementptr i64, ptr %data.2458, i64 %raw.2449
+  %item.2460 = load ptr, ptr %addr.2459
+  call void @tomato_retain(ptr %item.2460)
+  call void @tomato_release(ptr %f.2432)
+  %old.2461 = load ptr, ptr %v.extra.37
+  store ptr %item.2460, ptr %v.extra.37
+  call void @tomato_release(ptr %old.2461)
+  %bl.2463 = load ptr, ptr %v.extra.37
+  %fld.2464 = getelementptr %class.81, ptr %bl.2463, i32 0, i32 19
+  %f.2465 = load i64, ptr %fld.2464
+  %cond.2466 = icmp ne i64 %f.2465, 0
+  br i1 %cond.2466, label %then.2467, label %next.2468
+then.2467:
+  %bl.2469 = load ptr, ptr %v.bodies.33
+  %bl.2470 = load ptr, ptr %v.mod.1
+  %fld.2471 = getelementptr %class.87, ptr %bl.2470, i32 0, i32 28
+  %f.2472 = load ptr, ptr %fld.2471
+  call void @tomato_retain(ptr %f.2472)
+  %l.2473 = load i64, ptr %v.done.36
+  %rawtag.2474 = and i64 %l.2473, 1
+  %rawsmall.2475 = icmp ne i64 %rawtag.2474, 0
+  br i1 %rawsmall.2475, label %rawready.2477, label %rawcheck.2476
+rawcheck.2476:
+  %rawfits.2478 = call i32 @tomato_int_in_range(i64 %l.2473, i32 64, i32 1)
+  %rawlarge.2479 = icmp eq i32 %rawfits.2478, 0
+  br i1 %rawlarge.2479, label %stop.2480, label %ok.2481
+stop.2480:
+  call void @tomato_release(ptr %f.2472)
+  call void @tomato_release_flat(ptr @.str.0)
+  %err.2482 = call ptr @tomato.new.9(ptr @.str.35, ptr @.str.36)
+  store ptr %err.2482, ptr @tomato_exc
+  store i32 15836, ptr @tomato_exc_line
+  store i32 1, ptr @tomato_exc_rt
+  call void @tomato_trace_clear()
+  call void @tomato_trace(ptr @.str.4419.c, i32 15836)
   store i32 1, ptr @tomato_exc_seen
   br label %epilogue
 ok.2481:
-  %datap.2484 = getelementptr { i64, i64, i64, i64, ptr }, ptr %lst.2472, i32 0, i32 4
-  %data.2485 = load ptr, ptr %datap.2484
-  %addr.2486 = getelementptr i64, ptr %data.2485, i64 %i.2473
-  %item.2487 = load ptr, ptr %addr.2486
-  call void @tomato_retain(ptr %item.2487)
-  %old.2488 = load ptr, ptr %v.c.20
-  store ptr %item.2487, ptr %v.c.20
-  call void @tomato_release(ptr %old.2488)
-  %bl.2489 = load ptr, ptr %v.c.20
-  %bl.2490 = load ptr, ptr %v.mod.1
-  call void @tomato.compiler.compile_constructor(ptr %bl.2489, ptr %bl.2490)
-  %ex.2491 = load ptr, ptr @tomato_exc
-  %has.2492 = icmp ne ptr %ex.2491, null
-  br i1 %has.2492, label %raised.2493, label %fine.2494
-raised.2493:
+  br label %rawready.2477
+rawready.2477:
+  %raw.2483 = call i64 @tomato_int_raw(i64 %l.2473)
+  %lenp.2484 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2472, i32 0, i32 2
+  %len.2485 = load i64, ptr %lenp.2484
+  %oob.2486 = icmp uge i64 %raw.2483, %len.2485
+  br i1 %oob.2486, label %stop.2487, label %ok.2488
+stop.2487:
+  call void @tomato_release(ptr %f.2472)
+  %ixtext.2489 = call ptr @tomato_index_message(i32 0, i64 %raw.2483, i64 %len.2485)
+  call void @tomato_release_flat(ptr @.str.0)
+  %err.2490 = call ptr @tomato.new.8(ptr %ixtext.2489, ptr @.str.18)
+  call void @tomato_release(ptr %ixtext.2489)
+  store ptr %err.2490, ptr @tomato_exc
+  store i32 15836, ptr @tomato_exc_line
+  store i32 1, ptr @tomato_exc_rt
+  call void @tomato_trace_clear()
+  call void @tomato_trace(ptr @.str.4419.c, i32 15836)
+  store i32 1, ptr @tomato_exc_seen
+  br label %epilogue
+ok.2488:
+  %datap.2491 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2472, i32 0, i32 4
+  %data.2492 = load ptr, ptr %datap.2491
+  %addr.2493 = getelementptr i64, ptr %data.2492, i64 %raw.2483
+  %item.2494 = load ptr, ptr %addr.2493
+  call void @tomato_retain(ptr %item.2494)
+  call void @tomato_release(ptr %f.2472)
+  %bl.2495 = load ptr, ptr %v.mod.1
+  %bl.2496 = load ptr, ptr %v.extra.37
+  %call.2497 = call ptr @tomato.compiler.compile_async_function(ptr %item.2494, ptr %bl.2495, ptr %bl.2496)
+  %ex.2498 = load ptr, ptr @tomato_exc
+  %has.2499 = icmp ne ptr %ex.2498, null
+  br i1 %has.2499, label %raised.2500, label %fine.2501
+raised.2500:
+  call void @tomato_trace(ptr @.str.4419.c, i32 15836)
+  call void @tomato_release(ptr %item.2494)
+  call void @tomato_release_flat(ptr @.str.0)
+  br label %epilogue
+fine.2501:
+  call void @tomato_release(ptr %item.2494)
+  %pslot.2503 = getelementptr i64, ptr %parts.2502, i64 0
+  store i64 0, ptr %pslot.2503
+  %pword.2504 = ptrtoint ptr @.str.0 to i64
+  %pslot.2505 = getelementptr i64, ptr %parts.2502, i64 1
+  store i64 %pword.2504, ptr %pslot.2505
+  %pslot.2506 = getelementptr i64, ptr %parts.2502, i64 2
+  store i64 0, ptr %pslot.2506
+  %pword.2507 = ptrtoint ptr %call.2497 to i64
+  %pslot.2508 = getelementptr i64, ptr %parts.2502, i64 3
+  store i64 %pword.2507, ptr %pslot.2508
+  %pslot.2509 = getelementptr i64, ptr %parts.2502, i64 4
+  store i64 0, ptr %pslot.2509
+  %pword.2510 = ptrtoint ptr @.str.52 to i64
+  %pslot.2511 = getelementptr i64, ptr %parts.2502, i64 5
+  store i64 %pword.2510, ptr %pslot.2511
+  %cat.2512 = call ptr @tomato_str_cat(i64 3, ptr %parts.2502)
+  call void @tomato_release_flat(ptr @.str.0)
+  call void @tomato_release_flat(ptr %call.2497)
+  call void @tomato_release_flat(ptr @.str.52)
+  %slot.2513 = call ptr @tomato_list_push(ptr %bl.2469, i64 8)
+  store ptr %cat.2512, ptr %slot.2513
+  br label %endif.2462
+next.2468:
+  %bl.2514 = load ptr, ptr %v.extra.37
+  %fld.2515 = getelementptr %class.81, ptr %bl.2514, i32 0, i32 18
+  %f.2516 = load i64, ptr %fld.2515
+  %t.2517 = xor i64 %f.2516, 1
+  %cond.2518 = icmp ne i64 %t.2517, 0
+  br i1 %cond.2518, label %then.2519, label %next.2520
+then.2519:
+  %bl.2521 = load ptr, ptr %v.mod.1
+  %fld.2522 = getelementptr %class.87, ptr %bl.2521, i32 0, i32 28
+  %f.2523 = load ptr, ptr %fld.2522
+  call void @tomato_retain(ptr %f.2523)
+  %l.2524 = load i64, ptr %v.done.36
+  %rawtag.2525 = and i64 %l.2524, 1
+  %rawsmall.2526 = icmp ne i64 %rawtag.2525, 0
+  br i1 %rawsmall.2526, label %rawready.2528, label %rawcheck.2527
+rawcheck.2527:
+  %rawfits.2529 = call i32 @tomato_int_in_range(i64 %l.2524, i32 64, i32 1)
+  %rawlarge.2530 = icmp eq i32 %rawfits.2529, 0
+  br i1 %rawlarge.2530, label %stop.2531, label %ok.2532
+stop.2531:
+  call void @tomato_release(ptr %f.2523)
+  %err.2533 = call ptr @tomato.new.9(ptr @.str.35, ptr @.str.36)
+  store ptr %err.2533, ptr @tomato_exc
+  store i32 15838, ptr @tomato_exc_line
+  store i32 1, ptr @tomato_exc_rt
+  call void @tomato_trace_clear()
   call void @tomato_trace(ptr @.str.4419.c, i32 15838)
-  br label %epilogue
-fine.2494:
-  br label %eachstep.2470
-eachstep.2470:
-  %cur.2495 = load i64, ptr %for.i.2467
-  %next.2496 = add i64 %cur.2495, 1
-  store i64 %next.2496, ptr %for.i.2467
-  br label %each.2468
-endeach.2471:
-  %bl.2497 = load ptr, ptr %v.mod.1
-  %fld.2498 = getelementptr %class.87, ptr %bl.2497, i32 0, i32 16
-  %f.2499 = load ptr, ptr %fld.2498
-  call void @tomato_retain(ptr %f.2499)
-  %old.2501 = load ptr, ptr %for.list.2500
-  store ptr %f.2499, ptr %for.list.2500
-  call void @tomato_release_flat(ptr %old.2501)
-  store i64 0, ptr %for.i.2502
-  br label %each.2503
-each.2503:
-  %lst.2507 = load ptr, ptr %for.list.2500
-  %i.2508 = load i64, ptr %for.i.2502
-  %lenp.2509 = getelementptr { i64, i64, i64, i64, ptr }, ptr %lst.2507, i32 0, i32 2
-  %n.2510 = load i64, ptr %lenp.2509
-  %go.2511 = icmp slt i64 %i.2508, %n.2510
-  br i1 %go.2511, label %eachbody.2504, label %endeach.2506
-eachbody.2504:
-  %lenp.2512 = getelementptr { i64, i64, i64, i64, ptr }, ptr %lst.2507, i32 0, i32 2
-  %len.2513 = load i64, ptr %lenp.2512
-  %oob.2514 = icmp uge i64 %i.2508, %len.2513
-  br i1 %oob.2514, label %stop.2515, label %ok.2516
-stop.2515:
-  %ixtext.2517 = call ptr @tomato_index_message(i32 0, i64 %i.2508, i64 %len.2513)
-  %err.2518 = call ptr @tomato.new.8(ptr %ixtext.2517, ptr @.str.18)
-  call void @tomato_release(ptr %ixtext.2517)
-  store ptr %err.2518, ptr @tomato_exc
-  store i32 15839, ptr @tomato_exc_line
-  store i32 1, ptr @tomato_exc_rt
-  call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4419.c, i32 15839)
   store i32 1, ptr @tomato_exc_seen
   br label %epilogue
-ok.2516:
-  %datap.2519 = getelementptr { i64, i64, i64, i64, ptr }, ptr %lst.2507, i32 0, i32 4
-  %data.2520 = load ptr, ptr %datap.2519
-  %addr.2521 = getelementptr i64, ptr %data.2520, i64 %i.2508
-  %item.2522 = load ptr, ptr %addr.2521
-  call void @tomato_retain(ptr %item.2522)
-  %old.2523 = load ptr, ptr %v.fr.38
-  store ptr %item.2522, ptr %v.fr.38
-  call void @tomato_release(ptr %old.2523)
-  %bl.2524 = load ptr, ptr %v.mod.1
-  %fld.2525 = getelementptr %class.87, ptr %bl.2524, i32 0, i32 15
-  %f.2526 = load ptr, ptr %fld.2525
-  call void @tomato_retain(ptr %f.2526)
-  %l.2527 = load ptr, ptr %v.fr.38
-  call void @tomato_retain(ptr %l.2527)
-  %slot.2528 = call ptr @tomato_list_push(ptr %f.2526, i64 8)
-  store ptr %l.2527, ptr %slot.2528
-  call void @tomato_release(ptr %f.2526)
-  br label %eachstep.2505
-eachstep.2505:
-  %cur.2529 = load i64, ptr %for.i.2502
-  %next.2530 = add i64 %cur.2529, 1
-  store i64 %next.2530, ptr %for.i.2502
-  br label %each.2503
-endeach.2506:
-  %bl.2532 = load ptr, ptr %v.mod.1
-  %fld.2533 = getelementptr %class.87, ptr %bl.2532, i32 0, i32 16
-  %f.2534 = load ptr, ptr %fld.2533
-  call void @tomato_retain(ptr %f.2534)
-  %lenp.2536 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2534, i32 0, i32 2
-  %len.2535 = load i64, ptr %lenp.2536
-  call void @tomato_release(ptr %f.2534)
-  %shl.2537 = shl nsw i64 %len.2535, 1
-  %tag.2538 = or i64 %shl.2537, 1
-  %cmp.2539 = icmp sgt i64 %tag.2538, 1
-  %b.2540 = zext i1 %cmp.2539 to i64
-  %cond.2541 = icmp ne i64 %b.2540, 0
-  br i1 %cond.2541, label %then.2542, label %next.2543
-then.2542:
-  %bl.2544 = load ptr, ptr %v.bodies.33
-  %bl.2545 = load ptr, ptr %v.mod.1
-  %call.2546 = call ptr @tomato.compiler.scheduler_ir(ptr %bl.2545)
-  %ex.2547 = load ptr, ptr @tomato_exc
-  %has.2548 = icmp ne ptr %ex.2547, null
-  br i1 %has.2548, label %raised.2549, label %fine.2550
-raised.2549:
+ok.2532:
+  br label %rawready.2528
+rawready.2528:
+  %raw.2534 = call i64 @tomato_int_raw(i64 %l.2524)
+  %lenp.2535 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2523, i32 0, i32 2
+  %len.2536 = load i64, ptr %lenp.2535
+  %oob.2537 = icmp uge i64 %raw.2534, %len.2536
+  br i1 %oob.2537, label %stop.2538, label %ok.2539
+stop.2538:
+  call void @tomato_release(ptr %f.2523)
+  %ixtext.2540 = call ptr @tomato_index_message(i32 0, i64 %raw.2534, i64 %len.2536)
+  %err.2541 = call ptr @tomato.new.8(ptr %ixtext.2540, ptr @.str.18)
+  call void @tomato_release(ptr %ixtext.2540)
+  store ptr %err.2541, ptr @tomato_exc
+  store i32 15838, ptr @tomato_exc_line
+  store i32 1, ptr @tomato_exc_rt
+  call void @tomato_trace_clear()
+  call void @tomato_trace(ptr @.str.4419.c, i32 15838)
+  store i32 1, ptr @tomato_exc_seen
+  br label %epilogue
+ok.2539:
+  %datap.2542 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2523, i32 0, i32 4
+  %data.2543 = load ptr, ptr %datap.2542
+  %addr.2544 = getelementptr i64, ptr %data.2543, i64 %raw.2534
+  %item.2545 = load ptr, ptr %addr.2544
+  call void @tomato_retain(ptr %item.2545)
+  call void @tomato_release(ptr %f.2523)
+  %bl.2546 = load ptr, ptr %v.mod.1
+  %bl.2547 = load ptr, ptr %v.extra.37
+  call void @tomato.compiler.compile_function(ptr %item.2545, ptr %bl.2546, ptr %bl.2547, i64 0)
+  %ex.2548 = load ptr, ptr @tomato_exc
+  %has.2549 = icmp ne ptr %ex.2548, null
+  br i1 %has.2549, label %raised.2550, label %fine.2551
+raised.2550:
+  call void @tomato_trace(ptr @.str.4419.c, i32 15838)
+  call void @tomato_release(ptr %item.2545)
+  br label %epilogue
+fine.2551:
+  call void @tomato_release(ptr %item.2545)
+  br label %endif.2462
+next.2520:
+  br label %endif.2462
+endif.2462:
+  %l.2552 = load i64, ptr %v.done.36
+  %int.2553 = call i64 @tomato_int_add_c(i64 %l.2552, i64 3, i32 1)
+  store i64 %int.2553, ptr %v.done.36
+  br label %while.2408
+endwhile.2410:
+  %bl.2554 = load ptr, ptr %v.mod.1
+  %fld.2555 = getelementptr %class.87, ptr %bl.2554, i32 0, i32 15
+  %f.2556 = load ptr, ptr %fld.2555
+  call void @tomato_retain(ptr %f.2556)
+  %old.2558 = load ptr, ptr %for.list.2557
+  store ptr %f.2556, ptr %for.list.2557
+  call void @tomato_release_flat(ptr %old.2558)
+  store i64 0, ptr %for.i.2559
+  br label %each.2560
+each.2560:
+  %lst.2564 = load ptr, ptr %for.list.2557
+  %i.2565 = load i64, ptr %for.i.2559
+  %lenp.2566 = getelementptr { i64, i64, i64, i64, ptr }, ptr %lst.2564, i32 0, i32 2
+  %n.2567 = load i64, ptr %lenp.2566
+  %go.2568 = icmp slt i64 %i.2565, %n.2567
+  br i1 %go.2568, label %eachbody.2561, label %endeach.2563
+eachbody.2561:
+  %lenp.2569 = getelementptr { i64, i64, i64, i64, ptr }, ptr %lst.2564, i32 0, i32 2
+  %len.2570 = load i64, ptr %lenp.2569
+  %oob.2571 = icmp uge i64 %i.2565, %len.2570
+  br i1 %oob.2571, label %stop.2572, label %ok.2573
+stop.2572:
+  %ixtext.2574 = call ptr @tomato_index_message(i32 0, i64 %i.2565, i64 %len.2570)
+  %err.2575 = call ptr @tomato.new.8(ptr %ixtext.2574, ptr @.str.18)
+  call void @tomato_release(ptr %ixtext.2574)
+  store ptr %err.2575, ptr @tomato_exc
+  store i32 15840, ptr @tomato_exc_line
+  store i32 1, ptr @tomato_exc_rt
+  call void @tomato_trace_clear()
+  call void @tomato_trace(ptr @.str.4419.c, i32 15840)
+  store i32 1, ptr @tomato_exc_seen
+  br label %epilogue
+ok.2573:
+  %datap.2576 = getelementptr { i64, i64, i64, i64, ptr }, ptr %lst.2564, i32 0, i32 4
+  %data.2577 = load ptr, ptr %datap.2576
+  %addr.2578 = getelementptr i64, ptr %data.2577, i64 %i.2565
+  %item.2579 = load ptr, ptr %addr.2578
+  call void @tomato_retain(ptr %item.2579)
+  %old.2580 = load ptr, ptr %v.c.20
+  store ptr %item.2579, ptr %v.c.20
+  call void @tomato_release(ptr %old.2580)
+  %bl.2581 = load ptr, ptr %v.c.20
+  %bl.2582 = load ptr, ptr %v.mod.1
+  call void @tomato.compiler.compile_constructor(ptr %bl.2581, ptr %bl.2582)
+  %ex.2583 = load ptr, ptr @tomato_exc
+  %has.2584 = icmp ne ptr %ex.2583, null
+  br i1 %has.2584, label %raised.2585, label %fine.2586
+raised.2585:
+  call void @tomato_trace(ptr @.str.4419.c, i32 15841)
+  br label %epilogue
+fine.2586:
+  br label %eachstep.2562
+eachstep.2562:
+  %cur.2587 = load i64, ptr %for.i.2559
+  %next.2588 = add i64 %cur.2587, 1
+  store i64 %next.2588, ptr %for.i.2559
+  br label %each.2560
+endeach.2563:
+  %bl.2589 = load ptr, ptr %v.mod.1
+  %fld.2590 = getelementptr %class.87, ptr %bl.2589, i32 0, i32 16
+  %f.2591 = load ptr, ptr %fld.2590
+  call void @tomato_retain(ptr %f.2591)
+  %old.2593 = load ptr, ptr %for.list.2592
+  store ptr %f.2591, ptr %for.list.2592
+  call void @tomato_release_flat(ptr %old.2593)
+  store i64 0, ptr %for.i.2594
+  br label %each.2595
+each.2595:
+  %lst.2599 = load ptr, ptr %for.list.2592
+  %i.2600 = load i64, ptr %for.i.2594
+  %lenp.2601 = getelementptr { i64, i64, i64, i64, ptr }, ptr %lst.2599, i32 0, i32 2
+  %n.2602 = load i64, ptr %lenp.2601
+  %go.2603 = icmp slt i64 %i.2600, %n.2602
+  br i1 %go.2603, label %eachbody.2596, label %endeach.2598
+eachbody.2596:
+  %lenp.2604 = getelementptr { i64, i64, i64, i64, ptr }, ptr %lst.2599, i32 0, i32 2
+  %len.2605 = load i64, ptr %lenp.2604
+  %oob.2606 = icmp uge i64 %i.2600, %len.2605
+  br i1 %oob.2606, label %stop.2607, label %ok.2608
+stop.2607:
+  %ixtext.2609 = call ptr @tomato_index_message(i32 0, i64 %i.2600, i64 %len.2605)
+  %err.2610 = call ptr @tomato.new.8(ptr %ixtext.2609, ptr @.str.18)
+  call void @tomato_release(ptr %ixtext.2609)
+  store ptr %err.2610, ptr @tomato_exc
+  store i32 15842, ptr @tomato_exc_line
+  store i32 1, ptr @tomato_exc_rt
+  call void @tomato_trace_clear()
   call void @tomato_trace(ptr @.str.4419.c, i32 15842)
-  br label %epilogue
-fine.2550:
-  %slot.2551 = call ptr @tomato_list_push(ptr %bl.2544, i64 8)
-  store ptr %call.2546, ptr %slot.2551
-  br label %endif.2531
-next.2543:
-  br label %endif.2531
-endif.2531:
-  %bl.2552 = load ptr, ptr %v.mod.1
-  %fld.2553 = getelementptr %class.87, ptr %bl.2552, i32 0, i32 19
-  %old.2554 = load ptr, ptr %fld.2553
-  store ptr @.str.749, ptr %fld.2553
-  call void @tomato_release(ptr %old.2554)
-  %bl.2556 = load ptr, ptr %v.mod.1
-  %fld.2557 = getelementptr %class.87, ptr %bl.2556, i32 0, i32 43
-  %f.2558 = load i64, ptr %fld.2557
-  %cond.2559 = icmp ne i64 %f.2558, 0
-  br i1 %cond.2559, label %then.2560, label %next.2561
-then.2560:
-  %l.2562 = load ptr, ptr %v.entry_name.5
-  call void @tomato_retain(ptr %l.2562)
-  %list.2563 = call ptr @tomato_list_new(i64 11)
-  %slot.2564 = call ptr @tomato_list_push(ptr %list.2563, i64 8)
-  store ptr %l.2562, ptr %slot.2564
-  %old.2565 = load ptr, ptr %v.order.39
-  store ptr %list.2563, ptr %v.order.39
-  call void @tomato_release(ptr %old.2565)
-  %dict.2566 = call ptr @tomato_dict_new(i64 45, i64 8, i32 1)
-  %old.2567 = load ptr, ptr %v.funcs_of.40
-  store ptr %dict.2566, ptr %v.funcs_of.40
-  call void @tomato_release(ptr %old.2567)
-  %bl.2568 = load ptr, ptr %v.mod.1
-  %fld.2569 = getelementptr %class.87, ptr %bl.2568, i32 0, i32 45
-  %f.2570 = load ptr, ptr %fld.2569
-  call void @tomato_retain(ptr %f.2570)
-  %old.2572 = load ptr, ptr %for.list.2571
-  store ptr %f.2570, ptr %for.list.2571
-  call void @tomato_release_flat(ptr %old.2572)
-  store i64 0, ptr %for.i.2573
-  br label %each.2574
-each.2574:
-  %lst.2578 = load ptr, ptr %for.list.2571
-  %i.2579 = load i64, ptr %for.i.2573
-  %lenp.2580 = getelementptr { i64, i64, i64, i64, ptr }, ptr %lst.2578, i32 0, i32 2
-  %n.2581 = load i64, ptr %lenp.2580
-  %go.2582 = icmp slt i64 %i.2579, %n.2581
-  br i1 %go.2582, label %eachbody.2575, label %endeach.2577
-eachbody.2575:
-  %lenp.2583 = getelementptr { i64, i64, i64, i64, ptr }, ptr %lst.2578, i32 0, i32 2
-  %len.2584 = load i64, ptr %lenp.2583
-  %oob.2585 = icmp uge i64 %i.2579, %len.2584
-  br i1 %oob.2585, label %stop.2586, label %ok.2587
-stop.2586:
-  %ixtext.2588 = call ptr @tomato_index_message(i32 0, i64 %i.2579, i64 %len.2584)
-  %err.2589 = call ptr @tomato.new.8(ptr %ixtext.2588, ptr @.str.18)
-  call void @tomato_release(ptr %ixtext.2588)
-  store ptr %err.2589, ptr @tomato_exc
-  store i32 15848, ptr @tomato_exc_line
-  store i32 1, ptr @tomato_exc_rt
-  call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4419.c, i32 15848)
   store i32 1, ptr @tomato_exc_seen
   br label %epilogue
-ok.2587:
-  %datap.2590 = getelementptr { i64, i64, i64, i64, ptr }, ptr %lst.2578, i32 0, i32 4
-  %data.2591 = load ptr, ptr %datap.2590
-  %addr.2592 = getelementptr i64, ptr %data.2591, i64 %i.2579
-  %item.2593 = load ptr, ptr %addr.2592
-  call void @tomato_retain(ptr %item.2593)
-  %old.2594 = load ptr, ptr %v.line.41
-  store ptr %item.2593, ptr %v.line.41
-  call void @tomato_release_flat(ptr %old.2594)
-  %l.2595 = load ptr, ptr %v.line.41
-  call void @tomato_retain(ptr %l.2595)
-  %alen.2596 = call i64 @tomato_str_len(ptr @.str.54)
-  %empty.2597 = icmp eq i64 %alen.2596, 0
-  br i1 %empty.2597, label %stop.2598, label %ok.2599
-stop.2598:
-  call void @tomato_release_flat(ptr %l.2595)
-  call void @tomato_release_flat(ptr @.str.54)
-  %err.2600 = call ptr @tomato.new.4(ptr @.str.74, ptr @.str.49)
-  store ptr %err.2600, ptr @tomato_exc
-  store i32 15849, ptr @tomato_exc_line
-  store i32 1, ptr @tomato_exc_rt
-  call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4419.c, i32 15849)
-  store i32 1, ptr @tomato_exc_seen
+ok.2608:
+  %datap.2611 = getelementptr { i64, i64, i64, i64, ptr }, ptr %lst.2599, i32 0, i32 4
+  %data.2612 = load ptr, ptr %datap.2611
+  %addr.2613 = getelementptr i64, ptr %data.2612, i64 %i.2600
+  %item.2614 = load ptr, ptr %addr.2613
+  call void @tomato_retain(ptr %item.2614)
+  %old.2615 = load ptr, ptr %v.fr.38
+  store ptr %item.2614, ptr %v.fr.38
+  call void @tomato_release(ptr %old.2615)
+  %bl.2616 = load ptr, ptr %v.mod.1
+  %fld.2617 = getelementptr %class.87, ptr %bl.2616, i32 0, i32 15
+  %f.2618 = load ptr, ptr %fld.2617
+  call void @tomato_retain(ptr %f.2618)
+  %l.2619 = load ptr, ptr %v.fr.38
+  call void @tomato_retain(ptr %l.2619)
+  %slot.2620 = call ptr @tomato_list_push(ptr %f.2618, i64 8)
+  store ptr %l.2619, ptr %slot.2620
+  call void @tomato_release(ptr %f.2618)
+  br label %eachstep.2597
+eachstep.2597:
+  %cur.2621 = load i64, ptr %for.i.2594
+  %next.2622 = add i64 %cur.2621, 1
+  store i64 %next.2622, ptr %for.i.2594
+  br label %each.2595
+endeach.2598:
+  %bl.2624 = load ptr, ptr %v.mod.1
+  %fld.2625 = getelementptr %class.87, ptr %bl.2624, i32 0, i32 16
+  %f.2626 = load ptr, ptr %fld.2625
+  call void @tomato_retain(ptr %f.2626)
+  %lenp.2628 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2626, i32 0, i32 2
+  %len.2627 = load i64, ptr %lenp.2628
+  call void @tomato_release(ptr %f.2626)
+  %shl.2629 = shl nsw i64 %len.2627, 1
+  %tag.2630 = or i64 %shl.2629, 1
+  %cmp.2631 = icmp sgt i64 %tag.2630, 1
+  %b.2632 = zext i1 %cmp.2631 to i64
+  %cond.2633 = icmp ne i64 %b.2632, 0
+  br i1 %cond.2633, label %then.2634, label %next.2635
+then.2634:
+  %bl.2636 = load ptr, ptr %v.bodies.33
+  %bl.2637 = load ptr, ptr %v.mod.1
+  %call.2638 = call ptr @tomato.compiler.scheduler_ir(ptr %bl.2637)
+  %ex.2639 = load ptr, ptr @tomato_exc
+  %has.2640 = icmp ne ptr %ex.2639, null
+  br i1 %has.2640, label %raised.2641, label %fine.2642
+raised.2641:
+  call void @tomato_trace(ptr @.str.4419.c, i32 15845)
   br label %epilogue
-ok.2599:
-  %pieces.2601 = call ptr @tomato_str_split(ptr %l.2595, ptr @.str.54, i64 11, i64 8)
-  call void @tomato_release_flat(ptr @.str.54)
-  call void @tomato_release_flat(ptr %l.2595)
-  %old.2602 = load ptr, ptr %v.pair.42
-  store ptr %pieces.2601, ptr %v.pair.42
-  call void @tomato_release(ptr %old.2602)
-  %bl.2603 = load ptr, ptr %v.funcs_of.40
-  %bl.2604 = load ptr, ptr %v.pair.42
-  %raw.2605 = call i64 @tomato_int_raw(i64 1)
-  %lenp.2606 = getelementptr { i64, i64, i64, i64, ptr }, ptr %bl.2604, i32 0, i32 2
-  %len.2607 = load i64, ptr %lenp.2606
-  %oob.2608 = icmp uge i64 %raw.2605, %len.2607
-  br i1 %oob.2608, label %stop.2609, label %ok.2610
-stop.2609:
-  %ixtext.2611 = call ptr @tomato_index_message(i32 0, i64 %raw.2605, i64 %len.2607)
-  %err.2612 = call ptr @tomato.new.8(ptr %ixtext.2611, ptr @.str.18)
-  call void @tomato_release(ptr %ixtext.2611)
-  store ptr %err.2612, ptr @tomato_exc
-  store i32 15850, ptr @tomato_exc_line
-  store i32 1, ptr @tomato_exc_rt
-  call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4419.c, i32 15850)
-  store i32 1, ptr @tomato_exc_seen
-  br label %epilogue
-ok.2610:
-  %datap.2613 = getelementptr { i64, i64, i64, i64, ptr }, ptr %bl.2604, i32 0, i32 4
-  %data.2614 = load ptr, ptr %datap.2613
-  %addr.2615 = getelementptr i64, ptr %data.2614, i64 %raw.2605
-  %item.2616 = load ptr, ptr %addr.2615
-  call void @tomato_retain(ptr %item.2616)
-  %bl.2617 = load ptr, ptr %v.pair.42
-  %raw.2618 = call i64 @tomato_int_raw(i64 3)
-  %lenp.2619 = getelementptr { i64, i64, i64, i64, ptr }, ptr %bl.2617, i32 0, i32 2
-  %len.2620 = load i64, ptr %lenp.2619
-  %oob.2621 = icmp uge i64 %raw.2618, %len.2620
-  br i1 %oob.2621, label %stop.2622, label %ok.2623
-stop.2622:
-  %ixtext.2624 = call ptr @tomato_index_message(i32 0, i64 %raw.2618, i64 %len.2620)
-  call void @tomato_release_flat(ptr %item.2616)
-  %err.2625 = call ptr @tomato.new.8(ptr %ixtext.2624, ptr @.str.18)
-  call void @tomato_release(ptr %ixtext.2624)
-  store ptr %err.2625, ptr @tomato_exc
-  store i32 15850, ptr @tomato_exc_line
-  store i32 1, ptr @tomato_exc_rt
-  call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4419.c, i32 15850)
-  store i32 1, ptr @tomato_exc_seen
-  br label %epilogue
-ok.2623:
-  %datap.2626 = getelementptr { i64, i64, i64, i64, ptr }, ptr %bl.2617, i32 0, i32 4
-  %data.2627 = load ptr, ptr %datap.2626
-  %addr.2628 = getelementptr i64, ptr %data.2627, i64 %raw.2618
-  %item.2629 = load ptr, ptr %addr.2628
-  call void @tomato_retain(ptr %item.2629)
-  %kw.2631 = ptrtoint ptr %item.2616 to i64
-  %slot.2630 = call ptr @tomato_dict_insert(ptr %bl.2603, i64 %kw.2631, i32 0)
-  %old.2632 = load ptr, ptr %slot.2630
-  store ptr %item.2629, ptr %slot.2630
-  call void @tomato_release(ptr %old.2632)
-  call void @tomato_release_flat(ptr %item.2616)
-  %bl.2634 = load ptr, ptr %v.pair.42
-  %raw.2635 = call i64 @tomato_int_raw(i64 1)
-  %lenp.2636 = getelementptr { i64, i64, i64, i64, ptr }, ptr %bl.2634, i32 0, i32 2
-  %len.2637 = load i64, ptr %lenp.2636
-  %oob.2638 = icmp uge i64 %raw.2635, %len.2637
-  br i1 %oob.2638, label %stop.2639, label %ok.2640
-stop.2639:
-  %ixtext.2641 = call ptr @tomato_index_message(i32 0, i64 %raw.2635, i64 %len.2637)
-  %err.2642 = call ptr @tomato.new.8(ptr %ixtext.2641, ptr @.str.18)
-  call void @tomato_release(ptr %ixtext.2641)
-  store ptr %err.2642, ptr @tomato_exc
+fine.2642:
+  %slot.2643 = call ptr @tomato_list_push(ptr %bl.2636, i64 8)
+  store ptr %call.2638, ptr %slot.2643
+  br label %endif.2623
+next.2635:
+  br label %endif.2623
+endif.2623:
+  %bl.2644 = load ptr, ptr %v.mod.1
+  %fld.2645 = getelementptr %class.87, ptr %bl.2644, i32 0, i32 19
+  %old.2646 = load ptr, ptr %fld.2645
+  store ptr @.str.749, ptr %fld.2645
+  call void @tomato_release(ptr %old.2646)
+  %bl.2648 = load ptr, ptr %v.mod.1
+  %fld.2649 = getelementptr %class.87, ptr %bl.2648, i32 0, i32 43
+  %f.2650 = load i64, ptr %fld.2649
+  %cond.2651 = icmp ne i64 %f.2650, 0
+  br i1 %cond.2651, label %then.2652, label %next.2653
+then.2652:
+  %l.2654 = load ptr, ptr %v.entry_name.5
+  call void @tomato_retain(ptr %l.2654)
+  %list.2655 = call ptr @tomato_list_new(i64 11)
+  %slot.2656 = call ptr @tomato_list_push(ptr %list.2655, i64 8)
+  store ptr %l.2654, ptr %slot.2656
+  %old.2657 = load ptr, ptr %v.order.39
+  store ptr %list.2655, ptr %v.order.39
+  call void @tomato_release(ptr %old.2657)
+  %dict.2658 = call ptr @tomato_dict_new(i64 45, i64 8, i32 1)
+  %old.2659 = load ptr, ptr %v.funcs_of.40
+  store ptr %dict.2658, ptr %v.funcs_of.40
+  call void @tomato_release(ptr %old.2659)
+  %bl.2660 = load ptr, ptr %v.mod.1
+  %fld.2661 = getelementptr %class.87, ptr %bl.2660, i32 0, i32 45
+  %f.2662 = load ptr, ptr %fld.2661
+  call void @tomato_retain(ptr %f.2662)
+  %old.2664 = load ptr, ptr %for.list.2663
+  store ptr %f.2662, ptr %for.list.2663
+  call void @tomato_release_flat(ptr %old.2664)
+  store i64 0, ptr %for.i.2665
+  br label %each.2666
+each.2666:
+  %lst.2670 = load ptr, ptr %for.list.2663
+  %i.2671 = load i64, ptr %for.i.2665
+  %lenp.2672 = getelementptr { i64, i64, i64, i64, ptr }, ptr %lst.2670, i32 0, i32 2
+  %n.2673 = load i64, ptr %lenp.2672
+  %go.2674 = icmp slt i64 %i.2671, %n.2673
+  br i1 %go.2674, label %eachbody.2667, label %endeach.2669
+eachbody.2667:
+  %lenp.2675 = getelementptr { i64, i64, i64, i64, ptr }, ptr %lst.2670, i32 0, i32 2
+  %len.2676 = load i64, ptr %lenp.2675
+  %oob.2677 = icmp uge i64 %i.2671, %len.2676
+  br i1 %oob.2677, label %stop.2678, label %ok.2679
+stop.2678:
+  %ixtext.2680 = call ptr @tomato_index_message(i32 0, i64 %i.2671, i64 %len.2676)
+  %err.2681 = call ptr @tomato.new.8(ptr %ixtext.2680, ptr @.str.18)
+  call void @tomato_release(ptr %ixtext.2680)
+  store ptr %err.2681, ptr @tomato_exc
   store i32 15851, ptr @tomato_exc_line
   store i32 1, ptr @tomato_exc_rt
   call void @tomato_trace_clear()
   call void @tomato_trace(ptr @.str.4419.c, i32 15851)
   store i32 1, ptr @tomato_exc_seen
   br label %epilogue
-ok.2640:
-  %datap.2643 = getelementptr { i64, i64, i64, i64, ptr }, ptr %bl.2634, i32 0, i32 4
-  %data.2644 = load ptr, ptr %datap.2643
-  %addr.2645 = getelementptr i64, ptr %data.2644, i64 %raw.2635
-  %item.2646 = load ptr, ptr %addr.2645
-  call void @tomato_retain(ptr %item.2646)
-  %l.2647 = load ptr, ptr %v.entry_name.5
-  call void @tomato_retain(ptr %l.2647)
-  %cmp32.2648 = call i32 @tomato_str_cmp(ptr %item.2646, ptr %l.2647)
-  %c.2649 = icmp ne i32 %cmp32.2648, 0
-  call void @tomato_release_flat(ptr %item.2646)
-  call void @tomato_release_flat(ptr %l.2647)
-  %b.2650 = zext i1 %c.2649 to i64
-  %cond.2651 = icmp ne i64 %b.2650, 0
-  br i1 %cond.2651, label %then.2652, label %next.2653
-then.2652:
-  %bl.2654 = load ptr, ptr %v.order.39
-  %bl.2655 = load ptr, ptr %v.pair.42
-  %raw.2656 = call i64 @tomato_int_raw(i64 1)
-  %lenp.2657 = getelementptr { i64, i64, i64, i64, ptr }, ptr %bl.2655, i32 0, i32 2
-  %len.2658 = load i64, ptr %lenp.2657
-  %oob.2659 = icmp uge i64 %raw.2656, %len.2658
-  br i1 %oob.2659, label %stop.2660, label %ok.2661
-stop.2660:
-  %ixtext.2662 = call ptr @tomato_index_message(i32 0, i64 %raw.2656, i64 %len.2658)
-  %err.2663 = call ptr @tomato.new.8(ptr %ixtext.2662, ptr @.str.18)
-  call void @tomato_release(ptr %ixtext.2662)
-  store ptr %err.2663, ptr @tomato_exc
+ok.2679:
+  %datap.2682 = getelementptr { i64, i64, i64, i64, ptr }, ptr %lst.2670, i32 0, i32 4
+  %data.2683 = load ptr, ptr %datap.2682
+  %addr.2684 = getelementptr i64, ptr %data.2683, i64 %i.2671
+  %item.2685 = load ptr, ptr %addr.2684
+  call void @tomato_retain(ptr %item.2685)
+  %old.2686 = load ptr, ptr %v.line.41
+  store ptr %item.2685, ptr %v.line.41
+  call void @tomato_release_flat(ptr %old.2686)
+  %l.2687 = load ptr, ptr %v.line.41
+  call void @tomato_retain(ptr %l.2687)
+  %alen.2688 = call i64 @tomato_str_len(ptr @.str.54)
+  %empty.2689 = icmp eq i64 %alen.2688, 0
+  br i1 %empty.2689, label %stop.2690, label %ok.2691
+stop.2690:
+  call void @tomato_release_flat(ptr %l.2687)
+  call void @tomato_release_flat(ptr @.str.54)
+  %err.2692 = call ptr @tomato.new.4(ptr @.str.74, ptr @.str.49)
+  store ptr %err.2692, ptr @tomato_exc
   store i32 15852, ptr @tomato_exc_line
   store i32 1, ptr @tomato_exc_rt
   call void @tomato_trace_clear()
   call void @tomato_trace(ptr @.str.4419.c, i32 15852)
   store i32 1, ptr @tomato_exc_seen
   br label %epilogue
-ok.2661:
-  %datap.2664 = getelementptr { i64, i64, i64, i64, ptr }, ptr %bl.2655, i32 0, i32 4
-  %data.2665 = load ptr, ptr %datap.2664
-  %addr.2666 = getelementptr i64, ptr %data.2665, i64 %raw.2656
-  %item.2667 = load ptr, ptr %addr.2666
-  call void @tomato_retain(ptr %item.2667)
-  %slot.2668 = call ptr @tomato_list_push(ptr %bl.2654, i64 8)
-  store ptr %item.2667, ptr %slot.2668
-  br label %endif.2633
-next.2653:
-  br label %endif.2633
-endif.2633:
-  br label %eachstep.2576
-eachstep.2576:
-  %cur.2669 = load i64, ptr %for.i.2573
-  %next.2670 = add i64 %cur.2669, 1
-  store i64 %next.2670, ptr %for.i.2573
-  br label %each.2574
-endeach.2577:
-  %l.2672 = load ptr, ptr %v.entry_name.5
-  call void @tomato_retain(ptr %l.2672)
-  %l.2673 = load ptr, ptr %v.funcs_of.40
-  call void @tomato_retain(ptr %l.2673)
-  %kw.2675 = ptrtoint ptr %l.2672 to i64
-  %slot.2674 = call ptr @tomato_dict_find(ptr %l.2673, i64 %kw.2675)
-  %flag.2676 = icmp ne ptr %slot.2674, null
-  call void @tomato_release_flat(ptr %l.2672)
-  call void @tomato_release(ptr %l.2673)
-  %b.2677 = zext i1 %flag.2676 to i64
-  %t.2678 = xor i64 %b.2677, 1
-  %cond.2679 = icmp ne i64 %t.2678, 0
-  br i1 %cond.2679, label %then.2680, label %next.2681
-then.2680:
-  %bl.2682 = load ptr, ptr %v.entry_name.5
-  %l.2683 = load ptr, ptr %v.order.39
-  call void @tomato_retain(ptr %l.2683)
-  %raw.2684 = call i64 @tomato_int_raw(i64 3)
-  %part.2685 = call ptr @tomato_list_slice(ptr %l.2683, i64 %raw.2684, i64 0, i64 1, i32 1, i32 1)
-  %zero.2686 = icmp eq ptr %part.2685, null
-  br i1 %zero.2686, label %stop.2687, label %ok.2688
-stop.2687:
-  call void @tomato_release(ptr %l.2683)
-  %err.2689 = call ptr @tomato.new.4(ptr @.str.23, ptr @.str.24)
-  store ptr %err.2689, ptr @tomato_exc
+ok.2691:
+  %pieces.2693 = call ptr @tomato_str_split(ptr %l.2687, ptr @.str.54, i64 11, i64 8)
+  call void @tomato_release_flat(ptr @.str.54)
+  call void @tomato_release_flat(ptr %l.2687)
+  %old.2694 = load ptr, ptr %v.pair.42
+  store ptr %pieces.2693, ptr %v.pair.42
+  call void @tomato_release(ptr %old.2694)
+  %bl.2695 = load ptr, ptr %v.funcs_of.40
+  %bl.2696 = load ptr, ptr %v.pair.42
+  %raw.2697 = call i64 @tomato_int_raw(i64 1)
+  %lenp.2698 = getelementptr { i64, i64, i64, i64, ptr }, ptr %bl.2696, i32 0, i32 2
+  %len.2699 = load i64, ptr %lenp.2698
+  %oob.2700 = icmp uge i64 %raw.2697, %len.2699
+  br i1 %oob.2700, label %stop.2701, label %ok.2702
+stop.2701:
+  %ixtext.2703 = call ptr @tomato_index_message(i32 0, i64 %raw.2697, i64 %len.2699)
+  %err.2704 = call ptr @tomato.new.8(ptr %ixtext.2703, ptr @.str.18)
+  call void @tomato_release(ptr %ixtext.2703)
+  store ptr %err.2704, ptr @tomato_exc
+  store i32 15853, ptr @tomato_exc_line
+  store i32 1, ptr @tomato_exc_rt
+  call void @tomato_trace_clear()
+  call void @tomato_trace(ptr @.str.4419.c, i32 15853)
+  store i32 1, ptr @tomato_exc_seen
+  br label %epilogue
+ok.2702:
+  %datap.2705 = getelementptr { i64, i64, i64, i64, ptr }, ptr %bl.2696, i32 0, i32 4
+  %data.2706 = load ptr, ptr %datap.2705
+  %addr.2707 = getelementptr i64, ptr %data.2706, i64 %raw.2697
+  %item.2708 = load ptr, ptr %addr.2707
+  call void @tomato_retain(ptr %item.2708)
+  %bl.2709 = load ptr, ptr %v.pair.42
+  %raw.2710 = call i64 @tomato_int_raw(i64 3)
+  %lenp.2711 = getelementptr { i64, i64, i64, i64, ptr }, ptr %bl.2709, i32 0, i32 2
+  %len.2712 = load i64, ptr %lenp.2711
+  %oob.2713 = icmp uge i64 %raw.2710, %len.2712
+  br i1 %oob.2713, label %stop.2714, label %ok.2715
+stop.2714:
+  %ixtext.2716 = call ptr @tomato_index_message(i32 0, i64 %raw.2710, i64 %len.2712)
+  call void @tomato_release_flat(ptr %item.2708)
+  %err.2717 = call ptr @tomato.new.8(ptr %ixtext.2716, ptr @.str.18)
+  call void @tomato_release(ptr %ixtext.2716)
+  store ptr %err.2717, ptr @tomato_exc
+  store i32 15853, ptr @tomato_exc_line
+  store i32 1, ptr @tomato_exc_rt
+  call void @tomato_trace_clear()
+  call void @tomato_trace(ptr @.str.4419.c, i32 15853)
+  store i32 1, ptr @tomato_exc_seen
+  br label %epilogue
+ok.2715:
+  %datap.2718 = getelementptr { i64, i64, i64, i64, ptr }, ptr %bl.2709, i32 0, i32 4
+  %data.2719 = load ptr, ptr %datap.2718
+  %addr.2720 = getelementptr i64, ptr %data.2719, i64 %raw.2710
+  %item.2721 = load ptr, ptr %addr.2720
+  call void @tomato_retain(ptr %item.2721)
+  %kw.2723 = ptrtoint ptr %item.2708 to i64
+  %slot.2722 = call ptr @tomato_dict_insert(ptr %bl.2695, i64 %kw.2723, i32 0)
+  %old.2724 = load ptr, ptr %slot.2722
+  store ptr %item.2721, ptr %slot.2722
+  call void @tomato_release(ptr %old.2724)
+  call void @tomato_release_flat(ptr %item.2708)
+  %bl.2726 = load ptr, ptr %v.pair.42
+  %raw.2727 = call i64 @tomato_int_raw(i64 1)
+  %lenp.2728 = getelementptr { i64, i64, i64, i64, ptr }, ptr %bl.2726, i32 0, i32 2
+  %len.2729 = load i64, ptr %lenp.2728
+  %oob.2730 = icmp uge i64 %raw.2727, %len.2729
+  br i1 %oob.2730, label %stop.2731, label %ok.2732
+stop.2731:
+  %ixtext.2733 = call ptr @tomato_index_message(i32 0, i64 %raw.2727, i64 %len.2729)
+  %err.2734 = call ptr @tomato.new.8(ptr %ixtext.2733, ptr @.str.18)
+  call void @tomato_release(ptr %ixtext.2733)
+  store ptr %err.2734, ptr @tomato_exc
   store i32 15854, ptr @tomato_exc_line
   store i32 1, ptr @tomato_exc_rt
   call void @tomato_trace_clear()
   call void @tomato_trace(ptr @.str.4419.c, i32 15854)
   store i32 1, ptr @tomato_exc_seen
   br label %epilogue
-ok.2688:
-  call void @tomato_release(ptr %l.2683)
-  %call.2690 = call ptr @tomato.compiler.entries_hint_of(ptr %part.2685)
-  %ex.2691 = load ptr, ptr @tomato_exc
-  %has.2692 = icmp ne ptr %ex.2691, null
-  br i1 %has.2692, label %raised.2693, label %fine.2694
-raised.2693:
-  call void @tomato_trace(ptr @.str.4419.c, i32 15854)
-  call void @tomato_release(ptr %part.2685)
+ok.2732:
+  %datap.2735 = getelementptr { i64, i64, i64, i64, ptr }, ptr %bl.2726, i32 0, i32 4
+  %data.2736 = load ptr, ptr %datap.2735
+  %addr.2737 = getelementptr i64, ptr %data.2736, i64 %raw.2727
+  %item.2738 = load ptr, ptr %addr.2737
+  call void @tomato_retain(ptr %item.2738)
+  %l.2739 = load ptr, ptr %v.entry_name.5
+  call void @tomato_retain(ptr %l.2739)
+  %cmp32.2740 = call i32 @tomato_str_cmp(ptr %item.2738, ptr %l.2739)
+  %c.2741 = icmp ne i32 %cmp32.2740, 0
+  call void @tomato_release_flat(ptr %item.2738)
+  call void @tomato_release_flat(ptr %l.2739)
+  %b.2742 = zext i1 %c.2741 to i64
+  %cond.2743 = icmp ne i64 %b.2742, 0
+  br i1 %cond.2743, label %then.2744, label %next.2745
+then.2744:
+  %bl.2746 = load ptr, ptr %v.order.39
+  %bl.2747 = load ptr, ptr %v.pair.42
+  %raw.2748 = call i64 @tomato_int_raw(i64 1)
+  %lenp.2749 = getelementptr { i64, i64, i64, i64, ptr }, ptr %bl.2747, i32 0, i32 2
+  %len.2750 = load i64, ptr %lenp.2749
+  %oob.2751 = icmp uge i64 %raw.2748, %len.2750
+  br i1 %oob.2751, label %stop.2752, label %ok.2753
+stop.2752:
+  %ixtext.2754 = call ptr @tomato_index_message(i32 0, i64 %raw.2748, i64 %len.2750)
+  %err.2755 = call ptr @tomato.new.8(ptr %ixtext.2754, ptr @.str.18)
+  call void @tomato_release(ptr %ixtext.2754)
+  store ptr %err.2755, ptr @tomato_exc
+  store i32 15855, ptr @tomato_exc_line
+  store i32 1, ptr @tomato_exc_rt
+  call void @tomato_trace_clear()
+  call void @tomato_trace(ptr @.str.4419.c, i32 15855)
+  store i32 1, ptr @tomato_exc_seen
   br label %epilogue
-fine.2694:
-  call void @tomato_release(ptr %part.2685)
-  call void @tomato.compiler.no_entry_error(ptr %bl.2682, ptr %call.2690)
-  %ex.2695 = load ptr, ptr @tomato_exc
-  %has.2696 = icmp ne ptr %ex.2695, null
-  br i1 %has.2696, label %raised.2697, label %fine.2698
-raised.2697:
-  call void @tomato_trace(ptr @.str.4419.c, i32 15854)
-  call void @tomato_release_flat(ptr %call.2690)
-  br label %epilogue
-fine.2698:
-  call void @tomato_release_flat(ptr %call.2690)
-  br label %endif.2671
-next.2681:
-  br label %endif.2671
-endif.2671:
-  %old.2699 = load ptr, ptr %v.wrapper.43
-  store ptr @.str.0, ptr %v.wrapper.43
-  call void @tomato_release_flat(ptr %old.2699)
-  %list.2700 = call ptr @tomato_list_new(i64 11)
-  %old.2701 = load ptr, ptr %v.usages.44
-  store ptr %list.2700, ptr %v.usages.44
-  call void @tomato_release(ptr %old.2701)
-  %l.2702 = load ptr, ptr %v.order.39
-  call void @tomato_retain(ptr %l.2702)
-  %old.2704 = load ptr, ptr %for.list.2703
-  store ptr %l.2702, ptr %for.list.2703
-  call void @tomato_release_flat(ptr %old.2704)
-  store i64 0, ptr %for.i.2705
-  br label %each.2706
-each.2706:
-  %lst.2710 = load ptr, ptr %for.list.2703
-  %i.2711 = load i64, ptr %for.i.2705
-  %lenp.2712 = getelementptr { i64, i64, i64, i64, ptr }, ptr %lst.2710, i32 0, i32 2
-  %n.2713 = load i64, ptr %lenp.2712
-  %go.2714 = icmp slt i64 %i.2711, %n.2713
-  br i1 %go.2714, label %eachbody.2707, label %endeach.2709
-eachbody.2707:
-  %lenp.2715 = getelementptr { i64, i64, i64, i64, ptr }, ptr %lst.2710, i32 0, i32 2
-  %len.2716 = load i64, ptr %lenp.2715
-  %oob.2717 = icmp uge i64 %i.2711, %len.2716
-  br i1 %oob.2717, label %stop.2718, label %ok.2719
-stop.2718:
-  %ixtext.2720 = call ptr @tomato_index_message(i32 0, i64 %i.2711, i64 %len.2716)
-  %err.2721 = call ptr @tomato.new.8(ptr %ixtext.2720, ptr @.str.18)
-  call void @tomato_release(ptr %ixtext.2720)
-  store ptr %err.2721, ptr @tomato_exc
+ok.2753:
+  %datap.2756 = getelementptr { i64, i64, i64, i64, ptr }, ptr %bl.2747, i32 0, i32 4
+  %data.2757 = load ptr, ptr %datap.2756
+  %addr.2758 = getelementptr i64, ptr %data.2757, i64 %raw.2748
+  %item.2759 = load ptr, ptr %addr.2758
+  call void @tomato_retain(ptr %item.2759)
+  %slot.2760 = call ptr @tomato_list_push(ptr %bl.2746, i64 8)
+  store ptr %item.2759, ptr %slot.2760
+  br label %endif.2725
+next.2745:
+  br label %endif.2725
+endif.2725:
+  br label %eachstep.2668
+eachstep.2668:
+  %cur.2761 = load i64, ptr %for.i.2665
+  %next.2762 = add i64 %cur.2761, 1
+  store i64 %next.2762, ptr %for.i.2665
+  br label %each.2666
+endeach.2669:
+  %l.2764 = load ptr, ptr %v.entry_name.5
+  call void @tomato_retain(ptr %l.2764)
+  %l.2765 = load ptr, ptr %v.funcs_of.40
+  call void @tomato_retain(ptr %l.2765)
+  %kw.2767 = ptrtoint ptr %l.2764 to i64
+  %slot.2766 = call ptr @tomato_dict_find(ptr %l.2765, i64 %kw.2767)
+  %flag.2768 = icmp ne ptr %slot.2766, null
+  call void @tomato_release_flat(ptr %l.2764)
+  call void @tomato_release(ptr %l.2765)
+  %b.2769 = zext i1 %flag.2768 to i64
+  %t.2770 = xor i64 %b.2769, 1
+  %cond.2771 = icmp ne i64 %t.2770, 0
+  br i1 %cond.2771, label %then.2772, label %next.2773
+then.2772:
+  %bl.2774 = load ptr, ptr %v.entry_name.5
+  %l.2775 = load ptr, ptr %v.order.39
+  call void @tomato_retain(ptr %l.2775)
+  %raw.2776 = call i64 @tomato_int_raw(i64 3)
+  %part.2777 = call ptr @tomato_list_slice(ptr %l.2775, i64 %raw.2776, i64 0, i64 1, i32 1, i32 1)
+  %zero.2778 = icmp eq ptr %part.2777, null
+  br i1 %zero.2778, label %stop.2779, label %ok.2780
+stop.2779:
+  call void @tomato_release(ptr %l.2775)
+  %err.2781 = call ptr @tomato.new.4(ptr @.str.23, ptr @.str.24)
+  store ptr %err.2781, ptr @tomato_exc
   store i32 15857, ptr @tomato_exc_line
   store i32 1, ptr @tomato_exc_rt
   call void @tomato_trace_clear()
   call void @tomato_trace(ptr @.str.4419.c, i32 15857)
   store i32 1, ptr @tomato_exc_seen
   br label %epilogue
-ok.2719:
-  %datap.2722 = getelementptr { i64, i64, i64, i64, ptr }, ptr %lst.2710, i32 0, i32 4
-  %data.2723 = load ptr, ptr %datap.2722
-  %addr.2724 = getelementptr i64, ptr %data.2723, i64 %i.2711
-  %item.2725 = load ptr, ptr %addr.2724
-  call void @tomato_retain(ptr %item.2725)
-  %old.2726 = load ptr, ptr %v.n.45
-  store ptr %item.2725, ptr %v.n.45
-  call void @tomato_release_flat(ptr %old.2726)
-  %l.2727 = load ptr, ptr %v.wrapper.43
-  call void @tomato_retain(ptr %l.2727)
-  %bl.2728 = load ptr, ptr %v.mod.1
-  %bl.2729 = load ptr, ptr %v.funcs_of.40
-  %l.2730 = load ptr, ptr %v.n.45
-  call void @tomato_retain(ptr %l.2730)
-  %kw.2732 = ptrtoint ptr %l.2730 to i64
-  %slot.2731 = call ptr @tomato_dict_find(ptr %bl.2729, i64 %kw.2732)
-  %missing.2733 = icmp eq ptr %slot.2731, null
-  %keyp.2734 = ptrtoint ptr %l.2730 to i64
-  br i1 %missing.2733, label %stop.2735, label %ok.2736
-stop.2735:
-  %keytext.2737 = call ptr @tomato_key_message(i32 3, i64 %keyp.2734)
-  call void @tomato_release_flat(ptr %l.2730)
-  call void @tomato_release_flat(ptr %l.2727)
-  %err.2738 = call ptr @tomato.new.76(ptr %keytext.2737, ptr @.str.1055)
-  call void @tomato_release(ptr %keytext.2737)
-  store ptr %err.2738, ptr @tomato_exc
-  store i32 15858, ptr @tomato_exc_line
+ok.2780:
+  call void @tomato_release(ptr %l.2775)
+  %call.2782 = call ptr @tomato.compiler.entries_hint_of(ptr %part.2777)
+  %ex.2783 = load ptr, ptr @tomato_exc
+  %has.2784 = icmp ne ptr %ex.2783, null
+  br i1 %has.2784, label %raised.2785, label %fine.2786
+raised.2785:
+  call void @tomato_trace(ptr @.str.4419.c, i32 15857)
+  call void @tomato_release(ptr %part.2777)
+  br label %epilogue
+fine.2786:
+  call void @tomato_release(ptr %part.2777)
+  call void @tomato.compiler.no_entry_error(ptr %bl.2774, ptr %call.2782)
+  %ex.2787 = load ptr, ptr @tomato_exc
+  %has.2788 = icmp ne ptr %ex.2787, null
+  br i1 %has.2788, label %raised.2789, label %fine.2790
+raised.2789:
+  call void @tomato_trace(ptr @.str.4419.c, i32 15857)
+  call void @tomato_release_flat(ptr %call.2782)
+  br label %epilogue
+fine.2790:
+  call void @tomato_release_flat(ptr %call.2782)
+  br label %endif.2763
+next.2773:
+  br label %endif.2763
+endif.2763:
+  %old.2791 = load ptr, ptr %v.wrapper.43
+  store ptr @.str.0, ptr %v.wrapper.43
+  call void @tomato_release_flat(ptr %old.2791)
+  %list.2792 = call ptr @tomato_list_new(i64 11)
+  %old.2793 = load ptr, ptr %v.usages.44
+  store ptr %list.2792, ptr %v.usages.44
+  call void @tomato_release(ptr %old.2793)
+  %l.2794 = load ptr, ptr %v.order.39
+  call void @tomato_retain(ptr %l.2794)
+  %old.2796 = load ptr, ptr %for.list.2795
+  store ptr %l.2794, ptr %for.list.2795
+  call void @tomato_release_flat(ptr %old.2796)
+  store i64 0, ptr %for.i.2797
+  br label %each.2798
+each.2798:
+  %lst.2802 = load ptr, ptr %for.list.2795
+  %i.2803 = load i64, ptr %for.i.2797
+  %lenp.2804 = getelementptr { i64, i64, i64, i64, ptr }, ptr %lst.2802, i32 0, i32 2
+  %n.2805 = load i64, ptr %lenp.2804
+  %go.2806 = icmp slt i64 %i.2803, %n.2805
+  br i1 %go.2806, label %eachbody.2799, label %endeach.2801
+eachbody.2799:
+  %lenp.2807 = getelementptr { i64, i64, i64, i64, ptr }, ptr %lst.2802, i32 0, i32 2
+  %len.2808 = load i64, ptr %lenp.2807
+  %oob.2809 = icmp uge i64 %i.2803, %len.2808
+  br i1 %oob.2809, label %stop.2810, label %ok.2811
+stop.2810:
+  %ixtext.2812 = call ptr @tomato_index_message(i32 0, i64 %i.2803, i64 %len.2808)
+  %err.2813 = call ptr @tomato.new.8(ptr %ixtext.2812, ptr @.str.18)
+  call void @tomato_release(ptr %ixtext.2812)
+  store ptr %err.2813, ptr @tomato_exc
+  store i32 15860, ptr @tomato_exc_line
   store i32 1, ptr @tomato_exc_rt
   call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4419.c, i32 15858)
-  store i32 1, ptr @tomato_exc_seen
-  br label %epilogue
-ok.2736:
-  %val.2739 = load ptr, ptr %slot.2731
-  call void @tomato_retain(ptr %val.2739)
-  call void @tomato_release_flat(ptr %l.2730)
-  %call.2740 = call ptr @tomato.m.87.find(ptr %bl.2728, ptr %val.2739, i64 3)
-  %ex.2741 = load ptr, ptr @tomato_exc
-  %has.2742 = icmp ne ptr %ex.2741, null
-  br i1 %has.2742, label %raised.2743, label %fine.2744
-raised.2743:
-  call void @tomato_trace(ptr @.str.4419.c, i32 15858)
-  call void @tomato_release_flat(ptr %val.2739)
-  call void @tomato_release_flat(ptr %l.2727)
-  br label %epilogue
-fine.2744:
-  call void @tomato_release_flat(ptr %val.2739)
-  %bl.2745 = load ptr, ptr %v.mod.1
-  %l.2746 = load ptr, ptr %v.n.45
-  call void @tomato_retain(ptr %l.2746)
-  %pslot.2748 = getelementptr i64, ptr %parts.2747, i64 0
-  store i64 0, ptr %pslot.2748
-  %pword.2749 = ptrtoint ptr @.str.3928 to i64
-  %pslot.2750 = getelementptr i64, ptr %parts.2747, i64 1
-  store i64 %pword.2749, ptr %pslot.2750
-  %pslot.2751 = getelementptr i64, ptr %parts.2747, i64 2
-  store i64 0, ptr %pslot.2751
-  %pword.2752 = ptrtoint ptr %l.2746 to i64
-  %pslot.2753 = getelementptr i64, ptr %parts.2747, i64 3
-  store i64 %pword.2752, ptr %pslot.2753
-  %cat.2754 = call ptr @tomato_str_cat(i64 2, ptr %parts.2747)
-  call void @tomato_release_flat(ptr @.str.3928)
-  call void @tomato_release_flat(ptr %l.2746)
-  %call.2755 = call ptr @tomato.compiler.entry_wrapper(ptr %call.2740, ptr %bl.2745, ptr %cat.2754)
-  %ex.2756 = load ptr, ptr @tomato_exc
-  %has.2757 = icmp ne ptr %ex.2756, null
-  br i1 %has.2757, label %raised.2758, label %fine.2759
-raised.2758:
-  call void @tomato_trace(ptr @.str.4419.c, i32 15858)
-  call void @tomato_release(ptr %call.2740)
-  call void @tomato_release_flat(ptr %cat.2754)
-  call void @tomato_release_flat(ptr %l.2727)
-  br label %epilogue
-fine.2759:
-  call void @tomato_release(ptr %call.2740)
-  call void @tomato_release_flat(ptr %cat.2754)
-  %cat.2760 = call ptr @tomato_str_concat(ptr %l.2727, ptr %call.2755)
-  call void @tomato_release_flat(ptr %l.2727)
-  call void @tomato_release_flat(ptr %call.2755)
-  %old.2761 = load ptr, ptr %v.wrapper.43
-  store ptr %cat.2760, ptr %v.wrapper.43
-  call void @tomato_release_flat(ptr %old.2761)
-  %bl.2762 = load ptr, ptr %v.usages.44
-  %bl.2763 = load ptr, ptr %v.mod.1
-  %bl.2764 = load ptr, ptr %v.funcs_of.40
-  %l.2765 = load ptr, ptr %v.n.45
-  call void @tomato_retain(ptr %l.2765)
-  %kw.2767 = ptrtoint ptr %l.2765 to i64
-  %slot.2766 = call ptr @tomato_dict_find(ptr %bl.2764, i64 %kw.2767)
-  %missing.2768 = icmp eq ptr %slot.2766, null
-  %keyp.2769 = ptrtoint ptr %l.2765 to i64
-  br i1 %missing.2768, label %stop.2770, label %ok.2771
-stop.2770:
-  %keytext.2772 = call ptr @tomato_key_message(i32 3, i64 %keyp.2769)
-  call void @tomato_release_flat(ptr %l.2765)
-  %err.2773 = call ptr @tomato.new.76(ptr %keytext.2772, ptr @.str.1055)
-  call void @tomato_release(ptr %keytext.2772)
-  store ptr %err.2773, ptr @tomato_exc
-  store i32 15859, ptr @tomato_exc_line
-  store i32 1, ptr @tomato_exc_rt
-  call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4419.c, i32 15859)
-  store i32 1, ptr @tomato_exc_seen
-  br label %epilogue
-ok.2771:
-  %val.2774 = load ptr, ptr %slot.2766
-  call void @tomato_retain(ptr %val.2774)
-  call void @tomato_release_flat(ptr %l.2765)
-  %call.2775 = call ptr @tomato.m.87.find(ptr %bl.2763, ptr %val.2774, i64 3)
-  %ex.2776 = load ptr, ptr @tomato_exc
-  %has.2777 = icmp ne ptr %ex.2776, null
-  br i1 %has.2777, label %raised.2778, label %fine.2779
-raised.2778:
-  call void @tomato_trace(ptr @.str.4419.c, i32 15859)
-  call void @tomato_release_flat(ptr %val.2774)
-  br label %epilogue
-fine.2779:
-  call void @tomato_release_flat(ptr %val.2774)
-  %call.2780 = call ptr @tomato.compiler.entry_usage_args(ptr %call.2775)
-  %ex.2781 = load ptr, ptr @tomato_exc
-  %has.2782 = icmp ne ptr %ex.2781, null
-  br i1 %has.2782, label %raised.2783, label %fine.2784
-raised.2783:
-  call void @tomato_trace(ptr @.str.4419.c, i32 15859)
-  call void @tomato_release(ptr %call.2775)
-  br label %epilogue
-fine.2784:
-  call void @tomato_release(ptr %call.2775)
-  %slot.2785 = call ptr @tomato_list_push(ptr %bl.2762, i64 8)
-  store ptr %call.2780, ptr %slot.2785
-  br label %eachstep.2708
-eachstep.2708:
-  %cur.2786 = load i64, ptr %for.i.2705
-  %next.2787 = add i64 %cur.2786, 1
-  store i64 %next.2787, ptr %for.i.2705
-  br label %each.2706
-endeach.2709:
-  %l.2788 = load ptr, ptr %v.wrapper.43
-  call void @tomato_retain(ptr %l.2788)
-  %bl.2789 = load ptr, ptr %v.order.39
-  %bl.2790 = load ptr, ptr %v.mod.1
-  %bl.2791 = load ptr, ptr %v.usages.44
-  %call.2792 = call ptr @tomato.compiler.entries_main(ptr %bl.2789, ptr %bl.2790, ptr %bl.2791)
-  %ex.2793 = load ptr, ptr @tomato_exc
-  %has.2794 = icmp ne ptr %ex.2793, null
-  br i1 %has.2794, label %raised.2795, label %fine.2796
-raised.2795:
   call void @tomato_trace(ptr @.str.4419.c, i32 15860)
-  call void @tomato_release_flat(ptr %l.2788)
-  br label %epilogue
-fine.2796:
-  %cat.2797 = call ptr @tomato_str_concat(ptr %l.2788, ptr %call.2792)
-  call void @tomato_release_flat(ptr %l.2788)
-  call void @tomato_release_flat(ptr %call.2792)
-  %old.2798 = load ptr, ptr %v.wrapper.43
-  store ptr %cat.2797, ptr %v.wrapper.43
-  call void @tomato_release_flat(ptr %old.2798)
-  %bl.2799 = load ptr, ptr %v.bodies.33
-  %bl.2800 = load ptr, ptr %v.mod.1
-  %call.2801 = call ptr @tomato.compiler.finish_bodies(ptr %bl.2800, ptr @.str.0)
-  %ex.2802 = load ptr, ptr @tomato_exc
-  %has.2803 = icmp ne ptr %ex.2802, null
-  br i1 %has.2803, label %raised.2804, label %fine.2805
-raised.2804:
-  call void @tomato_trace(ptr @.str.4419.c, i32 15861)
-  call void @tomato_release_flat(ptr @.str.0)
-  br label %epilogue
-fine.2805:
-  call void @tomato_release_flat(ptr @.str.0)
-  %slot.2806 = call ptr @tomato_list_push(ptr %bl.2799, i64 8)
-  store ptr %call.2801, ptr %slot.2806
-  br label %endif.2555
-next.2561:
-  %bl.2807 = load ptr, ptr %v.mod.1
-  %bl.2808 = load ptr, ptr %v.entry.26
-  %call.2809 = call ptr @tomato.m.87.find(ptr %bl.2807, ptr %bl.2808, i64 3)
-  %ex.2810 = load ptr, ptr @tomato_exc
-  %has.2811 = icmp ne ptr %ex.2810, null
-  br i1 %has.2811, label %raised.2812, label %fine.2813
-raised.2812:
-  call void @tomato_trace(ptr @.str.4419.c, i32 15863)
-  br label %epilogue
-fine.2813:
-  %bl.2814 = load ptr, ptr %v.mod.1
-  %call.2815 = call ptr @tomato.compiler.entry_wrapper(ptr %call.2809, ptr %bl.2814, ptr @.str.0)
-  %ex.2816 = load ptr, ptr @tomato_exc
-  %has.2817 = icmp ne ptr %ex.2816, null
-  br i1 %has.2817, label %raised.2818, label %fine.2819
-raised.2818:
-  call void @tomato_trace(ptr @.str.4419.c, i32 15863)
-  call void @tomato_release(ptr %call.2809)
-  call void @tomato_release_flat(ptr @.str.0)
-  br label %epilogue
-fine.2819:
-  call void @tomato_release(ptr %call.2809)
-  call void @tomato_release_flat(ptr @.str.0)
-  %old.2820 = load ptr, ptr %v.wrapper.43
-  store ptr %call.2815, ptr %v.wrapper.43
-  call void @tomato_release_flat(ptr %old.2820)
-  %bl.2821 = load ptr, ptr %v.bodies.33
-  %bl.2822 = load ptr, ptr %v.mod.1
-  %bl.2823 = load ptr, ptr %v.mod.1
-  %bl.2824 = load ptr, ptr %v.entry.26
-  %call.2825 = call ptr @tomato.m.87.find(ptr %bl.2823, ptr %bl.2824, i64 3)
-  %ex.2826 = load ptr, ptr @tomato_exc
-  %has.2827 = icmp ne ptr %ex.2826, null
-  br i1 %has.2827, label %raised.2828, label %fine.2829
-raised.2828:
-  call void @tomato_trace(ptr @.str.4419.c, i32 15864)
-  call void @tomato_release_flat(ptr @.str.2584)
-  br label %epilogue
-fine.2829:
-  %fld.2830 = getelementptr %class.81, ptr %call.2825, i32 0, i32 21
-  %f.2831 = load ptr, ptr %fld.2830
-  call void @tomato_retain(ptr %f.2831)
-  call void @tomato_release(ptr %call.2825)
-  %pslot.2833 = getelementptr i64, ptr %parts.2832, i64 0
-  store i64 0, ptr %pslot.2833
-  %pword.2834 = ptrtoint ptr @.str.2584 to i64
-  %pslot.2835 = getelementptr i64, ptr %parts.2832, i64 1
-  store i64 %pword.2834, ptr %pslot.2835
-  %pslot.2836 = getelementptr i64, ptr %parts.2832, i64 2
-  store i64 0, ptr %pslot.2836
-  %pword.2837 = ptrtoint ptr %f.2831 to i64
-  %pslot.2838 = getelementptr i64, ptr %parts.2832, i64 3
-  store i64 %pword.2837, ptr %pslot.2838
-  %cat.2839 = call ptr @tomato_str_cat(i64 2, ptr %parts.2832)
-  call void @tomato_release_flat(ptr @.str.2584)
-  call void @tomato_release_flat(ptr %f.2831)
-  %call.2840 = call ptr @tomato.compiler.finish_bodies(ptr %bl.2822, ptr %cat.2839)
-  %ex.2841 = load ptr, ptr @tomato_exc
-  %has.2842 = icmp ne ptr %ex.2841, null
-  br i1 %has.2842, label %raised.2843, label %fine.2844
-raised.2843:
-  call void @tomato_trace(ptr @.str.4419.c, i32 15864)
-  call void @tomato_release_flat(ptr %cat.2839)
-  br label %epilogue
-fine.2844:
-  call void @tomato_release_flat(ptr %cat.2839)
-  %slot.2845 = call ptr @tomato_list_push(ptr %bl.2821, i64 8)
-  store ptr %call.2840, ptr %slot.2845
-  br label %endif.2555
-endif.2555:
-  %list.2846 = call ptr @tomato_list_new(i64 11)
-  %slot.2847 = call ptr @tomato_list_push(ptr %list.2846, i64 8)
-  store ptr @.str.4429, ptr %slot.2847
-  %old.2848 = load ptr, ptr %v.out.46
-  store ptr %list.2846, ptr %v.out.46
-  call void @tomato_release(ptr %old.2848)
-  %bl.2849 = load ptr, ptr %v.out.46
-  %bl.2850 = load ptr, ptr %v.mod.1
-  %call.2851 = call ptr @tomato.compiler.declarations(ptr %bl.2850)
-  %ex.2852 = load ptr, ptr @tomato_exc
-  %has.2853 = icmp ne ptr %ex.2852, null
-  br i1 %has.2853, label %raised.2854, label %fine.2855
-raised.2854:
-  call void @tomato_trace(ptr @.str.4419.c, i32 15866)
-  br label %epilogue
-fine.2855:
-  %bl.2856 = load ptr, ptr %v.mod.1
-  %call.2857 = call ptr @tomato.compiler.class_types(ptr %bl.2856)
-  %ex.2858 = load ptr, ptr @tomato_exc
-  %has.2859 = icmp ne ptr %ex.2858, null
-  br i1 %has.2859, label %raised.2860, label %fine.2861
-raised.2860:
-  call void @tomato_trace(ptr @.str.4419.c, i32 15866)
-  call void @tomato_release_flat(ptr %call.2851)
-  br label %epilogue
-fine.2861:
-  %cat.2862 = call ptr @tomato_str_concat(ptr %call.2851, ptr %call.2857)
-  call void @tomato_release_flat(ptr %call.2851)
-  call void @tomato_release_flat(ptr %call.2857)
-  %bl.2863 = load ptr, ptr %v.mod.1
-  %call.2864 = call ptr @tomato.compiler.runtime_tables(ptr %bl.2863)
-  %ex.2865 = load ptr, ptr @tomato_exc
-  %has.2866 = icmp ne ptr %ex.2865, null
-  br i1 %has.2866, label %raised.2867, label %fine.2868
-raised.2867:
-  call void @tomato_trace(ptr @.str.4419.c, i32 15866)
-  call void @tomato_release_flat(ptr %cat.2862)
-  br label %epilogue
-fine.2868:
-  %cat.2869 = call ptr @tomato_str_concat(ptr %cat.2862, ptr %call.2864)
-  call void @tomato_release_flat(ptr %cat.2862)
-  call void @tomato_release_flat(ptr %call.2864)
-  %bl.2870 = load ptr, ptr %v.mod.1
-  %call.2871 = call ptr @tomato.compiler.vtables(ptr %bl.2870)
-  %ex.2872 = load ptr, ptr @tomato_exc
-  %has.2873 = icmp ne ptr %ex.2872, null
-  br i1 %has.2873, label %raised.2874, label %fine.2875
-raised.2874:
-  call void @tomato_trace(ptr @.str.4419.c, i32 15866)
-  call void @tomato_release_flat(ptr %cat.2869)
-  br label %epilogue
-fine.2875:
-  %cat.2876 = call ptr @tomato_str_concat(ptr %cat.2869, ptr %call.2871)
-  call void @tomato_release_flat(ptr %cat.2869)
-  call void @tomato_release_flat(ptr %call.2871)
-  %bl.2877 = load ptr, ptr %v.mod.1
-  %call.2878 = call ptr @tomato.compiler.iface_tests(ptr %bl.2877)
-  %ex.2879 = load ptr, ptr @tomato_exc
-  %has.2880 = icmp ne ptr %ex.2879, null
-  br i1 %has.2880, label %raised.2881, label %fine.2882
-raised.2881:
-  call void @tomato_trace(ptr @.str.4419.c, i32 15866)
-  call void @tomato_release_flat(ptr %cat.2876)
-  br label %epilogue
-fine.2882:
-  %cat.2883 = call ptr @tomato_str_concat(ptr %cat.2876, ptr %call.2878)
-  call void @tomato_release_flat(ptr %cat.2876)
-  call void @tomato_release_flat(ptr %call.2878)
-  %slot.2884 = call ptr @tomato_list_push(ptr %bl.2849, i64 8)
-  store ptr %cat.2883, ptr %slot.2884
-  %bl.2885 = load ptr, ptr %v.mod.1
-  %fld.2886 = getelementptr %class.87, ptr %bl.2885, i32 0, i32 5
-  %f.2887 = load ptr, ptr %fld.2886
-  call void @tomato_retain(ptr %f.2887)
-  %lenp.2889 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2887, i32 0, i32 2
-  %len.2888 = load i64, ptr %lenp.2889
-  call void @tomato_release(ptr %f.2887)
-  %shl.2890 = shl nsw i64 %len.2888, 1
-  %tag.2891 = or i64 %shl.2890, 1
-  %t.2892 = ashr i64 %tag.2891, 1
-  %old.2893 = load i64, ptr %v.j.47
-  call void @tomato_int_free(i64 %old.2893)
-  store i64 1, ptr %v.j.47
-  store i64 0, ptr %for.i.2894
-  store i64 %t.2892, ptr %for.n.2895
-  store i64 1, ptr %for.s.2896
-  store i64 0, ptr %for.b.2897
-  br label %for.2898
-for.2898:
-  %i.2902 = load i64, ptr %for.i.2894
-  %lim.2903 = load i64, ptr %for.n.2895
-  %go.2904 = icmp slt i64 %i.2902, %lim.2903
-  br i1 %go.2904, label %forbody.2899, label %endfor.2901
-forbody.2899:
-  %nonneg.2905 = icmp sge i64 %i.2902, 0
-  call void @llvm.assume(i1 %nonneg.2905)
-  %shl.2906 = shl nsw i64 %i.2902, 1
-  %tag.2907 = or i64 %shl.2906, 1
-  store i64 %tag.2907, ptr %v.j.47
-  %bl.2908 = load ptr, ptr %v.mod.1
-  %fld.2909 = getelementptr %class.87, ptr %bl.2908, i32 0, i32 5
-  %f.2910 = load ptr, ptr %fld.2909
-  call void @tomato_retain(ptr %f.2910)
-  %l.2911 = load i64, ptr %v.j.47
-  %t.2912 = ashr i64 %l.2911, 1
-  %lenp.2913 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2910, i32 0, i32 2
-  %len.2914 = load i64, ptr %lenp.2913
-  %neg.2915 = icmp slt i64 %t.2912, 0
-  %shifted.2916 = add i64 %t.2912, %len.2914
-  %pos.2917 = select i1 %neg.2915, i64 %shifted.2916, i64 %t.2912
-  %lenp.2918 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2910, i32 0, i32 2
-  %len.2919 = load i64, ptr %lenp.2918
-  %oob.2920 = icmp uge i64 %pos.2917, %len.2919
-  br i1 %oob.2920, label %stop.2921, label %ok.2922
-stop.2921:
-  call void @tomato_release(ptr %f.2910)
-  %ixtext.2923 = call ptr @tomato_index_message(i32 0, i64 %pos.2917, i64 %len.2919)
-  %err.2924 = call ptr @tomato.new.8(ptr %ixtext.2923, ptr @.str.18)
-  call void @tomato_release(ptr %ixtext.2923)
-  store ptr %err.2924, ptr @tomato_exc
-  store i32 15867, ptr @tomato_exc_line
-  store i32 1, ptr @tomato_exc_rt
-  call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4419.c, i32 15867)
   store i32 1, ptr @tomato_exc_seen
   br label %epilogue
-ok.2922:
-  %datap.2925 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2910, i32 0, i32 4
-  %data.2926 = load ptr, ptr %datap.2925
-  %addr.2927 = getelementptr i64, ptr %data.2926, i64 %pos.2917
-  %item.2928 = load ptr, ptr %addr.2927
-  call void @tomato_retain(ptr %item.2928)
-  call void @tomato_release(ptr %f.2910)
-  %old.2929 = load ptr, ptr %v.s.48
-  store ptr %item.2928, ptr %v.s.48
-  call void @tomato_release_flat(ptr %old.2929)
-  %bl.2930 = load ptr, ptr %v.out.46
-  %l.2931 = load i64, ptr %v.j.47
-  %bl.2932 = load ptr, ptr %v.s.48
-  %call.2933 = call ptr @tomato.compiler.string_global(i64 %l.2931, ptr %bl.2932)
-  %ex.2934 = load ptr, ptr @tomato_exc
-  %has.2935 = icmp ne ptr %ex.2934, null
-  br i1 %has.2935, label %raised.2936, label %fine.2937
-raised.2936:
-  call void @tomato_trace(ptr @.str.4419.c, i32 15868)
+ok.2811:
+  %datap.2814 = getelementptr { i64, i64, i64, i64, ptr }, ptr %lst.2802, i32 0, i32 4
+  %data.2815 = load ptr, ptr %datap.2814
+  %addr.2816 = getelementptr i64, ptr %data.2815, i64 %i.2803
+  %item.2817 = load ptr, ptr %addr.2816
+  call void @tomato_retain(ptr %item.2817)
+  %old.2818 = load ptr, ptr %v.n.45
+  store ptr %item.2817, ptr %v.n.45
+  call void @tomato_release_flat(ptr %old.2818)
+  %l.2819 = load ptr, ptr %v.wrapper.43
+  call void @tomato_retain(ptr %l.2819)
+  %bl.2820 = load ptr, ptr %v.mod.1
+  %bl.2821 = load ptr, ptr %v.funcs_of.40
+  %l.2822 = load ptr, ptr %v.n.45
+  call void @tomato_retain(ptr %l.2822)
+  %kw.2824 = ptrtoint ptr %l.2822 to i64
+  %slot.2823 = call ptr @tomato_dict_find(ptr %bl.2821, i64 %kw.2824)
+  %missing.2825 = icmp eq ptr %slot.2823, null
+  %keyp.2826 = ptrtoint ptr %l.2822 to i64
+  br i1 %missing.2825, label %stop.2827, label %ok.2828
+stop.2827:
+  %keytext.2829 = call ptr @tomato_key_message(i32 3, i64 %keyp.2826)
+  call void @tomato_release_flat(ptr %l.2822)
+  call void @tomato_release_flat(ptr %l.2819)
+  %err.2830 = call ptr @tomato.new.76(ptr %keytext.2829, ptr @.str.1055)
+  call void @tomato_release(ptr %keytext.2829)
+  store ptr %err.2830, ptr @tomato_exc
+  store i32 15861, ptr @tomato_exc_line
+  store i32 1, ptr @tomato_exc_rt
+  call void @tomato_trace_clear()
+  call void @tomato_trace(ptr @.str.4419.c, i32 15861)
+  store i32 1, ptr @tomato_exc_seen
+  br label %epilogue
+ok.2828:
+  %val.2831 = load ptr, ptr %slot.2823
+  call void @tomato_retain(ptr %val.2831)
+  call void @tomato_release_flat(ptr %l.2822)
+  %call.2832 = call ptr @tomato.m.87.find(ptr %bl.2820, ptr %val.2831, i64 3)
+  %ex.2833 = load ptr, ptr @tomato_exc
+  %has.2834 = icmp ne ptr %ex.2833, null
+  br i1 %has.2834, label %raised.2835, label %fine.2836
+raised.2835:
+  call void @tomato_trace(ptr @.str.4419.c, i32 15861)
+  call void @tomato_release_flat(ptr %val.2831)
+  call void @tomato_release_flat(ptr %l.2819)
+  br label %epilogue
+fine.2836:
+  call void @tomato_release_flat(ptr %val.2831)
+  %bl.2837 = load ptr, ptr %v.mod.1
+  %l.2838 = load ptr, ptr %v.n.45
+  call void @tomato_retain(ptr %l.2838)
+  %pslot.2840 = getelementptr i64, ptr %parts.2839, i64 0
+  store i64 0, ptr %pslot.2840
+  %pword.2841 = ptrtoint ptr @.str.3928 to i64
+  %pslot.2842 = getelementptr i64, ptr %parts.2839, i64 1
+  store i64 %pword.2841, ptr %pslot.2842
+  %pslot.2843 = getelementptr i64, ptr %parts.2839, i64 2
+  store i64 0, ptr %pslot.2843
+  %pword.2844 = ptrtoint ptr %l.2838 to i64
+  %pslot.2845 = getelementptr i64, ptr %parts.2839, i64 3
+  store i64 %pword.2844, ptr %pslot.2845
+  %cat.2846 = call ptr @tomato_str_cat(i64 2, ptr %parts.2839)
+  call void @tomato_release_flat(ptr @.str.3928)
+  call void @tomato_release_flat(ptr %l.2838)
+  %call.2847 = call ptr @tomato.compiler.entry_wrapper(ptr %call.2832, ptr %bl.2837, ptr %cat.2846)
+  %ex.2848 = load ptr, ptr @tomato_exc
+  %has.2849 = icmp ne ptr %ex.2848, null
+  br i1 %has.2849, label %raised.2850, label %fine.2851
+raised.2850:
+  call void @tomato_trace(ptr @.str.4419.c, i32 15861)
+  call void @tomato_release(ptr %call.2832)
+  call void @tomato_release_flat(ptr %cat.2846)
+  call void @tomato_release_flat(ptr %l.2819)
+  br label %epilogue
+fine.2851:
+  call void @tomato_release(ptr %call.2832)
+  call void @tomato_release_flat(ptr %cat.2846)
+  %cat.2852 = call ptr @tomato_str_concat(ptr %l.2819, ptr %call.2847)
+  call void @tomato_release_flat(ptr %l.2819)
+  call void @tomato_release_flat(ptr %call.2847)
+  %old.2853 = load ptr, ptr %v.wrapper.43
+  store ptr %cat.2852, ptr %v.wrapper.43
+  call void @tomato_release_flat(ptr %old.2853)
+  %bl.2854 = load ptr, ptr %v.usages.44
+  %bl.2855 = load ptr, ptr %v.mod.1
+  %bl.2856 = load ptr, ptr %v.funcs_of.40
+  %l.2857 = load ptr, ptr %v.n.45
+  call void @tomato_retain(ptr %l.2857)
+  %kw.2859 = ptrtoint ptr %l.2857 to i64
+  %slot.2858 = call ptr @tomato_dict_find(ptr %bl.2856, i64 %kw.2859)
+  %missing.2860 = icmp eq ptr %slot.2858, null
+  %keyp.2861 = ptrtoint ptr %l.2857 to i64
+  br i1 %missing.2860, label %stop.2862, label %ok.2863
+stop.2862:
+  %keytext.2864 = call ptr @tomato_key_message(i32 3, i64 %keyp.2861)
+  call void @tomato_release_flat(ptr %l.2857)
+  %err.2865 = call ptr @tomato.new.76(ptr %keytext.2864, ptr @.str.1055)
+  call void @tomato_release(ptr %keytext.2864)
+  store ptr %err.2865, ptr @tomato_exc
+  store i32 15862, ptr @tomato_exc_line
+  store i32 1, ptr @tomato_exc_rt
+  call void @tomato_trace_clear()
+  call void @tomato_trace(ptr @.str.4419.c, i32 15862)
+  store i32 1, ptr @tomato_exc_seen
+  br label %epilogue
+ok.2863:
+  %val.2866 = load ptr, ptr %slot.2858
+  call void @tomato_retain(ptr %val.2866)
+  call void @tomato_release_flat(ptr %l.2857)
+  %call.2867 = call ptr @tomato.m.87.find(ptr %bl.2855, ptr %val.2866, i64 3)
+  %ex.2868 = load ptr, ptr @tomato_exc
+  %has.2869 = icmp ne ptr %ex.2868, null
+  br i1 %has.2869, label %raised.2870, label %fine.2871
+raised.2870:
+  call void @tomato_trace(ptr @.str.4419.c, i32 15862)
+  call void @tomato_release_flat(ptr %val.2866)
+  br label %epilogue
+fine.2871:
+  call void @tomato_release_flat(ptr %val.2866)
+  %call.2872 = call ptr @tomato.compiler.entry_usage_args(ptr %call.2867)
+  %ex.2873 = load ptr, ptr @tomato_exc
+  %has.2874 = icmp ne ptr %ex.2873, null
+  br i1 %has.2874, label %raised.2875, label %fine.2876
+raised.2875:
+  call void @tomato_trace(ptr @.str.4419.c, i32 15862)
+  call void @tomato_release(ptr %call.2867)
+  br label %epilogue
+fine.2876:
+  call void @tomato_release(ptr %call.2867)
+  %slot.2877 = call ptr @tomato_list_push(ptr %bl.2854, i64 8)
+  store ptr %call.2872, ptr %slot.2877
+  br label %eachstep.2800
+eachstep.2800:
+  %cur.2878 = load i64, ptr %for.i.2797
+  %next.2879 = add i64 %cur.2878, 1
+  store i64 %next.2879, ptr %for.i.2797
+  br label %each.2798
+endeach.2801:
+  %l.2880 = load ptr, ptr %v.wrapper.43
+  call void @tomato_retain(ptr %l.2880)
+  %bl.2881 = load ptr, ptr %v.order.39
+  %bl.2882 = load ptr, ptr %v.mod.1
+  %bl.2883 = load ptr, ptr %v.usages.44
+  %call.2884 = call ptr @tomato.compiler.entries_main(ptr %bl.2881, ptr %bl.2882, ptr %bl.2883)
+  %ex.2885 = load ptr, ptr @tomato_exc
+  %has.2886 = icmp ne ptr %ex.2885, null
+  br i1 %has.2886, label %raised.2887, label %fine.2888
+raised.2887:
+  call void @tomato_trace(ptr @.str.4419.c, i32 15863)
+  call void @tomato_release_flat(ptr %l.2880)
+  br label %epilogue
+fine.2888:
+  %cat.2889 = call ptr @tomato_str_concat(ptr %l.2880, ptr %call.2884)
+  call void @tomato_release_flat(ptr %l.2880)
+  call void @tomato_release_flat(ptr %call.2884)
+  %old.2890 = load ptr, ptr %v.wrapper.43
+  store ptr %cat.2889, ptr %v.wrapper.43
+  call void @tomato_release_flat(ptr %old.2890)
+  %bl.2891 = load ptr, ptr %v.bodies.33
+  %bl.2892 = load ptr, ptr %v.mod.1
+  %call.2893 = call ptr @tomato.compiler.finish_bodies(ptr %bl.2892, ptr @.str.0)
+  %ex.2894 = load ptr, ptr @tomato_exc
+  %has.2895 = icmp ne ptr %ex.2894, null
+  br i1 %has.2895, label %raised.2896, label %fine.2897
+raised.2896:
+  call void @tomato_trace(ptr @.str.4419.c, i32 15864)
   call void @tomato_release_flat(ptr @.str.0)
   br label %epilogue
-fine.2937:
-  %pslot.2939 = getelementptr i64, ptr %parts.2938, i64 0
-  store i64 0, ptr %pslot.2939
-  %pword.2940 = ptrtoint ptr @.str.0 to i64
-  %pslot.2941 = getelementptr i64, ptr %parts.2938, i64 1
-  store i64 %pword.2940, ptr %pslot.2941
-  %pslot.2942 = getelementptr i64, ptr %parts.2938, i64 2
-  store i64 0, ptr %pslot.2942
-  %pword.2943 = ptrtoint ptr %call.2933 to i64
-  %pslot.2944 = getelementptr i64, ptr %parts.2938, i64 3
-  store i64 %pword.2943, ptr %pslot.2944
-  %pslot.2945 = getelementptr i64, ptr %parts.2938, i64 4
-  store i64 0, ptr %pslot.2945
-  %pword.2946 = ptrtoint ptr @.str.52 to i64
-  %pslot.2947 = getelementptr i64, ptr %parts.2938, i64 5
-  store i64 %pword.2946, ptr %pslot.2947
-  %cat.2948 = call ptr @tomato_str_cat(i64 3, ptr %parts.2938)
+fine.2897:
   call void @tomato_release_flat(ptr @.str.0)
-  call void @tomato_release_flat(ptr %call.2933)
-  call void @tomato_release_flat(ptr @.str.52)
-  %slot.2949 = call ptr @tomato_list_push(ptr %bl.2930, i64 8)
-  store ptr %cat.2948, ptr %slot.2949
-  %bl.2950 = load ptr, ptr %v.out.46
-  %l.2951 = load i64, ptr %v.j.47
-  %bl.2952 = load ptr, ptr %v.s.48
-  %call.2953 = call ptr @tomato.compiler.string_c(i64 %l.2951, ptr %bl.2952)
-  %ex.2954 = load ptr, ptr @tomato_exc
-  %has.2955 = icmp ne ptr %ex.2954, null
-  br i1 %has.2955, label %raised.2956, label %fine.2957
-raised.2956:
+  %slot.2898 = call ptr @tomato_list_push(ptr %bl.2891, i64 8)
+  store ptr %call.2893, ptr %slot.2898
+  br label %endif.2647
+next.2653:
+  %bl.2899 = load ptr, ptr %v.mod.1
+  %bl.2900 = load ptr, ptr %v.entry.26
+  %call.2901 = call ptr @tomato.m.87.find(ptr %bl.2899, ptr %bl.2900, i64 3)
+  %ex.2902 = load ptr, ptr @tomato_exc
+  %has.2903 = icmp ne ptr %ex.2902, null
+  br i1 %has.2903, label %raised.2904, label %fine.2905
+raised.2904:
+  call void @tomato_trace(ptr @.str.4419.c, i32 15866)
+  br label %epilogue
+fine.2905:
+  %bl.2906 = load ptr, ptr %v.mod.1
+  %call.2907 = call ptr @tomato.compiler.entry_wrapper(ptr %call.2901, ptr %bl.2906, ptr @.str.0)
+  %ex.2908 = load ptr, ptr @tomato_exc
+  %has.2909 = icmp ne ptr %ex.2908, null
+  br i1 %has.2909, label %raised.2910, label %fine.2911
+raised.2910:
+  call void @tomato_trace(ptr @.str.4419.c, i32 15866)
+  call void @tomato_release(ptr %call.2901)
+  call void @tomato_release_flat(ptr @.str.0)
+  br label %epilogue
+fine.2911:
+  call void @tomato_release(ptr %call.2901)
+  call void @tomato_release_flat(ptr @.str.0)
+  %old.2912 = load ptr, ptr %v.wrapper.43
+  store ptr %call.2907, ptr %v.wrapper.43
+  call void @tomato_release_flat(ptr %old.2912)
+  %bl.2913 = load ptr, ptr %v.bodies.33
+  %bl.2914 = load ptr, ptr %v.mod.1
+  %bl.2915 = load ptr, ptr %v.mod.1
+  %bl.2916 = load ptr, ptr %v.entry.26
+  %call.2917 = call ptr @tomato.m.87.find(ptr %bl.2915, ptr %bl.2916, i64 3)
+  %ex.2918 = load ptr, ptr @tomato_exc
+  %has.2919 = icmp ne ptr %ex.2918, null
+  br i1 %has.2919, label %raised.2920, label %fine.2921
+raised.2920:
+  call void @tomato_trace(ptr @.str.4419.c, i32 15867)
+  call void @tomato_release_flat(ptr @.str.2584)
+  br label %epilogue
+fine.2921:
+  %fld.2922 = getelementptr %class.81, ptr %call.2917, i32 0, i32 21
+  %f.2923 = load ptr, ptr %fld.2922
+  call void @tomato_retain(ptr %f.2923)
+  call void @tomato_release(ptr %call.2917)
+  %pslot.2925 = getelementptr i64, ptr %parts.2924, i64 0
+  store i64 0, ptr %pslot.2925
+  %pword.2926 = ptrtoint ptr @.str.2584 to i64
+  %pslot.2927 = getelementptr i64, ptr %parts.2924, i64 1
+  store i64 %pword.2926, ptr %pslot.2927
+  %pslot.2928 = getelementptr i64, ptr %parts.2924, i64 2
+  store i64 0, ptr %pslot.2928
+  %pword.2929 = ptrtoint ptr %f.2923 to i64
+  %pslot.2930 = getelementptr i64, ptr %parts.2924, i64 3
+  store i64 %pword.2929, ptr %pslot.2930
+  %cat.2931 = call ptr @tomato_str_cat(i64 2, ptr %parts.2924)
+  call void @tomato_release_flat(ptr @.str.2584)
+  call void @tomato_release_flat(ptr %f.2923)
+  %call.2932 = call ptr @tomato.compiler.finish_bodies(ptr %bl.2914, ptr %cat.2931)
+  %ex.2933 = load ptr, ptr @tomato_exc
+  %has.2934 = icmp ne ptr %ex.2933, null
+  br i1 %has.2934, label %raised.2935, label %fine.2936
+raised.2935:
+  call void @tomato_trace(ptr @.str.4419.c, i32 15867)
+  call void @tomato_release_flat(ptr %cat.2931)
+  br label %epilogue
+fine.2936:
+  call void @tomato_release_flat(ptr %cat.2931)
+  %slot.2937 = call ptr @tomato_list_push(ptr %bl.2913, i64 8)
+  store ptr %call.2932, ptr %slot.2937
+  br label %endif.2647
+endif.2647:
+  %list.2938 = call ptr @tomato_list_new(i64 11)
+  %slot.2939 = call ptr @tomato_list_push(ptr %list.2938, i64 8)
+  store ptr @.str.4429, ptr %slot.2939
+  %old.2940 = load ptr, ptr %v.out.46
+  store ptr %list.2938, ptr %v.out.46
+  call void @tomato_release(ptr %old.2940)
+  %bl.2941 = load ptr, ptr %v.out.46
+  %bl.2942 = load ptr, ptr %v.mod.1
+  %call.2943 = call ptr @tomato.compiler.declarations(ptr %bl.2942)
+  %ex.2944 = load ptr, ptr @tomato_exc
+  %has.2945 = icmp ne ptr %ex.2944, null
+  br i1 %has.2945, label %raised.2946, label %fine.2947
+raised.2946:
   call void @tomato_trace(ptr @.str.4419.c, i32 15869)
-  call void @tomato_release_flat(ptr @.str.0)
   br label %epilogue
-fine.2957:
-  %pslot.2959 = getelementptr i64, ptr %parts.2958, i64 0
-  store i64 0, ptr %pslot.2959
-  %pword.2960 = ptrtoint ptr @.str.0 to i64
-  %pslot.2961 = getelementptr i64, ptr %parts.2958, i64 1
-  store i64 %pword.2960, ptr %pslot.2961
-  %pslot.2962 = getelementptr i64, ptr %parts.2958, i64 2
-  store i64 0, ptr %pslot.2962
-  %pword.2963 = ptrtoint ptr %call.2953 to i64
-  %pslot.2964 = getelementptr i64, ptr %parts.2958, i64 3
-  store i64 %pword.2963, ptr %pslot.2964
-  %pslot.2965 = getelementptr i64, ptr %parts.2958, i64 4
-  store i64 0, ptr %pslot.2965
-  %pword.2966 = ptrtoint ptr @.str.52 to i64
-  %pslot.2967 = getelementptr i64, ptr %parts.2958, i64 5
-  store i64 %pword.2966, ptr %pslot.2967
-  %cat.2968 = call ptr @tomato_str_cat(i64 3, ptr %parts.2958)
-  call void @tomato_release_flat(ptr @.str.0)
-  call void @tomato_release_flat(ptr %call.2953)
-  call void @tomato_release_flat(ptr @.str.52)
-  %slot.2969 = call ptr @tomato_list_push(ptr %bl.2950, i64 8)
-  store ptr %cat.2968, ptr %slot.2969
-  br label %forstep.2900
-forstep.2900:
-  %cur.2970 = load i64, ptr %for.i.2894
-  %next.2971 = add nsw i64 %cur.2970, 1
-  store i64 %next.2971, ptr %for.i.2894
-  br label %for.2898
-endfor.2901:
-  %bl.2972 = load ptr, ptr %v.mod.1
-  %fld.2973 = getelementptr %class.87, ptr %bl.2972, i32 0, i32 7
-  %f.2974 = load ptr, ptr %fld.2973
-  call void @tomato_retain(ptr %f.2974)
-  %lenp.2976 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2974, i32 0, i32 2
-  %len.2975 = load i64, ptr %lenp.2976
-  call void @tomato_release(ptr %f.2974)
-  %shl.2977 = shl nsw i64 %len.2975, 1
-  %tag.2978 = or i64 %shl.2977, 1
-  %t.2979 = ashr i64 %tag.2978, 1
-  %old.2980 = load i64, ptr %v.j.47
-  call void @tomato_int_free(i64 %old.2980)
+fine.2947:
+  %bl.2948 = load ptr, ptr %v.mod.1
+  %call.2949 = call ptr @tomato.compiler.class_types(ptr %bl.2948)
+  %ex.2950 = load ptr, ptr @tomato_exc
+  %has.2951 = icmp ne ptr %ex.2950, null
+  br i1 %has.2951, label %raised.2952, label %fine.2953
+raised.2952:
+  call void @tomato_trace(ptr @.str.4419.c, i32 15869)
+  call void @tomato_release_flat(ptr %call.2943)
+  br label %epilogue
+fine.2953:
+  %cat.2954 = call ptr @tomato_str_concat(ptr %call.2943, ptr %call.2949)
+  call void @tomato_release_flat(ptr %call.2943)
+  call void @tomato_release_flat(ptr %call.2949)
+  %bl.2955 = load ptr, ptr %v.mod.1
+  %call.2956 = call ptr @tomato.compiler.runtime_tables(ptr %bl.2955)
+  %ex.2957 = load ptr, ptr @tomato_exc
+  %has.2958 = icmp ne ptr %ex.2957, null
+  br i1 %has.2958, label %raised.2959, label %fine.2960
+raised.2959:
+  call void @tomato_trace(ptr @.str.4419.c, i32 15869)
+  call void @tomato_release_flat(ptr %cat.2954)
+  br label %epilogue
+fine.2960:
+  %cat.2961 = call ptr @tomato_str_concat(ptr %cat.2954, ptr %call.2956)
+  call void @tomato_release_flat(ptr %cat.2954)
+  call void @tomato_release_flat(ptr %call.2956)
+  %bl.2962 = load ptr, ptr %v.mod.1
+  %call.2963 = call ptr @tomato.compiler.vtables(ptr %bl.2962)
+  %ex.2964 = load ptr, ptr @tomato_exc
+  %has.2965 = icmp ne ptr %ex.2964, null
+  br i1 %has.2965, label %raised.2966, label %fine.2967
+raised.2966:
+  call void @tomato_trace(ptr @.str.4419.c, i32 15869)
+  call void @tomato_release_flat(ptr %cat.2961)
+  br label %epilogue
+fine.2967:
+  %cat.2968 = call ptr @tomato_str_concat(ptr %cat.2961, ptr %call.2963)
+  call void @tomato_release_flat(ptr %cat.2961)
+  call void @tomato_release_flat(ptr %call.2963)
+  %bl.2969 = load ptr, ptr %v.mod.1
+  %call.2970 = call ptr @tomato.compiler.iface_tests(ptr %bl.2969)
+  %ex.2971 = load ptr, ptr @tomato_exc
+  %has.2972 = icmp ne ptr %ex.2971, null
+  br i1 %has.2972, label %raised.2973, label %fine.2974
+raised.2973:
+  call void @tomato_trace(ptr @.str.4419.c, i32 15869)
+  call void @tomato_release_flat(ptr %cat.2968)
+  br label %epilogue
+fine.2974:
+  %cat.2975 = call ptr @tomato_str_concat(ptr %cat.2968, ptr %call.2970)
+  call void @tomato_release_flat(ptr %cat.2968)
+  call void @tomato_release_flat(ptr %call.2970)
+  %slot.2976 = call ptr @tomato_list_push(ptr %bl.2941, i64 8)
+  store ptr %cat.2975, ptr %slot.2976
+  %bl.2977 = load ptr, ptr %v.mod.1
+  %fld.2978 = getelementptr %class.87, ptr %bl.2977, i32 0, i32 5
+  %f.2979 = load ptr, ptr %fld.2978
+  call void @tomato_retain(ptr %f.2979)
+  %lenp.2981 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2979, i32 0, i32 2
+  %len.2980 = load i64, ptr %lenp.2981
+  call void @tomato_release(ptr %f.2979)
+  %shl.2982 = shl nsw i64 %len.2980, 1
+  %tag.2983 = or i64 %shl.2982, 1
+  %t.2984 = ashr i64 %tag.2983, 1
+  %old.2985 = load i64, ptr %v.j.47
+  call void @tomato_int_free(i64 %old.2985)
   store i64 1, ptr %v.j.47
-  store i64 0, ptr %for.i.2981
-  store i64 %t.2979, ptr %for.n.2982
-  store i64 1, ptr %for.s.2983
-  store i64 0, ptr %for.b.2984
-  br label %for.2985
-for.2985:
-  %i.2989 = load i64, ptr %for.i.2981
-  %lim.2990 = load i64, ptr %for.n.2982
-  %go.2991 = icmp slt i64 %i.2989, %lim.2990
-  br i1 %go.2991, label %forbody.2986, label %endfor.2988
-forbody.2986:
-  %nonneg.2992 = icmp sge i64 %i.2989, 0
-  call void @llvm.assume(i1 %nonneg.2992)
-  %shl.2993 = shl nsw i64 %i.2989, 1
-  %tag.2994 = or i64 %shl.2993, 1
-  store i64 %tag.2994, ptr %v.j.47
-  %bl.2995 = load ptr, ptr %v.mod.1
-  %fld.2996 = getelementptr %class.87, ptr %bl.2995, i32 0, i32 7
-  %f.2997 = load ptr, ptr %fld.2996
-  call void @tomato_retain(ptr %f.2997)
-  %l.2998 = load i64, ptr %v.j.47
-  %t.2999 = ashr i64 %l.2998, 1
-  %lenp.3000 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2997, i32 0, i32 2
-  %len.3001 = load i64, ptr %lenp.3000
-  %neg.3002 = icmp slt i64 %t.2999, 0
-  %shifted.3003 = add i64 %t.2999, %len.3001
-  %pos.3004 = select i1 %neg.3002, i64 %shifted.3003, i64 %t.2999
-  %lenp.3005 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2997, i32 0, i32 2
+  store i64 0, ptr %for.i.2986
+  store i64 %t.2984, ptr %for.n.2987
+  store i64 1, ptr %for.s.2988
+  store i64 0, ptr %for.b.2989
+  br label %for.2990
+for.2990:
+  %i.2994 = load i64, ptr %for.i.2986
+  %lim.2995 = load i64, ptr %for.n.2987
+  %go.2996 = icmp slt i64 %i.2994, %lim.2995
+  br i1 %go.2996, label %forbody.2991, label %endfor.2993
+forbody.2991:
+  %nonneg.2997 = icmp sge i64 %i.2994, 0
+  call void @llvm.assume(i1 %nonneg.2997)
+  %shl.2998 = shl nsw i64 %i.2994, 1
+  %tag.2999 = or i64 %shl.2998, 1
+  store i64 %tag.2999, ptr %v.j.47
+  %bl.3000 = load ptr, ptr %v.mod.1
+  %fld.3001 = getelementptr %class.87, ptr %bl.3000, i32 0, i32 5
+  %f.3002 = load ptr, ptr %fld.3001
+  call void @tomato_retain(ptr %f.3002)
+  %l.3003 = load i64, ptr %v.j.47
+  %t.3004 = ashr i64 %l.3003, 1
+  %lenp.3005 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.3002, i32 0, i32 2
   %len.3006 = load i64, ptr %lenp.3005
-  %oob.3007 = icmp uge i64 %pos.3004, %len.3006
-  br i1 %oob.3007, label %stop.3008, label %ok.3009
-stop.3008:
-  call void @tomato_release(ptr %f.2997)
-  %ixtext.3010 = call ptr @tomato_index_message(i32 0, i64 %pos.3004, i64 %len.3006)
-  %err.3011 = call ptr @tomato.new.8(ptr %ixtext.3010, ptr @.str.18)
-  call void @tomato_release(ptr %ixtext.3010)
-  store ptr %err.3011, ptr @tomato_exc
+  %neg.3007 = icmp slt i64 %t.3004, 0
+  %shifted.3008 = add i64 %t.3004, %len.3006
+  %pos.3009 = select i1 %neg.3007, i64 %shifted.3008, i64 %t.3004
+  %lenp.3010 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.3002, i32 0, i32 2
+  %len.3011 = load i64, ptr %lenp.3010
+  %oob.3012 = icmp uge i64 %pos.3009, %len.3011
+  br i1 %oob.3012, label %stop.3013, label %ok.3014
+stop.3013:
+  call void @tomato_release(ptr %f.3002)
+  %ixtext.3015 = call ptr @tomato_index_message(i32 0, i64 %pos.3009, i64 %len.3011)
+  %err.3016 = call ptr @tomato.new.8(ptr %ixtext.3015, ptr @.str.18)
+  call void @tomato_release(ptr %ixtext.3015)
+  store ptr %err.3016, ptr @tomato_exc
   store i32 15870, ptr @tomato_exc_line
   store i32 1, ptr @tomato_exc_rt
   call void @tomato_trace_clear()
   call void @tomato_trace(ptr @.str.4419.c, i32 15870)
   store i32 1, ptr @tomato_exc_seen
   br label %epilogue
-ok.3009:
-  %datap.3012 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.2997, i32 0, i32 4
-  %data.3013 = load ptr, ptr %datap.3012
-  %addr.3014 = getelementptr i64, ptr %data.3013, i64 %pos.3004
-  %item.3015 = load ptr, ptr %addr.3014
-  call void @tomato_retain(ptr %item.3015)
-  call void @tomato_release(ptr %f.2997)
-  %old.3016 = load ptr, ptr %v.d.49
-  store ptr %item.3015, ptr %v.d.49
-  call void @tomato_release_flat(ptr %old.3016)
-  %bl.3017 = load ptr, ptr %v.out.46
-  %l.3018 = load i64, ptr %v.j.47
-  %bl.3019 = load ptr, ptr %v.d.49
-  %call.3020 = call ptr @tomato.compiler.bytes_global(i64 %l.3018, ptr %bl.3019)
-  %ex.3021 = load ptr, ptr @tomato_exc
-  %has.3022 = icmp ne ptr %ex.3021, null
-  br i1 %has.3022, label %raised.3023, label %fine.3024
-raised.3023:
+ok.3014:
+  %datap.3017 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.3002, i32 0, i32 4
+  %data.3018 = load ptr, ptr %datap.3017
+  %addr.3019 = getelementptr i64, ptr %data.3018, i64 %pos.3009
+  %item.3020 = load ptr, ptr %addr.3019
+  call void @tomato_retain(ptr %item.3020)
+  call void @tomato_release(ptr %f.3002)
+  %old.3021 = load ptr, ptr %v.s.48
+  store ptr %item.3020, ptr %v.s.48
+  call void @tomato_release_flat(ptr %old.3021)
+  %bl.3022 = load ptr, ptr %v.out.46
+  %l.3023 = load i64, ptr %v.j.47
+  %bl.3024 = load ptr, ptr %v.s.48
+  %call.3025 = call ptr @tomato.compiler.string_global(i64 %l.3023, ptr %bl.3024)
+  %ex.3026 = load ptr, ptr @tomato_exc
+  %has.3027 = icmp ne ptr %ex.3026, null
+  br i1 %has.3027, label %raised.3028, label %fine.3029
+raised.3028:
   call void @tomato_trace(ptr @.str.4419.c, i32 15871)
   call void @tomato_release_flat(ptr @.str.0)
   br label %epilogue
-fine.3024:
-  %pslot.3026 = getelementptr i64, ptr %parts.3025, i64 0
-  store i64 0, ptr %pslot.3026
-  %pword.3027 = ptrtoint ptr @.str.0 to i64
-  %pslot.3028 = getelementptr i64, ptr %parts.3025, i64 1
-  store i64 %pword.3027, ptr %pslot.3028
-  %pslot.3029 = getelementptr i64, ptr %parts.3025, i64 2
-  store i64 0, ptr %pslot.3029
-  %pword.3030 = ptrtoint ptr %call.3020 to i64
-  %pslot.3031 = getelementptr i64, ptr %parts.3025, i64 3
-  store i64 %pword.3030, ptr %pslot.3031
-  %pslot.3032 = getelementptr i64, ptr %parts.3025, i64 4
-  store i64 0, ptr %pslot.3032
-  %pword.3033 = ptrtoint ptr @.str.52 to i64
-  %pslot.3034 = getelementptr i64, ptr %parts.3025, i64 5
-  store i64 %pword.3033, ptr %pslot.3034
-  %cat.3035 = call ptr @tomato_str_cat(i64 3, ptr %parts.3025)
+fine.3029:
+  %pslot.3031 = getelementptr i64, ptr %parts.3030, i64 0
+  store i64 0, ptr %pslot.3031
+  %pword.3032 = ptrtoint ptr @.str.0 to i64
+  %pslot.3033 = getelementptr i64, ptr %parts.3030, i64 1
+  store i64 %pword.3032, ptr %pslot.3033
+  %pslot.3034 = getelementptr i64, ptr %parts.3030, i64 2
+  store i64 0, ptr %pslot.3034
+  %pword.3035 = ptrtoint ptr %call.3025 to i64
+  %pslot.3036 = getelementptr i64, ptr %parts.3030, i64 3
+  store i64 %pword.3035, ptr %pslot.3036
+  %pslot.3037 = getelementptr i64, ptr %parts.3030, i64 4
+  store i64 0, ptr %pslot.3037
+  %pword.3038 = ptrtoint ptr @.str.52 to i64
+  %pslot.3039 = getelementptr i64, ptr %parts.3030, i64 5
+  store i64 %pword.3038, ptr %pslot.3039
+  %cat.3040 = call ptr @tomato_str_cat(i64 3, ptr %parts.3030)
   call void @tomato_release_flat(ptr @.str.0)
-  call void @tomato_release_flat(ptr %call.3020)
+  call void @tomato_release_flat(ptr %call.3025)
   call void @tomato_release_flat(ptr @.str.52)
-  %slot.3036 = call ptr @tomato_list_push(ptr %bl.3017, i64 8)
-  store ptr %cat.3035, ptr %slot.3036
-  br label %forstep.2987
-forstep.2987:
-  %cur.3037 = load i64, ptr %for.i.2981
-  %next.3038 = add nsw i64 %cur.3037, 1
-  store i64 %next.3038, ptr %for.i.2981
-  br label %for.2985
-endfor.2988:
-  %bl.3039 = load ptr, ptr %v.out.46
-  %slot.3040 = call ptr @tomato_list_push(ptr %bl.3039, i64 8)
-  store ptr @.str.52, ptr %slot.3040
-  %bl.3041 = load ptr, ptr %v.out.46
-  %l.3042 = load ptr, ptr %v.bodies.33
-  call void @tomato_retain(ptr %l.3042)
-  call void @tomato_list_extend(ptr %bl.3041, ptr %l.3042, i32 1)
-  call void @tomato_release(ptr %l.3042)
-  %bl.3043 = load ptr, ptr %v.out.46
-  %l.3044 = load ptr, ptr %v.wrapper.43
-  call void @tomato_retain(ptr %l.3044)
-  %slot.3045 = call ptr @tomato_list_push(ptr %bl.3043, i64 8)
-  store ptr %l.3044, ptr %slot.3045
-  %bl.3047 = load ptr, ptr %v.mod.1
-  %fld.3048 = getelementptr %class.87, ptr %bl.3047, i32 0, i32 2
-  %bl.3049 = load i64, ptr %fld.3048
-  %cmp.3050 = icmp eq i64 %bl.3049, 5
-  %b.3051 = zext i1 %cmp.3050 to i64
-  %cond.3052 = icmp ne i64 %b.3051, 0
-  br i1 %cond.3052, label %then.3053, label %next.3054
-then.3053:
-  %bl.3055 = load ptr, ptr %v.out.46
-  %slot.3056 = call ptr @tomato_list_push(ptr %bl.3055, i64 8)
-  store ptr @.str.4430, ptr %slot.3056
-  %bl.3057 = load ptr, ptr %v.out.46
-  %slot.3058 = call ptr @tomato_list_push(ptr %bl.3057, i64 8)
-  store ptr @.str.4431, ptr %slot.3058
-  br label %endif.3046
-next.3054:
-  br label %endif.3046
-endif.3046:
-  %l.3059 = load ptr, ptr %v.out.46
-  call void @tomato_retain(ptr %l.3059)
-  %joined.3060 = call ptr @tomato_str_join(ptr @.str.0, ptr %l.3059)
-  call void @tomato_release(ptr %l.3059)
+  %slot.3041 = call ptr @tomato_list_push(ptr %bl.3022, i64 8)
+  store ptr %cat.3040, ptr %slot.3041
+  %bl.3042 = load ptr, ptr %v.out.46
+  %l.3043 = load i64, ptr %v.j.47
+  %bl.3044 = load ptr, ptr %v.s.48
+  %call.3045 = call ptr @tomato.compiler.string_c(i64 %l.3043, ptr %bl.3044)
+  %ex.3046 = load ptr, ptr @tomato_exc
+  %has.3047 = icmp ne ptr %ex.3046, null
+  br i1 %has.3047, label %raised.3048, label %fine.3049
+raised.3048:
+  call void @tomato_trace(ptr @.str.4419.c, i32 15872)
   call void @tomato_release_flat(ptr @.str.0)
-  store ptr %joined.3060, ptr %retval
+  br label %epilogue
+fine.3049:
+  %pslot.3051 = getelementptr i64, ptr %parts.3050, i64 0
+  store i64 0, ptr %pslot.3051
+  %pword.3052 = ptrtoint ptr @.str.0 to i64
+  %pslot.3053 = getelementptr i64, ptr %parts.3050, i64 1
+  store i64 %pword.3052, ptr %pslot.3053
+  %pslot.3054 = getelementptr i64, ptr %parts.3050, i64 2
+  store i64 0, ptr %pslot.3054
+  %pword.3055 = ptrtoint ptr %call.3045 to i64
+  %pslot.3056 = getelementptr i64, ptr %parts.3050, i64 3
+  store i64 %pword.3055, ptr %pslot.3056
+  %pslot.3057 = getelementptr i64, ptr %parts.3050, i64 4
+  store i64 0, ptr %pslot.3057
+  %pword.3058 = ptrtoint ptr @.str.52 to i64
+  %pslot.3059 = getelementptr i64, ptr %parts.3050, i64 5
+  store i64 %pword.3058, ptr %pslot.3059
+  %cat.3060 = call ptr @tomato_str_cat(i64 3, ptr %parts.3050)
+  call void @tomato_release_flat(ptr @.str.0)
+  call void @tomato_release_flat(ptr %call.3045)
+  call void @tomato_release_flat(ptr @.str.52)
+  %slot.3061 = call ptr @tomato_list_push(ptr %bl.3042, i64 8)
+  store ptr %cat.3060, ptr %slot.3061
+  br label %forstep.2992
+forstep.2992:
+  %cur.3062 = load i64, ptr %for.i.2986
+  %next.3063 = add nsw i64 %cur.3062, 1
+  store i64 %next.3063, ptr %for.i.2986
+  br label %for.2990
+endfor.2993:
+  %bl.3064 = load ptr, ptr %v.mod.1
+  %fld.3065 = getelementptr %class.87, ptr %bl.3064, i32 0, i32 7
+  %f.3066 = load ptr, ptr %fld.3065
+  call void @tomato_retain(ptr %f.3066)
+  %lenp.3068 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.3066, i32 0, i32 2
+  %len.3067 = load i64, ptr %lenp.3068
+  call void @tomato_release(ptr %f.3066)
+  %shl.3069 = shl nsw i64 %len.3067, 1
+  %tag.3070 = or i64 %shl.3069, 1
+  %t.3071 = ashr i64 %tag.3070, 1
+  %old.3072 = load i64, ptr %v.j.47
+  call void @tomato_int_free(i64 %old.3072)
+  store i64 1, ptr %v.j.47
+  store i64 0, ptr %for.i.3073
+  store i64 %t.3071, ptr %for.n.3074
+  store i64 1, ptr %for.s.3075
+  store i64 0, ptr %for.b.3076
+  br label %for.3077
+for.3077:
+  %i.3081 = load i64, ptr %for.i.3073
+  %lim.3082 = load i64, ptr %for.n.3074
+  %go.3083 = icmp slt i64 %i.3081, %lim.3082
+  br i1 %go.3083, label %forbody.3078, label %endfor.3080
+forbody.3078:
+  %nonneg.3084 = icmp sge i64 %i.3081, 0
+  call void @llvm.assume(i1 %nonneg.3084)
+  %shl.3085 = shl nsw i64 %i.3081, 1
+  %tag.3086 = or i64 %shl.3085, 1
+  store i64 %tag.3086, ptr %v.j.47
+  %bl.3087 = load ptr, ptr %v.mod.1
+  %fld.3088 = getelementptr %class.87, ptr %bl.3087, i32 0, i32 7
+  %f.3089 = load ptr, ptr %fld.3088
+  call void @tomato_retain(ptr %f.3089)
+  %l.3090 = load i64, ptr %v.j.47
+  %t.3091 = ashr i64 %l.3090, 1
+  %lenp.3092 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.3089, i32 0, i32 2
+  %len.3093 = load i64, ptr %lenp.3092
+  %neg.3094 = icmp slt i64 %t.3091, 0
+  %shifted.3095 = add i64 %t.3091, %len.3093
+  %pos.3096 = select i1 %neg.3094, i64 %shifted.3095, i64 %t.3091
+  %lenp.3097 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.3089, i32 0, i32 2
+  %len.3098 = load i64, ptr %lenp.3097
+  %oob.3099 = icmp uge i64 %pos.3096, %len.3098
+  br i1 %oob.3099, label %stop.3100, label %ok.3101
+stop.3100:
+  call void @tomato_release(ptr %f.3089)
+  %ixtext.3102 = call ptr @tomato_index_message(i32 0, i64 %pos.3096, i64 %len.3098)
+  %err.3103 = call ptr @tomato.new.8(ptr %ixtext.3102, ptr @.str.18)
+  call void @tomato_release(ptr %ixtext.3102)
+  store ptr %err.3103, ptr @tomato_exc
+  store i32 15873, ptr @tomato_exc_line
+  store i32 1, ptr @tomato_exc_rt
+  call void @tomato_trace_clear()
+  call void @tomato_trace(ptr @.str.4419.c, i32 15873)
+  store i32 1, ptr @tomato_exc_seen
+  br label %epilogue
+ok.3101:
+  %datap.3104 = getelementptr { i64, i64, i64, i64, ptr }, ptr %f.3089, i32 0, i32 4
+  %data.3105 = load ptr, ptr %datap.3104
+  %addr.3106 = getelementptr i64, ptr %data.3105, i64 %pos.3096
+  %item.3107 = load ptr, ptr %addr.3106
+  call void @tomato_retain(ptr %item.3107)
+  call void @tomato_release(ptr %f.3089)
+  %old.3108 = load ptr, ptr %v.d.49
+  store ptr %item.3107, ptr %v.d.49
+  call void @tomato_release_flat(ptr %old.3108)
+  %bl.3109 = load ptr, ptr %v.out.46
+  %l.3110 = load i64, ptr %v.j.47
+  %bl.3111 = load ptr, ptr %v.d.49
+  %call.3112 = call ptr @tomato.compiler.bytes_global(i64 %l.3110, ptr %bl.3111)
+  %ex.3113 = load ptr, ptr @tomato_exc
+  %has.3114 = icmp ne ptr %ex.3113, null
+  br i1 %has.3114, label %raised.3115, label %fine.3116
+raised.3115:
+  call void @tomato_trace(ptr @.str.4419.c, i32 15874)
+  call void @tomato_release_flat(ptr @.str.0)
+  br label %epilogue
+fine.3116:
+  %pslot.3118 = getelementptr i64, ptr %parts.3117, i64 0
+  store i64 0, ptr %pslot.3118
+  %pword.3119 = ptrtoint ptr @.str.0 to i64
+  %pslot.3120 = getelementptr i64, ptr %parts.3117, i64 1
+  store i64 %pword.3119, ptr %pslot.3120
+  %pslot.3121 = getelementptr i64, ptr %parts.3117, i64 2
+  store i64 0, ptr %pslot.3121
+  %pword.3122 = ptrtoint ptr %call.3112 to i64
+  %pslot.3123 = getelementptr i64, ptr %parts.3117, i64 3
+  store i64 %pword.3122, ptr %pslot.3123
+  %pslot.3124 = getelementptr i64, ptr %parts.3117, i64 4
+  store i64 0, ptr %pslot.3124
+  %pword.3125 = ptrtoint ptr @.str.52 to i64
+  %pslot.3126 = getelementptr i64, ptr %parts.3117, i64 5
+  store i64 %pword.3125, ptr %pslot.3126
+  %cat.3127 = call ptr @tomato_str_cat(i64 3, ptr %parts.3117)
+  call void @tomato_release_flat(ptr @.str.0)
+  call void @tomato_release_flat(ptr %call.3112)
+  call void @tomato_release_flat(ptr @.str.52)
+  %slot.3128 = call ptr @tomato_list_push(ptr %bl.3109, i64 8)
+  store ptr %cat.3127, ptr %slot.3128
+  br label %forstep.3079
+forstep.3079:
+  %cur.3129 = load i64, ptr %for.i.3073
+  %next.3130 = add nsw i64 %cur.3129, 1
+  store i64 %next.3130, ptr %for.i.3073
+  br label %for.3077
+endfor.3080:
+  %bl.3131 = load ptr, ptr %v.out.46
+  %slot.3132 = call ptr @tomato_list_push(ptr %bl.3131, i64 8)
+  store ptr @.str.52, ptr %slot.3132
+  %bl.3133 = load ptr, ptr %v.out.46
+  %l.3134 = load ptr, ptr %v.bodies.33
+  call void @tomato_retain(ptr %l.3134)
+  call void @tomato_list_extend(ptr %bl.3133, ptr %l.3134, i32 1)
+  call void @tomato_release(ptr %l.3134)
+  %bl.3135 = load ptr, ptr %v.out.46
+  %l.3136 = load ptr, ptr %v.wrapper.43
+  call void @tomato_retain(ptr %l.3136)
+  %slot.3137 = call ptr @tomato_list_push(ptr %bl.3135, i64 8)
+  store ptr %l.3136, ptr %slot.3137
+  %bl.3139 = load ptr, ptr %v.mod.1
+  %fld.3140 = getelementptr %class.87, ptr %bl.3139, i32 0, i32 2
+  %bl.3141 = load i64, ptr %fld.3140
+  %cmp.3142 = icmp eq i64 %bl.3141, 5
+  %b.3143 = zext i1 %cmp.3142 to i64
+  %cond.3144 = icmp ne i64 %b.3143, 0
+  br i1 %cond.3144, label %then.3145, label %next.3146
+then.3145:
+  %bl.3147 = load ptr, ptr %v.out.46
+  %slot.3148 = call ptr @tomato_list_push(ptr %bl.3147, i64 8)
+  store ptr @.str.4430, ptr %slot.3148
+  %bl.3149 = load ptr, ptr %v.out.46
+  %slot.3150 = call ptr @tomato_list_push(ptr %bl.3149, i64 8)
+  store ptr @.str.4431, ptr %slot.3150
+  br label %endif.3138
+next.3146:
+  br label %endif.3138
+endif.3138:
+  %l.3151 = load ptr, ptr %v.out.46
+  call void @tomato_retain(ptr %l.3151)
+  %joined.3152 = call ptr @tomato_str_join(ptr @.str.0, ptr %l.3151)
+  call void @tomato_release(ptr %l.3151)
+  call void @tomato_release_flat(ptr @.str.0)
+  store ptr %joined.3152, ptr %retval
   br label %epilogue
 epilogue:
-  %rel.3061 = load ptr, ptr %v.src.2
-  call void @tomato_release_flat(ptr %rel.3061)
-  %rel.3062 = load ptr, ptr %v.entry_name.5
-  call void @tomato_release_flat(ptr %rel.3062)
-  %rel.3063 = load ptr, ptr %v.items.7
-  call void @tomato_release(ptr %rel.3063)
-  %rel.3064 = load ptr, ptr %for.list.84
-  call void @tomato_release_flat(ptr %rel.3064)
-  %rel.3065 = load ptr, ptr %v.part.8
-  call void @tomato_release_flat(ptr %rel.3065)
-  %rel.3066 = load ptr, ptr %v.where.9
-  call void @tomato_release_flat(ptr %rel.3066)
-  %rel.3067 = load ptr, ptr %v.base_text.10
-  call void @tomato_release_flat(ptr %rel.3067)
-  %rel.3068 = load ptr, ptr %comp.148
-  call void @tomato_release_flat(ptr %rel.3068)
-  %rel.3069 = load ptr, ptr %for.list.174
-  call void @tomato_release_flat(ptr %rel.3069)
-  %rel.3070 = load ptr, ptr %v.b.11
-  call void @tomato_release(ptr %rel.3070)
-  %rel.3071 = load ptr, ptr %v.imports.12
-  call void @tomato_release(ptr %rel.3071)
-  %rel.3072 = load ptr, ptr %v.loaded.13
-  call void @tomato_release(ptr %rel.3072)
-  %rel.3073 = load ptr, ptr %v.user.14
-  call void @tomato_release(ptr %rel.3073)
-  %rel.3074 = load ptr, ptr %for.list.243
-  call void @tomato_release_flat(ptr %rel.3074)
-  %rel.3075 = load ptr, ptr %v.top.15
-  call void @tomato_release(ptr %rel.3075)
-  %rel.3076 = load ptr, ptr %v.plain.16
-  call void @tomato_release(ptr %rel.3076)
-  %rel.3077 = load ptr, ptr %for.list.347
-  call void @tomato_release_flat(ptr %rel.3077)
-  %rel.3078 = load ptr, ptr %v.gk.17
-  call void @tomato_release_flat(ptr %rel.3078)
-  %rel.3079 = load ptr, ptr %for.list.495
-  call void @tomato_release_flat(ptr %rel.3079)
-  %rel.3080 = load ptr, ptr %v.item.18
-  call void @tomato_release(ptr %rel.3080)
-  %rel.3081 = load ptr, ptr %v.ifc.19
-  call void @tomato_release(ptr %rel.3081)
-  %rel.3082 = load ptr, ptr %v.c.20
-  call void @tomato_release(ptr %rel.3082)
-  %rel.3083 = load ptr, ptr %for.list.681
-  call void @tomato_release_flat(ptr %rel.3083)
-  %rel.3084 = load ptr, ptr %v.target.21
-  call void @tomato_release(ptr %rel.3084)
-  %rel.3085 = load ptr, ptr %for.list.779
-  call void @tomato_release_flat(ptr %rel.3085)
-  %rel.3086 = load ptr, ptr %v.pv.22
-  call void @tomato_release(ptr %rel.3086)
-  %rel.3087 = load ptr, ptr %for.list.956
-  call void @tomato_release_flat(ptr %rel.3087)
-  %rel.3088 = load ptr, ptr %v.iv.23
-  call void @tomato_release(ptr %rel.3088)
-  %rel.3089 = load ptr, ptr %for.list.1080
-  call void @tomato_release_flat(ptr %rel.3089)
-  %rel.3090 = load ptr, ptr %for.list.1113
-  call void @tomato_release_flat(ptr %rel.3090)
-  %rel.3091 = load ptr, ptr %for.list.1214
-  call void @tomato_release_flat(ptr %rel.3091)
-  %rel.3092 = load ptr, ptr %v.m.24
-  call void @tomato_release(ptr %rel.3092)
-  %rel.3093 = load ptr, ptr %v.funcs.25
-  call void @tomato_release(ptr %rel.3093)
-  %rel.3094 = load ptr, ptr %v.entry.26
-  call void @tomato_release_flat(ptr %rel.3094)
-  %rel.3095 = load ptr, ptr %for.list.1257
-  call void @tomato_release_flat(ptr %rel.3095)
-  %rel.3096 = load ptr, ptr %v.info.27
-  call void @tomato_release(ptr %rel.3096)
-  %rel.3097 = load ptr, ptr %for.list.1388
-  call void @tomato_release_flat(ptr %rel.3097)
-  %rel.3098 = load ptr, ptr %v.cv.28
-  call void @tomato_release(ptr %rel.3098)
-  %rel.3099 = load ptr, ptr %v.decl.29
-  call void @tomato_release(ptr %rel.3099)
-  %rel.3100 = load ptr, ptr %for.list.1792
-  call void @tomato_release_flat(ptr %rel.3100)
-  %rel.3101 = load ptr, ptr %v.pt.30
-  call void @tomato_release_flat(ptr %rel.3101)
-  %rel.3102 = load ptr, ptr %for.list.1908
-  call void @tomato_release_flat(ptr %rel.3102)
-  %rel.3103 = load ptr, ptr %v.copy.31
-  call void @tomato_release_flat(ptr %rel.3103)
-  %rel.3104 = load ptr, ptr %v.parts.32
-  call void @tomato_release(ptr %rel.3104)
-  %rel.3105 = load ptr, ptr %for.list.1986
-  call void @tomato_release_flat(ptr %rel.3105)
-  %rel.3106 = load ptr, ptr %v.bodies.33
-  call void @tomato_release(ptr %rel.3106)
-  %rel.3107 = load ptr, ptr %v.f.35
-  call void @tomato_release(ptr %rel.3107)
-  %rel.3108 = load ptr, ptr %v.extra.37
-  call void @tomato_release(ptr %rel.3108)
-  %rel.3109 = load ptr, ptr %for.list.2465
-  call void @tomato_release_flat(ptr %rel.3109)
-  %rel.3110 = load ptr, ptr %for.list.2500
-  call void @tomato_release_flat(ptr %rel.3110)
-  %rel.3111 = load ptr, ptr %v.fr.38
-  call void @tomato_release(ptr %rel.3111)
-  %rel.3112 = load ptr, ptr %v.order.39
-  call void @tomato_release(ptr %rel.3112)
-  %rel.3113 = load ptr, ptr %v.funcs_of.40
-  call void @tomato_release(ptr %rel.3113)
-  %rel.3114 = load ptr, ptr %for.list.2571
-  call void @tomato_release_flat(ptr %rel.3114)
-  %rel.3115 = load ptr, ptr %v.line.41
-  call void @tomato_release_flat(ptr %rel.3115)
-  %rel.3116 = load ptr, ptr %v.pair.42
-  call void @tomato_release(ptr %rel.3116)
-  %rel.3117 = load ptr, ptr %v.wrapper.43
-  call void @tomato_release_flat(ptr %rel.3117)
-  %rel.3118 = load ptr, ptr %v.usages.44
-  call void @tomato_release(ptr %rel.3118)
-  %rel.3119 = load ptr, ptr %for.list.2703
-  call void @tomato_release_flat(ptr %rel.3119)
-  %rel.3120 = load ptr, ptr %v.n.45
-  call void @tomato_release_flat(ptr %rel.3120)
-  %rel.3121 = load ptr, ptr %v.out.46
-  call void @tomato_release(ptr %rel.3121)
-  %rel.3122 = load ptr, ptr %v.s.48
-  call void @tomato_release_flat(ptr %rel.3122)
-  %rel.3123 = load ptr, ptr %v.d.49
-  call void @tomato_release_flat(ptr %rel.3123)
-  %free.3124 = load i64, ptr %v.k.34
-  call void @tomato_int_free(i64 %free.3124)
-  %free.3125 = load i64, ptr %v.done.36
-  call void @tomato_int_free(i64 %free.3125)
-  %free.3126 = load i64, ptr %v.j.47
-  call void @tomato_int_free(i64 %free.3126)
-  %ret.3127 = load ptr, ptr %retval
-  ret ptr %ret.3127
+  %rel.3153 = load ptr, ptr %v.src.2
+  call void @tomato_release_flat(ptr %rel.3153)
+  %rel.3154 = load ptr, ptr %v.entry_name.5
+  call void @tomato_release_flat(ptr %rel.3154)
+  %rel.3155 = load ptr, ptr %v.items.7
+  call void @tomato_release(ptr %rel.3155)
+  %rel.3156 = load ptr, ptr %for.list.84
+  call void @tomato_release_flat(ptr %rel.3156)
+  %rel.3157 = load ptr, ptr %v.part.8
+  call void @tomato_release_flat(ptr %rel.3157)
+  %rel.3158 = load ptr, ptr %v.where.9
+  call void @tomato_release_flat(ptr %rel.3158)
+  %rel.3159 = load ptr, ptr %v.base_text.10
+  call void @tomato_release_flat(ptr %rel.3159)
+  %rel.3160 = load ptr, ptr %comp.148
+  call void @tomato_release_flat(ptr %rel.3160)
+  %rel.3161 = load ptr, ptr %for.list.174
+  call void @tomato_release_flat(ptr %rel.3161)
+  %rel.3162 = load ptr, ptr %v.b.11
+  call void @tomato_release(ptr %rel.3162)
+  %rel.3163 = load ptr, ptr %v.imports.12
+  call void @tomato_release(ptr %rel.3163)
+  %rel.3164 = load ptr, ptr %v.loaded.13
+  call void @tomato_release(ptr %rel.3164)
+  %rel.3165 = load ptr, ptr %v.user.14
+  call void @tomato_release(ptr %rel.3165)
+  %rel.3166 = load ptr, ptr %for.list.243
+  call void @tomato_release_flat(ptr %rel.3166)
+  %rel.3167 = load ptr, ptr %v.top.15
+  call void @tomato_release(ptr %rel.3167)
+  %rel.3168 = load ptr, ptr %v.plain.16
+  call void @tomato_release(ptr %rel.3168)
+  %rel.3169 = load ptr, ptr %for.list.347
+  call void @tomato_release_flat(ptr %rel.3169)
+  %rel.3170 = load ptr, ptr %v.gk.17
+  call void @tomato_release_flat(ptr %rel.3170)
+  %rel.3171 = load ptr, ptr %for.list.495
+  call void @tomato_release_flat(ptr %rel.3171)
+  %rel.3172 = load ptr, ptr %v.item.18
+  call void @tomato_release(ptr %rel.3172)
+  %rel.3173 = load ptr, ptr %v.ifc.19
+  call void @tomato_release(ptr %rel.3173)
+  %rel.3174 = load ptr, ptr %v.c.20
+  call void @tomato_release(ptr %rel.3174)
+  %rel.3175 = load ptr, ptr %for.list.681
+  call void @tomato_release_flat(ptr %rel.3175)
+  %rel.3176 = load ptr, ptr %v.target.21
+  call void @tomato_release(ptr %rel.3176)
+  %rel.3177 = load ptr, ptr %for.list.779
+  call void @tomato_release_flat(ptr %rel.3177)
+  %rel.3178 = load ptr, ptr %v.pv.22
+  call void @tomato_release(ptr %rel.3178)
+  %rel.3179 = load ptr, ptr %for.list.956
+  call void @tomato_release_flat(ptr %rel.3179)
+  %rel.3180 = load ptr, ptr %v.iv.23
+  call void @tomato_release(ptr %rel.3180)
+  %rel.3181 = load ptr, ptr %for.list.1080
+  call void @tomato_release_flat(ptr %rel.3181)
+  %rel.3182 = load ptr, ptr %for.list.1113
+  call void @tomato_release_flat(ptr %rel.3182)
+  %rel.3183 = load ptr, ptr %for.list.1214
+  call void @tomato_release_flat(ptr %rel.3183)
+  %rel.3184 = load ptr, ptr %v.m.24
+  call void @tomato_release(ptr %rel.3184)
+  %rel.3185 = load ptr, ptr %v.funcs.25
+  call void @tomato_release(ptr %rel.3185)
+  %rel.3186 = load ptr, ptr %v.entry.26
+  call void @tomato_release_flat(ptr %rel.3186)
+  %rel.3187 = load ptr, ptr %for.list.1257
+  call void @tomato_release_flat(ptr %rel.3187)
+  %rel.3188 = load ptr, ptr %v.info.27
+  call void @tomato_release(ptr %rel.3188)
+  %rel.3189 = load ptr, ptr %for.list.1388
+  call void @tomato_release_flat(ptr %rel.3189)
+  %rel.3190 = load ptr, ptr %v.cv.28
+  call void @tomato_release(ptr %rel.3190)
+  %rel.3191 = load ptr, ptr %v.decl.29
+  call void @tomato_release(ptr %rel.3191)
+  %rel.3192 = load ptr, ptr %for.list.1792
+  call void @tomato_release_flat(ptr %rel.3192)
+  %rel.3193 = load ptr, ptr %v.pt.30
+  call void @tomato_release_flat(ptr %rel.3193)
+  %rel.3194 = load ptr, ptr %for.list.1908
+  call void @tomato_release_flat(ptr %rel.3194)
+  %rel.3195 = load ptr, ptr %v.copy.31
+  call void @tomato_release_flat(ptr %rel.3195)
+  %rel.3196 = load ptr, ptr %v.parts.32
+  call void @tomato_release(ptr %rel.3196)
+  %rel.3197 = load ptr, ptr %for.list.1986
+  call void @tomato_release_flat(ptr %rel.3197)
+  %rel.3198 = load ptr, ptr %v.bodies.33
+  call void @tomato_release(ptr %rel.3198)
+  %rel.3199 = load ptr, ptr %v.f.35
+  call void @tomato_release(ptr %rel.3199)
+  %rel.3200 = load ptr, ptr %v.extra.37
+  call void @tomato_release(ptr %rel.3200)
+  %rel.3201 = load ptr, ptr %for.list.2557
+  call void @tomato_release_flat(ptr %rel.3201)
+  %rel.3202 = load ptr, ptr %for.list.2592
+  call void @tomato_release_flat(ptr %rel.3202)
+  %rel.3203 = load ptr, ptr %v.fr.38
+  call void @tomato_release(ptr %rel.3203)
+  %rel.3204 = load ptr, ptr %v.order.39
+  call void @tomato_release(ptr %rel.3204)
+  %rel.3205 = load ptr, ptr %v.funcs_of.40
+  call void @tomato_release(ptr %rel.3205)
+  %rel.3206 = load ptr, ptr %for.list.2663
+  call void @tomato_release_flat(ptr %rel.3206)
+  %rel.3207 = load ptr, ptr %v.line.41
+  call void @tomato_release_flat(ptr %rel.3207)
+  %rel.3208 = load ptr, ptr %v.pair.42
+  call void @tomato_release(ptr %rel.3208)
+  %rel.3209 = load ptr, ptr %v.wrapper.43
+  call void @tomato_release_flat(ptr %rel.3209)
+  %rel.3210 = load ptr, ptr %v.usages.44
+  call void @tomato_release(ptr %rel.3210)
+  %rel.3211 = load ptr, ptr %for.list.2795
+  call void @tomato_release_flat(ptr %rel.3211)
+  %rel.3212 = load ptr, ptr %v.n.45
+  call void @tomato_release_flat(ptr %rel.3212)
+  %rel.3213 = load ptr, ptr %v.out.46
+  call void @tomato_release(ptr %rel.3213)
+  %rel.3214 = load ptr, ptr %v.s.48
+  call void @tomato_release_flat(ptr %rel.3214)
+  %rel.3215 = load ptr, ptr %v.d.49
+  call void @tomato_release_flat(ptr %rel.3215)
+  %free.3216 = load i64, ptr %v.k.34
+  call void @tomato_int_free(i64 %free.3216)
+  %free.3217 = load i64, ptr %v.done.36
+  call void @tomato_int_free(i64 %free.3217)
+  %free.3218 = load i64, ptr %v.j.47
+  call void @tomato_int_free(i64 %free.3218)
+  %ret.3219 = load ptr, ptr %retval
+  ret ptr %ret.3219
 }
 
 define ptr @tomato.compiler.error_label(ptr %arg.mod, ptr %arg.message) {
@@ -554061,7 +554224,7 @@ entry:
   %has.5 = icmp ne ptr %ex.4, null
   br i1 %has.5, label %raised.6, label %fine.7
 raised.6:
-  call void @tomato_trace(ptr @.str.4432.c, i32 15881)
+  call void @tomato_trace(ptr @.str.4432.c, i32 15884)
   br label %epilogue
 fine.7:
   %old.8 = load i64, ptr %v.kind.3
@@ -554087,7 +554250,7 @@ endif.9:
   %has.21 = icmp ne ptr null, null
   br i1 %has.21, label %raised.22, label %fine.23
 raised.22:
-  call void @tomato_trace(ptr @.str.4432.c, i32 15884)
+  call void @tomato_trace(ptr @.str.4432.c, i32 15887)
   call void @tomato_release_flat(ptr @.str.4433)
   br label %epilogue
 fine.23:
@@ -554174,7 +554337,7 @@ then.11:
   %has.17 = icmp ne ptr %ex.16, null
   br i1 %has.17, label %raised.18, label %fine.19
 raised.18:
-  call void @tomato_trace(ptr @.str.4434.c, i32 15889)
+  call void @tomato_trace(ptr @.str.4434.c, i32 15892)
   br label %epilogue
 fine.19:
   %old.20 = load ptr, ptr %v.where.8
@@ -554201,10 +554364,10 @@ stop.32:
   %err.35 = call ptr @tomato.new.76(ptr %keytext.34, ptr @.str.1055)
   call void @tomato_release(ptr %keytext.34)
   store ptr %err.35, ptr @tomato_exc
-  store i32 15890, ptr @tomato_exc_line
+  store i32 15893, ptr @tomato_exc_line
   store i32 1, ptr @tomato_exc_rt
   call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4434.c, i32 15890)
+  call void @tomato_trace(ptr @.str.4434.c, i32 15893)
   store i32 1, ptr @tomato_exc_seen
   br label %epilogue
 ok.33:
@@ -554220,7 +554383,7 @@ ok.33:
   %has.42 = icmp ne ptr %ex.41, null
   br i1 %has.42, label %raised.43, label %fine.44
 raised.43:
-  call void @tomato_trace(ptr @.str.4434.c, i32 15890)
+  call void @tomato_trace(ptr @.str.4434.c, i32 15893)
   call void @tomato_release_flat(ptr %val.36)
   br label %epilogue
 fine.44:
@@ -554231,7 +554394,7 @@ fine.44:
   %has.49 = icmp ne ptr %ex.48, null
   br i1 %has.49, label %raised.50, label %fine.51
 raised.50:
-  call void @tomato_trace(ptr @.str.4434.c, i32 15890)
+  call void @tomato_trace(ptr @.str.4434.c, i32 15893)
   call void @tomato_release_flat(ptr %val.36)
   call void @tomato_release_flat(ptr %call.40)
   br label %epilogue
@@ -554251,7 +554414,7 @@ endif.1:
   %has.57 = icmp ne ptr %ex.56, null
   br i1 %has.57, label %raised.58, label %fine.59
 raised.58:
-  call void @tomato_trace(ptr @.str.4434.c, i32 15891)
+  call void @tomato_trace(ptr @.str.4434.c, i32 15894)
   call void @tomato_release_flat(ptr @.str.0)
   call void @tomato_release_flat(ptr @.str.0)
   br label %epilogue
@@ -554261,7 +554424,7 @@ fine.59:
   %has.62 = icmp ne ptr %ex.61, null
   br i1 %has.62, label %raised.63, label %fine.64
 raised.63:
-  call void @tomato_trace(ptr @.str.4434.c, i32 15891)
+  call void @tomato_trace(ptr @.str.4434.c, i32 15894)
   call void @tomato_release_flat(ptr @.str.0)
   call void @tomato_release_flat(ptr @.str.0)
   call void @tomato_release_flat(ptr %call.55)
@@ -554374,7 +554537,7 @@ entry:
   %has.3 = icmp ne ptr null, null
   br i1 %has.3, label %raised.4, label %fine.5
 raised.4:
-  call void @tomato_trace(ptr @.str.4435.c, i32 15895)
+  call void @tomato_trace(ptr @.str.4435.c, i32 15898)
   br label %epilogue
 fine.5:
   %old.6 = load ptr, ptr %v.mod.11
@@ -554412,7 +554575,7 @@ forbody.17:
   %has.28 = icmp ne ptr null, null
   br i1 %has.28, label %raised.29, label %fine.30
 raised.29:
-  call void @tomato_trace(ptr @.str.4435.c, i32 15899)
+  call void @tomato_trace(ptr @.str.4435.c, i32 15902)
   br label %epilogue
 fine.30:
   %old.31 = load ptr, ptr %v.mod.11
@@ -554474,10 +554637,10 @@ stop.67:
   %err.70 = call ptr @tomato.new.8(ptr %ixtext.69, ptr @.str.18)
   call void @tomato_release(ptr %ixtext.69)
   store ptr %err.70, ptr @tomato_exc
-  store i32 15905, ptr @tomato_exc_line
+  store i32 15908, ptr @tomato_exc_line
   store i32 1, ptr @tomato_exc_rt
   call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4435.c, i32 15905)
+  call void @tomato_trace(ptr @.str.4435.c, i32 15908)
   store i32 1, ptr @tomato_exc_seen
   br label %epilogue
 ok.68:
@@ -554499,10 +554662,10 @@ stop.79:
   call void @tomato_release_flat(ptr @.str.54)
   %err.81 = call ptr @tomato.new.4(ptr @.str.74, ptr @.str.49)
   store ptr %err.81, ptr @tomato_exc
-  store i32 15906, ptr @tomato_exc_line
+  store i32 15909, ptr @tomato_exc_line
   store i32 1, ptr @tomato_exc_rt
   call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4435.c, i32 15906)
+  call void @tomato_trace(ptr @.str.4435.c, i32 15909)
   store i32 1, ptr @tomato_exc_seen
   br label %epilogue
 ok.80:
@@ -554528,10 +554691,10 @@ stop.92:
   %err.95 = call ptr @tomato.new.8(ptr %ixtext.94, ptr @.str.18)
   call void @tomato_release(ptr %ixtext.94)
   store ptr %err.95, ptr @tomato_exc
-  store i32 15907, ptr @tomato_exc_line
+  store i32 15910, ptr @tomato_exc_line
   store i32 1, ptr @tomato_exc_rt
   call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4435.c, i32 15907)
+  call void @tomato_trace(ptr @.str.4435.c, i32 15910)
   store i32 1, ptr @tomato_exc_seen
   br label %epilogue
 ok.93:
@@ -554553,10 +554716,10 @@ stop.105:
   %err.108 = call ptr @tomato.new.8(ptr %ixtext.107, ptr @.str.18)
   call void @tomato_release(ptr %ixtext.107)
   store ptr %err.108, ptr @tomato_exc
-  store i32 15907, ptr @tomato_exc_line
+  store i32 15910, ptr @tomato_exc_line
   store i32 1, ptr @tomato_exc_rt
   call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4435.c, i32 15907)
+  call void @tomato_trace(ptr @.str.4435.c, i32 15910)
   store i32 1, ptr @tomato_exc_seen
   br label %epilogue
 ok.106:
@@ -554588,10 +554751,10 @@ stop.124:
   %err.127 = call ptr @tomato.new.8(ptr %ixtext.126, ptr @.str.18)
   call void @tomato_release(ptr %ixtext.126)
   store ptr %err.127, ptr @tomato_exc
-  store i32 15908, ptr @tomato_exc_line
+  store i32 15911, ptr @tomato_exc_line
   store i32 1, ptr @tomato_exc_rt
   call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4435.c, i32 15908)
+  call void @tomato_trace(ptr @.str.4435.c, i32 15911)
   store i32 1, ptr @tomato_exc_seen
   br label %epilogue
 ok.125:
@@ -554613,10 +554776,10 @@ stop.137:
   %err.140 = call ptr @tomato.new.8(ptr %ixtext.139, ptr @.str.18)
   call void @tomato_release(ptr %ixtext.139)
   store ptr %err.140, ptr @tomato_exc
-  store i32 15908, ptr @tomato_exc_line
+  store i32 15911, ptr @tomato_exc_line
   store i32 1, ptr @tomato_exc_rt
   call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4435.c, i32 15908)
+  call void @tomato_trace(ptr @.str.4435.c, i32 15911)
   store i32 1, ptr @tomato_exc_seen
   br label %epilogue
 ok.138:
@@ -554650,7 +554813,7 @@ endeach.58:
   %has.163 = icmp ne ptr %ex.162, null
   br i1 %has.163, label %raised.164, label %fine.165
 raised.164:
-  call void @tomato_trace(ptr @.str.4435.c, i32 15910)
+  call void @tomato_trace(ptr @.str.4435.c, i32 15913)
   br label %catch.150
 fine.165:
   %old.166 = load ptr, ptr %v.result.12
@@ -554711,7 +554874,7 @@ match.183:
   %has.203 = icmp ne ptr %ex.202, null
   br i1 %has.203, label %raised.204, label %fine.205
 raised.204:
-  call void @tomato_trace(ptr @.str.4435.c, i32 15915)
+  call void @tomato_trace(ptr @.str.4435.c, i32 15918)
   call void @tomato_release_flat(ptr %f.189)
   call void @tomato_int_free(i64 %dup.193)
   call void @tomato_int_free(i64 %dup.197)
@@ -554727,15 +554890,15 @@ fine.205:
   %has.208 = icmp ne ptr null, null
   br i1 %has.208, label %raised.209, label %fine.210
 raised.209:
-  call void @tomato_trace(ptr @.str.4435.c, i32 15915)
+  call void @tomato_trace(ptr @.str.4435.c, i32 15918)
   call void @tomato_release_flat(ptr %call.201)
   br label %prop.151
 fine.210:
   call void @tomato_release_flat(ptr %call.201)
   store ptr %obj.206, ptr @tomato_exc
-  store i32 15915, ptr @tomato_exc_line
+  store i32 15918, ptr @tomato_exc_line
   call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4435.c, i32 15915)
+  call void @tomato_trace(ptr @.str.4435.c, i32 15918)
   store i32 0, ptr @tomato_exc_rt
   store i32 1, ptr @tomato_exc_seen
   br label %prop.151
@@ -554771,7 +554934,7 @@ match.213:
   %has.233 = icmp ne ptr %ex.232, null
   br i1 %has.233, label %raised.234, label %fine.235
 raised.234:
-  call void @tomato_trace(ptr @.str.4435.c, i32 15917)
+  call void @tomato_trace(ptr @.str.4435.c, i32 15920)
   call void @tomato_release_flat(ptr %f.219)
   call void @tomato_int_free(i64 %dup.223)
   call void @tomato_int_free(i64 %dup.227)
@@ -554787,15 +554950,15 @@ fine.235:
   %has.238 = icmp ne ptr null, null
   br i1 %has.238, label %raised.239, label %fine.240
 raised.239:
-  call void @tomato_trace(ptr @.str.4435.c, i32 15917)
+  call void @tomato_trace(ptr @.str.4435.c, i32 15920)
   call void @tomato_release_flat(ptr %call.231)
   br label %prop.151
 fine.240:
   call void @tomato_release_flat(ptr %call.231)
   store ptr %obj.236, ptr @tomato_exc
-  store i32 15917, ptr @tomato_exc_line
+  store i32 15920, ptr @tomato_exc_line
   call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4435.c, i32 15917)
+  call void @tomato_trace(ptr @.str.4435.c, i32 15920)
   store i32 0, ptr @tomato_exc_rt
   store i32 1, ptr @tomato_exc_seen
   br label %prop.151
@@ -554838,7 +555001,7 @@ match.243:
   %has.270 = icmp ne ptr %ex.269, null
   br i1 %has.270, label %raised.271, label %fine.272
 raised.271:
-  call void @tomato_trace(ptr @.str.4435.c, i32 15919)
+  call void @tomato_trace(ptr @.str.4435.c, i32 15922)
   call void @tomato_release_flat(ptr %f.249)
   call void @tomato_int_free(i64 %dup.253)
   call void @tomato_int_free(i64 %dup.257)
@@ -554856,15 +555019,15 @@ fine.272:
   %has.275 = icmp ne ptr null, null
   br i1 %has.275, label %raised.276, label %fine.277
 raised.276:
-  call void @tomato_trace(ptr @.str.4435.c, i32 15919)
+  call void @tomato_trace(ptr @.str.4435.c, i32 15922)
   call void @tomato_release_flat(ptr %call.268)
   br label %prop.151
 fine.277:
   call void @tomato_release_flat(ptr %call.268)
   store ptr %obj.273, ptr @tomato_exc
-  store i32 15919, ptr @tomato_exc_line
+  store i32 15922, ptr @tomato_exc_line
   call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4435.c, i32 15919)
+  call void @tomato_trace(ptr @.str.4435.c, i32 15922)
   store i32 0, ptr @tomato_exc_rt
   store i32 1, ptr @tomato_exc_seen
   br label %prop.151
@@ -554903,10 +555066,10 @@ stop.296:
   %err.299 = call ptr @tomato.new.8(ptr %ixtext.298, ptr @.str.18)
   call void @tomato_release(ptr %ixtext.298)
   store ptr %err.299, ptr @tomato_exc
-  store i32 15920, ptr @tomato_exc_line
+  store i32 15923, ptr @tomato_exc_line
   store i32 1, ptr @tomato_exc_rt
   call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4435.c, i32 15920)
+  call void @tomato_trace(ptr @.str.4435.c, i32 15923)
   store i32 1, ptr @tomato_exc_seen
   br label %epilogue
 ok.297:
@@ -554928,10 +555091,10 @@ stop.308:
   call void @tomato_release_flat(ptr @.str.52)
   %err.310 = call ptr @tomato.new.4(ptr @.str.74, ptr @.str.49)
   store ptr %err.310, ptr @tomato_exc
-  store i32 15921, ptr @tomato_exc_line
+  store i32 15924, ptr @tomato_exc_line
   store i32 1, ptr @tomato_exc_rt
   call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4435.c, i32 15921)
+  call void @tomato_trace(ptr @.str.4435.c, i32 15924)
   store i32 1, ptr @tomato_exc_seen
   br label %epilogue
 ok.309:
@@ -555006,15 +555169,15 @@ endfor.19:
   %has.346 = icmp ne ptr null, null
   br i1 %has.346, label %raised.347, label %fine.348
 raised.347:
-  call void @tomato_trace(ptr @.str.4435.c, i32 15924)
+  call void @tomato_trace(ptr @.str.4435.c, i32 15927)
   call void @tomato_release_flat(ptr @.str.4437)
   br label %epilogue
 fine.348:
   call void @tomato_release_flat(ptr @.str.4437)
   store ptr %obj.344, ptr @tomato_exc
-  store i32 15924, ptr @tomato_exc_line
+  store i32 15927, ptr @tomato_exc_line
   call void @tomato_trace_clear()
-  call void @tomato_trace(ptr @.str.4435.c, i32 15924)
+  call void @tomato_trace(ptr @.str.4435.c, i32 15927)
   store i32 0, ptr @tomato_exc_rt
   store i32 1, ptr @tomato_exc_seen
   br label %epilogue

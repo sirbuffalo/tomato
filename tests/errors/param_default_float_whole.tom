@@ -1,0 +1,6 @@
+def scale(x: float = 3):
+    print(x)
+
+@main
+def main():
+    scale()

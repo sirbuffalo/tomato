@@ -15819,7 +15819,10 @@ def compile_with(mod: Mod, src: str, dir: str, std: str, entry_name: str, mode: 
     # the output is collected in a list and joined once: appending to one string that grows to megabytes copies it every time
     bodies: list[str] = []
     for k, f in enumerate(funcs):
-        check_param_defaults(mod, mod.infos[k])
+        if not (f.fields[6].tag == 's' and (f.fields[6].text == 'entry:' + entry_name or (mod.all_entries and f.fields[6].text.startswith('entry:')))):
+            # (the entry that runs (every entry, when all are built) has its own rules for defaults, applied where its inputs are read from the command line: a float input
+            # can have `3`, a text input needs a text; D154a)
+            check_param_defaults(mod, mod.infos[k])
         if not mod.infos[k].is_gen:          # a generator is compiled where a for loop uses it
             if mod.infos[k].is_async:
                 bodies.append(f'{compile_async_function(f, mod, mod.infos[k])}\n')
