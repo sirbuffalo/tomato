@@ -309,3 +309,28 @@ export def sha256_tool(path: str) -> str:
         tool = ['shasum', '-a', '256']
     r = sys.run(tool + [path], True, None, None, '', True)
     return r.stdout.strip().partition(' ')[0]
+
+# Runs a program with its standard input a pipe, fed in steps, and its standard output and error both written to the file `out`; gives the
+# status. A step is (until, text): wait until the file `out` holds `until` (not at all when it is ''; up to 10 s), then write the text. The
+# input ends after the last step. This is the shell's `(printf 'par'; while ! grep -q 'timed out' out; do sleep 0.05; done; printf 'tial\n') | prog > out 2>&1`.
+export async def run_fed(args: list[str], out: str, cwd: str | None, steps: list[tuple[str, str]], cpu: list[int] | None = None) -> int:
+    p = sys.spawn(args, False, cwd, None, True, None, out, None, True)       # allow: unstable
+    try:
+        for step in steps:
+            i = 0
+            while step[0] != '' and i < 200 and step[0] not in read_text_lossy(out):
+                await sleep(0.05)
+                i += 1
+            await p.write(step[1])
+    catch IOError:
+        pass
+    p.close_stdin()
+    status = await p.wait()
+    if cpu is not None:
+        cpu[0] += int(p.cpu * 1000.0)           # allow: unstable
+    p.close()
+    return status
+
+# Is a process with this id running?
+export def is_running(pid: int) -> bool:
+    return _alive(pid)

@@ -103,6 +103,8 @@ export class Run:
     rows: list[Row] = []
     spy_lock: asyncio.Lock = asyncio.Lock()   # the clang stand-in (dev/clangspy.tom) is built once, by the first test that needs it
     spy_path: str = ''
+    tool_locks: dict[str, asyncio.Lock] = {}  # dev/NAME.tom built once for the whole run (tool_bin): a lock for each
+    tool_paths: dict[str, str] = {}
     stopping: bool = False    # an interrupt came: nothing more is printed while the runner stops its children and cleans up
     legacy: bool = False      # --legacy: run every test through tests/run.sh (to compare a port with the function it replaced)
     only: list[str] = []      # --only: run just the tests whose function (t_NAME) holds one of these words (for working on a test)
@@ -121,6 +123,8 @@ export class Run:
         self.slots = asyncio.Semaphore(jobs)
         self.asan = {}
         self.spy_lock = asyncio.Lock()
+        self.tool_locks = {}
+        self.tool_paths = {}
         self.rows = []
         self.only = []
 
@@ -370,3 +374,75 @@ export async def clangspy(r: Run, t: Test) -> str:
     finally:
         r.spy_lock.release()
     return r.spy_path
+
+
+# waits (up to 10 minutes) for the install; a job whose install never reported fails instead of waiting for ever
+export async def need_install(r: Run, t: Test) -> bool:
+    i = 0
+    while not ospath.exists(r.shared + '/install.rc'):
+        await sleep(0.05)
+        i += 1
+        if i > 12000:
+            t.bad('tomato install did not finish')
+            return False
+    return True
+
+# the environment of the installed `tomato`, with its own folder first on the PATH
+export def tomato_env(r: Run, extra: dict[str, str] | None = None) -> dict[str, str]:
+    env: dict[str, str] = {}
+    env['TOMATO_HOME'] = r.shared + '/home'
+    env['TOMATO_BIN'] = r.shared + '/home/bin'
+    path = os.getenv('PATH')
+    base = ''
+    if path is not None:
+        base = path
+    env['PATH'] = r.shared + '/home/bin:' + base
+    if extra is not None:
+        for k, v in extra.items():
+            env[k] = v
+    return env
+
+# dev/NAME.tom built once for the whole run (the first test that needs it builds it, the others wait), so each test starts a program
+# instead of compiling it: its path, or '' when it did not build (the last lines of its log are in tool_log)
+export async def tool_bin(r: Run, t: Test, name: str) -> str:
+    if name not in r.tool_locks:
+        r.tool_locks[name] = asyncio.Lock()
+        r.tool_paths[name] = 'unbuilt'
+    lock = r.tool_locks[name]
+    await lock.acquire()
+    try:
+        if r.tool_paths[name] == 'unbuilt':
+            r.tool_paths[name] = ''
+            if await need_install(r, t):
+                folder = r.shared + '/tools'
+                host.make_dir(folder)
+                rc = await host.redirect([r.shared + '/home/bin/tomato', 'build', 'dev/' + name + '.tom', '-o', folder + '/' + name + '.tmp', '--entry', 'main'], folder + '/' + name + '.log', r.root, tomato_env(r), r.cpu_of(t))
+                if rc == 0:
+                    os.rename(folder + '/' + name + '.tmp', folder + '/' + name)
+                    r.tool_paths[name] = folder + '/' + name
+    finally:
+        lock.release()
+    return r.tool_paths[name]
+
+# the last n lines of the log of a tool that did not build (tail -n)
+export def tool_log(r: Run, name: str, n: int) -> str:
+    lines = host.read_text_lossy(r.shared + '/tools/' + name + '.log').rstrip('\n').split('\n')
+    return '\n'.join(lines[len(lines) - n:]) if len(lines) > n else '\n'.join(lines)
+
+# The test server of tests/http_server.c, for this job: started, and the port it printed (the server prints it once it is listening; up to
+# 30 s on a busy machine). None when it does not build.
+export async def start_httpd(r: Run, t: Test) -> tuple[sys.Process, str] | None:
+    c = await host.run(['clang', '-O1', '-w', '-o', t.work + '/httpd', 'tests/http_server.c'], r.root, None, r.cpu_of(t))
+    if c.status != 0:
+        return None
+    p = sys.spawn([t.work + '/httpd'], False, r.root, None, False, '/dev/null', t.work + '/httpd.port')    # allow: unstable
+    i = 0
+    while i < 600 and (not ospath.exists(t.work + '/httpd.port') or ospath.getsize(t.work + '/httpd.port') == 0):
+        await sleep(0.05)
+        i += 1
+    return (p, host.read_text_lossy(t.work + '/httpd.port').rstrip('\n'))
+
+export async def stop_httpd(p: sys.Process):
+    p.kill(15)
+    _rc = await p.wait()
+    p.close()

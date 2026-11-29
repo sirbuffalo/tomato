@@ -1,0 +1,245 @@
+# The ported tests of `tomato repl` with piped input (t_cli_repl_1, t_cli_repl_2, t_cli_repl_host, t_cli_repl_redef and t_cli_repl_polish of
+# tests/run.sh): a session is fed lines on its standard input, and what it prints is compared with what the shell tests expected.
+# `run` does the test named by t.func and says whether it was one of these.
+import os
+import ospath
+import host
+from suite import Test, Run, holds_in_order
+from tests_cli import tom, cli_setup, head
+
+export def names() -> list[str]:
+    return ['t_cli_repl_1', 't_cli_repl_2', 't_cli_repl_host', 't_cli_repl_redef', 't_cli_repl_polish']
+
+export async def run(r: Run, t: Test, rt_o: str) -> bool:
+    part = '1'
+    if len(t.args) > 0:
+        part = t.args[0]
+    if t.func == 't_cli_repl_1':
+        if await cli_setup(r, t):
+            await repl_1(r, t, part)
+    elif t.func == 't_cli_repl_2':
+        if await cli_setup(r, t):
+            await repl_2(r, t, part)
+    elif t.func == 't_cli_repl_host':
+        if await cli_setup(r, t):
+            await repl_host(r, t)
+    elif t.func == 't_cli_repl_redef':
+        if await cli_setup(r, t):
+            await repl_redef(r, t)
+    elif t.func == 't_cli_repl_polish':
+        if await cli_setup(r, t):
+            await repl_polish(r, t)
+    else:
+        return False
+    return True
+
+# what a session prints for the text typed into it (both streams as one when `merged`: `2>&1`, else standard error stays in the test's output)
+async def repl(r: Run, t: Test, typed: str, merged: bool = True, flags: list[str] = [], env: dict[str, str] | None = None) -> str:
+    t.counter += 1
+    given = t.work + '/typed.' + str(t.counter)
+    os.write_text(given, typed)
+    res = await tom(r, t, ['repl'] + flags, env, given, '', merged)
+    return res.text.rstrip('\n')
+
+# the same, with standard error thrown away (`2>/dev/null`)
+async def repl_quiet(r: Run, t: Test, typed: str) -> str:
+    t.counter += 1
+    given = t.work + '/typed.' + str(t.counter)
+    os.write_text(given, typed)
+    res = await tom(r, t, ['repl'], None, given, '', False, True)
+    return res.text.rstrip('\n')
+
+def joined(lines: list[str]) -> str:
+    return '\n'.join(lines)
+
+# the lines of a text that start with one of the words (grep -E '^(a|b)')
+def starting(text: str, starts: list[str]) -> str:
+    out: list[str] = []
+    for line in text.split('\n'):
+        for s in starts:
+            if line.startswith(s):
+                out.append(line)
+                break
+    return '\n'.join(out)
+
+async def repl_1(r: Run, t: Test, part: str):
+    w = t.work
+    if part == '1':
+        res = await tom(r, t, ['run', 'echo.tom', 'main', '*', ''], None, '', w, False)
+        t.check('glob and empty inputs survive', '[*][]', res.text)
+        res = await tom(r, t, ['run', w + '/echo.tom', '--', 'main', '-o', '--entry'], None, '', '', False)
+        t.check('-- passes flag-like inputs', '[-o][--entry]', res.text)
+        # (a checkout: compiler/ and VERSION beside std/, with the program at its root, as the bootstrap command of compiler/bootstrap/README.md makes it)
+        host.make_dir(w + '/co/compiler')
+        os.copy(r.shared + '/c1/tomato', w + '/co/tomato')       # allow: unstable
+        os.copy('VERSION', w + '/co/VERSION')                    # allow: unstable
+        os.copytree('std', w + '/co/std')                        # allow: unstable
+        res = await tom(r, t, ['update'], None, '', '', True, False, w + '/co/tomato')
+        if 'is not one (run ./tomato install in a checkout)' in res.text:
+            t.ok('update refuses to run from a checkout (it would replace its native/ folder)')
+        else:
+            t.bad('update refuses to run from a checkout (it would replace its native/ folder)', res.text.rstrip('\n'))
+        # an option at the end without its value is a usage error (it once took a word moved to the end as its value: `build f x -o` wrote x)
+        a = await tom(r, t, ['run', 'echo.tom', '--color'], None, '', w)
+        b = await tom(r, t, ['build', 'echo.tom', '-o'], None, '', w)
+        c = await tom(r, t, ['test', '--filter'], None, '', w)
+        made = 'made' if ospath.exists(w + '/x') else 'none'
+        t.check('an option at the end without its value is a usage error', '2 2 2 none', f'{a.status} {b.status} {c.status} {made}')
+        t.check('repl: variables, functions, new output only', '7\n9\nhi', await repl(r, t, 'x = 3\nx + 4\ndef sq(n: int) -> int:\n    return n * n\n\nsq(x)\nprint("hi")\n:quit\n', False))
+    elif part == '2':
+        t.check('repl: std imports resolve (itertools, math)', 'True\nFalse', await repl(r, t, 'from math import is_prime\nfrom itertools import progress_bar\nis_prime(97)\nis_prime(91)\n:quit\n'))
+        t.check('repl: an import of a missing name says so, with a suggestion and the names there are', joined(["error[E226]: module 'itertools' has no 'progres_bar'", ' --> repl:1:6', '  |', '1 | from itertools import progres_bar', '  |      ^^^^^^^^^', "  = help: did you mean 'progress_bar'?", "  = help: module 'itertools' exports: progress_bar, permutations, combinations, combinations_with_replacement, product, product_repeat, accumulate, chain, pairwise, batched, repeat"]), await repl(r, t, 'from itertools import progres_bar\n:quit\n'))
+        t.check('repl: an import of a missing module suggests one and lists the standard modules', joined(["error[E183]: cannot find the module 'itertoolz'", ' --> repl:1:8', '  |', '1 | import itertoolz', '  |        ^^^^^^^^^', "  = help: did you mean 'itertools'?", '  = help: looked for itertoolz.tom next to the program and in the standard library', '  = help: standard modules: ' + standard_modules()]), await repl(r, t, 'import itertoolz\n:quit\n'))
+        t.check('repl: an import alone is accepted, and a later line uses it', 'ok\n2', await repl(r, t, 'import datetime\nfrom itertools import progress_bar\nprint("ok")\nfrom math import isqrt\nisqrt(5)\n:quit\n'))
+        t.check('repl: a bare expression is echoed with the built-in print when the session defines print', '42\nmine 5\nhi', await repl(r, t, 'def print(x: int):\n    _core_print("mine", x)\n\n6 * 7\nprint(5)\n"hi"\n:quit\n'))
+        t.check('repl: :load runs a program that has its own @main', host.read_text_lossy('tests/expected/shapes.main.out'), await repl(r, t, ':load examples/shapes.tom\n:quit\n', False))
+        got = starting(await repl(r, t, 'def sq(n: int) -> int:\n    return n * n\n\nsq(3)\nprint(1 + "a")\nsq(2) + 1\n:quit\n'), ['9', '5', 'error['])
+        t.check('repl: a block, then a failing line, then a good one', "9\nerror[E190]: cannot use '+' with int and str\n5", got)
+    elif part == '3':
+        t.check('repl: a misspelled name says so, with the line and a suggestion', joined(["error[E227]: name 'tets' is not defined", ' --> repl:1:1', '  |', '1 | tets', '  | ^^^^', "  = help: did you mean 'test'?"]), await repl(r, t, 'def test(n: int) -> int:\n    return n\n\ntets\n:quit\n'))
+        t.check('repl: lists print like Python', '[2, 3, 5]\n[3, 4]', await repl(r, t, 'primes = [2, 3, 5]\nprimes\nlist(range(1, 6))[2:4]\n:quit\n'))
+        t.check('repl: print(range(100)) shows start, stop and step', 'range(0, 100, 1)\nrange(1, 100, 1)\nrange(0, 5, 1)', await repl(r, t, 'print(range(100))\nx = range(1, 100)\nx\nrange(5)\n:quit\n'))
+
+# the names of the standard modules, as the error lists them
+def standard_modules() -> str:
+    found: list[str] = []
+    for name in os.listdir('std'):
+        if name.endswith('.tom'):
+            found.append(name[:len(name) - 4])
+    found.append('bitarray')
+    found.append('bytearray')
+    found.sort()
+    return ', '.join(found)
+
+async def repl_2(r: Run, t: Test, part: str):
+    if part == '1':
+        t.check('repl: == is a comparison, = is an assignment', 'False\n3', await repl(r, t, 'x = 3\nx == 4\nx\n:quit\n', False))
+        if holds_in_order(await repl(r, t, ':help\n:quit\n'), [':reset', ':quit']):
+            t.ok('repl: :help lists every command')
+        else:
+            t.bad('repl: :help lists every command')
+        got = await repl(r, t, 'from nosuch_mod import a\n:quit\n')
+        tmp = os.getenv('TMPDIR')
+        base = '/tmp'
+        if tmp is not None and tmp != '':
+            base = tmp
+        if 'Could not open' in got or base + '/' in got or '/var/folders/' in got:
+            t.bad('repl: a missing module shows no temp path or tool noise', got)
+        elif 'nosuch_mod' in got:
+            t.ok('repl: a missing module shows no temp path or tool noise')
+        else:
+            t.bad('repl: a missing module shows no temp path or tool noise', got)
+    elif part == '2':
+        t.check('repl: += works', '8', await repl(r, t, 'x = 5\nx += 3\nx\n:quit\n', False))
+        t.check('repl: input asks once, then the answer is replayed', 'Name? Ann\nhi Ann\nAnn', await repl(r, t, "name = await input('Name? ')\nAnn\nprint('hi', name)\nprint(name)\n:quit\n", False))
+        t.check('repl: async functions and start work', '3\n6', await repl(r, t, 'async def f(x: int) -> int:\n    return x + 1\n\nprint(await f(2))\nt = start f(5)\nprint(await t)\n:quit\n', False))
+    elif part == '3':
+        env: dict[str, str] = {}
+        env['TOMATO_JSC'] = '/nonexistent'
+        t.check('repl: input works without the fast path too', 'Name? Ann\nhi Ann', await repl(r, t, "name = await input('Name? ')\nAnn\nprint('hi', name)\n:quit\n", False, [], env))
+        os.write_text(t.work + '/ann', 'Ann\n3\n')
+        res = await tom(r, t, ['run', 'tests/input/ask_and_status.tom'], None, t.work + '/ann')
+        t.check('tomato run reads standard input', 'Name? How many? hi Ann 6', head(res.text, 1))
+        t.check('repl: leave() leaves', 'a', await repl(r, t, "print('a')\nleave()\nprint('b')\n", False))
+
+# D138a: a repl session is a native program, so it has the real files, environment and processes on every system (on a Mac it was the WebAssembly build: E25, E505, None, E514)
+async def repl_host(r: Run, t: Test):
+    hd = t.work + '/replhost'
+    host.make_dir(hd)
+    home = os.getenv('HOME')
+    env: dict[str, str] = {}
+    env['HOME'] = home if home is not None and home != '' else '/nonexistent'
+    t.check('repl: a file is written and read, and the folder lists it', "hello\nTrue\n['x.txt']", await repl(r, t, "f = open('" + hd + "/x.txt', 'w')\nf.write('hello')\nf.close()\nimport os\nprint(os.read_text('" + hd + "/x.txt'))\nprint(os.getenv('HOME') is not None)\nprint(os.listdir('" + hd + "'))\n:quit\n", True, [], env))
+    env2: dict[str, str] = {}
+    env2['TOMATO_REPL_HOST_TEST'] = 'from-the-test'
+    t.check('repl: the environment is the real one', 'from-the-test True', await repl(r, t, "import os\nprint(os.getenv('TOMATO_REPL_HOST_TEST'), os.getpid() > 1)\n:quit\n", True, [], env2))
+    t.check('repl: sys.run starts a process', 'x 0', await repl(r, t, "import sys\nr = sys.run(['echo', 'x'])\nprint(r.stdout.strip(), r.status)\n:quit\n"))
+    t.check("repl: the platform is the real one, not the browser's", 'True', await repl(r, t, "import sys\nprint(sys.platform() != 'wasi')\n:quit\n"))
+    # without a usable compiler (a clang that fails) the repl falls back to the WebAssembly build through jsc, and says so once; jsc is macOS's, else
+    # a stand-in that runs node (native/jsc-on-node.js), so the fallback is covered where there is no Mac
+    fbjsc = '/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc'
+    host.make_dir(t.work + '/noclang')
+    if not ospath.isfile(fbjsc) and host.which('node') is not None:
+        fbjsc = t.work + '/noclang/jsc'
+        os.write_text(fbjsc, '#!/bin/sh\nexec node "' + r.root + '/native/jsc-on-node.js" "$@"\n')
+        os.chmod(fbjsc, 493)           # allow: unstable
+    if ospath.isfile(fbjsc):
+        os.write_text(t.work + '/noclang/clang', '#!/bin/sh\n[ "$1" = --version ] && { echo "clang version 0 (test)"; exit 0; }\nexit 1\n')
+        os.chmod(t.work + '/noclang/clang', 493)    # allow: unstable
+        path = os.getenv('PATH')
+        env3: dict[str, str] = {}
+        env3['PATH'] = t.work + '/noclang:' + (path if path is not None else '')
+        env3['TOMATO_CACHE_DIR'] = t.work + '/noclang/cache'
+        env3['TOMATO_JSC'] = fbjsc
+        got = await repl(r, t, "print(1 + 2)\nimport os\nprint(os.getenv('HOME'))\n:quit\n", True, [], env3)
+        if got.startswith('note: no C compiler could be used, so this session runs in the WebAssembly build'):
+            t.ok('repl: without a compiler it falls back to WebAssembly and says so')
+        else:
+            t.bad('repl: without a compiler it falls back to WebAssembly and says so', got)
+        if holds_in_order(got, ['3', 'None']):
+            t.ok('repl: the WebAssembly fallback runs the session')
+        else:
+            t.bad('repl: the WebAssembly fallback runs the session', got)
+    else:
+        ci = os.getenv('CI')
+        if ci is not None and ci != '':
+            t.bad('repl: the WebAssembly fallback', 'jsc (macOS) or node is required in CI')
+        else:
+            t.text += "skip: neither jsc nor node is available, so the repl's WebAssembly fallback was not tested\n"
+
+# a function, class or interface defined again replaces the earlier one (it was E120 "defined twice")
+async def repl_redef(r: Run, t: Test):
+    p1 = 'class P:\n    x: int\n    @init\n    def make(self, x: int):\n        self.x = x\n\n'
+    p2 = 'class P:\n    x: int\n    y: int\n    @init\n    def make(self, x: int, y: int):\n        self.x = x\n        self.y = y\n\n'
+    p3 = 'class P:\n    x: int\n    @init\n    def make(self, x: int):\n        self.x = x * 2\n    def get(self) -> int:\n        return self.x\n\n'
+    hint = 'hint: the earlier lines of the session run again with the new '
+    t.check('repl: a function defined again replaces the earlier one, and shows no output of its own', '1\n2\n3', await repl(r, t, 'def f() -> int:\n    return 1\n\nprint(f())\ndef f() -> int:\n    return 2\n\nprint(f())\nf() + 1\n:quit\n'))
+    t.check('repl: a class defined again: the object an earlier line made is built by the new class, and the old output is not shown again', '5\n10', await repl(r, t, p1 + 'p = P(5)\nprint(p.x)\n' + p3 + 'p.get()\n:quit\n'))
+    t.check('repl: a definition that calls a redefined function uses the new one', '4', await repl(r, t, 'def one() -> int:\n    return 1\n\ndef two() -> int:\n    return one()\n\ndef one() -> int:\n    return 4\n\ntwo()\n:quit\n'))
+    t.check('repl: a redefinition an earlier line does not fit is refused at that line, with a hint, and the old one stays', joined(["error[E128]: 'P' takes 2 arguments, but 1 given", ' --> session:1:5', '  |', '1 | p = P(5)', '  |     ^', hint + 'P, and one of them does not work with it; the earlier definition is kept', '5']), await repl(r, t, p1 + 'p = P(5)\n' + p2 + 'p.x\n:quit\n'))
+    t.check('repl: a refused redeclaration of a variable keeps the old variable and its value', joined(['error[E324]: the value has type str, but int is expected', ' --> repl:1:10', '  |', '1 | x: int = "a"', '  |          ^^^', '2', '@main', 'def tomato_repl_main():', '    x: int = 1', '    print(x + 1)']), await repl(r, t, 'x: int = 1\nx: int = "a"\nx + 1\n:program\n:quit\n'))
+    t.check('repl: a redeclared variable takes the place of the old one, so an earlier line that used it runs with the new value', joined(['1', '2', '@main', 'def tomato_repl_main():', '    x: int = 2', '    print(x)', '    print(x)']), await repl(r, t, 'x: int = 1\nprint(x)\nx: int = 2\nprint(x)\n:program\n:quit\n'))
+    t.check('repl: a variable redeclared with another type, with every earlier line fitting it', joined(['1', '2.5', '@main', 'def tomato_repl_main():', '    x: float = 2.5', '    print(x)', '    print(x)']), await repl(r, t, 'x: int = 1\nprint(x)\nx: float = 2.5\nx\n:program\n:quit\n'))
+    t.check('repl: a redeclaration an earlier line does not fit is refused at that line, with a hint, and the old variable and its value stay', joined(["error[E190]: cannot use '+' with str and int", ' --> session:2:7', '  |', '2 | y = x + 1', '  |       ^', hint + 'declaration of x, and one of them does not work with it; the earlier declaration is kept', '2']), await repl(r, t, 'x: int = 1\ny = x + 1\nx: str = "a"\ny\n:quit\n'))
+    os.write_text(t.work + '/v2.tom', 'x: int = 3\nprint(x + 1)\n')
+    t.check('repl: a variable redeclared from one declared after it is put at the end of the session instead', '20', await repl(r, t, 'x: int = 1\ny: int = 2\nx: int = y * 10\nx\n:quit\n'))
+    t.check('repl: a piece that redeclares a variable and has statements shows only the output of the statements after it', '1\n4', await repl(r, t, 'x: int = 1\nprint(x)\n:load ' + t.work + '/v2.tom\n:quit\n'))
+    got = await repl_quiet(r, t, 'def f(n: int) -> int:\n    return n\n\nprint(f(1))\ndef f(n: int, m: int) -> int:\n    return n\n\n:program\n:quit\n')
+    t.check('repl: after a refused redefinition :program still has the old definition', joined(['1', 'def f(n: int) -> int:', '    return n', '@main', 'def tomato_repl_main():', '    print(f(1))']), without_empty(got))
+    t.check('repl: a function that now fails at run time is refused too', joined(['2', 'error[E01]: division by zero', hint + 'f, and one of them does not work with it; the earlier definition is kept']), await repl(r, t, 'def f(n: int) -> int:\n    return 10 // n\n\nprint(f(5))\ndef f(n: int) -> int:\n    return 10 // (n - 5)\n\n:quit\n'))
+    os.write_text(t.work + '/twice.tom', 'def f() -> int:\n    return 1\n\ndef f() -> int:\n    return 2\n')
+    t.check('repl: a name defined twice in one piece is still an error', "error[E120]: 'f' is defined twice in module 'main'", head(await repl(r, t, ':load ' + t.work + '/twice.tom\n:quit\n'), 1))
+    os.write_text(t.work + '/mixed.tom', 'def f() -> int:\n    return 2\n\nprint(f())\n')
+    t.check('repl: a piece with a redefinition and statements shows only its statements', '1\n2', await repl(r, t, 'def f() -> int:\n    return 1\n\nprint(f())\n:load ' + t.work + '/mixed.tom\n:quit\n'))
+    got = await repl(r, t, 'def my_f() -> int:\n    return 5\n\ndef f() -> int:\n    return 1\n\ndef f() -> int:\n    return 2\n\n:program\n:quit\n')
+    t.check('repl: :program holds one definition of a redefined name, and my_f is not f', joined(['def my_f() -> int:', '    return 5', '', 'def f() -> int:', '    return 2']), head(got, 5))
+    os.write_text(t.work + '/g1.tom', 'def g() -> int:\n    return 1\n')
+    os.write_text(t.work + '/g2.tom', 'def g() -> int:\n    return 9\n')
+    t.check('repl: :load of a changed file replaces its definitions', '1\n9', await repl(r, t, ':load ' + t.work + '/g1.tom\nprint(g())\n:load ' + t.work + '/g2.tom\nprint(g())\n:quit\n'))
+
+# the text without its empty lines (sed '/^$/d')
+def without_empty(text: str) -> str:
+    out: list[str] = []
+    for line in text.split('\n'):
+        if line != '':
+            out.append(line)
+    return '\n'.join(out)
+
+# fourth audit P23 to P26: brackets in piped input, a defined print, :save, an untyped first assignment
+async def repl_polish(r: Run, t: Test):
+    t.check('repl: an open bracket goes on to the next line of piped input', '[1, 2, 3]', await repl(r, t, 'a = [1, 2,\n3]\na\n:quit\n'))
+    t.check('repl: a bracket inside a text or a comment does not continue the piece', '(\n2', await repl(r, t, 'print("(")\nprint(1 + 1)   # (\n:quit\n'))
+    t.check('repl: defining print shows no earlier output again, and the echo still uses the built-in', '3\nhi\n7', await repl(r, t, '1 + 2\nprint("hi")\ndef print(s: str):\n    pass\n\n7\n:quit\n'))
+    t.check('repl: a refused redefinition shows the echo as it was typed', joined(['1', "error[E324]: argument 1 of 'g' (the parameter 's') has type int, but str is expected", ' --> session:1:7', '  |', '1 | print(g(1))', '  |       ^', 'hint: the earlier lines of the session run again with the new g, and one of them does not work with it; the earlier definition is kept']), await repl(r, t, 'def g(x: int) -> int:\n    return x\n\ng(1)\ndef g(s: str) -> str:\n    return s\n\n:quit\n'))
+    got = await repl(r, t, '1 + 2\n:program\n:quit\n')
+    shown: list[str] = []
+    on = False
+    for line in got.split('\n'):
+        if line.startswith('@main'):
+            on = True
+        if on:
+            shown.append(line)
+    t.check('repl: :program shows the echo of a bare expression as print', joined(['@main', 'def tomato_repl_main():', '    print(1 + 2)']), joined(shown))
+    t.check('repl: :save into a folder that is not there is a clean error', 'error: cannot write ' + t.work + '/nope/x.tom: No such file or directory', await repl(r, t, ':save ' + t.work + '/nope/x.tom\n:quit\n'))
+    t.check('repl: an annotated redeclaration replaces a first assignment made without an annotation', 'now str', await repl(r, t, 'x = 4\nx: str = "now str"\nx\n:quit\n'))
+    t.check('repl: a use of a class whose definition was refused says why it was refused (fourth audit P22), and a good definition clears that', joined(['error[E324]: the default of field v has type str, but int is expected', ' --> repl:1:1', '  |', '1 | class A:', '  | ^^^^^^^^', "error[E340]: the function 'A' is not defined", ' --> repl:1:1', '  |', '1 | A(v)', '  | ^', "  = help: did you mean 'v'?", "hint: the class 'A' was not defined: its definition was refused with error[E324]: the default of field v has type str, but int is expected", "error[E128]: 'A' takes 0 arguments, but 1 given", ' --> repl:1:1', '  |', '1 | A(2)', '  | ^']), await repl(r, t, 'class A:\n    v: int = "x"\n\nv = 3\nA(v)\nclass A:\n    v: int = 1\n\nA(2)\n:quit\n'))

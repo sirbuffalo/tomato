@@ -8,11 +8,12 @@ import os
 import ospath
 import host
 import re
+import time
 from suite import Test, Run, tjsc, js_shell, holds_in_order, clangspy
 
 # the functions of tests/run.sh (t_NAME) that this module ports
 export def names() -> list[str]:
-    return ['t_cli_no_lto', 't_cli_require_lto', 't_cli_debug_link', 't_cli_runtime_cache', 't_cli_unstable', 't_cli_deprecated', 't_manedit_logic', 't_manifest_logic', 't_terminal_logic', 't_lineedit_logic', 't_repledit_logic', 't_lexer_spans', 't_todo_shell_logic', 't_terminal_pty', 't_todo_shell_pty', 't_repl_progress', 't_repl_echo', 't_cli_modes', 't_cli_release_like_debug', 't_cli_release_no_leak', 't_cli_build_keeps_source', 't_cli_inline_paths', 't_cli_explain', 't_cli_color', 't_cli_warnings', 't_cli_compile']
+    return ['t_cli_no_lto', 't_cli_require_lto', 't_cli_debug_link', 't_cli_runtime_cache', 't_cli_unstable', 't_cli_deprecated', 't_manedit_logic', 't_manifest_logic', 't_terminal_logic', 't_lineedit_logic', 't_repledit_logic', 't_lexer_spans', 't_todo_shell_logic', 't_terminal_pty', 't_todo_shell_pty', 't_repl_progress', 't_repl_echo', 't_cli_modes', 't_cli_release_like_debug', 't_cli_release_no_leak', 't_cli_build_keeps_source', 't_cli_inline_paths', 't_cli_explain', 't_cli_color', 't_cli_warnings', 't_cli_compile', 't_repl_interrupt', 't_progress_streams', 't_progress_break', 't_cli_embedded', 't_cli_repl_history']
 
 export async def run(r: Run, t: Test, rt_o: str) -> bool:
     part = '1'
@@ -73,6 +74,16 @@ export async def run(r: Run, t: Test, rt_o: str) -> bool:
         await cli_color(r, t, part)
     elif t.func == 't_cli_warnings':
         await cli_warnings(r, t, part)
+    elif t.func == 't_repl_interrupt':
+        await pty_expect(r, t, 'tests/repl_interrupt.exp', 'repl interrupt test', 'repl: Ctrl-C stops the running piece and the session goes on')
+    elif t.func == 't_cli_repl_history':
+        await pty_expect(r, t, 'tests/repl_history.exp', 'repl pty test', 'repl: the line editor on a pty (recall and edit a block, Ctrl-C, paste, UTF-8, resize, the history file, the fallbacks)')
+    elif t.func == 't_progress_streams':
+        await progress_streams(r, t)
+    elif t.func == 't_progress_break':
+        await progress_break(r, t)
+    elif t.func == 't_cli_embedded':
+        await cli_embedded(r, t)
     elif t.func == 't_cli_compile':
         if await cli_setup(r, t):
             res = await tom(r, t, ['compile', 'examples/shapes.tom'], None, '', '', False)
@@ -128,7 +139,7 @@ export class Said:
 
 # runs the installed `tomato` (the one this run installed); `joined`: standard error goes where standard output goes (`2>&1`), else it is
 # left in the test's output as the shell left it. `stdin_path` is the file it reads, `cwd` where it runs.
-export async def tom(r: Run, t: Test, args: list[str], env: dict[str, str] | None = None, stdin_path: str = '', cwd: str = '', joined: bool = True, split: bool = False) -> Said:
+export async def tom(r: Run, t: Test, args: list[str], env: dict[str, str] | None = None, stdin_path: str = '', cwd: str = '', joined: bool = True, split: bool = False, exe: str = '') -> Said:
     extra: dict[str, str] = {}
     extra['TOMATO_HOME'] = r.shared + '/home'
     extra['TOMATO_BIN'] = r.shared + '/home/bin'
@@ -143,7 +154,10 @@ export async def tom(r: Run, t: Test, args: list[str], env: dict[str, str] | Non
     errfile = ''
     if not joined or split:
         errfile = out + '.err'
-    rc = await host.redirect([r.shared + '/home/bin/tomato'] + args, out, where, extra, r.cpu_of(t), None, stdin_path, errfile)
+    program = r.shared + '/home/bin/tomato'
+    if exe != '':
+        program = exe
+    rc = await host.redirect([program] + args, out, where, extra, r.cpu_of(t), None, stdin_path, errfile)
     if split:
         return Said(out, host.read_text_lossy(out), rc, host.read_text_lossy(errfile))
     if not joined:
@@ -156,7 +170,7 @@ async def out2(r: Run, t: Test, args: list[str]) -> str:
     return res.text
 
 # the lines of a text from the first (head -n)
-def head(text: str, n: int) -> str:
+export def head(text: str, n: int) -> str:
     out: list[str] = []
     for line in text.split('\n'):
         if len(out) >= n:
@@ -805,3 +819,145 @@ async def cli_deprecated(r: Run, t: Test):
 def rm_f(path: str):
     if ospath.exists(path):
         os.remove(path)
+
+# ---- progress_bar and the embedded std/ and runtime/ ----
+
+# progress_bar never opens /dev/stderr: plain lines on a pipe, nothing breaks with stderr closed, stdout stays clean
+async def progress_streams(r: Run, t: Test):
+    if not await cli_setup(r, t):
+        return
+    os.write_text(t.work + '/pb.tom', "from itertools import progress_bar  # allow: unstable\n@main\ndef main():\n    for i in progress_bar(range(1, 21), 'p', 10):\n        if i % 10 == 0:\n            print(i)\n")
+    built = await tom(r, t, ['build', t.work + '/pb.tom', '-o', t.work + '/pb'])
+    if built.status != 0:
+        t.bad('progress_bar streams: build', head(built.text, 5).rstrip('\n'))
+        return
+    pb = t.work + '/pb'
+    _rc = await host.redirect([pb], t.work + '/o', r.root, None, r.cpu_of(t), None, '', t.work + '/err')
+    t.check("progress_bar: stdout holds only the program's output (stderr to a file)", '10\n20', host.read_text_lossy(t.work + '/o'))
+    # (stderr to a pipe: the program's output is captured, both streams as pipes)
+    piped = await host.run([pb], r.root, None, r.cpu_of(t))
+    shown: list[str] = []
+    for line in head(piped.stderr, 3).split('\n'):
+        shown.append(bar_shape(line))
+    t.check('progress_bar: stderr to a pipe gets plain lines, no carriage returns', 'p:   5%|#| 1/20\np:  10%|#| 2/20\np:  20%|#| 4/20', '\n'.join(shown))
+    returns = 0
+    for line in piped.stderr.split('\n'):
+        if '\r' in line:
+            returns += 1
+    t.check('progress_bar: no carriage return on a pipe', '0', str(returns))
+    t.check('progress_bar: the last line is the finished bar', 'p: 100%|##########| 20/20', last_line(host.read_text_lossy(t.work + '/err')))
+    # (stderr closed: the shell's 2>&-)
+    rc = await host.redirect(['/bin/sh', '-c', 'exec "$0" 2>&-', pb], t.work + '/o', r.root, None, r.cpu_of(t))
+    t.check('progress_bar: stderr closed does not fail the program', '0 10 20', str(rc) + ' ' + host.read_text_lossy(t.work + '/o').replace('\n', ' ').rstrip(' '))
+    if ospath.exists('/dev/full'):
+        rc = await host.redirect([pb], t.work + '/o', r.root, None, r.cpu_of(t), None, '', '/dev/full')
+    else:
+        # (macOS has no /dev/full: a descriptor open for reading only fails every write too)
+        rc = await host.redirect(['/bin/sh', '-c', 'exec 3< /dev/null; exec "$0" 2>&3', pb], t.work + '/o', r.root, None, r.cpu_of(t))
+    t.check('progress_bar: stderr that cannot be written does not fail the program', '0', str(rc))
+
+# sed 's/|[#-]*|/|#|/' of a line: the bar between the first two bars is shown as one #
+def bar_shape(line: str) -> str:
+    i = line.find('|')
+    if i < 0:
+        return line
+    j = line.find('|', i + 1)
+    if j < 0:
+        return line
+    for c in line[i + 1:j]:
+        if c != '#' and c != '-':
+            return line
+    return line[:i] + '|#|' + line[j + 1:]
+
+# a break (or return) out of `for x in progress_bar(...)` on a terminal ends the bar's line: the next print is on a line of its own
+async def progress_break(r: Run, t: Test):
+    if not await cli_setup(r, t):
+        return
+    if host.which('expect') is None:
+        t.ok('progress_bar break on a terminal (skipped: no expect)')
+        return
+    os.write_text(t.work + '/pbb.tom', "from itertools import progress_bar  # allow: unstable\ndef first_big(xs: list[int]) -> int:\n    for x in progress_bar(xs, 'r', 10):\n        if x > 1:\n            return x\n    return 0\n@main\ndef main():\n    for x in progress_bar([1, 2, 3], 'b', 10):\n        if x == 2:\n            break\n    print('after break')\n    print(first_big([1, 2, 3]))\n    print('after return')\n")
+    built = await tom(r, t, ['build', t.work + '/pbb.tom', '-o', t.work + '/pbb'])
+    if built.status != 0:
+        t.bad('progress_bar break: build', head(built.text, 5).rstrip('\n'))
+        return
+    res = await host.run(['expect', '-c', 'log_user 0; spawn ' + t.work + '/pbb; expect eof; puts -nonewline $expect_out(buffer)'], r.root, None, r.cpu_of(t))
+    lines = (res.stdout + res.stderr).replace('\r', '').split('\n')
+    t.check('progress_bar: a break out of the bar ends its line', 'after break', exact_lines(lines, 'after break'))
+    t.check('progress_bar: a return out of the bar ends its line', 'after return', exact_lines(lines, 'after return'))
+
+# the lines that are exactly the text (grep -x), one on each line
+def exact_lines(lines: list[str], text: str) -> str:
+    out: list[str] = []
+    for line in lines:
+        if line == text:
+            out.append(line)
+    return '\n'.join(out)
+
+# std/ and runtime/ are in the program (stage 3c): with neither folder beside it, every command works, and gives what the folders give
+async def cli_embedded(r: Run, t: Test):
+    if not await cli_setup(r, t):
+        return
+    e = t.work + '/e'
+    host.make_dir(e + '/bin')
+    os.copy(r.shared + '/c1/tomato', e + '/bin/tomato')        # allow: unstable
+    os.copy('VERSION', e + '/VERSION')                         # allow: unstable
+    os.symlink('tomato', e + '/bin/tomatoc')                   # allow: unstable
+    hello = t.work + '/hello.tom'
+    os.write_text(hello, '@main\ndef main():\n    print("hello")\n')
+    cache = t.work + '/cache'
+    t.check('embedded: run with no std/ or runtime/ folder', 'hello', await embedded(r, t, ['run', hello], cache))
+    t.check('embedded: run in release mode', 'hello', await embedded(r, t, ['run', hello, '--mode', 'release'], cache))
+    t.check('embedded: the runtime source is written to the cache once, by its hash', '1', str(count_prefixed(cache, 'src-')))
+    t.check('embedded: explain reads the error table of the program', 'error[E04]: IndexError: index out of range', head(await embedded(r, t, ['explain', 'E04'], cache), 1))
+    env: dict[str, str] = {}
+    env['TOMATO_CACHE'] = 'off'
+    got = await embedded(r, t, ['run', hello], t.work + '/nocache', env)
+    t.check("embedded: with the cache off the runtime goes to the command's own folder", 'hello no', got + ' ' + ('yes' if ospath.exists(t.work + '/nocache') else 'no'))
+    same = ''
+    for ex in ['compiled', 'shapes', 'objects', 'features']:
+        _b = await host.redirect([e + '/bin/tomato', 'compile', 'examples/' + ex + '.tom'], t.work + '/emb.ll', r.root, embedded_env(r, cache, None), r.cpu_of(t))
+        _c = await host.redirect([r.shared + '/c1/tomatoc', 'examples/' + ex + '.tom', 'main', 'std/'], t.work + '/dir.ll', r.root, None, r.cpu_of(t))
+        if not host.same_file(t.work + '/emb.ll', t.work + '/dir.ll'):
+            same += ' ' + ex
+    t.check('embedded: the IR is the one a std folder gives (compiled, shapes, objects, features)', '', same)
+    # the sweep of the cache ages a folder by its own time: one in use is touched, so a run whose compiled runtime is gone does not lose its sources
+    old = time.time() - 40.0 * 86400.0
+    for path in os.glob(cache + '/src-*'):                     # allow: unstable
+        os.utime(path, old)                                    # allow: unstable
+    for path in os.glob(cache + '/rt-*'):                      # allow: unstable
+        if ospath.isfile(path):
+            os.remove(path)
+    got = await embedded(r, t, ['run', hello], cache)
+    t.check('embedded: a runtime source folder that is in use survives the cache sweep', 'hello 1', got + ' ' + str(count_prefixed(cache, 'src-')))
+    # a folder beside the program wins (a checkout: a change of std is seen at once)
+    os.copytree('std', e + '/std')                             # allow: unstable
+    os.write_text(e + '/std/errors.txt', 'Error: edited for the test\n', True)
+    res = await host.run([e + '/bin/tomato', 'compile', hello], r.root, embedded_env(r, cache, None), r.cpu_of(t))
+    t.check('embedded: a std/ folder beside the program is read instead', 'yes', 'yes' if res.status == 0 else '')
+
+def embedded_env(r: Run, cache: str, extra: dict[str, str] | None) -> dict[str, str]:
+    env: dict[str, str] = {}
+    env['TOMATO_HOME'] = r.shared + '/home'
+    env['TOMATO_BIN'] = r.shared + '/home/bin'
+    env['TOMATO_CACHE_DIR'] = cache
+    if extra is not None:
+        for k, v in extra.items():
+            env[k] = v
+    return env
+
+# what the program of the embedded test's folder prints (both streams, as `2>&1`)
+async def embedded(r: Run, t: Test, args: list[str], cache: str, extra: dict[str, str] | None = None) -> str:
+    t.counter += 1
+    out = t.work + '/em.' + str(t.counter)
+    _rc = await host.redirect([t.work + '/e/bin/tomato'] + args, out, r.root, embedded_env(r, cache, extra), r.cpu_of(t))
+    return host.read_text_lossy(out).rstrip('\n')
+
+# how many of the names in a folder start with the text (ls | grep -c '^TEXT')
+def count_prefixed(folder: str, prefix: str) -> int:
+    n = 0
+    if ospath.isdir(folder):
+        for name in os.listdir(folder):
+            if name.startswith(prefix):
+                n += 1
+    return n

@@ -1,0 +1,523 @@
+# The ported tests that start small programs of their own: the C tests that build one file, the socket and input tests that need a
+# local server or a delayed write, and the tests of the release and package tools (the ports of the t_* functions of tests/run.sh of the
+# same names). `run` does the test named by t.func and says whether it was one of these.
+import os
+import ospath
+import host
+import time
+from suite import Test, Run, compile_ir, link, need_install, tool_bin, tool_log, tomato_env, start_httpd, stop_httpd, shared_path, own_warnings, warning_lines
+from tests_cli import tom, head
+
+# the functions of tests/run.sh (t_NAME) that this module ports
+export def names() -> list[str]:
+    return ['t_fd_wait', 't_tty_slots', 't_socket_many', 't_socket_lookup_async', 't_input_concurrent', 't_input_timer', 't_input_fair', 't_pkg_scripts', 't_release_versions', 't_release_resume', 't_release_build', 't_benchmark', 't_requests', 't_release_pkg']
+
+export async def run(r: Run, t: Test, rt_o: str) -> bool:
+    if t.func == 't_fd_wait':
+        await c_program(r, t, 'tests/fd_wait.c', 'fd_wait', 'descriptor wait lifecycle builds', 'descriptor wait lifecycle', 'descriptor wait lifecycle', False)
+    elif t.func == 't_tty_slots':
+        await c_program(r, t, 'tests/tty_slots.c', 'tty_slots', 'terminal raw slots build', 'terminal raw slots: a reused descriptor number is not taken for the raw terminal it was', 'terminal raw slots', True)
+    elif t.func == 't_socket_many':
+        await socket_many(r, t, rt_o)
+    elif t.func == 't_socket_lookup_async':
+        await socket_lookup_async(r, t, rt_o)
+    elif t.func == 't_input_concurrent':
+        await input_concurrent(r, t, rt_o)
+    elif t.func == 't_input_timer':
+        await input_timer(r, t, rt_o)
+    elif t.func == 't_input_fair':
+        await input_fair(r, t, rt_o)
+    elif t.func == 't_pkg_scripts':
+        await pkg_scripts(r, t)
+    elif t.func == 't_release_versions':
+        await release_versions(r, t)
+    elif t.func == 't_release_resume':
+        await release_resume(r, t)
+    elif t.func == 't_release_build':
+        await release_build(r, t)
+    elif t.func == 't_benchmark':
+        await benchmark(r, t)
+    elif t.func == 't_requests':
+        await requests(r, t, rt_o)
+    elif t.func == 't_release_pkg':
+        await release_pkg(r, t)
+    else:
+        return False
+    return True
+
+# a C test of one file, with the linker told to drop what is not used (the flag differs between macOS and the others), run and ended with ok
+async def c_program(r: Run, t: Test, source: str, exe: str, bad_build: str, ok_name: str, bad_name: str, quiet: bool):
+    out = t.work + '/' + exe
+    base = ['clang', '-O1', '-w', '-ffunction-sections', '-fdata-sections', source]
+    c = await host.run(base + ['-Wl,-dead_strip', '-lm', '-o', out], r.root, None, r.cpu_of(t))
+    if c.status != 0:
+        c = await host.run(base + ['-Wl,--gc-sections', '-lm', '-o', out], r.root, None, r.cpu_of(t))
+        if c.status != 0:
+            t.text += c.stdout + c.stderr
+            t.bad(bad_build, 'compile failed')
+            return
+    ran = await host.run([out], r.root, None, r.cpu_of(t))
+    if not quiet:
+        t.text += ran.stdout
+    t.text += ran.stderr
+    if ran.status == 0:
+        t.ok(ok_name)
+    else:
+        t.bad(bad_name, 'test failed')
+
+# more waiting tasks than descriptors the process may open
+async def socket_many(r: Run, t: Test, rt_o: str):
+    ll = t.work + '/p.ll'
+    res = await compile_ir(r, t, ['tests/programs/socket_many.tom', 'main', 'std/'], ll)
+    if res.status == 0:
+        _rc = await link(r, t, ll, rt_o, t.work + '/p')
+    # (ulimit is the shell's: the system call that sets it is not in std yet)
+    _status = await host.redirect(['/bin/sh', '-c', 'ulimit -n 64; exec "$0"', t.work + '/p'], t.work + '/o', r.root, None, r.cpu_of(t))
+    t.check('300 tasks accept on one server with ulimit -n 64', host.read_text_lossy('tests/expected/socket_many.main.out'), host.read_text_lossy(t.work + '/o'))
+
+# force a slow lookup while a timer and cancellation run
+async def socket_lookup_async(r: Run, t: Test, rt_o: str):
+    ll = t.work + '/p.ll'
+    res = await compile_ir(r, t, ['tests/programs/socket_lookup_async.tom', 'main', 'std/'], ll)
+    built = False
+    if res.status == 0:
+        c = await host.run(['clang', '-O1', '-w', '-o', t.work + '/p', ll, rt_o, 'tests/runtime/socket_slow_lookup.c', '-Wl,--wrap=getaddrinfo', '-pthread', '-lm'], r.root, None, r.cpu_of(t))
+        t.text += c.stdout + c.stderr
+        built = c.status == 0
+    if not built:
+        t.bad('slow lookup compiles', res.stderr.rstrip('\n'))
+        return
+    _rc = await host.redirect([t.work + '/p'], t.work + '/o', r.root, None, r.cpu_of(t))
+    t.check('slow lookup leaves timers and cancellation running', 'timer ran: True\nlookup cancelled\nnext lookup: 127.0.0.1', host.read_text_lossy(t.work + '/o'))
+
+# compiles a program of tests/ and links it with the runtime into work/i; the reason when it does not
+async def build_i(r: Run, t: Test, source: str, rt_o: str) -> str:
+    res = await compile_ir(r, t, [source, 'main', 'std/'], t.work + '/i.ll')
+    if res.status != 0:
+        return res.stderr.rstrip('\n')
+    if await link(r, t, t.work + '/i.ll', rt_o, t.work + '/i') != 0:
+        return 'the link failed'
+    return ''
+
+# The writer leaves a partial line in the pipe while a socket exchange and an input timeout run. The cancelled reader must leave that
+# partial line for the next waiter; a second buffered line and EOF must also be delivered.
+async def input_concurrent(r: Run, t: Test, rt_o: str):
+    why = await build_i(r, t, 'tests/input_concurrent.tom', rt_o)
+    if why != '':
+        t.bad('input overlaps I/O', 'did not build: ' + why)
+        return
+    started = await start_httpd(r, t)
+    if started is None:
+        t.bad('input overlaps I/O', 'test server did not build')
+        return
+    steps: list[tuple[str, str]] = [('', 'par'), ('timed out', 'tial\nnext\n')]
+    _rc = await host.run_fed([t.work + '/i', 'http://127.0.0.1:' + started[1]], t.work + '/o', r.root, steps, r.cpu_of(t))
+    await stop_httpd(started[0])
+    # The request and socket may finish in either order, but both must finish before the timeout and input.
+    text = host.read_text_lossy(t.work + '/o')
+    lines = text.split('\n')
+    if text.endswith('\n'):
+        lines.pop()
+    first: list[str] = []
+    for line in lines[:2]:
+        first.append(line[len('first? '):] if line.startswith('first? ') else line)
+    first.sort()
+    rest = '\n'.join(lines[2:])
+    t.check('input overlaps I/O', 'http 200\nreceived socket\ntimed out\nsecond? line: partial\nnext: next\nend', '\n'.join(first).rstrip('\n') + '\n' + rest.rstrip('\n'))
+
+async def input_timer(r: Run, t: Test, rt_o: str):
+    why = await build_i(r, t, 'tests/input_timer.tom', rt_o)
+    if why != '':
+        t.bad('input overlaps a timer without network', 'did not build: ' + why)
+        return
+    steps: list[tuple[str, str]] = [('', 'par'), ('timed out', 'tial\n')]
+    _rc = await host.run_fed([t.work + '/i'], t.work + '/o', None, steps, r.cpu_of(t))
+    t.check('input overlaps a timer without network', 'first? timed out\nsecond? line: partial', host.read_text_lossy(t.work + '/o'))
+
+async def input_fair(r: Run, t: Test, rt_o: str):
+    why = await build_i(r, t, 'tests/input_fair.tom', rt_o)
+    if why != '':
+        t.bad('input with zero sleeps', 'did not build: ' + why)
+        return
+    steps: list[tuple[str, str]] = [('', 'ready\npar'), ('timed out', 'tial\n')]
+    _rc = await host.run_fed([t.work + '/i'], t.work + '/o', None, steps, r.cpu_of(t))
+    t.check('input with zero sleeps', 'first? got ready False\nwaiting? timed out False\nnext? line partial', host.read_text_lossy(t.work + '/o'))
+
+# the package's installer steps (dev/pkg_scripts.tom, built and installed as preinstall and postinstall): keep a foreign tomato, leave our
+# own link, never fail
+async def pkg_scripts(r: Run, t: Test):
+    if not await need_install(r, t):
+        return
+    built = await tom(r, t, ['build', 'dev/pkg_scripts.tom', '-o', t.work + '/preinstall', '--entry', 'main'], tomato_env(r))
+    if built.status != 0:
+        t.bad('pkg scripts build', tail_lines(built.text, 3))
+        return
+    os.copy(t.work + '/preinstall', t.work + '/postinstall')       # allow: unstable
+    tg = t.work + '/target'
+    host.make_dir(tg + '/usr/local/bin')
+    host.make_dir(tg + '/usr/local/lib/tomato')
+    os.write_text(tg + '/usr/local/bin/tomato', 'foreign\n')
+    rc = await shown(r, t, [t.work + '/preinstall', 'pkg', '/', tg, '/'])
+    t.check('preinstall keeps a tomato that is not ours as tomato.old, and ends with status 0', '0 tomato.old foreign', f'{rc} {listing(tg + "/usr/local/bin")} {os.read_text(tg + "/usr/local/bin/tomato.old").rstrip(chr(10))}')
+    os.symlink('../lib/tomato/native/bin/tomato', tg + '/usr/local/bin/tomato')       # allow: unstable
+    rc = await shown(r, t, [t.work + '/preinstall', 'pkg', '/', tg, '/'])
+    t.check('preinstall leaves a link (our own install) alone', '0 tomato tomato.old', f'{rc} {listing(tg + "/usr/local/bin")}')
+    rc = await shown(r, t, [t.work + '/postinstall', 'pkg', '/', tg, '/'])
+    rc2 = await shown(r, t, [t.work + '/preinstall'])
+    t.check('postinstall and a call with no arguments end with status 0', '0 0', f'{rc} {rc2}')
+
+# runs a program whose output stays in the test's output (nothing is redirected): its status
+async def shown(r: Run, t: Test, args: list[str]) -> int:
+    res = await host.run(args, r.root, None, r.cpu_of(t))
+    t.text += res.stdout + res.stderr
+    return res.status
+
+# the names in a folder as `ls | tr '\n' ' ' | sed 's/ $//'` gives them
+def listing(folder: str) -> str:
+    found = os.listdir(folder)
+    found.sort()
+    return ' '.join(found)
+
+# the last n lines of a text (tail -n)
+def tail_lines(text: str, n: int) -> str:
+    lines = text.rstrip('\n').split('\n')
+    if len(lines) > n:
+        lines = lines[len(lines) - n:]
+    return '\n'.join(lines)
+
+# the version dev/release.tom picks (--next-version: no clone, no tag or GitHub checks), and the ones it refuses
+async def release_versions(r: Run, t: Test):
+    if not await need_install(r, t):
+        return
+    picks: list[list[str]] = [['0.51'], ['0.51', '--version', '1.0.0'], ['0.51', '--version', '1.0.0-rc.1'], ['0.51', '--bump', 'major'], ['1.0.0'], ['1.0.0', '--bump', 'minor'], ['1.4.2', '--bump', 'major'], ['1.0.0-rc.1'], ['1.0.0-rc.1', '--version', '1.0.0'], ['1.0.0-rc.1', '--version', '1.0.0-rc.2'], ['1.0.0-rc.9', '--version', '1.0.0-rc.10']]
+    got: list[str] = []
+    for p in picks:
+        got.append(await next_version(r, t, p[0], p[1:]))
+    t.check('release.tom picks MAJOR.MINOR.PATCH and SemVer pre-releases', 'refused 1.0.0 1.0.0-rc.1 1.0.0 1.0.1 1.1.0 2.0.0 refused 1.0.0 1.0.0-rc.2 1.0.0-rc.10', ' '.join(got))
+    refused: list[list[str]] = [['1.0.0-rc.2', '--version', '1.0.0-rc.1'], ['1.0.0', '--version', '1.0.0-rc.1'], ['1.0.0', '--version', '0.99.0'], ['1.0.0', '--version', '1.0.1+b'], ['1.0.0', '--version', '1.0.1-rc.01'], ['1.0.0', '--version', '1.0'], ['1.0.0-rc.1', '--bump', 'patch']]
+    got = []
+    for p in refused:
+        got.append(await next_version(r, t, p[0], p[1:]))
+    t.check('release.tom refuses older, malformed and build-tagged versions', 'refused refused refused refused refused refused refused', ' '.join(got))
+
+# what `tomato run dev/release.tom main ARGS --next-version CUR` prints, or `refused` when it fails
+async def next_version(r: Run, t: Test, cur: str, args: list[str]) -> str:
+    res = await tom(r, t, ['run', 'dev/release.tom', 'main'] + args + ['--next-version', cur], tomato_env(r))
+    if res.status == 0:
+        return res.text.rstrip('\n')
+    return 'refused'
+
+# dev/release.tom after a failure (--resume, --from, --restart), in the sandbox of dev/release_resume.tom: fakebin.tom has the fake Mac
+# tools, gh, curl and the release tools of the repository, and "origin" is a local bare repository, so nothing is signed, published or
+# pushed anywhere
+async def release_resume(r: Run, t: Test):
+    if not await need_install(r, t):
+        return
+    env: dict[str, str] = {}
+    env['TOMATO'] = r.shared + '/home/bin/tomato'
+    res = await tom(r, t, ['run', 'dev/release_resume.tom', 'main', t.work + '/rrt'], tomato_env(r, env))
+    for line in res.text.split('\n')[:-1] if res.text.endswith('\n') else res.text.split('\n'):
+        if line.startswith('ok   '):
+            t.passed += 1
+        elif line.startswith('FAIL '):
+            t.failed += 1
+    t.text += res.text
+    if res.status != 0 and t.failed == 0:
+        t.bad('release resume sandbox tests ran (status ' + str(res.status) + ')')
+
+# dev/build.tom (the release archive and latest.json): the archive holds what install-native.sh needs, is the same every time, and unpacks
+# with the system tar
+async def release_build(r: Run, t: Test):
+    exe = await tool_bin(r, t, 'build')
+    if exe == '':
+        t.bad('release build', 'dev/build.tom did not build: ' + tool_log(r, 'build', 3))
+        return
+    fa = t.work + '/ba'
+    fb = t.work + '/bb'
+    u = 'file://' + t.work + '/t.tar.gz'
+    env: dict[str, str] = {}
+    env['TOMATO_RELEASE_OUT'] = fa
+    first = await host.run([exe, u], r.root, env, r.cpu_of(t))
+    env['TOMATO_RELEASE_OUT'] = fb
+    _second = await host.run([exe, u], r.root, env, r.cpu_of(t))
+    if first.status != 0:
+        t.bad('release build', 'dev/build.tom failed')
+        return
+    v = os.read_text('VERSION').rstrip('\n')
+    a = fa + '/tomato-' + v + '.tar.gz'
+    sha = host.sha256_files([a])[0]
+    t.check("build: latest.json names the version, the url and the archive's sha256", '{\n  "version": "' + v + '",\n  "url": "' + u + '",\n  "sha256": "' + sha + '"\n}', host.read_text_lossy(fa + '/latest.json'))
+    other = ''
+    for name in os.listdir(fb):
+        if name.startswith('tomato-') and name.endswith('.tar.gz'):
+            other = host.sha256_files([fb + '/' + name])[0]
+    t.check('build: the same tree gives the same archive, byte for byte', sha, other)
+    host.make_dir(fa + '/x')
+    un = await host.run(['tar', '-xzf', a, '-C', fa + '/x'], r.root, None, r.cpu_of(t))
+    if un.status != 0:
+        t.bad('build: the archive unpacks with the system tar')
+        return
+    t.ok('build: the archive unpacks with the system tar')
+    x = fa + '/x/tomato-' + v
+    differ = ''
+    for d in ['std', 'runtime', 'examples']:
+        dr = await host.run(['diff', '-r', d, x + '/' + d], r.root, None, r.cpu_of(t))
+        kept: list[str] = []
+        for line in (dr.stdout + dr.stderr).split('\n'):
+            if line != '' and not line.startswith('Only in ' + d + ': '):
+                kept.append(line)
+        for line in kept[:2]:
+            differ += line + '\n'
+    cm = await host.run(['cmp', 'compiler/bootstrap/tomato.ll', x + '/compiler/bootstrap/tomato.ll'], r.root, None, r.cpu_of(t))
+    differ += cm.stdout + cm.stderr
+    t.check("build: std, runtime, examples and the bootstrap IR are the tree's", '', differ)
+    executable = (os.stat(x + '/install-native.sh').mode & 73) != 0 if ospath.exists(x + '/install-native.sh') else False
+    t.check('build: the install-native.sh of the archive (the hop of a 0.51 shell update) is executable', 'yes', 'yes' if executable else '')
+
+# one benchmark at a time (so they run beside the other tests): dev/bench.tom --smoke builds it in Tomato and in the other languages and
+# checks that every version prints what Tomato's prints. The inputs are tiny and nothing is timed, so it does not matter what else runs.
+# It uses the compiler built above (the same program as the one dev/bench.tom would build from the bootstrap IR).
+async def benchmark(r: Run, t: Test):
+    name = t.args[0]
+    langs = t.args[1]
+    exe = await tool_bin(r, t, 'bench')
+    if exe == '':
+        t.bad('benchmarks: ' + name + ' prints the same', 'dev/bench.tom did not build: ' + tool_log(r, 'bench', 3))
+        return
+    status = await host.redirect([exe, '--smoke', '--langs', langs, '--only', name, '--out', t.work + '/results', '--tomatoc', r.shared + '/c1/tomatoc'], t.work + '/bench.out', r.root, None, r.cpu_of(t))
+    text = host.read_text_lossy(t.work + '/bench.out')
+    lines = text.rstrip('\n').split('\n')
+    line = ''
+    skipped: list[str] = []
+    for l in lines:
+        if l.startswith('ok: every benchmark prints the same in '):
+            line = l
+        if l.startswith('skipping '):
+            word = l[len('skipping '):].partition(':')
+            if word[1] == ':' and word[0] != '' and word[0].isalpha() and word[0] == word[0].lower():
+                skipped.append(word[0])
+    if status == 0 and line != '':
+        extra = ''
+        if len(skipped) > 0:
+            extra = '; skipped, not installed: ' + ' '.join(skipped)
+        t.ok('benchmarks: ' + name + ' prints the same (' + line[len('ok: every benchmark prints the same in '):] + extra + ')')
+    else:
+        kept: list[str] = []
+        for l in lines:
+            if not l.endswith(' done') and not l.endswith(' built') and not l.endswith(' runs'):
+                kept.append(l)
+        t.bad('benchmarks: ' + name + ' prints the same', tail_lines('\n'.join(kept), 20))
+
+# one local server for this job's own requests; four parts: 1 requests_local (and with AddressSanitizer), 2 overlap, 3 the example builds,
+# 4 requests.download
+async def requests(r: Run, t: Test, rt_o: str):
+    part = '1'
+    if len(t.args) > 0:
+        part = t.args[0]
+    if part == '1':
+        await requests_program(r, t, rt_o, 'requests_local', 'requests against the local server', 'asan requests_local', 'requests_local has warnings', '')
+    elif part == '2':
+        await requests_overlap(r, t, rt_o)
+    elif part == '3':
+        res = await compile_ir(r, t, ['examples/http_get.tom', 'main', 'std/'], t.work + '/hg.ll')
+        built = False
+        if res.status == 0:
+            c = await host.run(['clang', '-O1', '-w', '-o', t.work + '/hg', t.work + '/hg.ll', rt_o, '-pthread', '-lm'], r.root, None, r.cpu_of(t))
+            t.text += c.stdout + c.stderr
+            built = c.status == 0
+        if built:
+            t.ok('examples/http_get.tom builds')
+        else:
+            t.bad('examples/http_get.tom builds', res.stderr.rstrip('\n'))
+    elif part == '4':
+        await requests_program(r, t, rt_o, 'requests_download', 'requests.download against the local server', 'asan requests_download', 'requests_download has warnings', 'dl')
+
+# requests_local and requests_download: against the local server, and with AddressSanitizer
+async def requests_program(r: Run, t: Test, rt_o: str, program: str, ok_name: str, asan_name: str, warn_name: str, folders: str):
+    rt_asan = await shared_path(r, 'rt_asan.path')
+    started = await start_httpd(r, t)
+    if started is None:
+        t.bad('requests test server', 'tests/http_server.c did not build')
+        return
+    url = 'http://127.0.0.1:' + started[1]
+    ll = t.work + '/rq.ll'
+    res = await compile_ir(r, t, ['tests/programs/' + program + '.tom', 'main', 'std/'], ll)
+    marked = host.marked_lines(ll)
+    if own_warnings(marked):
+        t.bad(warn_name, '\n'.join(warning_lines(marked, 4)))
+    host.make_dir(t.work + '/dl1')
+    host.make_dir(t.work + '/dl2')
+    c = await host.run(['clang', '-O1', '-w', '-o', t.work + '/rq', ll, rt_o, '-pthread', '-lm'], r.root, None, r.cpu_of(t))
+    if c.status == 0:
+        args = [t.work + '/rq', url]
+        if folders != '':
+            args.append(t.work + '/dl1')
+        _rc = await host.redirect(args, t.work + '/rq.out', r.root, None, r.cpu_of(t))
+        t.check(ok_name, host.read_text_lossy('tests/expected/' + program + '.main.out'), host.read_text_lossy(t.work + '/rq.out'))
+        a = await host.run(['clang', '-O1', '-w', '-g', '-fsanitize=address', '-o', t.work + '/rq_asan', ll, rt_asan, '-pthread', '-lm'], r.root, None, r.cpu_of(t))
+        if a.status == 0:
+            args = [t.work + '/rq_asan', url]
+            if folders != '':
+                args.append(t.work + '/dl2')
+            _rc = await host.redirect(args, '/dev/null', r.root, None, r.cpu_of(t), None, '', t.work + '/rq_asan.err')
+            out = first_of(host.read_text_lossy(t.work + '/rq_asan.err'), 14)
+            if out == '':
+                t.ok(asan_name)
+            else:
+                t.bad(asan_name, out)
+        else:
+            t.bad(asan_name, 'this clang cannot build with -fsanitize=address')
+    else:
+        t.bad(ok_name, 'did not build: ' + res.stderr.rstrip('\n'))
+    await stop_httpd(started[0])
+
+# the first n lines of a text, as `head -n` gives them inside $(...)
+def first_of(text: str, n: int) -> str:
+    out: list[str] = []
+    for line in text.split('\n'):
+        if len(out) >= n:
+            break
+        out.append(line)
+    return '\n'.join(out).rstrip('\n')
+
+# five requests that each take 1 s must overlap: the whole run is far below 5 s (when serialized they take 5 s or more). On a busy machine
+# one run can be slow by itself, so a run that took too long is made again (up to three runs); a wrong output is not
+async def requests_overlap(r: Run, t: Test, rt_o: str):
+    started = await start_httpd(r, t)
+    url = 'http://127.0.0.1:'
+    if started is None:
+        t.bad('requests test server', 'tests/http_server.c did not build')
+    else:
+        url += started[1]
+    os.copy('tests/programs/requests_overlap.tom', t.work + '/overlap.tom')            # allow: unstable
+    res = await compile_ir(r, t, [t.work + '/overlap.tom', 'main', 'std/'], t.work + '/ov.ll')
+    if res.status == 0:
+        c = await host.run(['clang', '-O1', '-w', '-o', t.work + '/ov', t.work + '/ov.ll', rt_o, '-pthread', '-lm'], r.root, None, r.cpu_of(t))
+        t.text += c.stdout + c.stderr
+    tries = 1
+    ovo = ''
+    took = 0
+    while True:
+        t0 = int(time.time())
+        _rc = await host.redirect([t.work + '/ov', url], t.work + '/ov.out', r.root, None, r.cpu_of(t))
+        t1 = int(time.time())
+        ovo = host.read_text_lossy(t.work + '/ov.out').rstrip('\n')
+        took = t1 - t0
+        if ovo == 'done' and took >= 4 and tries < 3:
+            tries += 1
+            continue
+        break
+    if ovo == 'done' and took < 4:
+        t.ok('requests overlap (5 x 1 s took ' + str(took) + ' s)')
+    else:
+        t.bad('requests overlap', "output '" + ovo + "' after " + str(took) + ' s')
+    if started is not None:
+        await stop_httpd(started[0])
+
+# the value of the first line of a JSON text that has the key as a string (sed -n 's/.*"KEY" *: *"\([^"]*\)".*/\1/p' | head -1)
+def json_string(text: str, key: str) -> str:
+    for line in text.split('\n'):
+        at = line.find('"' + key + '"')
+        if at < 0:
+            continue
+        rest = line[at + len(key) + 2:].lstrip(' ')
+        if not rest.startswith(':'):
+            continue
+        rest = rest[1:].lstrip(' ')
+        if rest.startswith('"') and '"' in rest[1:]:
+            return rest[1:rest.find('"', 1)]
+    return ''
+
+# macOS only, and serial (last): dev/build.tom, pkg.tom and dmg.tom make the installer package and a disk image, which dmg mounts
+async def release_pkg(r: Run, t: Test):
+    fake = t.work + '/fake'
+    host.make_dir(fake)
+    if not await need_install(r, t):
+        return
+    env = tomato_env(r)
+    env['TOMATO_RELEASE_OUT'] = fake + '/out'
+    _built = await tom(r, t, ['run', 'dev/build.tom', 'main', 'file://' + fake + '/t.tar.gz'], env, '', '', False)
+    _p = await tom(r, t, ['run', 'dev/pkg.tom', 'main'], env)
+    pkg = ''
+    if ospath.isdir(fake + '/out'):
+        found = os.listdir(fake + '/out')
+        found.sort()
+        for name in found:
+            if name.startswith('tomato-') and name.endswith('.pkg') and pkg == '':
+                pkg = fake + '/out/' + name
+    expanded = False
+    if pkg != '':
+        x = await host.run(['pkgutil', '--expand-full', pkg, t.work + '/pkgx'], r.root, None, r.cpu_of(t))
+        expanded = x.status == 0
+    v = os.read_text('VERSION').rstrip('\n')
+    if expanded:
+        pp = t.work + '/pkgx/component.pkg/Payload'
+        archs = await host.run(['lipo', '-archs', pp + '/usr/local/lib/tomato/native/bin/tomatoc'], r.root, None, r.cpu_of(t))
+        found = archs.stdout.replace('\n', ' ').split(' ')
+        kept: list[str] = []
+        for a in found:
+            if a != '':
+                kept.append(a)
+        kept.sort()
+        t.check('pkg: the compiler is universal', 'arm64 x86_64', ' '.join(kept))
+        t.check('pkg: /usr/local/bin/tomato is a relative link into the install', '../lib/tomato/native/bin/tomato', os.readlink(pp + '/usr/local/bin/tomato'))       # allow: unstable
+        ver = await host.run([pp + '/usr/local/bin/tomato', 'version'], r.root, env, r.cpu_of(t))
+        t.text += ver.stderr
+        t.check('pkg: the installed command runs', 'Tomato v' + v + ' (compiler written in Tomato)', ver.stdout)
+        fib = await tom(r, t, ['run', 'examples/compiled.tom', 'main', '12'], env, '', '', True, False, pp + '/usr/local/bin/tomato')
+        t.check('pkg: the installed command compiles and runs a program', 'fib 12 = 144', head(fib.text, 1))
+        # an update-style reinstall into a package layout with a read-only bin folder must not fail at the link step
+        u = t.work + '/upd'
+        host.make_dir(u + '/lib/tomato')
+        host.make_dir(u + '/bin')
+        os.copytree(pp + '/usr/local/lib/tomato/native', u + '/lib/tomato/native')       # allow: unstable
+        os.symlink('../lib/tomato/native/bin/tomato', u + '/bin/tomato')                 # allow: unstable
+        os.chmod(u + '/bin', 365)                                                        # allow: unstable
+        pkgroot = t.work + '/pkgroot'
+        host.make_dir(pkgroot)
+        for f in ['VERSION', 'std', 'compiler', 'runtime', 'examples', 'native', 'site']:
+            os.symlink(r.root + '/' + f, pkgroot + '/' + f)                              # allow: unstable
+        os.copy(r.shared + '/c1/tomato', pkgroot + '/tomato')                            # allow: unstable
+        again = await host.redirect([pkgroot + '/tomato', 'install'], t.work + '/again.out', r.root, one_home(u + '/lib/tomato', u + '/bin'), r.cpu_of(t))
+        os.chmod(u + '/bin', 493)                                                        # allow: unstable
+        t.check('pkg: a reinstall (tomato update) works with a root-owned bin folder', '0', str(again))
+    else:
+        t.bad('pkg: builds and expands')
+    # the disk image around the package, unsigned (a release signs, notarizes and staples it); run twice, as a resumed release would
+    if pkg != '':
+        lj = fake + '/out/latest.json'
+        tsum = ''
+        for name in os.listdir(fake + '/out'):
+            if name.startswith('tomato-') and name.endswith('.tar.gz') and tsum == '':
+                tsum = host.sha256_files([fake + '/out/' + name])[0]
+        denv = tomato_env(r)
+        denv['TOMATO_NO_SIGN'] = '1'
+        denv['TOMATO_LATEST_JSON'] = lj
+        first = await tom(r, t, ['run', 'dev/dmg.tom', 'main', pkg, t.work + '/t.dmg'], denv)
+        second = first
+        if first.status == 0:
+            second = await tom(r, t, ['run', 'dev/dmg.tom', 'main', pkg, t.work + '/t.dmg'], denv)
+        if first.status == 0 and second.status == 0:
+            t.ok('dmg: builds, and holds exactly the package (dmg.sh mounts it and compares)')
+            text = host.read_text_lossy(lj)
+            t.check("dmg: latest.json records the image's sha256", host.sha256_files([t.work + '/t.dmg'])[0], json_string(text, 'dmg_sha256'))
+            valid = await host.run(['plutil', '-convert', 'xml1', '-o', '/dev/null', lj], r.root, None, r.cpu_of(t))
+            if valid.status == 0:
+                t.ok('dmg: latest.json is still valid JSON')
+            else:
+                t.bad('dmg: latest.json is still valid JSON', text.rstrip('\n'))
+            t.check('dmg: latest.json keeps all seven keys', '7', str(host.count_lines_matching(lj, '^  "(version|url|sha256|pkg_url|pkg_sha256|dmg_url|dmg_sha256)":', True)))
+            # tomato update reads "url" and "sha256" with these same patterns (manifest_value in compiler/src/cli_update.tom, and the 0.51 shell command): the new keys must not shadow them
+            t.check("dmg: tomato update still reads the tarball's sha256", tsum, json_string(text, 'sha256'))
+        else:
+            t.bad('dmg: builds, and holds exactly the package', last_text(second.text, 3))
+
+def one_home(home: str, bin: str) -> dict[str, str]:
+    env: dict[str, str] = {}
+    env['TOMATO_HOME'] = home
+    env['TOMATO_BIN'] = bin
+    return env
+
+# the last n lines of a text (tail -n)
+def last_text(text: str, n: int) -> str:
+    return tail_lines(text, n)

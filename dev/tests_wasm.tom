@@ -2,7 +2,8 @@
 # functions of tests/run.sh. `run` does the test named by t.func and says whether it was one of these.
 import os
 import host
-from suite import Test, Run, tjsc, holds_in_order, without_could_not_open, lines_with, jsc_script
+import ospath
+from suite import Test, Run, tjsc, holds_in_order, without_could_not_open, lines_with, jsc_script, tool_bin, tool_log, words
 
 async def native_wasm_program(r: Run, t: Test):
     name = t.args[0]
@@ -140,9 +141,147 @@ async def native_wasm_test_entry(r: Run, t: Test):
     else:
         t.bad('wasm: a test file without @main is not a program', m)
 
+# the `# seeds:` line is a plain comment to the browser (docs/manifest.md): no project there, so no E622, even for a line that is not valid
+async def native_wasm_seeds_line(r: Run, t: Test):
+    os.write_text(t.work + '/sd.tom', '# seeds: me/lib, other/thing>=1.2\n@main\ndef main():\n    print("ok")\n')
+    got = await tjsc(r, t, ['site/wasm', 'run', t.work + '/sd.tom'])
+    m = without_could_not_open(got[0] + got[1]).rstrip('\n')
+    if m == 'ok\n~rc 0':
+        t.ok('wasm: a # seeds: line is a comment in the browser')
+    else:
+        t.bad('wasm: a # seeds: line is a comment in the browser', m)
+    os.write_text(t.work + '/sd2.tom', '# seeds: not a seed name\n@main\ndef main():\n    print("ok")\n')
+    got = await tjsc(r, t, ['site/wasm', 'run', t.work + '/sd2.tom'])
+    m = without_could_not_open(got[0] + got[1]).rstrip('\n')
+    if m == 'ok\n~rc 0':
+        t.ok('wasm: a bad # seeds: line is a comment in the browser')
+    else:
+        t.bad('wasm: a bad # seeds: line is a comment in the browser', m)
+
+# what node says of the pieces (a JSON list of texts) for the website repl's session logic: the lines after the first, without the "in:" ones
+async def play_repl(r: Run, t: Test, pieces: str, n: int) -> str:
+    os.write_text(t.work + '/pieces' + str(n) + '.json', pieces)
+    out = t.work + '/play' + str(n) + '.out'
+    _rc = await host.redirect(['node', 'tests/play_repl.js'], out, r.root, None, r.cpu_of(t), None, t.work + '/pieces' + str(n) + '.json')
+    kept: list[str] = []
+    lines = host.read_text_lossy(out).split('\n')
+    if len(lines) > 0:
+        lines = lines[1:]
+    for line in lines:
+        if not line.startswith('in:'):
+            kept.append(line)
+    return '\n'.join(kept).rstrip('\n')
+
+# the website repl's session logic (site/play.html) through node: a redefinition replaces the old one, a definition shows nothing, and an error
+# is reported at the piece that was typed (fourth audit 26); tests/play_repl.js stubs the page and runs the page's own script
+async def native_wasm_play_repl(r: Run, t: Test):
+    if host.which('node') is None:
+        t.text += "skip: node is not installed, so the website repl's session logic was not run\n"
+        return
+    got = await play_repl(r, t, '["def f() -> int:\\n    return 1\\n", "print(f())", "def f() -> int:\\n    return 2\\n", "print(f())", "f() + 1", "def g(x: int) -> int:\\n    return x\\n", "g(1)", "def g(s: str) -> str:\\n    return s\\n", "1 +"]', 1)
+    want = ['out:1', 'out:2', 'out:3', 'out:1']
+    want.append("e:error[E324]: argument 1 of 'g' (the parameter 's') has type int, but str is expected |  --> session:1:7 |   | | 1 | print(g(1)) |   |       ^ | hint: the earlier lines of the session run again with the new g, and one of them does not work with it; the earlier definition is kept")
+    want.append('e:error[E335]: expected a value or expression, but found the end of the line |  --> repl:1:4 |   | | 1 | 1 + |   |    ^')
+    t.check('website repl: a function defined again replaces the old one, with no output of its own; an error is at the typed piece', '\n'.join(want), got)
+    got = await play_repl(r, t, '["class A:\\n    v: int = \\"x\\"\\n", "v = 3", "A(v)", "class A:\\n    v: int = 1\\n", "A(2)"]', 2)
+    want = ['e:error[E324]: the default of field v has type str, but int is expected |  --> repl:1:1 |   | | 1 | class A: |   | ^^^^^^^^']
+    want.append("e:error[E340]: the function 'A' is not defined |  --> repl:1:1 |   | | 1 | A(v) |   | ^ |   = help: did you mean 'v'? | hint: the class 'A' was not defined: its definition was refused with error[E324]: the default of field v has type str, but int is expected")
+    want.append("e:error[E128]: 'A' takes 0 arguments, but 1 given |  --> repl:1:1 |   | | 1 | A(2) |   | ^")
+    t.check('website repl: a use of a class whose definition was refused says why it was refused, and a good definition clears that', '\n'.join(want), got)
+
+# dev/wasm.tom sections: the wasm files are the same on every host (no debug sections, which name the SDK's build folder), and it names the
+# section that differs
+async def native_wasm_sections(r: Run, t: Test):
+    wasm = await tool_bin(r, t, 'wasm')
+    if wasm == '':
+        t.bad('dev/wasm.tom builds', tool_log(r, 'wasm', 3))
+        return
+    out = t.work + '/sections'
+    for f in ['tomatoc', 'runtime']:
+        file = 'site/wasm/' + f + '.wasm'
+        rc = await host.redirect([wasm, 'sections', file], out, r.root, None, r.cpu_of(t))
+        if rc != 0:
+            t.bad('dev/wasm.tom sections reads ' + f + '.wasm', last_lines(host.read_text_lossy(out), 3))
+        total = 8
+        debug = ''
+        for line in host.read_text_lossy(out).split('\n'):
+            w = words(line)
+            if len(w) >= 2 and w[1].isdigit():
+                total += int(w[1])
+            if (' custom:.debug' in line or 'custom:external_debug' in line) and len(w) >= 4:
+                debug += w[3] + ' '
+        t.check('dev/wasm.tom sections accounts for every byte of ' + f + '.wasm', str(ospath.getsize(file)), str(total))
+        if debug == '':
+            t.ok(f + '.wasm has no debug sections (they differ between the macOS and Linux WASI SDKs)')
+        else:
+            t.bad(f + '.wasm has no debug sections', 'found: ' + debug + '\nrun dev/wasm.tom build (it links with --strip-debug) and commit')
+    # sections.sh names the section that differs: change one byte inside the data section of a copy
+    _rc = await host.redirect([wasm, 'sections', 'site/wasm/runtime.wasm'], out, r.root, None, r.cpu_of(t))
+    at = ''
+    size = ''
+    for line in host.read_text_lossy(out).split('\n'):
+        w = words(line)
+        if len(w) >= 4 and w[3] == 'data':
+            at = str(int(w[0]) + int(w[1]) - 1)
+            size = w[1]
+    data = host.read_bytes_or_empty('site/wasm/runtime.wasm')
+    k = int(at) if at.isdigit() else 0
+    os.write_bytes(t.work + '/changed.wasm', data[:k] + b'X' + data[k + 1:])
+    res = await host.run([wasm, 'sections', 'site/wasm/runtime.wasm', t.work + '/changed.wasm'], r.root, None, r.cpu_of(t))
+    shown = res.stdout.split('\n')
+    t.check('dev/wasm.tom sections names the section that differs', '  data: same size (' + size + ' bytes), different bytes', '\n'.join(shown[1:]).rstrip('\n'))
+    same = await host.run([wasm, 'sections', 'site/wasm/runtime.wasm', 'site/wasm/runtime.wasm'], r.root, None, r.cpu_of(t))
+    t.text += same.stdout + same.stderr
+    if same.status == 0:
+        t.ok('dev/wasm.tom sections: identical files compare equal')
+    else:
+        t.bad('dev/wasm.tom sections: identical files compare equal')
+
+# the last n lines of a text (tail -n)
+def last_lines(text: str, n: int) -> str:
+    lines = text.rstrip('\n').split('\n')
+    if len(lines) > n:
+        lines = lines[len(lines) - n:]
+    return '\n'.join(lines)
+
+# the wasm files are rebuilt with the WASI SDK and compared byte for byte (serial, last: it rewrites site/wasm, which the other tests read)
+async def native_wasm_rebuild(r: Run, t: Test):
+    wasm = await tool_bin(r, t, 'wasm')
+    if wasm == '':
+        t.bad('wasm files rebuild identically', 'dev/wasm.tom did not build: ' + last_lines(host.read_text_lossy(r.shared + '/tools/wasm.log'), 3))
+        return
+    orig = t.work + '/wasm_orig'
+    os.copytree('site/wasm', orig)            # allow: unstable
+    env: dict[str, str] = {}
+    sdk = os.getenv('WASI_SDK')
+    if sdk is not None:
+        env['WASI_SDK'] = sdk
+    rc = await host.redirect([wasm, 'build'], t.work + '/wasm_build.log', r.root, env, r.cpu_of(t))
+    if rc != 0:
+        t.bad('wasm files rebuild identically', 'dev/wasm.tom build failed:\n' + host.read_text_lossy(t.work + '/wasm_build.log').rstrip('\n'))
+        return
+    found = ''
+    for f in ['tomatoc', 'runtime']:
+        if not host.same_file(orig + '/' + f + '.wasm', 'site/wasm/' + f + '.wasm'):
+            res = await host.run([wasm, 'sections', orig + '/' + f + '.wasm', 'site/wasm/' + f + '.wasm'], r.root, None, r.cpu_of(t))
+            shown: list[str] = []
+            for line in res.stdout.rstrip('\n').split('\n'):
+                shown.append(replace_first(replace_first(line, orig + '/' + f + '.wasm', 'the committed ' + f + '.wasm'), 'site/wasm/' + f + '.wasm', 'the rebuilt one'))
+            found += '\n'.join(shown) + '\n'
+    if found == '':
+        t.ok('wasm files rebuild identically')
+    else:
+        t.bad('wasm files rebuild identically', found + 'the rebuilt files are now in site/wasm; docs/releasing.md (The wasm files) says what each kind of difference means')
+
+def replace_first(text: str, old: str, new: str) -> str:
+    i = text.find(old)
+    if i < 0:
+        return text
+    return text[:i] + new + text[i + len(old):]
+
 # the functions of tests/run.sh (t_NAME) that this module ports
 export def names() -> list[str]:
-    return ['t_wasm_program', 't_wasm_neg', 't_wasm_rt', 't_wasm_config', 't_wasm_unstable', 't_wasm_browser', 't_wasm_sockets', 't_wasm_repl_import', 't_wasm_test_entry']
+    return ['t_wasm_program', 't_wasm_neg', 't_wasm_rt', 't_wasm_config', 't_wasm_unstable', 't_wasm_browser', 't_wasm_sockets', 't_wasm_repl_import', 't_wasm_test_entry', 't_wasm_seeds_line', 't_wasm_play_repl', 't_wasm_sections', 't_wasm_missing', 't_wasm_rebuild']
 
 export async def run(r: Run, t: Test, rt_o: str) -> bool:
     if t.func == 't_wasm_program':
@@ -163,6 +302,20 @@ export async def run(r: Run, t: Test, rt_o: str) -> bool:
         await native_wasm_repl_import(r, t)
     elif t.func == 't_wasm_test_entry':
         await native_wasm_test_entry(r, t)
+    elif t.func == 't_wasm_seeds_line':
+        await native_wasm_seeds_line(r, t)
+    elif t.func == 't_wasm_play_repl':
+        await native_wasm_play_repl(r, t)
+    elif t.func == 't_wasm_sections':
+        await native_wasm_sections(r, t)
+    elif t.func == 't_wasm_missing':
+        ci = os.getenv('CI')
+        if ci is not None and ci != '':
+            t.bad('wasm path', 'jsc (macOS) or node is required in CI')
+        else:
+            t.text += 'skip: neither jsc nor node is available on this system\n'
+    elif t.func == 't_wasm_rebuild':
+        await native_wasm_rebuild(r, t)
     else:
         return False
     return True

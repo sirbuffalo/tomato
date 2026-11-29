@@ -1,0 +1,335 @@
+# The ported tests of the install and the update that are stopped at each phase (t_atomic_install and t_atomic_update of tests/run.sh): the
+# real `tomato install`, `tomato update` and `tomato run`, with a stand-in clang on the PATH (a small script made in the test's own folder) that hangs
+# at the phase a test names, a local server that never answers, and a release program that stops. The test sends the command Ctrl-C (SIGINT to
+# its whole session, as a terminal does), SIGTERM or SIGHUP, and checks the old install and the folders afterwards. The session is made by
+# perl (setsid), which is what the shell test used; the test options of the install itself (TOMATO_INSTALL_TEST) make the swap use two
+# renames, as a file system that cannot exchange needs, and make the second of them fail. `run` does the test named by t.func and says
+# whether it was one of these.
+import sys
+import os
+import ospath
+import host
+from suite import Test, Run, await_file
+from tests_update import plat, manifest
+
+export def names() -> list[str]:
+    return ['t_atomic_install', 't_atomic_update']
+
+export async def run(r: Run, t: Test, rt_o: str) -> bool:
+    if t.func == 't_atomic_install':
+        await atomic_install(r, t)
+    elif t.func == 't_atomic_update':
+        await atomic_update(r, t)
+    else:
+        return False
+    return True
+
+# the stand-in clang: writes an empty object or a small program to the -o file; stops (after saving its pid) when an argument list matches $FAKE_HANG
+const SHIM = '#!/bin/sh\nout=""; prev=""; for a in "$@"; do [ "$prev" = -o ] && out="$a"; prev="$a"; done\n[ -n "$out" ] || exit 0\ncase "$*" in *${FAKE_HANG:-@no-such-phase@}*) echo "$$" > "$FAKE_MARK"; exec sleep 60 ;; esac\ncase "$*" in *" -c "*) echo object > "$out" ;; *) printf \'%s\\n\' "#!/bin/sh" "${FAKE_PROGRAM:-echo program}" > "$out"; chmod +x "$out" ;; esac\n'
+
+class Setup:
+    th: str = ''       # a TOMATO_HOME with an old install
+    shim: str = ''
+    tmpd: str = ''
+
+    @init
+    def make(self, th: str, shim: str, tmpd: str):
+        self.th = th
+        self.shim = shim
+        self.tmpd = tmpd
+
+# a TOMATO_HOME with an old install, and the stand-in clang (made once)
+def atomic_setup(t: Test) -> Setup:
+    s = Setup(t.work + '/h', t.work + '/shim', t.work + '/tmp')
+    host.rmtree(s.th)
+    host.rmtree(s.tmpd)
+    host.make_dir(s.th + '/native/bin')
+    host.make_dir(s.th + '/native/std')
+    host.make_dir(t.work + '/b')
+    host.make_dir(s.tmpd)
+    host.make_dir(s.shim)
+    os.write_text(s.th + '/native/VERSION', 'OLD\n')
+    os.write_text(s.th + '/native/std/old.tom', 'old\n')
+    os.write_text(s.th + '/native/bin/tomatoc', 'old\n')
+    if not ospath.exists(s.shim + '/clang'):
+        os.write_text(s.shim + '/clang', SHIM)
+        os.chmod(s.shim + '/clang', 493)               # allow: unstable
+    return s
+
+# the install as the package has it: links to the tree, and the program
+def package_of(r: Run, pkg: str):
+    host.make_dir(pkg)
+    for f in ['VERSION', 'std', 'compiler', 'runtime', 'examples', 'native', 'site']:
+        os.symlink(r.root + '/' + f, pkg + '/' + f)    # allow: unstable
+    os.copy(r.shared + '/c1/tomato', pkg + '/tomato')   # allow: unstable
+
+# `ls -A | tr '\n' ' '`: the names (dot files too), each followed by a space; `ls -A | tr '\n' ' ' | sed 's/ $//'` when `trim`
+def lsa(folder: str, trim: bool) -> str:
+    found = os.listdir(folder) if ospath.isdir(folder) else []
+    found.sort()
+    text = ''
+    for n in found:
+        text += n + ' '
+    if trim:
+        return text.rstrip(' ')
+    return text
+
+def count_in(folder: str) -> str:
+    return str(len(os.listdir(folder))) if ospath.isdir(folder) else '0'
+
+def want_of(sg: str) -> int:
+    if sg == 'INT':
+        return 130
+    if sg == 'TERM':
+        return 143
+    return 129
+
+def cat(path: str) -> str:
+    return host.read_text_lossy(path).rstrip('\n')
+
+def contains(path: str, text: str) -> bool:
+    return text in host.read_text_lossy(path)
+
+class Stopped:
+    rc: int = 0
+    gone: str = ''
+
+    @init
+    def make(self, rc: int, gone: str):
+        self.rc = rc
+        self.gone = gone
+
+# Runs the command in a session of its own, sends the signal once it has stopped at the stand-in (the stand-in writes its pid in the mark file),
+# and gives the command's status and whether what it started is gone.
+async def sig_run(r: Run, t: Test, sg: str, args: list[str], env: dict[str, str]) -> Stopped:
+    mark = t.work + '/mark'
+    if ospath.exists(mark):
+        os.remove(mark)
+    p = sys.spawn(['perl', '-e', 'use POSIX; setsid(); $SIG{INT} = "DEFAULT"; $SIG{HUP} = "DEFAULT"; exec @ARGV', '--'] + args, False, r.root, env, False, None, t.work + '/sig.out', None, True)      # allow: unstable
+    i = 0
+    while (not ospath.exists(mark) or ospath.getsize(mark) == 0) and i <= 400:
+        await sleep(0.05)
+        i += 1
+    _k = await host.run(['kill', '-s', sg, '--', '-' + str(p.pid)], r.root, None, r.cpu_of(t))
+    status = await p.wait()
+    rc = status if p.signal == 0 else 128 + p.signal
+    p.close()
+    pid = cat(mark) if ospath.exists(mark) else ''
+    i = 0
+    while pid.isdigit() and host.is_running(int(pid)) and i < 100:
+        await sleep(0.05)
+        i += 1
+    gone = 'yes'
+    if pid.isdigit() and host.is_running(int(pid)):
+        gone = 'no'
+        _x = await host.run(['kill', pid], r.root, None, r.cpu_of(t))
+    return Stopped(rc, gone)
+
+def base_env(r: Run, t: Test, s: Setup) -> dict[str, str]:
+    env: dict[str, str] = {}
+    path = os.getenv('PATH')
+    real = path if path is not None else ''
+    env['FAKE_REAL_PATH'] = real
+    env['PATH'] = s.shim + ':' + real
+    env['FAKE_MARK'] = t.work + '/mark'
+    env['TMPDIR'] = s.tmpd
+    env['TOMATO_CACHE_DIR'] = t.work + '/cache'
+    return env
+
+async def atomic_install(r: Run, t: Test):
+    if host.which('perl') is None:
+        t.ok('atomic install: skipped (no perl)')
+        return
+    s = atomic_setup(t)
+    if not await await_file(r.shared + '/c1.ready'):
+        t.bad('the tomato program was built (the tests that copy it wait for it)')
+        return
+    pkg = t.work + '/pkg'
+    package_of(r, pkg)
+    env = base_env(r, t, s)
+    env['TOMATO_HOME'] = s.th
+    env['TOMATO_BIN'] = t.work + '/b'
+    env['FAKE_PROGRAM'] = 'echo "hello from the new tomato"'
+    v = os.read_text('VERSION').rstrip('\n')
+    inst = t.work + '/inst.out'
+    # stopped while the new program's doctor compiles a C file, and while the new program links a program (its smoke test): the old install is untouched,
+    # nothing is left, nothing runs on
+    for phase in ['-o plain', '-Wno-override-module']:
+        for sg in ['INT', 'TERM', 'HUP']:
+            s = atomic_setup(t)
+            hang = base_env(r, t, s)
+            hang['TOMATO_HOME'] = s.th
+            hang['TOMATO_BIN'] = t.work + '/b'
+            hang['FAKE_PROGRAM'] = 'echo "hello from the new tomato"'
+            hang['FAKE_HANG'] = phase
+            res = await sig_run(r, t, sg, [pkg + '/tomato', 'install'], hang)
+            want = str(want_of(sg))
+            t.check('install stopped by ' + sg + ' at [' + phase + ']: status ' + want + ', the old install intact, nothing left behind, the compile stopped', want + ' OLD old native  yes ' + count_in(s.tmpd), str(res.rc) + ' ' + cat(s.th + '/native/VERSION') + ' ' + cat(s.th + '/native/std/old.tom') + ' ' + lsa(s.th, False) + ' ' + res.gone + ' ' + count_in(s.tmpd))
+    # an install that completes replaces everything (no file of the old one stays), keeps the old one as previous and leaves no folder of its
+    # own, with a one-step exchange and with the two renames of a file system that has none
+    for variant in ['exchange', 'rename']:
+        s = atomic_setup(t)
+        extra = base_env(r, t, s)
+        extra['TOMATO_HOME'] = s.th
+        extra['TOMATO_BIN'] = t.work + '/b'
+        extra['FAKE_PROGRAM'] = 'echo "hello from the new tomato"'
+        if variant == 'rename':
+            extra['TOMATO_INSTALL_TEST'] = 'no-exchange'
+        rc = await host.redirect([pkg + '/tomato', 'install'], inst, r.root, extra, r.cpu_of(t))
+        t.check('install replaces the old one as a whole (' + variant + ' swap)', '0 ' + v + ' no 2 OLD', f'{rc} {cat(s.th + "/native/VERSION")} {"yes" if ospath.exists(s.th + "/native/std/old.tom") else "no"} {count_in(s.th)} {cat(s.th + "/previous/VERSION")}')
+        first = ''
+        if is_exec(s.th + '/native/bin/tomatoc') and not host.read_bytes_or_empty(s.th + '/native/bin/tomatoc').startswith(b'old\n'):
+            first = 'yes'
+        second = ''
+        if is_exec(s.th + '/native/bin/tomato') and not ospath.exists(s.th + '/native/std') and not ospath.exists(s.th + '/native/runtime'):
+            second = 'yes'
+        t.check('install: the new compiler and scripts are in place (' + variant + ' swap)', 'yes yes', first + ' ' + second)
+    # the second rename of the fallback swap fails: the old install is put back, and the failure is reported
+    s = atomic_setup(t)
+    extra = base_env(r, t, s)
+    extra['TOMATO_HOME'] = s.th
+    extra['TOMATO_BIN'] = t.work + '/b'
+    extra['FAKE_PROGRAM'] = 'echo "hello from the new tomato"'
+    extra['TOMATO_INSTALL_TEST'] = 'no-exchange,fail-rename'
+    rc = await host.redirect([pkg + '/tomato', 'install'], inst, r.root, extra, r.cpu_of(t))
+    t.check('install: a failed swap puts the old install back', '1 OLD native yes', f'{rc} {cat(s.th + "/native/VERSION")} {lsa(s.th, True)} {"yes" if contains(inst, "old one is kept") else ""}')
+    # leftovers of a dead installer (SIGKILL): removed by the next install, and an old install moved aside but never replaced comes back first
+    s = atomic_setup(t)
+    host.make_dir(s.th + '/.native.new.99999991')
+    os.rename(s.th + '/native', s.th + '/.native.old.99999992')
+    extra = base_env(r, t, s)
+    extra['TOMATO_HOME'] = s.th
+    extra['TOMATO_BIN'] = t.work + '/b'
+    extra['FAKE_PROGRAM'] = 'echo "hello from the new tomato"'
+    rc = await host.redirect([pkg + '/tomato', 'install'], inst, r.root, extra, r.cpu_of(t))
+    t.check('install clears the leftovers of an installer that was killed', '0 ' + v + ' native previous', f'{rc} {cat(s.th + "/native/VERSION")} {lsa(s.th, True)}')
+    # a first install (nothing to swap, so nothing to keep)
+    host.rmtree(s.th)
+    rc = await host.redirect([pkg + '/tomato', 'install'], inst, r.root, extra, r.cpu_of(t))
+    t.check('install: a first install works', '0 ' + v + ' native', f'{rc} {cat(s.th + "/native/VERSION")} {lsa(s.th, True)}')
+    # a full disk: writes that fail (a file size limit with the signal for it ignored: the write gets the error) leave the old install alone
+    s = atomic_setup(t)
+    rc = await host.redirect(['/bin/sh', '-c', 'trap "" XFSZ; ulimit -f 2048; exec "$0" "$@"', pkg + '/tomato', 'install'], inst, r.root, extra, r.cpu_of(t))
+    t.check('install: a full disk leaves the old install as it was and says so', '1 OLD native yes', f'{rc} {cat(s.th + "/native/VERSION")} {lsa(s.th, True)} {"yes" if contains(inst, "cannot write the new install") else ""}')
+    # a folder that cannot be written: the install is replaced as a whole, so it says that it needs to be
+    who = await host.run(['id', '-u'], r.root, None, r.cpu_of(t))
+    if who.stdout.strip() != '0':
+        s = atomic_setup(t)
+        os.chmod(s.th, 365)                       # allow: unstable
+        rc = await host.redirect([pkg + '/tomato', 'install'], inst, r.root, extra, r.cpu_of(t))
+        os.chmod(s.th, 493)                       # allow: unstable
+        t.check('install: a folder that cannot be written is refused, the old install is as it was', '1 OLD yes', f'{rc} {cat(s.th + "/native/VERSION")} {"yes" if contains(inst, "the folder needs to be writable") else ""}')
+        # the link folder is read-only (a package install keeps /usr/local/bin root-owned) and the link already goes to this install: nothing to write there
+        s = atomic_setup(t)
+        _q = await host.redirect([pkg + '/tomato', 'install'], '/dev/null', r.root, extra, r.cpu_of(t))
+        os.chmod(t.work + '/b', 365)              # allow: unstable
+        rc = await host.redirect([pkg + '/tomato', 'install'], inst, r.root, extra, r.cpu_of(t))
+        os.chmod(t.work + '/b', 493)              # allow: unstable
+        t.check('install: a reinstall works with a read-only link folder when the link is right', '0', str(rc))
+    # a `tomato` that is not ours is kept as tomato.old, and the link takes its place
+    s = atomic_setup(t)
+    for f in ['tomato', 'tomato.old']:
+        if ospath.exists(t.work + '/b/' + f) or ospath.islink(t.work + '/b/' + f):
+            os.remove(t.work + '/b/' + f)
+    os.write_text(t.work + '/b/tomato', 'foreign\n')
+    rc = await host.redirect([pkg + '/tomato', 'install'], inst, r.root, extra, r.cpu_of(t))
+    t.check('install: an existing tomato that is not a link is kept as tomato.old', '0 foreign yes', f'{rc} {cat(t.work + "/b/tomato.old")} {"yes" if ospath.islink(t.work + "/b/tomato") else ""}')
+
+# a copy of the environment, with another manifest to update from
+def with_url(env: dict[str, str], url: str) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for k, v in env.items():
+        out[k] = v
+    out['TOMATO_UPDATE_URL'] = url
+    return out
+
+def is_exec(path: str) -> bool:
+    return ospath.exists(path) and (os.stat(path).mode & 73) != 0
+
+# tomato update and tomato run, stopped at each phase: their temporary folders go, and what they started stops
+async def atomic_update(r: Run, t: Test):
+    if host.which('perl') is None:
+        t.ok('atomic update: skipped (no perl)')
+        return
+    s = atomic_setup(t)
+    uh = t.work + '/u'
+    rh = t.work + '/r'
+    arc = t.work + '/arc'
+    pl = plat()
+    # an installed command (the link in bin/ goes to native/bin/tomato) and a release archive whose program stops at once
+    if not await await_file(r.shared + '/c1.ready'):
+        t.bad('the tomato program was built (the tests that copy it wait for it)')
+        return
+    host.make_dir(uh + '/native/bin')
+    host.make_dir(uh + '/bin')
+    host.make_dir(arc + '/tomato-1.0.1/prebuilt/' + pl)
+    host.make_dir(arc + '/tomato-1.0.1/std')
+    host.make_dir(arc + '/tomato-1.0.1/compiler')
+    os.copy(r.shared + '/c1/tomato', uh + '/native/bin/tomato')       # allow: unstable
+    os.write_text(uh + '/native/VERSION', '1.0.0\n')
+    os.symlink(uh + '/native/bin/tomato', uh + '/bin/tomato')         # allow: unstable
+    os.write_text(arc + '/tomato-1.0.1/VERSION', '1.0.1\n')
+    os.write_text(arc + '/tomato-1.0.1/prebuilt/' + pl + '/tomato', '#!/bin/sh\necho "$$" > "$FAKE_MARK"\nexec sleep 60\n')
+    os.chmod(arc + '/tomato-1.0.1/prebuilt/' + pl + '/tomato', 493)   # allow: unstable
+    _tar = await host.run(['tar', '-czf', arc + '/t.tar.gz', '-C', arc, 'tomato-1.0.1'], r.root, None, r.cpu_of(t))
+    sha = host.sha256_files([arc + '/t.tar.gz'])[0]
+    os.write_text(arc + '/m.json', manifest('1.0.1', 'file://' + arc + '/t.tar.gz', sha))
+    env = base_env(r, t, s)
+    env['TOMATO_UPDATE_URL'] = 'file://' + arc + '/m.json'
+    env['TOMATO_UPDATE_ALLOW_ANY_URL'] = '1'
+    env['TOMATO_HOME'] = uh
+    env['TOMATO_BIN'] = uh + '/bin'
+    for phase in ['download', 'installer']:
+        for sg in ['INT', 'TERM', 'HUP']:
+            host.rmtree(s.tmpd)
+            host.make_dir(s.tmpd)
+            res = Stopped(0, '')
+            if phase == 'download':
+                # a server that takes the connection and never answers: the download hangs there
+                if ospath.exists(t.work + '/port'):
+                    os.remove(t.work + '/port')
+                srv = sys.spawn(['perl', '-e', 'use IO::Socket::INET; $s = IO::Socket::INET->new(Listen => 5, LocalAddr => "127.0.0.1", LocalPort => 0) or exit 1; open P, ">", $ARGV[0]; print P $s->sockport, "\\n"; close P; $c = $s->accept; open M, ">", $ARGV[1]; print M "$$\\n"; close M; sleep 60', t.work + '/port', t.work + '/mark'], False, r.root, env, False, '/dev/null', '/dev/null', None, True)     # allow: unstable
+                i = 0
+                while (not ospath.exists(t.work + '/port') or ospath.getsize(t.work + '/port') == 0) and i <= 400:
+                    await sleep(0.05)
+                    i += 1
+                os.write_text(arc + '/m_dl.json', manifest('1.0.1', 'http://127.0.0.1:' + cat(t.work + '/port') + '/t.tar.gz', sha))
+                dl = with_url(env, 'file://' + arc + '/m_dl.json')
+                res = await sig_run(r, t, sg, [uh + '/bin/tomato', 'update'], dl)
+                srv.kill(9)
+                _s = await srv.wait()
+                srv.close()
+                res.gone = 'yes'              # (the server is the test's; what must stop is the update)
+            else:
+                res = await sig_run(r, t, sg, [uh + '/bin/tomato', 'update'], env)
+            want = str(want_of(sg))
+            others: list[str] = []
+            for n in os.listdir(uh):
+                if n != 'bin':
+                    others.append(n)
+            others.sort()
+            t.check('update stopped by ' + sg + ' during the ' + phase + ': status ' + want + ', no temporary folder left, the download or installer stopped, the install untouched', want + '  yes 1.0.0 native', str(res.rc) + ' ' + lsa(s.tmpd, False) + ' ' + res.gone + ' ' + cat(uh + '/native/VERSION') + ' ' + ' '.join(others))
+    # tomato run: the link stopped, and the program stopped (^C reaches it too: its own exit status, 7 here, is the answer). The program
+    # compiles in the command's own process, so what is stopped is the stand-in clang's link (the only call with -Wno-override-module)
+    host.make_dir(rh + '/bin')
+    host.make_dir(rh + '/runtime')
+    os.copy(r.shared + '/c1/tomato', rh + '/bin/tomato')             # allow: unstable
+    os.copytree('std', rh + '/std')                                  # allow: unstable
+    os.write_text(rh + '/VERSION', '1.0.0\n')
+    os.write_text(rh + '/runtime/tomato_rt.c', '// runtime\n')
+    os.write_text(t.work + '/p.tom', '@main\ndef main():\n    pass\n')
+    for sg in ['INT', 'TERM', 'HUP']:
+        host.rmtree(s.tmpd)
+        host.make_dir(s.tmpd)
+        hang = with_url(env, env['TOMATO_UPDATE_URL'])
+        hang['FAKE_HANG'] = '-Wno-override-module'
+        res = await sig_run(r, t, sg, [rh + '/bin/tomato', 'run', t.work + '/p.tom'], hang)
+        want = str(want_of(sg))
+        t.check('run stopped by ' + sg + ' during the link: status ' + want + ', no temporary folder left, the linker stopped', want + '  yes', str(res.rc) + ' ' + lsa(s.tmpd, False) + ' ' + res.gone)
+    env['FAKE_PROGRAM'] = 'trap "exit 7" INT; echo "$$" > "$FAKE_MARK"; sleep 60 & p=$!; trap "kill $p; exit 7" INT; wait'
+    for sg in ['INT', 'TERM']:
+        host.rmtree(s.tmpd)
+        host.make_dir(s.tmpd)
+        res = await sig_run(r, t, sg, [rh + '/bin/tomato', 'run', t.work + '/p.tom'], env)
+        want = '7' if sg == 'INT' else '143'
+        t.check('run: ' + sg + ' while the program runs: status ' + want + ', the program stopped, no temporary folder left', want + '  yes', str(res.rc) + ' ' + lsa(s.tmpd, False) + ' ' + res.gone)
