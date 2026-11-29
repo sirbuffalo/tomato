@@ -127,40 +127,24 @@ async def err(r: Run, t: Test, w: str, here: str, env: dict[str, str], args: lis
 
 async def seed_handles_run(r: Run, t: Test, w: str, here: str, th: str, env: dict[str, str], c1: str, app: str):
     short = c1[:12]
-    # ---- the four shortcuts: expanded before anything is done, only the URL is written
-    for pair in ['gh:dave/gs|https://github.com/dave/gs.git', 'gitlab:dave/gs|https://gitlab.com/dave/gs.git', 'codeberg:dave/gs|https://codeberg.org/dave/gs.git', 'srht:~dave/gs|https://git.sr.ht/~dave/gs']:
-        word = pair.partition('|')[0]
-        url = pair.partition('|')[2]
+    # ---- a host shortcut names a LISTED seed by its repository (design section 1.7): it needs a registry, and with no copy of an index there is nothing to look in
+    nocopy = 'error[E679]: the registry tomato has no local copy of its index yet\n  = help: run: tomato seed registry update'
+    for word in ['gh:dave/gs', 'gitlab:dave/gs', 'codeberg:dave/gs', 'srht:~dave/gs']:
         fresh(w)
-        got = await err(r, t, w, here, env, ['seed', 'add', word, '--rev', c1])
-        t.check('seed handles: ' + word + ' is added from ' + url, 'added dave/gs 1.2.0 to [seeds] of tomato.toml', first_line(got))
-        manifest_part = ''
-        for line in lines_of(host.read_text_lossy(app + '/tomato.toml')):
-            if line.startswith('"dave/gs" = { ') and line.endswith(' }'):
-                manifest_part += line[len('"dave/gs" = { '):len(line) - 2]
-        lock_part = ''
-        for line in lines_of(host.read_text_lossy(app + '/tomato.lock')):
-            if line.startswith('git = "') and line.endswith('"'):
-                lock_part += line
-        mentions = 0
-        for line in lines_of(host.read_text_lossy(app + '/tomato.toml') + host.read_text_lossy(app + '/tomato.lock')):
-            if word in line:
-                mentions += 1
-        t.check('seed handles: ' + word + ': tomato.toml and tomato.lock hold the URL and the commit, never the shortcut', 'git = "' + url + '", rev = "' + c1 + '"|git = "' + url + '"|0', manifest_part + '|' + lock_part + '|' + str(mentions))
-    seen: list[str] = []
-    for line in lines_of(host.read_text_lossy(w + '/urls.log')):
-        if line not in seen:
-            seen.append(line)
-    t.check('seed handles: each shortcut asked git for the URL it stands for', 'https://github.com/dave/gs.git\nhttps://gitlab.com/dave/gs.git\nhttps://codeberg.org/dave/gs.git\nhttps://git.sr.ht/~dave/gs', '\n'.join(seen))
+        got = await err(r, t, w, here, env, ['seed', 'add', word])
+        t.check('seed handles: ' + word + ' names a listed seed, so it needs the index', nocopy, got)
+        t.check('seed handles: ' + word + ' wrote nothing', PROJECT_HEAD, host.read_text_lossy(app + '/tomato.toml'))
+    t.check('seed handles: no shortcut started git', '0', str(line_count(w + '/urls.log')))
     fresh(w)
-    got = await err(r, t, w, here, env, ['seed', 'add', 'gitlab:dave/gs', '--tag', 'v1', '--test'])
-    t.check('seed handles: a shortcut takes --tag (looked up once, its commit is the rev) and --test', 'added dave/gs 1.2.0 to [test-seeds] of tomato.toml (tag v1 is at ' + short + ')', first_line(got))
+    got = await err(r, t, w, here, env, ['seed', 'add', 'gh:dave/gs', '--tag', 'v1', '--test'])
+    t.check('seed handles: a shortcut takes no --tag (the version comes from the registry)', 'error[E621]: gh:dave/gs names a listed seed (https://github.com/dave/gs.git), whose version comes from the registry: leave out --rev, --tag, --branch and --subdir (add OWNER/NAME@VERSION for a version); an unlisted seed is: tomato seed add --unlisted --git https://github.com/dave/gs.git --rev COMMIT', got)
     fresh(w)
     got = await err(r, t, w, here, env, ['seed', 'add', 'gh:dave/gs', '--branch', 'main'])
-    t.check('seed handles: and --branch', 'added dave/gs 1.2.0 to [seeds] of tomato.toml (branch main is at ' + short + ')', first_line(got))
+    t.check('seed handles: or --branch', 'error[E621]: gh:dave/gs names a listed seed (https://github.com/dave/gs.git), whose version comes from the registry: leave out --rev, --tag, --branch and --subdir (add OWNER/NAME@VERSION for a version); an unlisted seed is: tomato seed add --unlisted --git https://github.com/dave/gs.git --rev COMMIT', got)
     fresh(w)
+    got = await err(r, t, w, here, env, ['seed', 'add', '--git', w + '/gs.git', '--rev', c1])
+    t.check('seed handles: --git alone is refused: it adds a seed the registry does not list, and says so only with --unlisted', 'error[E621]: --git adds a seed the registry does not list, and says so only with --unlisted: tomato seed add --unlisted --git HERE/gs.git ...\n  = help: a listed seed is added by its name (tomato seed add OWNER/NAME), and a host shortcut (gh:USER/REPO) names a listed seed by its repository', got)
     # ---- what a shortcut or a name may be
-    await bads(r, t, w, here, env, c1, 'a shortcut needs --rev, --tag or --branch', 'error[E621]: a git seed needs one of --rev COMMIT (the full commit id), --tag TAG or --branch BRANCH: gh:dave/gs is https://github.com/dave/gs.git', ['gh:dave/gs'])
     await bads(r, t, w, here, env, c1, 'a shortcut is exactly USER/REPO', 'error[E621]: "gh:dave" is not a host shortcut: write gh:USER/REPO', ['gh:dave', '--rev', c1])
     await bads(r, t, w, here, env, c1, 'a deeper path is not a shortcut', 'error[E621]: "gitlab:g/s/r" is not a host shortcut: write gitlab:USER/REPO (exactly one user and one repository; a repository in a deeper folder takes --git URL and --subdir)', ['gitlab:g/s/r', '--rev', c1])
     await bads(r, t, w, here, env, c1, 'a Sourcehut user starts with ~', 'error[E621]: "srht:dave/gs" is not a host shortcut: a Sourcehut user starts with ~, so write srht:~USER/REPO', ['srht:dave/gs', '--rev', c1])
@@ -168,28 +152,28 @@ async def seed_handles_run(r: Run, t: Test, w: str, here: str, th: str, env: dic
     await bads(r, t, w, here, env, c1, 'a user cannot start with a hyphen (it could be an option of git)', 'error[E621]: "gh:-x/gs" is not a host shortcut: a user and a repository have letters, digits, dots, underscores and hyphens only', ['gh:-x/gs', '--rev', c1])
     await bads(r, t, w, here, env, c1, 'a word with another colon is no shortcut', 'error[E621]: "sftp:dave/gs" is not a seed: a word with a colon is a host shortcut, and the shortcuts are gh:USER/REPO', ['sftp:dave/gs', '--rev', c1])
     await bads(r, t, w, here, env, c1, 'a URL is pointed at --git', 'error[E621]: "https://example.org/x.git" is not a seed:', ['https://example.org/x.git', '--rev', c1])
-    await bads(r, t, w, here, env, c1, 'a handle is recognised, and with no registry set up it is E571', 'error[E571]: there is no registry set up, so a seed cannot be looked up by name', ['dave/thing'])
-    await bads(r, t, w, here, env, c1, 'a name with a version too', 'error[E571]: there is no registry set up', ['dave/thing@1.2.0'])
-    await bads(r, t, w, here, env, c1, 'a domain owner is a registry seed as well', 'error[E571]: there is no registry set up', ['acme.example/json5', '--index-only'])
-    await bads(r, t, w, here, env, c1, 'a reserved handle is not one', 'error[E621]: "local/x" is not a seed name: the owner local has no dot, so it would be a handle, and it is not one (that name is reserved)', ['local/x'])
-    await bads(r, t, w, here, env, c1, "a std module's name is a reserved handle", 'error[E621]: "json/x" is not a seed name: the owner json has no dot, so it would be a handle, and it is not one (that name is reserved)', ['json/x'])
-    await bads(r, t, w, here, env, c1, 'a key-like owner is not a handle', 'error[E621]: "k-abc/x" is not a seed name: the owner k-abc has no dot, so it would be a handle, and it is not one (a handle does not start with k-, which is for keys)', ['k-abc/x'])
-    await bads(r, t, w, here, env, c1, 'a one-letter handle is too short', 'error[E621]: "d/x" is not a seed name: the owner d has no dot, so it would be a handle, and it is not one (a handle is 2 to 32 characters)', ['d/x'])
+    await bads(r, t, w, here, env, c1, 'a seed name needs the index, and with no copy of one it says so', 'error[E679]: the registry tomato has no local copy of its index yet', ['dave/thing'])
+    await bads(r, t, w, here, env, c1, 'a name with a version too', 'error[E679]: the registry tomato has no local copy of its index yet', ['dave/thing@1.2.0'])
+    await bads(r, t, w, here, env, c1, 'a domain is not an owner', 'error[E621]: "acme.example/json5" is not a seed name: the owner acme.example is not a registry username', ['acme.example/json5'])
+    await bads(r, t, w, here, env, c1, 'a reserved handle is not one', 'error[E621]: "local/x" is not a seed name: the owner local is not a registry username (that name is reserved)', ['local/x'])
+    await bads(r, t, w, here, env, c1, "a std module's name is a reserved handle", 'error[E621]: "json/x" is not a seed name: the owner json is not a registry username (that name is reserved)', ['json/x'])
+    await bads(r, t, w, here, env, c1, 'a key-like owner is an ordinary username (key owners were never adopted)', 'error[E679]: the registry tomato has no local copy of its index yet', ['k-abc/x'])
+    await bads(r, t, w, here, env, c1, 'a one-letter username is too short', 'error[E621]: "d/x" is not a seed name: the owner d is not a registry username (a username is 2 to 32 characters)', ['d/x'])
     await bads(r, t, w, here, env, c1, 'a capital letter is no seed name', 'error[E621]: "Dave/x" is not a seed name or a host shortcut: the owner has lowercase letters, digits, dots and hyphens only', ['Dave/x'])
     await bads(r, t, w, here, env, c1, 'a bad version after @', 'error[E621]: "dave/thing@1.2" has a version that is not one: it needs three numbers, MAJOR.MINOR.PATCH, such as 1.2.0', ['dave/thing@1.2'])
-    usage_add = 'usage: tomato seed add NAME[@VERSION] [--registry NAME] [--allow-yanked] [--from-owner | --index-only] | --path DIR | --git URL | gh:USER/REPO (--rev COMMIT | --tag TAG | --branch BRANCH) [--subdir DIR] [--test] [--yes] [--offline]'
+    usage_add = 'usage: tomato seed add NAME[@VERSION] [--registry NAME] [--allow-yanked] | gh:USER/REPO | --path DIR | --unlisted --git URL (--rev COMMIT | --tag TAG | --branch BRANCH) [--subdir DIR] [--test] [--yes] [--offline]'
     two = await tom(r, t, ['seed', 'add', 'gh:dave/gs', 'gh:a/b'], env, '', app)
     t.check('seed handles: two words are one too many', "error: tomato seed add takes one seed at a time: 'gh:dave/gs' and 'gh:a/b' (" + usage_add + ')', two.text)
     both = await tom(r, t, ['seed', 'add', 'gh:dave/gs', '--git', w + '/gs.git', '--rev', c1], env, '', app)
     t.check('seed handles: a word does not go with --git', "error: a name or a shortcut ('gh:dave/gs') does not go with --path or --git: the name of a seed added from a folder or a git URL is the one in its own tomato.toml (" + usage_add + ')', both.text)
     t.check('seed handles: none of the refused words touched tomato.toml', PROJECT_HEAD, host.read_text_lossy(app + '/tomato.toml'))
-    # ---- tomato seed check: a handle-shaped owner is accepted, with a note
+    # ---- tomato seed check: a username owner is accepted, with a note; a domain is not an owner
     chk = await tom(r, t, ['seed', 'check'], env, '', w + '/gs')
-    t.check('seed handles: seed check accepts a handle as the owner, and says the registry grants it', 'dave/gs 1.2.0: ok\nnote: the owner dave is a handle: a registry has to grant it (tomato seed request-handle dave, a reviewed pull request), and until it does, the seed is used from its git URL', lines_head(chk.text, 2))
+    t.check('seed handles: seed check accepts a username as the owner, and says the registry has to have the account', 'dave/gs 1.2.0: ok\nnote: dave has to be an account of the registry that publishes the seed (sign up at its website); until it is listed, the seed is used with --unlisted and its git URL', lines_head(chk.text, 2))
     # ---- the # seeds: line of a program
     fresh(w)
     os.write_text(w + '/urls.log', '')
-    _add = await tom(r, t, ['seed', 'add', 'gh:dave/gs', '--rev', c1], env, '', app)
+    _add = await tom(r, t, ['seed', 'add', '--unlisted', '--git', w + '/gs.git', '--rev', c1], env, '', app)
     lines_before = line_count(w + '/urls.log')
     hdr(w, ['# seeds: dave/gs>=1.2'])
     t.check('seeds header: a seed the project locks is used; the line is checked, not fetched', 'hi from gs', (await tom(r, t, ['run'], env, '', app)).text)
@@ -209,7 +193,7 @@ async def seed_handles_run(r: Run, t: Test, w: str, here: str, th: str, env: dic
         cut = cut[:cut.find(mark) + len('lock has dave/gs 1.2.0')]
     t.check('seeds header: another major line does not meet it either', 'error[E622]: src/main.tom:1: the "# seeds:" line asks for dave/gs>=2.0.0, but tomato.lock has dave/gs 1.2.0', cut)
     hdr(w, ['# seeds: dave/gs, other.example/x>=1.0'])
-    t.check('seeds header: a seed the project does not list is an error with the command to run', 'error[E622]: src/main.tom:1: the "# seeds:" line names the seed other.example/x>=1.0.0, but tomato.toml does not list it in [seeds]\n  = help: tomato seed add NAME adds a seed of a registry by its name (owner/name, an alias or a short name; tomato seed registry add sets a registry up), and tomato seed add gh:USER/REPO --rev COMMIT (or --git URL, or --path DIR) one from where it lives', await err(r, t, w, here, env, ['run']))
+    t.check('seeds header: a seed the project does not list is an error with the command to run', 'error[E622]: src/main.tom:1: the "# seeds:" line names the seed other.example/x>=1.0.0, but tomato.toml does not list it in [seeds]\n  = help: tomato seed add NAME adds a listed seed of a registry by its name (owner/name, an alias or a short name; tomato seed registry add sets a registry up), and tomato seed add --unlisted --git URL --rev COMMIT (or --path DIR) one the registry does not list', await err(r, t, w, here, env, ['run']))
     await hdrbad(r, t, w, here, env, 'no seed after the colon', 'error[E622]: src/main.tom:1: the "# seeds:" line names no seed: write # seeds: dave/thing>=1.2', ['# seeds:'])
     await hdrbad(r, t, w, here, env, 'an empty entry', 'error[E622]: src/main.tom:1: the "# seeds:" line has an empty entry (a comma with no seed beside it)', ['# seeds: dave/gs,'])
     await hdrbad(r, t, w, here, env, 'only >= is a comparison', 'error[E622]: src/main.tom:1: "dave/gs==1.2" in the "# seeds:" line is not NAME or NAME>=VERSION: a version is written as a minimum, dave/thing>=1.2 (the line has no other comparison)', ['# seeds: dave/gs==1.2'])
@@ -246,7 +230,7 @@ async def seed_handles_run(r: Run, t: Test, w: str, here: str, th: str, env: dic
         built = built[:cut_at] + ' beside the program'
     t.check('seeds header: and so is build', 'error[E622]: x.tom: the "# seeds:" line names dave/gs>=1.2.0, but there is no x.tom.lock beside the program', built)
     ins = await tom(r, t, ['seed', 'install', 'x.tom'], env, '', lone)
-    t.check('seeds header: seed install of that program needs a registry (no git seed can be named in the line)', 'error[E571]: there is no registry set up, so a seed cannot be looked up by name', first_line(ins.text))
+    t.check('seeds header: seed install of that program needs the index (no git seed can be named in the line)', 'error[E679]: the registry tomato has no local copy of its index yet', first_line(ins.text))
     os.write_text(lone + '/y.tom', '@main\ndef main():\n    print(1)\n')
     t.check('seeds header: a program with no line runs as before', '1', (await tom(r, t, ['run', 'y.tom'], env, '', lone)).text)
 
@@ -328,7 +312,7 @@ def hash_to_h(text: str) -> str:
         i += 1
     return out
 
-const SEEDS_HEAD = '[project]\nname = "app"\nversion = "0.1.0"\ntomato = "0.51"\n[seeds]\n"acme.example/thing" = { path = "../thing" }\n'
+const SEEDS_HEAD = '[project]\nname = "app"\nversion = "0.1.0"\ntomato = "0.51"\n[seeds]\n"acme/thing" = { path = "../thing" }\n'
 
 async def seeds(r: Run, t: Test):
     w = t.work + '/sd'
@@ -339,20 +323,20 @@ async def seeds(r: Run, t: Test):
     host.make_dir(uh)
     app = w + '/app'
     thing = w + '/thing'
-    os.write_text(thing + '/tomato.toml', '[seed]\nname = "acme.example/thing"\nversion = "0.3.0"\ntomato = "0.51"\ndescription = "a thing"\nlicense = "MIT"\n')
+    os.write_text(thing + '/tomato.toml', '[seed]\nname = "acme/thing"\nversion = "0.3.0"\ntomato = "0.51"\ndescription = "a thing"\nlicense = "MIT"\n')
     os.write_text(thing + '/src/thing.tom', 'export def greet(n: str) -> str:\n    return "hello " + n\n')
     os.write_text(thing + '/src/thing_extra.tom', 'from thing import greet\n\nexport def shout(n: str) -> str:\n    return greet(n).upper()\n')
-    os.write_text(w + '/other/tomato.toml', '[seed]\nname = "acme.example/other"\nversion = "1.4.2"\ntomato = "0.51"\n')
+    os.write_text(w + '/other/tomato.toml', '[seed]\nname = "acme/other"\nversion = "1.4.2"\ntomato = "0.51"\n')
     os.write_text(w + '/other/src/other.tom', 'export def seven() -> int:\n    return 7\n')
     os.write_text(app + '/sub/prog.tom', 'from thing import greet\nfrom thing_extra import shout\n\n@main\ndef main():\n    print(greet("tomato"))\n    print(shout("tomato"))\n')
     os.write_text(app + '/sub/needs_other.tom', 'from other import seven\n\n@main\ndef main():\n    print(seven())\n\n@test\ndef sevens():\n    assert seven() == 7\n')
     os.write_text(app + '/tomato.toml', SEEDS_HEAD)
     here = os.realpath(w)           # allow: unstable
     hello = 'hello tomato\nHELLO TOMATO'
-    t.check('seeds: a build with no lock says to run tomato seed install', 'error[E569]: ' + here + '/app/tomato.toml: this uses the seed acme.example/thing, but there is no tomato.lock beside it\n  = help: run: tomato seed install', await nc(r, t, uh, ['run', 'sub/prog.tom'], app))
+    t.check('seeds: a build with no lock says to run tomato seed install', 'error[E569]: ' + here + '/app/tomato.toml: this uses the seed acme/thing, but there is no tomato.lock beside it\n  = help: run: tomato seed install', await nc(r, t, uh, ['run', 'sub/prog.tom'], app))
     h = indep_hash(thing)
-    t.check('seeds: install locks a path seed and says what it wrote', 'acme.example/thing 0.3.0  ' + h + '  (path ../thing)\nwrote tomato.lock (1 seed)', await nc(r, t, uh, ['seed', 'install'], app))
-    t.check('seeds: the lock holds the name, version, source, path, content hash and modules', '# tomato.lock: generated by `tomato seed install`, do not edit\nversion = 1\n\n[[seed]]\nname = "acme.example/thing"\nversion = "0.3.0"\nsource = "path"\npath = "../thing"\nhash = "' + h + '"\nmodules = ["thing", "thing_extra"]\nseeds = []', host.read_text_lossy(app + '/tomato.lock'))
+    t.check('seeds: install locks a path seed and says what it wrote', 'acme/thing 0.3.0  ' + h + '  (path ../thing)\nwrote tomato.lock (1 seed)', await nc(r, t, uh, ['seed', 'install'], app))
+    t.check('seeds: the lock holds the name, version, source, path, content hash and modules', '# tomato.lock: generated by `tomato seed install`, do not edit\nversion = 1\n\n[[seed]]\nname = "acme/thing"\nversion = "0.3.0"\nsource = "path"\npath = "../thing"\nhash = "' + h + '"\nmodules = ["thing", "thing_extra"]\nseeds = []', host.read_text_lossy(app + '/tomato.lock'))
     t.check('seeds: the content hash agrees with find, sort and sha256sum', h, await nc(r, t, uh, ['seed', 'hash', '../thing'], app))
     t.check("seeds: a program uses the seed's modules", hello, await nc(r, t, uh, ['run', 'sub/prog.tom'], app))
     t.check('seeds: so does a release build', hello, await nc(r, t, uh, ['run', 'sub/prog.tom', '--mode', 'release'], app))
@@ -360,7 +344,7 @@ async def seeds(r: Run, t: Test):
         t.ok('seeds: tomato compile finds them too')
     else:
         t.bad('seeds: tomato compile finds them too')
-    t.check('seeds: install --locked passes when the lock is current', 'acme.example/thing 0.3.0  ' + h + '  (path ../thing)\ntomato.lock is up to date', await nc(r, t, uh, ['seed', 'install', '--locked'], app))
+    t.check('seeds: install --locked passes when the lock is current', 'acme/thing 0.3.0  ' + h + '  (path ../thing)\ntomato.lock is up to date', await nc(r, t, uh, ['seed', 'install', '--locked'], app))
     # the same program compiles to the same IR twice (design section 15, stage 2)
     env_uh: dict[str, str] = {}
     env_uh['TOMATO_HOME'] = uh
@@ -392,7 +376,7 @@ async def seeds(r: Run, t: Test):
     os.write_text(thing + '/src/thing.tom', '\n', True)
     t.check('seeds: a changed seed still builds (path seeds are for development)', hello, await nc(r, t, uh, ['run', 'sub/prog.tom'], app))
     locked = await tom(r, t, ['seed', 'install', '--locked'], env_uh, '', app)
-    t.check("seeds: install --locked fails when the seed's content changed, and says so", 'error[E578]: ' + here + '/app/tomato.toml: tomato.lock does not match this manifest: the files of the path seed acme.example/thing (../thing) changed since the lock was written (hash H in tomato.lock, H now): run `tomato seed install` and commit the new lock\nrc=1', hash_to_h(locked.text + 'rc=' + str(locked.status) + '\n').rstrip('\n'))
+    t.check("seeds: install --locked fails when the seed's content changed, and says so", 'error[E578]: ' + here + '/app/tomato.toml: tomato.lock does not match this manifest: the files of the path seed acme/thing (../thing) changed since the lock was written (hash H in tomato.lock, H now): run `tomato seed install` and commit the new lock\nrc=1', hash_to_h(locked.text + 'rc=' + str(locked.status) + '\n').rstrip('\n'))
     _i = await nc(r, t, uh, ['seed', 'install'], app)
     recorded = ''
     for line in lines_of(host.read_text_lossy(app + '/tomato.lock')):
@@ -400,18 +384,18 @@ async def seeds(r: Run, t: Test):
             recorded += line[8:len(line) - 1] + '\n'
     t.check('seeds: install again records the new hash', indep_hash(thing), recorded.rstrip('\n'))
     # [test-seeds] (D94b): a seed only a test needs is locked with test_only, and compiled only for tests
-    os.write_text(app + '/tomato.toml', SEEDS_HEAD + '[test-seeds]\n"acme.example/other" = { path = "../other" }\n')
+    os.write_text(app + '/tomato.toml', SEEDS_HEAD + '[test-seeds]\n"acme/other" = { path = "../other" }\n')
     _i = await nc(r, t, uh, ['seed', 'install'], app)
     section: list[str] = []
     on = False
     for line in lines_of(host.read_text_lossy(app + '/tomato.lock')):
-        if 'name = "acme.example/other"' in line:
+        if 'name = "acme/other"' in line:
             on = True
         if on:
             section.append(line)
             if line.startswith('test_only'):
                 break
-    t.check('seeds: a seed of [test-seeds] is in the lock with test_only', 'name = "acme.example/other"\nversion = "1.4.2"\nsource = "path"\npath = "../other"\nhash = "' + indep_hash(w + '/other') + '"\nmodules = ["other"]\nseeds = []\ntest_only = true', '\n'.join(section))
+    t.check('seeds: a seed of [test-seeds] is in the lock with test_only', 'name = "acme/other"\nversion = "1.4.2"\nsource = "path"\npath = "../other"\nhash = "' + indep_hash(w + '/other') + '"\nmodules = ["other"]\nseeds = []\ntest_only = true', '\n'.join(section))
     plain = await nc(r, t, uh, ['run', 'sub/needs_other.tom'], app)
     count = 0
     for line in plain.split('\n'):
@@ -433,7 +417,7 @@ async def seeds(r: Run, t: Test):
     os.write_text(app + '/tomato.toml', SEEDS_HEAD)
     # the lock must hold what the run uses
     os.write_text(app + '/tomato.lock', '# tomato.lock\nversion = 1\n')
-    t.check('seeds: a seed missing from the lock says to install', 'error[E569]: ' + here + '/app/tomato.toml: the seed acme.example/thing is in tomato.toml but not in tomato.lock\n  = help: run: tomato seed install', await nc(r, t, uh, ['run', 'sub/prog.tom'], app))
+    t.check('seeds: a seed missing from the lock says to install', 'error[E569]: ' + here + '/app/tomato.toml: the seed acme/thing is in tomato.toml but not in tomato.lock\n  = help: run: tomato seed install', await nc(r, t, uh, ['run', 'sub/prog.tom'], app))
     _i = await nc(r, t, uh, ['seed', 'install'], app)
     os.write_text(app + '/tomato.lock', 'x = [\n')
     if (await nc(r, t, uh, ['run', 'sub/prog.tom'], app)).startswith('error[E540]: the configuration file ' + here + '/app/tomato.lock is not valid TOML: '):
@@ -449,24 +433,24 @@ async def seeds(r: Run, t: Test):
     _i = await nc(r, t, uh, ['seed', 'install'], app)
     os.write_text(app + '/sub/bad.tom', 'from thing_bad import bad\n@main\ndef main():\n    print(bad())\n')
     os.write_text(app + '/sub/warn.tom', 'from thing_warn import w\n@main\ndef main():\n    w()\n    print("done")\n')
-    t.check('seeds: an error in a seed names the seed, its version and the file', 'error[E324]: the returned value has type str, but int is expected\n --> acme.example/thing 0.3.0: src/thing_bad.tom:2:12\n  |\n2 |     return "x"\n  |            ^^^', await nc(r, t, uh, ['run', 'sub/bad.tom'], app))
+    t.check('seeds: an error in a seed names the seed, its version and the file', 'error[E324]: the returned value has type str, but int is expected\n --> acme/thing 0.3.0: src/thing_bad.tom:2:12\n  |\n2 |     return "x"\n  |            ^^^', await nc(r, t, uh, ['run', 'sub/bad.tom'], app))
     t.check('seeds: a warning in a seed is not shown', 'done', await nc(r, t, uh, ['run', 'sub/warn.tom'], app))
     os.remove(thing + '/src/thing_bad.tom')
     os.remove(thing + '/src/thing_warn.tom')
     _i = await nc(r, t, uh, ['seed', 'install'], app)
     # a module that is also in std: the compiler says so instead of choosing
     host.make_dir(w + '/mathseed/src')
-    os.write_text(w + '/mathseed/tomato.toml', '[seed]\nname = "acme.example/math"\nversion = "1.0.0"\ntomato = "0.51"\n')
+    os.write_text(w + '/mathseed/tomato.toml', '[seed]\nname = "acme/math"\nversion = "1.0.0"\ntomato = "0.51"\n')
     os.write_text(w + '/mathseed/src/math.tom', 'export def f() -> int:\n    return 1\n')
-    os.write_text(app + '/tomato.toml', '[project]\nname = "app"\nversion = "0.1.0"\ntomato = "0.51"\n[seeds]\n"acme.example/math" = { path = "../mathseed" }\n')
+    os.write_text(app + '/tomato.toml', '[project]\nname = "app"\nversion = "0.1.0"\ntomato = "0.51"\n[seeds]\n"acme/math" = { path = "../mathseed" }\n')
     got = await nc(r, t, uh, ['seed', 'install'], app)
     if got == 'error[E579]: ' + here + "/mathseed/tomato.toml: the module 'math' has the name of a standard module, so imports of it would change meaning":
         t.ok("seeds: install refuses a module with a standard module's name")
     else:
         t.bad("seeds: install refuses a module with a standard module's name", got)
-    os.write_text(app + '/tomato.lock', 'version = 1\n\n[[seed]]\nname = "acme.example/math"\nversion = "1.0.0"\nsource = "path"\npath = "../mathseed"\nhash = "sha256:0"\nmodules = ["math"]\n')
+    os.write_text(app + '/tomato.lock', 'version = 1\n\n[[seed]]\nname = "acme/math"\nversion = "1.0.0"\nsource = "path"\npath = "../mathseed"\nhash = "sha256:0"\nmodules = ["math"]\n')
     os.write_text(app + '/sub/usemath.tom', 'import math\n@main\ndef main():\n    print(math.pi)\n')
-    t.check('seeds: a seed module that is also a standard module is an error naming both', "error[E581]: the module 'math' is in the seed acme.example/math 1.0.0 and in the standard library, so the import is ambiguous\n --> sub/usemath.tom:1:8\n  |\n1 | import math\n  |        ^^^^\n  = help: the standard library gained a module of the seed's name: ask the seed's author to rename it, or put your own math.tom next to the program", await nc(r, t, uh, ['run', 'sub/usemath.tom'], app))
+    t.check('seeds: a seed module that is also a standard module is an error naming both', "error[E581]: the module 'math' is in the seed acme/math 1.0.0 and in the standard library, so the import is ambiguous\n --> sub/usemath.tom:1:8\n  |\n1 | import math\n  |        ^^^^\n  = help: the standard library gained a module of the seed's name: ask the seed's author to rename it, or put your own math.tom next to the program", await nc(r, t, uh, ['run', 'sub/usemath.tom'], app))
     os.write_text(app + '/tomato.toml', SEEDS_HEAD)
     os.remove(app + '/tomato.lock')
     _i = await nc(r, t, uh, ['seed', 'install'], app)
@@ -475,16 +459,16 @@ async def seeds(r: Run, t: Test):
     os.write_text(w + '/twin/tomato.toml', '[seed]\nname = "twin.example/thing"\nversion = "1.0.0"\ntomato = "0.51"\n')
     os.write_text(w + '/twin/src/thing.tom', 'export def greet(n: str) -> str:\n    return "twin"\n')
     os.write_text(app + '/tomato.toml', SEEDS_HEAD + '"twin.example/thing" = { path = "../twin" }\n')
-    t.check('seeds: two seeds that provide one module cannot be installed together', 'error[E577]: ' + here + "/app/tomato.toml: the seeds acme.example/thing and twin.example/thing both provide the module 'thing': one program holds one copy of a module", await nc(r, t, uh, ['seed', 'install'], app))
+    t.check('seeds: two seeds that provide one module cannot be installed together', 'error[E577]: ' + here + "/app/tomato.toml: the seeds acme/thing and twin.example/thing both provide the module 'thing': one program holds one copy of a module", await nc(r, t, uh, ['seed', 'install'], app))
     os.write_text(app + '/tomato.toml', SEEDS_HEAD)
     # what install cannot do yet
     await badseed(r, t, uh, w, here, 'a git seed whose rev is not a full commit id is refused before git is started', '"d.example/g" = { git = "https://h/g.git", rev = "abc" }', 'error[E598]: HERE/app/tomato.toml: the rev "abc" of the seed d.example/g is not a full commit id (40 lowercase hex digits): a tag or a branch moves, so the manifest names the commit (git rev-parse TAG^{commit} prints it)')
     await badseed(r, t, uh, w, here, 'a git seed with a URL of another scheme is refused', '"d.example/g" = { git = "http://h/g.git", rev = "0123456789012345678901234567890123456789" }', 'error[E598]: HERE/app/tomato.toml: the git URL of the seed d.example/g cannot be used: the scheme http:// is not used for seeds (the schemes are https, ssh and file)')
-    await badseed(r, t, uh, w, here, 'a registry seed with no registry set up is an error that says how to set one up', '"d.example/r" = "1.2.0"', 'error[E571]: there is no registry set up, so a seed cannot be looked up by name\n  = help: tomato seed registry add NAME URL [--maintainer KEY] sets one up; or add the seed from where it lives: tomato seed add gh:USER/REPO --rev COMMIT, tomato seed add --git URL --rev COMMIT, or --path DIR')
+    await badseed(r, t, uh, w, here, 'a registry seed with no copy of an index is an error that says how to get one', '"d.example/r" = "1.2.0"', 'error[E679]: the registry tomato has no local copy of its index yet\n  = help: run: tomato seed registry update')
     await badseed(r, t, uh, w, here, 'a path that is not a folder', '"d.example/nope" = { path = "../nope" }', 'error[E572]: HERE/app/tomato.toml: the seed d.example/nope is at "../nope", which is not a folder (a relative path starts at the folder of tomato.toml)')
     host.make_dir(w + '/bare')
     await badseed(r, t, uh, w, here, 'a folder with no tomato.toml', '"d.example/bare" = { path = "../bare" }', 'error[E572]: HERE/app/tomato.toml: the seed d.example/bare at "../bare" has no tomato.toml: the folder of a seed needs one with a [seed] table')
-    await badseed(r, t, uh, w, here, 'a seed listed under another name than its own', '"acme.example/alias" = { path = "../thing" }', 'error[E573]: HERE/app/tomato.toml: "acme.example/alias" is listed with the path "../thing", but the seed there is called "acme.example/thing"')
+    await badseed(r, t, uh, w, here, 'a seed listed under another name than its own', '"acme/alias" = { path = "../thing" }', 'error[E573]: HERE/app/tomato.toml: "acme/alias" is listed with the path "../thing", but the seed there is called "acme/thing"')
     os.write_text(w + '/bare/tomato.toml', '[project]\nname = "x"\nversion = "1.0.0"\ntomato = "0.51"\n')
     await badseed(r, t, uh, w, here, 'a folder that is a project, not a seed', '"d.example/bare" = { path = "../bare" }', 'error[E572]: HERE/bare/tomato.toml: the folder is listed as the seed d.example/bare, but its tomato.toml has no [seed] table')
     # the seed's own rules
@@ -505,9 +489,9 @@ async def seeds(r: Run, t: Test):
     os.write_text(w + '/badname/tomato.toml', '[seed]\nname = "d.example/badname"\nversion = "1.0.0"\ntomato = "9.0"\n')
     await badseed(r, t, uh, w, here, 'a seed that needs a newer Tomato', '"d.example/badname" = { path = "../badname" }', 'error[E562]: HERE/badname/tomato.toml:4: this needs Tomato 9.0 or newer, and this is Tomato ' + version_of_tree() + '\n  = help: install a newer release with `tomato update`')
     # one seed in two tables
-    os.write_text(app + '/tomato.toml', SEEDS_HEAD + '[test-seeds]\n"acme.example/thing" = { path = "../other" }\n')
+    os.write_text(app + '/tomato.toml', SEEDS_HEAD + '[test-seeds]\n"acme/thing" = { path = "../other" }\n')
     got = await nc(r, t, uh, ['seed', 'install'], app)
-    if got.startswith('error[E564]: ') and got.endswith('the seed acme.example/thing has the path "../thing" in [seeds] and "../other" in [test-seeds]'):
+    if got.startswith('error[E564]: ') and got.endswith('the seed acme/thing has the path "../thing" in [seeds] and "../other" in [test-seeds]'):
         t.ok('seeds: one seed with two paths is an error')
     else:
         t.bad('seeds: one seed with two paths is an error')
@@ -523,28 +507,28 @@ async def seeds(r: Run, t: Test):
     os.remove(app + '/tomato.toml')
     t.check('seeds: install needs a tomato.toml', 'error: there is no tomato.toml in this folder or a parent folder', await nc(r, t, uh, ['seed', 'install'], app))
     # tomato seed check and hash
-    t.check('seeds: check of a good seed prints its modules and hash', 'acme.example/thing 0.3.0: ok\nmodules: thing, thing_extra\n' + indep_hash(thing), await nc(r, t, uh, ['seed', 'check'], thing))
-    t.check('seeds: check of a seed without a description or license says so', 'acme.example/other 1.4.2: ok\nmodules: other\nnote: seed.description is not set\nnote: seed.license is not set\n' + indep_hash(w + '/other'), await nc(r, t, uh, ['seed', 'check'], w + '/other'))
+    t.check('seeds: check of a good seed prints its modules and hash', 'acme/thing 0.3.0: ok\nnote: acme has to be an account of the registry that publishes the seed (sign up at its website); until it is listed, the seed is used with --unlisted and its git URL\nmodules: thing, thing_extra\n' + indep_hash(thing), await nc(r, t, uh, ['seed', 'check'], thing))
+    t.check('seeds: check of a seed without a description or license says so', 'acme/other 1.4.2: ok\nnote: acme has to be an account of the registry that publishes the seed (sign up at its website); until it is listed, the seed is used with --unlisted and its git URL\nmodules: other\nnote: seed.description is not set\nnote: seed.license is not set\n' + indep_hash(w + '/other'), await nc(r, t, uh, ['seed', 'check'], w + '/other'))
     # a [build.ENTRY] that names no entry is a warning (D92c): a marker in src/ or tests/ equal to it or below it counts
     os.copytree(w + '/other', w + '/warn')            # allow: unstable
     host.make_dir(w + '/warn/tests')
     os.write_text(w + '/warn/src/other.tom', '\n@greet.loud\ndef loud():\n    pass\n', True)
     os.write_text(w + '/warn/tests/t.tom', '@test.a\ndef a():\n    pass\n')
-    os.write_text(w + '/warn/tomato.toml', '[seed]\nname = "acme.example/other"\nversion = "1.4.2"\ntomato = "0.51"\n[build.greet]\nmode = "debug"\n[build.test.a]\nmode = "debug"\n[build.mian]\nmode = "debug"\n[build.greet.quiet]\nmode = "debug"\n')
+    os.write_text(w + '/warn/tomato.toml', '[seed]\nname = "acme/other"\nversion = "1.4.2"\ntomato = "0.51"\n[build.greet]\nmode = "debug"\n[build.test.a]\nmode = "debug"\n[build.mian]\nmode = "debug"\n[build.greet.quiet]\nmode = "debug"\n')
     t.check('seeds: check warns about a [build.ENTRY] that names no entry', 'warning: [build.greet.quiet] names no entry: no function in src/ or tests/ is marked @greet.quiet (or @greet.quiet.something), so the table is never used (a typo?)\nwarning: [build.mian] names no entry: no function in src/ or tests/ is marked @mian (or @mian.something), so the table is never used (a typo?)', lines_starting(await nc(r, t, uh, ['seed', 'check'], w + '/warn'), 'warning:'))
     os.write_text(w + '/bare/tomato.toml', '[seed]\nname = "local/x"\nversion = "1.0.0"\ntomato = "0.51"\n')
     host.make_dir(w + '/bare/src')
     os.write_text(w + '/bare/src/x.tom', 'export def f() -> int:\n    return 1\n')
     got = await nc(r, t, uh, ['seed', 'check'], w + '/bare')
-    if replace_first_text(got, here, 'HERE').startswith('error[E580]: HERE/bare/tomato.toml: the owner "local" is not one a registry accepts: '):
-        t.ok('seeds: check wants a domain or a handle owner')
+    if replace_first_text(got, here, 'HERE').startswith('error[E580]: HERE/bare/tomato.toml: the owner "local" is not one the registry accepts: '):
+        t.ok('seeds: check wants a registry username as the owner')
     else:
-        t.bad('seeds: check wants a domain or a handle owner', got)
-    # no key-only owner (D117a): a k- owner is no owner, whatever its length
-    os.write_text(w + '/bare/tomato.toml', '[seed]\nname = "k-abcdefghijklmnopqrstuvwxyz/x"\nversion = "1.0.0"\ntomato = "0.51"\n')
-    t.check('seeds: check refuses a key owner (k-...), D117a', 'error[E580]: ' + here + '/bare/tomato.toml: the owner "k-abcdefghijklmnopqrstuvwxyz" is not one a registry accepts: it is a domain name with a dot (acme.example) or a handle (a short name with no dot, 2 to 32 characters) (a handle does not start with k-, which is for keys)', await nc(r, t, uh, ['seed', 'check'], w + '/bare'))
+        t.bad('seeds: check wants a registry username as the owner', got)
+    # a domain is not an owner (D157a), and there is no key-only owner (D117a): a name with a dot is refused
+    os.write_text(w + '/bare/tomato.toml', '[seed]\nname = "acme.example/x"\nversion = "1.0.0"\ntomato = "0.51"\n')
+    t.check('seeds: check refuses a domain owner (D157a)', 'error[E580]: ' + here + '/bare/tomato.toml: the owner "acme.example" is not one the registry accepts: it is a registry username (2 to 32 characters, lowercase letters, digits and hyphens, no dot; a username has no dot: an owner is a registry username, not a domain)', await nc(r, t, uh, ['seed', 'check'], w + '/bare'))
     os.write_text(w + '/bare/tomato.toml', '[seed]\nname = "dave/x"\nversion = "1.0.0"\ntomato = "0.51"\n')
-    t.check('seeds: check accepts a handle owner and notes the grant', 'note: the owner dave is a handle: a registry has to grant it (tomato seed request-handle dave, a reviewed pull request), and until it does, the seed is used from its git URL', lines_starting(await nc(r, t, uh, ['seed', 'check'], w + '/bare'), 'note: the owner'))
+    t.check('seeds: check accepts a username owner and notes that the registry has to have the account', 'note: dave has to be an account of the registry that publishes the seed (sign up at its website); until it is listed, the seed is used with --unlisted and its git URL', lines_starting(await nc(r, t, uh, ['seed', 'check'], w + '/bare'), 'note: dave'))
     os.write_text(w + '/bare/tomato.toml', '[project]\nname = "x"\nversion = "1.0.0"\ntomato = "0.51"\n')
     t.check('seeds: check of a project is refused', 'error[E572]: ' + here + '/bare/tomato.toml: this is not a seed: it has no [seed] table (a [project] is a program that uses seeds)', await nc(r, t, uh, ['seed', 'check'], w + '/bare'))
     # hash: modes, nested folders, .git left out, content order
@@ -566,7 +550,7 @@ async def seeds(r: Run, t: Test):
     t.check('seeds: the hash covers nested files, modes, byte order and leaves .git out', indep_hash(w + '/h'), await nc(r, t, uh, ['seed', 'hash', w + '/h']))
     t.check("seeds: hash of no argument is the current folder's", indep_hash(w + '/h'), await nc(r, t, uh, ['seed', 'hash'], w + '/h'))
     t.check('seeds: hash of a missing folder', 'error[E572]: ' + w + '/nope is not a folder', await nc(r, t, uh, ['seed', 'hash', w + '/nope']))
-    t.check('seeds: an unknown seed command', "error: unknown seed command 'frob' (run 'tomato help'; the commands here are install, add, remove, update, verify, vendor, check, hash, outdated, tree, why, search, info, registry, alias, unalias, request-handle and maintain)", await nc(r, t, uh, ['seed', 'frob']))
+    t.check('seeds: an unknown seed command', "error: unknown seed command 'frob' (run 'tomato help'; the commands here are install, add, remove, update, verify, vendor, check, hash, outdated, tree, why, search, info, registry, alias and unalias)", await nc(r, t, uh, ['seed', 'frob']))
 
 def version_of_tree() -> str:
     return os.read_text('VERSION').rstrip('\n')

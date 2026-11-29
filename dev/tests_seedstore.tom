@@ -284,7 +284,7 @@ async def seed_store(r: Run, t: Test):
     os.write_text(a + '/tomato.toml', HEAD)
     rm_f(a + '/tomato.lock')
     git1 = 'g.example/gs 1.0.0  ' + h1 + '  (git HERE/gs.git ' + s12 + ')'
-    t.check('seed add --git: the seed is fetched, listed and locked', 'added g.example/gs 1.0.0 to [seeds] of tomato.toml\n' + git1 + '\nwrote tomato.lock (1 seed)', await say(c, ['seed', 'add', '--git', gsurl, '--rev', c1]))
+    t.check('seed add --git: the seed is fetched, listed and locked', 'added g.example/gs 1.0.0 to [seeds] of tomato.toml\n' + git1 + '\nwrote tomato.lock (1 seed)', await say(c, ['seed', 'add', '--unlisted', '--git', gsurl, '--rev', c1]))
     t.check('seed add --git: the line has the URL and the commit', git_line(gsurl, c1), second_line_after(host.read_text_lossy(a + '/tomato.toml'), '[seeds]'))
     t.check('seed add --git: the lock has source, git, commit and the hash that find, sort and sha256 give for the files at that commit', 'source = "git"\ngit = "' + gsurl + '"\ncommit = "' + c1 + '"\nhash = "' + h1 + '"\nmodules = ["gs"]', '\n'.join(range_of(host.read_text_lossy(a + '/tomato.lock'), 'source', 'modules')))
     store = store_of(c, h1)
@@ -363,13 +363,13 @@ async def seed_store(r: Run, t: Test):
     _x = await say(c, ['seed', 'install'])
     os.copy(a + '/tomato.toml', w + '/manifest.before')           # allow: unstable
     os.copy(a + '/tomato.lock', w + '/lock.before')               # allow: unstable
-    t.check('foreign symbols: an update that adds one asks again, and with no terminal refuses', 'error[E602]: HERE/app/tomato.toml: the seed g.example/gs 1.1.0 declares foreign symbols, !name(...) declarations that link functions of the runtime or of C into your program, with no check of their types by the compiler:\n  getpid  (src/gs.tom:1)\n  = help: this command cannot ask here (standard input is not a terminal): run it at a terminal, or add --yes to accept them; nothing was changed', await say(c, ['seed', 'add', '--git', gsurl, '--rev', c2]))
+    t.check('foreign symbols: an update that adds one asks again, and with no terminal refuses', 'error[E602]: HERE/app/tomato.toml: the seed g.example/gs 1.1.0 declares foreign symbols, !name(...) declarations that link functions of the runtime or of C into your program, with no check of their types by the compiler:\n  getpid  (src/gs.tom:1)\n  = help: this command cannot ask here (standard input is not a terminal): run it at a terminal, or add --yes to accept them; nothing was changed', await say(c, ['seed', 'add', '--unlisted', '--git', gsurl, '--rev', c2]))
     if host.same_file(w + '/manifest.before', a + '/tomato.toml') and host.same_file(w + '/lock.before', a + '/tomato.lock'):
         t.ok('foreign symbols: the refusal changed neither the manifest nor the lock')
     else:
         t.bad('foreign symbols: the refusal changed neither the manifest nor the lock')
     git2 = 'g.example/gs 1.1.0  ' + h2 + '  (git HERE/gs.git ' + c2[:12] + ')'
-    t.check('foreign symbols: --yes lists them and goes on', 'the seed g.example/gs 1.1.0 declares foreign symbols, !name(...) declarations that link functions of the runtime or of C into your program, with no check of their types by the compiler:\n  getpid  (src/gs.tom:1)\naccepted with --yes; they are recorded in tomato.lock\nadded g.example/gs 1.1.0 to [seeds] of tomato.toml\n' + git2 + '\nwrote tomato.lock (1 seed)', await say(c, ['seed', 'add', '--git', gsurl, '--rev', c2, '--yes']))
+    t.check('foreign symbols: --yes lists them and goes on', 'the seed g.example/gs 1.1.0 declares foreign symbols, !name(...) declarations that link functions of the runtime or of C into your program, with no check of their types by the compiler:\n  getpid  (src/gs.tom:1)\naccepted with --yes; they are recorded in tomato.lock\nadded g.example/gs 1.1.0 to [seeds] of tomato.toml\n' + git2 + '\nwrote tomato.lock (1 seed)', await say(c, ['seed', 'add', '--unlisted', '--git', gsurl, '--rev', c2, '--yes']))
     t.check('foreign symbols: the lock records the accepted symbols', 'symbols = ["getpid"]', lines_starting(host.read_text_lossy(a + '/tomato.lock'), 'symbols'))
     t.check('foreign symbols: the manifest line has the new commit (an update is the same command with another --rev)', git_line(gsurl, c2), second_line_after(host.read_text_lossy(a + '/tomato.toml'), '[seeds]'))
     t.check('foreign symbols: install asks nothing once they are in the lock', git2 + '\ntomato.lock is up to date', await say(c, ['seed', 'install', '--locked']))
@@ -482,27 +482,27 @@ async def seed_store(r: Run, t: Test):
     else:
         t.bad('seed add --git: its builds/ was not written to the store', '\n'.join(lines_of(files_under(c.th + '/seeds/store'))[:10]))
     # ---- URLs and revisions that are refused before git is started
-    got = await urlcheck(c, ['--git', 'ext::sh-c-touch', '--rev', c1])
+    got = await urlcheck(c, ['--unlisted', '--git', 'ext::sh-c-touch', '--rev', c1])
     if got == 'error[E598]: HERE/app/tomato.toml: the git URL of the seed at ext::sh-c-touch cannot be used: a URL with :: names a helper program of git, which is refused':
         t.ok('seed add --git: a URL for a helper program (ext::) is refused')
     else:
         t.bad('seed add --git: a URL for a helper program (ext::) is refused', got)
-    await url_has(c, ['--git', '-oProxyCommand=x', '--rev', c1], 'a URL cannot start with a hyphen', 'seed add --git: a URL that starts with a hyphen is refused')
-    await url_has(c, ['--git', 'http://example.invalid/x.git', '--rev', c1], 'the scheme http:// is not used for seeds (the schemes are https, ssh and file)', 'seed add --git: http:// is refused')
-    await url_has(c, ['--git', '../gs.git', '--rev', c1], 'a folder on this machine is written as an absolute path or file:///path', 'seed add --git: a relative folder is refused')
-    await url_has(c, ['--git', gsurl, '--rev', 'v1.0'], 'is not a full commit id (40 lowercase hex digits)', 'seed add --git: a tag as the rev is refused (a tag moves)')
-    t.check('seed add --git: a rev of 40 digits that the repository does not have is a git error, and nothing is stored', 'error[E599]:', cut(first_line(await say_raw(c, ['seed', 'add', '--git', gsurl, '--rev', '0123456789012345678901234567890123456789'])), 12))
-    t.check('seed add --offline: a git seed that the lock does not know is an error, git is not run', 'error[E605]:', cut(await say_raw(c, ['seed', 'add', '--git', gsurl, '--rev', c1, '--offline']), 12))
-    usage = 'usage: tomato seed add NAME[@VERSION] [--registry NAME] [--allow-yanked] [--from-owner | --index-only] | --path DIR | --git URL | gh:USER/REPO (--rev COMMIT | --tag TAG | --branch BRANCH) [--subdir DIR] [--test] [--yes] [--offline]'
-    t.check('seed add: --git needs --rev', 'error: a git seed needs one of --rev COMMIT (the full commit id), --tag TAG or --branch BRANCH (' + usage + ')', await say_raw(c, ['seed', 'add', '--git', gsurl]))
+    await url_has(c, ['--unlisted', '--git', '-oProxyCommand=x', '--rev', c1], 'a URL cannot start with a hyphen', 'seed add --git: a URL that starts with a hyphen is refused')
+    await url_has(c, ['--unlisted', '--git', 'http://example.invalid/x.git', '--rev', c1], 'the scheme http:// is not used for seeds (the schemes are https, ssh and file)', 'seed add --git: http:// is refused')
+    await url_has(c, ['--unlisted', '--git', '../gs.git', '--rev', c1], 'a folder on this machine is written as an absolute path or file:///path', 'seed add --git: a relative folder is refused')
+    await url_has(c, ['--unlisted', '--git', gsurl, '--rev', 'v1.0'], 'is not a full commit id (40 lowercase hex digits)', 'seed add --git: a tag as the rev is refused (a tag moves)')
+    t.check('seed add --git: a rev of 40 digits that the repository does not have is a git error, and nothing is stored', 'error[E599]:', cut(first_line(await say_raw(c, ['seed', 'add', '--unlisted', '--git', gsurl, '--rev', '0123456789012345678901234567890123456789'])), 12))
+    t.check('seed add --offline: a git seed that the lock does not know is an error, git is not run', 'error[E605]:', cut(await say_raw(c, ['seed', 'add', '--unlisted', '--git', gsurl, '--rev', c1, '--offline']), 12))
+    usage = 'usage: tomato seed add NAME[@VERSION] [--registry NAME] [--allow-yanked] | gh:USER/REPO | --path DIR | --unlisted --git URL (--rev COMMIT | --tag TAG | --branch BRANCH) [--subdir DIR] [--test] [--yes] [--offline]'
+    t.check('seed add: --git needs --rev', 'error: a git seed needs one of --rev COMMIT (the full commit id), --tag TAG or --branch BRANCH (' + usage + ')', await say_raw(c, ['seed', 'add', '--unlisted', '--git', gsurl]))
     t.check('seed add: --path takes no --rev', 'error: --rev, --tag, --branch and --subdir go with --git, not with --path', await say_raw(c, ['seed', 'add', '--path', '../loc', '--rev', c1]))
-    t.check('seed add: a registry name with no registry set up is E571, and says how to set one up', 'error[E571]: there is no registry set up, so a seed cannot be looked up by name\n  = help: tomato seed registry add NAME URL [--maintainer KEY] sets one up; or add the seed from where it lives: tomato seed add gh:USER/REPO --rev COMMIT, tomato seed add --git URL --rev COMMIT, or --path DIR', await say(c, ['seed', 'add', 'acme.example/x', '--index-only']))
-    t.check('seed add: with no source', 'error: tomato seed add takes --path DIR, --git URL or a host shortcut such as gh:USER/REPO, one of them once, with --rev COMMIT, --tag TAG or --branch BRANCH for a git seed (' + usage + ')', await say_raw(c, ['seed', 'add', '--test']))
+    t.check('seed add: a registry name with no copy of an index is E679, and says how to get one', 'error[E679]: the registry tomato has no local copy of its index yet\n  = help: run: tomato seed registry update', await say(c, ['seed', 'add', 'acme/x']))
+    t.check('seed add: with no source', 'error: tomato seed add takes a seed name, a host shortcut such as gh:USER/REPO, --path DIR or --unlisted --git URL, one of them once, with --rev COMMIT, --tag TAG or --branch BRANCH for a git seed (' + usage + ')', await say_raw(c, ['seed', 'add', '--test']))
     # ---- seed vendor and [seed-store] vendor
     os.write_text(a + '/tomato.toml', HEAD)
     rm_f(a + '/tomato.lock')
     _x = await say(c, ['seed', 'add', '--path', '../loc', '--yes'])
-    _x = await say(c, ['seed', 'add', '--git', gsurl, '--rev', c1])
+    _x = await say(c, ['seed', 'add', '--unlisted', '--git', gsurl, '--rev', c1])
     t.check('seed vendor: copies the locked seeds to vendor/OWNER/NAME', 'vendored acme.example/loc 0.3.0 into HERE/app/vendor/acme.example/loc\nvendored g.example/gs 1.0.0 into HERE/app/vendor/g.example/gs\nbuilds use the vendor folder once tomato.toml says so: add  [seed-store]  vendor = "vendor"', await say(c, ['seed', 'vendor']))
     t.check("seed vendor: the folders hash to the lock's hashes (a copy of a path seed and of a git seed)", indep_hash(w + '/loc') + ' ' + h1, indep_hash(a + '/vendor/acme.example/loc') + ' ' + indep_hash(a + '/vendor/g.example/gs'))
     if (os.stat(a + '/vendor/g.example/gs/tool.sh').mode & 64) != 0:
@@ -563,7 +563,7 @@ async def tryrepo(c: Ctx, name: str, given: str) -> str:
     if rev == '':
         rev = await commit(c, c.w + '/bad/' + name, 'x')
     await bare(c, c.w + '/bad/' + name, c.w + '/bad/' + name + '.git')
-    return first_line(cut(await say(c, ['seed', 'add', '--git', c.w + '/bad/' + name + '.git', '--rev', rev, '--yes']), 200))
+    return first_line(cut(await say(c, ['seed', 'add', '--unlisted', '--git', c.w + '/bad/' + name + '.git', '--rev', rev, '--yes']), 200))
 
 # the words after `seed add`: the first line of the answer
 async def urlcheck(c: Ctx, args: list[str]) -> str:

@@ -1,2 +1,0 @@
-export def version() -> str:
-    return "solo 1.0.0"

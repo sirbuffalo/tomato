@@ -1,24 +1,26 @@
-# The index client (docs/package-registry-design.md sections 1.7, 4, 9, 13, 18.2 and 18.9; stage 4, decision D141a): what `tomato seed` does with
+# The index client (docs/package-registry-design.md sections 1.7, 4, 9, 13 and 18.2; stage 4, decisions D141a and D158a): what `tomato seed` does with
 # a registry, below the lock and the store of seeds.tom. Four parts:
 #
-#   the user's settings   ${TOMATO_HOME:-$HOME/.tomato}/config.toml: [registry] default, [registries.NAME] index, maintainers, only_listed,
-#                         honor_maintainer_yanks, and [aliases]. They are the user's own: a project's tomato.toml cannot set any of them
-#   the local copy        seeds/index/NAME/tree, the files of the index at the commit `registry update` fetched (with seedstore.tom's
-#                         hardened fetch: no checkout, no symlink, git's own object check), and seeds/index/NAME/commit
+#   the user's settings   ${TOMATO_HOME:-$HOME/.tomato}/config.toml: [registry] default, [registries.NAME] index, keys, honor_reviewer_yanks, and
+#                         [aliases]. They are the user's own: a project's tomato.toml cannot set any of them. With no [registries.tomato] of the
+#                         user's the built-in registry (seeds.tomatolang.com) is used
+#   the local copy        seeds/index/NAME/tree, the files of the index at the serial `registry update` fetched: the signed head is fetched and
+#                         checked against the keys of the settings, then each piece against the head, then the pieces are unpacked
 #   names                 what `tomato seed add WORD` means: an alias, a short name of the registry, or a full owner/name (section 1.7)
 #   resolution            minimal version selection over the index's version entries, or over the lock alone (section 4)
 #
 # Nothing here writes a lock or a manifest; it answers questions and keeps the copy of the index.
 from value import Value
-from toml import loads
 from config import ConfigError, read_toml, is_table, is_array, value_word
 from manifest import compare_versions, same_line
 from manedit import add_entry, remove_entry_in
-from seedstore import tomato_home, store_root, make_scratch, remove_tree, fetch_tree, resolve_head, git_url_problem, commit_time
-from index import Index, OwnerRec, SeedRec, VersionRec, open_index, close_index, owner_from_keys, read_index_config, read_policy, load_seed, load_owner, load_names, list_seed_names, version_named, full_name_problem, seed_name_problem, key_problem, key_line
-from os import write_text, read_text, makedirs, rename
+from seedstore import tomato_home, store_root, make_scratch, remove_tree
+from index import Index, SeedRec, VersionRec, open_index, close_index, read_index_config, read_policy, load_seed, load_owner, load_names, list_seed_names, version_named, full_name_problem, seed_name_problem, key_problem, key_line, parse_head, head_signature_ok
+from os import write_text, read_text, makedirs, rename, copy        # allow: unstable
 from sys import run
-from ospath import exists, isfile, isdir, dirname
+from hashlib import sha256_file        # allow: unstable
+from tarfile import extract, TarError
+from ospath import isfile, isdir, dirname
 
 def fail(code: int, text: str):
     raise ConfigError(code, text)
@@ -26,12 +28,21 @@ def fail(code: int, text: str):
 # ---------------------------------------------------------------------------------------------------------------------
 # the user's settings
 
+# the registry of this release (design section 9): its address, and the keys its heads are signed with. There is no key yet: the service does not exist, so the
+# default registry cannot be updated until a release puts the key here (docs/registry.md). A [registries.tomato] of the user's replaces it.
+const BUILTIN_NAME = 'tomato'
+const BUILTIN_INDEX = 'https://seeds.tomatolang.com/index'
+
+def builtin_keys() -> list[str]:
+    keys: list[str] = []
+    return keys
+
 export class Registry:
     name: str = ''
-    index: str = ''                  # the git URL (an https, ssh or file URL, or an absolute folder) the index is fetched from
-    maintainers: list[str] = []      # public keys whose short names, handles and emergency yanks this registry is trusted with
-    only_listed: bool = False
-    honor_maintainer_yanks: bool = True
+    index: str = ''                  # an https address, a file:// URL or an absolute folder: where head.toml and pieces/ are
+    keys: list[str] = []             # the public keys a head must verify against (a client takes them from its own settings, never from the index)
+    honor_reviewer_yanks: bool = True
+    builtin: bool = False
 
 export class UserConfig:
     path: str = ''
@@ -54,6 +65,29 @@ def registry_name_problem(name: str) -> str:
             return 'a registry name has lowercase letters, digits, hyphens and underscores only'
     return ''
 
+# why `url` cannot be where a registry's index is, '' when it can: an https address, a file:// URL or an absolute folder (a mirror on a disk)
+export def index_url_problem(url: str) -> str:
+    if url == '':
+        return 'the address is empty'
+    if url.startswith('-'):
+        return 'an address cannot start with a hyphen'
+    for c in url:
+        if ord(c) < 33 or ord(c) == 127:
+            return 'an address has no spaces or control characters'
+    if url.startswith('https://'):
+        if len(url) <= 8:
+            return 'the address has no host'
+        return ''
+    if url.startswith('http://'):
+        return 'an index is fetched over https only (or read from a folder or a file:// URL)'
+    if url.startswith('file://'):
+        if not url[7:].startswith('/'):
+            return 'a file:// address names an absolute folder (file:///path)'
+        return ''
+    if url.startswith('/'):
+        return ''
+    return 'an address is an https URL, a file:// URL or an absolute folder'
+
 def known_keys(path: str, t: Value, table: str, keys: list[str]):
     for k in t.as_dict().keys():
         if k not in keys:
@@ -70,23 +104,24 @@ def bool_setting(path: str, t: Value, table: str, key: str) -> bool:
     return t[key].as_bool()
 
 # the registry tables and the aliases of the user's config.toml (a missing file is an empty configuration); the rest of the file is the business
-# of the other readers ([limits], [build])
+# of the other readers ([limits], [build]). The built-in registry is in the list unless the user's file has a [registries.tomato] of its own
 export def read_user_config() -> UserConfig:
     cfg = UserConfig()
     cfg.path = user_config_path()
     cfg.aliases = {}
-    if not isfile(cfg.path):
-        return cfg
-    doc = read_toml(cfg.path)
+    doc = Value()
     path = cfg.path
-    if doc.has('registry'):
+    have_file = isfile(cfg.path)
+    if have_file:
+        doc = read_toml(cfg.path)
+    if have_file and doc.has('registry'):
         t = doc['registry']
         if not is_table(t):
             fail(679, f'{path}: registry must be a table ([registry]), not {value_word(t)}')
         known_keys(path, t, 'registry', ['default'])
         if t.has('default'):
             cfg.default = string_setting(path, t, 'registry', 'default')
-    if doc.has('registries'):
+    if have_file and doc.has('registries'):
         regs = doc['registries']
         if not is_table(regs):
             fail(679, f'{path}: registries must hold one table for each registry ([registries.NAME])')
@@ -98,30 +133,41 @@ export def read_user_config() -> UserConfig:
             if not is_table(t):
                 fail(679, f'{path}: registries.{name} must be a table')
             label = f'registries.{name}'
-            known_keys(path, t, label, ['index', 'maintainers', 'only_listed', 'honor_maintainer_yanks'])
+            known_keys(path, t, label, ['index', 'keys', 'honor_reviewer_yanks'])
             r = Registry()
             r.name = name
             if not t.has('index'):
-                fail(679, f'{path}: [{label}] needs the setting index (the git URL of the registry)')
+                fail(679, f'{path}: [{label}] needs the setting index (the address of the registry\'s index)')
             r.index = string_setting(path, t, label, 'index')
-            if t.has('maintainers'):
-                if not is_array(t['maintainers']):
-                    fail(679, f'{path}: {label}.maintainers must be a list of public keys')
-                for k in t['maintainers'].as_list():
+            why = index_url_problem(r.index)
+            if why != '':
+                fail(679, f'{path}: {label}.index "{r.index}" cannot be used: {why}')
+            if t.has('keys'):
+                if not is_array(t['keys']):
+                    fail(679, f'{path}: {label}.keys must be a list of public keys')
+                for k in t['keys'].as_list():
                     if k.kind() != 'str':
-                        fail(679, f'{path}: {label}.maintainers must be a list of public keys')
+                        fail(679, f'{path}: {label}.keys must be a list of public keys')
                     why = key_problem(k.as_str())
                     if why != '':
-                        fail(679, f'{path}: {label}.maintainers has "{k.as_str()}", which is not a public key: {why}')
-                    r.maintainers.append(key_line(k.as_str()))
-            if t.has('only_listed'):
-                r.only_listed = bool_setting(path, t, label, 'only_listed')
-            if t.has('honor_maintainer_yanks'):
-                r.honor_maintainer_yanks = bool_setting(path, t, label, 'honor_maintainer_yanks')
+                        fail(679, f'{path}: {label}.keys has "{k.as_str()}", which is not a public key: {why}')
+                    r.keys.append(key_line(k.as_str()))
+            if t.has('honor_reviewer_yanks'):
+                r.honor_reviewer_yanks = bool_setting(path, t, label, 'honor_reviewer_yanks')
             cfg.registries.append(r)
+    user_count = len(cfg.registries)
+    if registry_named(cfg, BUILTIN_NAME) is None:
+        b = Registry()
+        b.name = BUILTIN_NAME
+        b.index = BUILTIN_INDEX
+        b.keys = builtin_keys()
+        b.builtin = True
+        cfg.registries.append(b)
+    if cfg.default == '' and user_count == 0:
+        cfg.default = BUILTIN_NAME
     if cfg.default != '' and registry_named(cfg, cfg.default) is None:
         fail(679, f'{path}: registry.default is "{cfg.default}", but there is no [registries.{cfg.default}]')
-    if doc.has('aliases'):
+    if have_file and doc.has('aliases'):
         t = doc['aliases']
         if not is_table(t):
             fail(679, f'{path}: aliases must be a table ([aliases])')
@@ -154,19 +200,17 @@ export def pick_registry(cfg: UserConfig, wanted: str, lock_index: str) -> Regis
         name = cfg.default
         where = 'your default registry'
     if name == '':
-        if len(cfg.registries) == 0:
-            fail(571, 'there is no registry set up, so a seed cannot be looked up by name\n  = help: tomato seed registry add NAME URL [--maintainer KEY] sets one up; or add the seed from where it lives: tomato seed add gh:USER/REPO --rev COMMIT, tomato seed add --git URL --rev COMMIT, or --path DIR')
         fail(679, f'{cfg.path}: there is more than one registry and no default\n  = help: add `default = "NAME"` to [registry] in {cfg.path}, or give --registry NAME')
     r = registry_named(cfg, name)
     if r is None:
         known = ', '.join([x.name for x in cfg.registries])
-        fail(679, f'{where} names the registry "{name}", but {cfg.path} has no [registries.{name}] (it has: {known if known != "" else "none"})\n  = help: tomato seed registry add {name} URL')
+        fail(679, f'{where} names the registry "{name}", but {cfg.path} has no [registries.{name}] (it has: {known if known != "" else "none"})\n  = help: tomato seed registry add {name} URL --key KEY')
         return Registry()
     return r
 
 # the words that say a version is yanked, and who yanked it
 export def yank_word(v: VersionRec) -> str:
-    who = 'by its owner' if v.yanked == 'owner' else 'by a maintainer of the registry'
+    who = 'by its owner' if v.yanked == 'owner' else 'by a reviewer of the registry'
     return f'{v.version} is yanked {who} ({v.yank_kind}): {v.yank_reason}'
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -178,50 +222,109 @@ export def index_dir(name: str) -> str:
 def tree_dir(name: str) -> str:
     return index_dir(name) + '/tree'
 
-# the commit the local copy of this registry's index is at, '' when there is none
-export def local_commit(name: str) -> str:
-    path = index_dir(name) + '/commit'
+# the serial of the head the local copy of this registry's index is at, 0 when there is none
+export def local_serial(name: str) -> int:
+    path = index_dir(name) + '/serial'
     if isfile(path) and isdir(tree_dir(name)):
-        return read_text(path).strip()
-    return ''
+        text = read_text(path).strip()
+        if text.isdigit():
+            return int(text)
+    return 0
+
+# the same as a word for messages: '' when there is no copy
+export def local_commit(name: str) -> str:
+    n = local_serial(name)
+    if n == 0:
+        return ''
+    return str(n)
 
 # opens the local copy of the registry's index for reading (and checks that its config.toml is one this Tomato reads)
 export def open_registry(r: Registry) -> Index:
     if not isdir(tree_dir(r.name)):
         fail(679, f'the registry {r.name} has no local copy of its index yet\n  = help: run: tomato seed registry update')
-    idx = open_index(tree_dir(r.name), r.name, r.maintainers, r.honor_maintainer_yanks)
+    idx = open_index(tree_dir(r.name), r.name, r.honor_reviewer_yanks)
     read_index_config(idx)
     return idx
 
-# fetches the index of the registry again and puts it in place of the old copy; returns what to print. The files are checked to be an index
-# (a config.toml of format 1) before the old copy is touched, so a failed update leaves the old one working
-export def update_registry(r: Registry) -> list[str]:
-    why = git_url_problem(r.index)
+# fetches the file `rel` of the index at `base` into `dest`: over https with curl (restricted to https, no redirect to anything else, a size and a
+# time limit), or from a folder or a file:// URL. E687 when it cannot
+def fetch_to(base: str, rel: str, dest: str, limit: int):
+    if base.startswith('https://'):
+        url = base.rstrip('/') + '/' + rel
+        try:
+            r = run(['curl', '--proto', '=https', '--fail', '--silent', '--show-error', '--max-time', '300', '--max-filesize', str(limit), '-o', dest, '--', url])
+            if r.status != 0:
+                why = r.stderr.strip().split('\n')[-1] if r.stderr.strip() != '' else f'curl ended with status {r.status}'
+                fail(687, f'{url} could not be fetched: {why}')
+        catch FileNotFoundError as e:
+            fail(687, 'curl is needed to fetch the registry\'s index over https, and the command `curl` was not found')
+        return
+    folder = base[7:] if base.startswith('file://') else base
+    src = folder.rstrip('/') + '/' + rel
+    if not isfile(src):
+        fail(687, f'{src} is not there: {folder} does not hold the files of an index (head.toml, head.toml.sig and pieces/)')
+    copy(src, dest)
+
+# the sha256 of a file as 64 hex digits
+def file_digest(path: str) -> str:
+    return sha256_file(path)
+
+# the registry's keys, or the error that says there are none (the built-in registry has none until the service exists)
+def need_keys(r: Registry) -> list[str]:
+    if len(r.keys) > 0:
+        return r.keys
+    if r.builtin:
+        fail(679, f'this release of Tomato has no signing key for the registry {r.name} ({r.index}) yet, so its index cannot be checked and is not fetched\n  = help: a registry you trust is added with its key: tomato seed registry add NAME URL --key KEY')
+    fail(679, f'the registry {r.name} has no key in {user_config_path()}: an index is only used when its head verifies against a key you set\n  = help: add keys = ["ssh-ed25519 AAAA..."] to [registries.{r.name}]')
+    return []
+
+# fetches the index of the registry again and puts it in place of the old copy; returns what to print. The head is fetched and checked against the keys of the
+# user's settings, its serial against the local copy's (a lower one is refused unless `allow_older`), each piece against the head's hash, and the unpacked files
+# are checked to be an index (a config.toml of format 1) before the old copy is touched, so a failed update leaves the old one working
+export def update_registry(r: Registry, allow_older: bool = False) -> list[str]:
+    why = index_url_problem(r.index)
     if why != '':
-        fail(679, f'the index URL of the registry {r.name} cannot be used: {why} (it is the index setting of [registries.{r.name}] in {user_config_path()})')
+        fail(679, f'the index address of the registry {r.name} cannot be used: {why} (it is the index setting of [registries.{r.name}] in {user_config_path()})')
+    keys = need_keys(r)
     scratch = make_scratch()
     said: list[str] = []
     try:
-        commit = resolve_head(r.index, scratch)
-        old = local_commit(r.name)
-        if old == commit:
+        fetch_to(r.index, 'head.toml', scratch + '/head.toml', 1048576)
+        fetch_to(r.index, 'head.toml.sig', scratch + '/head.toml.sig', 65536)
+        head_text = read_text(scratch + '/head.toml')
+        if not head_signature_ok(keys, head_text, read_text(scratch + '/head.toml.sig'), scratch):
+            fail(687, f'the head of the index at {r.index} is not signed by a key you set for the registry {r.name} ({len(keys)} key' + ('' if len(keys) == 1 else 's') + '): it is not used\n  = help: a mirror that is not the registry\'s, or a registry that changed its key; check the keys of [registries.' + r.name + '] in ' + user_config_path())
+        head = parse_head(head_text, r.index + '/head.toml')
+        old = local_serial(r.name)
+        if head.serial < old and not allow_older:
+            fail(687, f'the head of the index at {r.index} has the serial {head.serial}, and the copy you have is at {old}: the index went back in time (a mirror that is out of date, or a registry restored from a backup), so what was added since, a yank among it, would be gone\n  = help: tomato seed registry update {r.name} --allow-older takes it anyway')
+        if head.serial == old:
             idx = open_registry(r)
-            said.append(f'registry {r.name}: already at {commit[:12]} ({len(list_seed_names(idx))} seeds)')
+            said.append(f'registry {r.name}: already at serial {old} ({len(list_seed_names(idx))} seeds)')
             close_index(idx)
             return said
         tree = scratch + '/tree'
-        fetch_tree(r.index, commit, tree, scratch, '', 200000)
+        makedirs(tree, True)
+        makedirs(scratch + '/pieces', True)
+        for p in head.pieces:
+            dest = scratch + '/' + p.path
+            fetch_to(r.index, p.path, dest, 268435456)
+            got = file_digest(dest)
+            if got != p.sha256:
+                fail(687, f'the piece {p.path} of the index at {r.index} does not match the hash its signed head names (it has {got}): nothing of this update is used')
+            try:
+                extract(dest, tree, 0, 536870912)
+            catch TarError as e:
+                fail(687, f'the piece {p.path} cannot be unpacked: {e.message}')
         if not isfile(tree + '/config.toml'):
-            fail(680, f'{r.index} is not an index of seeds: its top folder has no config.toml (is the registry URL right?)')
-        probe = open_index(tree, r.name, r.maintainers, r.honor_maintainer_yanks)
-        try:
-            read_index_config(probe)
-        catch ConfigError as e:
-            raise ConfigError(e.code, e.message.replace(tree, r.index))
+            fail(680, f'{r.index} is not an index of seeds: the pieces of its head have no config.toml')
+        probe = open_index(tree, r.name, r.honor_reviewer_yanks)
+        cfg = read_index_config(probe)
+        if cfg.format != head.format:
+            fail(680, f'{r.index}: the head says format {head.format} and config.toml says {cfg.format}')
         names = list_seed_names(probe)
         count = len(names)
         policy = read_policy(probe)
-        report = check_changed(r, probe, tree, tree_dir(r.name) if old != '' else '', names)
         close_index(probe)
         place = index_dir(r.name)
         makedirs(place, True)
@@ -233,17 +336,15 @@ export def update_registry(r: Registry) -> list[str]:
             if isdir(scratch + '/old'):
                 rename(scratch + '/old', tree_dir(r.name))
             fail(679, f'cannot put the index of {r.name} in place at {tree_dir(r.name)}: {e}')
-        write_text(place + '/commit', commit + '\n')
+        write_text(place + '/serial', str(head.serial) + '\n')
+        write_text(place + '/head.toml', head_text)
         level = 'policy level 0: structural checks only' if policy.level_zero else 'the policy asks for: ' + ', '.join(policy.asks)
-        if old == '':
-            said.append(f'registry {r.name}: fetched the index at {commit[:12]} ({count} seeds; {level})')
+        if old == 0:
+            said.append(f'registry {r.name}: fetched the index at serial {head.serial} ({count} seeds; {level})')
         else:
-            said.append(f'registry {r.name}: updated {old[:12]} -> {commit[:12]} ({count} seeds; {level})')
-            then = commit_time(r.index, old, scratch)
-            now = commit_time(r.index, commit, scratch)
-            if then >= 0 and now >= 0 and now < then:
-                said.append(f'warning: registry {r.name}: the new commit {commit[:12]} is older than the one before ({old[:12]}): the index went back in time, so what was added since (a yank among it) is gone; a mirror that serves an old copy does this, and so does a registry that rolls back on purpose')
-        said += report
+            said.append(f'registry {r.name}: updated serial {old} -> {head.serial} ({count} seeds; {level})')
+            if head.serial < old:
+                said.append(f'warning: registry {r.name}: the serial went back from {old} to {head.serial} (--allow-older): what was added since, a yank among it, is gone from your copy')
     finally:
         remove_tree(scratch)
     return said
@@ -274,54 +375,57 @@ def config_text() -> str:
         return read_text(path)
     return ''
 
-# `tomato seed registry add NAME URL [--maintainer KEY]... [--default]`: the settings are written, the index is fetched, and a failed fetch
-# takes the settings out again
+# `tomato seed registry add NAME URL --key KEY... [--default]`: the settings are written, the index is fetched, and a failed fetch takes the settings out again
 export def registry_add(words: list[str]) -> list[str]:
+    usage = 'usage: tomato seed registry add NAME URL --key KEY [--key KEY]... [--default]'
     positional: list[str] = []
     keys: list[str] = []
     make_default = False
     i = 0
     while i < len(words):
         w = words[i]
-        if w == '--maintainer':
+        if w == '--key':
             if i + 1 >= len(words):
-                fail(679, '--maintainer needs a public key (ssh-ed25519 AAAA...)')
+                fail(679, '--key needs a public key (ssh-ed25519 AAAA...)')
             keys.append(words[i + 1])
             i += 1
         elif w == '--default':
             make_default = True
         elif w.startswith('-'):
-            fail(679, f'unknown option "{w}" for tomato seed registry add (usage: tomato seed registry add NAME URL [--maintainer KEY] [--default])')
+            fail(679, f'unknown option "{w}" for tomato seed registry add ({usage})')
         else:
             positional.append(w)
         i += 1
     if len(positional) != 2:
-        fail(679, 'usage: tomato seed registry add NAME URL [--maintainer KEY] [--default]')
+        fail(679, usage)
     name = positional[0]
     url = positional[1]
     why = registry_name_problem(name)
     if why != '':
         fail(679, f'"{name}" is not a registry name: {why}')
-    why = git_url_problem(url)
+    why = index_url_problem(url)
     if why != '':
         fail(679, f'"{url}" cannot be the index of a registry: {why}')
+    if len(keys) == 0:
+        fail(679, f'a registry needs the key its heads are signed with: {usage}')
     for k in keys:
         why = key_problem(k)
         if why != '':
-            fail(679, f'"{k}" is not a maintainer key: {why}')
+            fail(679, f'"{k}" is not a registry key: {why}')
     cfg = read_user_config()
-    if registry_named(cfg, name) is not None:
+    existing = registry_named(cfg, name)
+    if existing is not None and not existing.builtin:
         fail(679, f'the registry {name} is already in {cfg.path}: edit it there, or choose another name')
     before = config_text()
     had_file = isfile(user_config_path())
     text = before
     table = f'registries.{name}'
-    became_default = cfg.default == '' and (len(cfg.registries) == 0 or make_default)
+    user_count = len([x for x in cfg.registries if not x.builtin])
+    became_default = cfg.default == '' or user_count == 0
     if make_default or became_default:
         text = add_entry(text, 'registry', 'default', quoted(name), True, True)
     text = add_entry(text, table, 'index', quoted(url), True, True)
-    if len(keys) > 0:
-        text = add_entry(text, table, 'maintainers', '[' + ', '.join([quoted(key_line(k)) for k in keys]) + ']', True, True)
+    text = add_entry(text, table, 'keys', '[' + ', '.join([quoted(key_line(k)) for k in keys]) + ']', True, True)
     write_config(text, before, had_file)
     said: list[str] = []
     try:
@@ -339,29 +443,37 @@ export def registry_add(words: list[str]) -> list[str]:
         remove_tree(index_dir(name))
         raise e
     said.insert(0, f'added the registry {name} ({url}) to {user_config_path()}' + (' as the default' if (make_default or became_default) else ''))
-    if len(keys) == 0:
-        said.append(f'note: no maintainer key is set for {name}: its short names, handles and maintainer yanks are not used (tomato seed registry add ... --maintainer KEY)')
     return said
 
 export def registry_update(words: list[str]) -> list[str]:
+    usage = 'usage: tomato seed registry update [NAME] [--allow-older]'
     cfg = read_user_config()
-    if len(words) > 1 or (len(words) == 1 and words[0].startswith('-')):
-        fail(679, 'usage: tomato seed registry update [NAME]')
+    allow_older = False
+    rest: list[str] = []
+    for w in words:
+        if w == '--allow-older':
+            allow_older = True
+        elif w.startswith('-'):
+            fail(679, f'unknown option "{w}" for tomato seed registry update ({usage})')
+        else:
+            rest.append(w)
+    if len(rest) > 1:
+        fail(679, usage)
     names: list[str] = []
-    if len(words) == 1:
-        if registry_named(cfg, words[0]) is None:
-            fail(679, f'there is no registry "{words[0]}" in {cfg.path}')
-        names.append(words[0])
+    if len(rest) == 1:
+        if registry_named(cfg, rest[0]) is None:
+            fail(679, f'there is no registry "{rest[0]}" in {cfg.path}')
+        names.append(rest[0])
     else:
-        if len(cfg.registries) == 0:
-            fail(679, 'there is no registry set up\n  = help: tomato seed registry add NAME URL [--maintainer KEY]')
+        # no name: the registries of the user's own file, or the default (the built-in registry is updated only when it is the one in use)
         for r in cfg.registries:
-            names.append(r.name)
+            if not r.builtin or r.name == cfg.default:
+                names.append(r.name)
     said: list[str] = []
     for n in names:
         r = registry_named(cfg, n)
         if r is not None:
-            said += update_registry(r)
+            said += update_registry(r, allow_older)
     return said
 
 export def registry_list(words: list[str]) -> list[str]:
@@ -369,20 +481,18 @@ export def registry_list(words: list[str]) -> list[str]:
         fail(679, 'usage: tomato seed registry list')
     cfg = read_user_config()
     said: list[str] = []
-    if len(cfg.registries) == 0:
-        return ['no registry is set up (tomato seed registry add NAME URL [--maintainer KEY])']
     for r in cfg.registries:
         mark = ' (default)' if r.name == cfg.default else ''
-        have = local_commit(r.name)
-        copy = f'index at {have[:12]}' if have != '' else 'no local copy: tomato seed registry update'
-        keys = f'{len(r.maintainers)} maintainer key' + ('' if len(r.maintainers) == 1 else 's')
-        said.append(f'{r.name}{mark}  {r.index}  {copy}; {keys}' + ('; honors maintainer yanks' if r.honor_maintainer_yanks else '; ignores maintainer yanks'))
+        have = local_serial(r.name)
+        copy_text = f'index at serial {have}' if have > 0 else 'no local copy: tomato seed registry update'
+        keys = f'{len(r.keys)} key' + ('' if len(r.keys) == 1 else 's')
+        said.append(f'{r.name}{mark}  {r.index}  {copy_text}; {keys}' + ('; honors reviewer yanks' if r.honor_reviewer_yanks else '; ignores reviewer yanks') + ('; built in' if r.builtin else ''))
     return said
 
 # `tomato seed registry ...`: the words after `registry`
 export def registry_command(words: list[str]) -> list[str]:
     if len(words) == 0:
-        fail(679, 'usage: tomato seed registry add NAME URL [--maintainer KEY] | update [NAME] | list')
+        fail(679, 'usage: tomato seed registry add NAME URL --key KEY | update [NAME] [--allow-older] | list')
     rest = words[1:]
     if words[0] == 'add':
         return registry_add(rest)
@@ -449,7 +559,7 @@ def candidates(idx: Index, name: str) -> list[str]:
     return out
 
 # the seed a word names: a full name is itself; a bare name is the user's alias, else the registry's short name, else an error that lists the
-# candidates (no popularity ranking and no default owner: only a maintainer's short name stands for a seed, section 1.7)
+# candidates (no popularity ranking and no default owner: only a reviewer's short name stands for a seed, section 1.7)
 export def pick_seed(cfg: UserConfig, idx: Index, r: Registry, word: str) -> Pick:
     pick = Pick()
     name = word
@@ -485,8 +595,7 @@ export def pick_seed(cfg: UserConfig, idx: Index, r: Registry, word: str) -> Pic
     for full in found:
         rec = load_seed(idx, full)
         count = len(rec.versions) if rec is not None else 0
-        owner = load_owner(idx, full.split('/')[0])
-        lines.append(f'  {full}  ({count} version' + ('' if count == 1 else 's') + f', owner {owner.kind})')
+        lines.append(f'  {full}  ({count} version' + ('' if count == 1 else 's') + ')')
     fail(682, f'{name} is not an alias or a short name of the registry {r.name}, and the index has {len(found)} seed' + ('' if len(found) == 1 else 's') + f' of that name:\n' + '\n'.join(lines) + f'\n  = help: add one by its full name (tomato seed add {found[0]}), or set an alias (tomato seed alias {name} {found[0]})')
     return pick
 
@@ -502,106 +611,50 @@ export def ignored_lines(idx: Index, full: str, version: str = '') -> str:
         return ''
     return '\n  = note: statements of the index that were ignored:\n' + '\n'.join(out)
 
-def file_text(path: str) -> str:
-    return read_text(path) if isfile(path) else ''
-
-# Reads the seeds of the new index whose own file or owner's file differ from the old copy (at most 300, then the rest wait until they are
-# used), in the old copy too, so that a statement that the new copy ignores and the old one did not (an edited yank, a changed key) is said
-# here and not found out later: the lines for the warning. A first fetch has nothing to compare with and says nothing.
-def check_changed(r: Registry, probe: Index, tree: str, old_tree: str, names: list[str]) -> list[str]:
-    if old_tree == '':
-        return []
-    changed: list[str] = []
-    for full in names:
-        parts = full.split('/')
-        if file_text(f'{tree}/seeds/{full}.toml') != file_text(f'{old_tree}/seeds/{full}.toml') or file_text(f'{tree}/owners/{parts[0]}.toml') != file_text(f'{old_tree}/owners/{parts[0]}.toml'):
-            changed.append(full)
-    left = 0
-    if len(changed) > 300:
-        left = len(changed) - 300
-        changed = changed[:300]
-    if len(changed) == 0 and len(names) > 0 and file_text(f'{tree}/yanks.toml') != file_text(f'{old_tree}/yanks.toml'):
-        changed.append(names[0])               # (a change of the maintainers' yanks is read with any seed)
-    before = open_index(old_tree, r.name, r.maintainers, r.honor_maintainer_yanks)
-    known: dict[str, bool] = {}
-    try:
-        for full in changed:
-            try:
-                _old = load_seed(before, full)
-            catch ConfigError as e:
-                pass
-        for p in before.problems:
-            known[p] = True
-    finally:
-        close_index(before)
-    for full in changed:
-        _rec = load_seed(probe, full)
-    news: list[str] = []
-    for p in probe.problems:
-        if p not in known:
-            news.append(p)
-    out = ignored_report(r, news)
-    if left > 0:
-        out.append(f'note: registry {r.name}: {left} more seeds were not read yet; a statement that does not verify is said when its seed is used')
-    return out
-
-# the statements that the new copy of the index ignores and the old copy did not, as lines for `registry update`
-def ignored_report(r: Registry, news: list[str]) -> list[str]:
-    n = len(news)
-    if n == 0:
-        return []
-    out = [f'warning: registry {r.name}: {n} statement' + (' is' if n == 1 else 's are') + ' ignored in this update (a signature that does not verify, or a key that does not hold), and what ' + ('it says' if n == 1 else 'they say') + ' does not count:']
-    for i in range(n):
-        if i >= 5:
-            out.append(f'  ... and {n - 5} more (tomato seed info NAME shows the ones of a seed)')
-            break
-        out.append('  ' + news[i])
-    return out
-
-# the seed record for a full name, or the error that says what is missing (E682)
+# the seed record for a full name, or the error that says what is missing (E682). A seed the index does not have is **unlisted** (design section 1.7):
+# the message says how to use it anyway, in one line
 export def need_seed(idx: Index, r: Registry, full: str) -> SeedRec:
     rec = load_seed(idx, full)
     if rec is None:
         near = candidates(idx, full.split('/')[1]) if '/' in full else []
         more = ''
         if len(near) > 0:
-            more = f' (the index has {", ".join(near)})'
-        fail(682, f'the registry {r.name} has no seed {full}{more}\n  = help: tomato seed registry update fetches the latest index; a seed that is not in an index is added from where it lives: tomato seed add --git URL --rev COMMIT')
-    owner = load_owner(idx, full.split('/')[0])
+            more = f' (the registry has {", ".join(near)})'
+        fail(682, unlisted_line(r, full) + more)
     if rec is not None and len(rec.versions) == 0:
-        why = owner.grant_problem
-        if why == '' and not owner.exists:
-            why = f'the owner {owner.name} has no valid key in this index'
-        fail(682, f'{full} has no version that this registry vouches for' + (f': {why}' if why != '' else '') + ignored_lines(idx, full))
+        fail(682, f'{full} has no version that the registry {r.name} lists' + ignored_lines(idx, full))
     return rec if rec is not None else SeedRec()
 
-# the one line of what `add` is about to do (section 12): the seed, its version, who signed it, and how old the owner is
+# the one line that says a seed is not in the registry and how to add it anyway
+export def unlisted_line(r: Registry, full: str) -> str:
+    return f'{full} is not listed in the registry {r.name}; to use an unlisted seed: tomato seed add --unlisted --git URL --rev COMMIT'
+
+# the lines of what `add` is about to do (section 12): the seed, its version, who owns it, how old the account is, and where its source is
 export def summary_lines(idx: Index, rec: SeedRec, v: VersionRec, pick: Pick, r: Registry) -> list[str]:
     owner = load_owner(idx, rec.owner)
     out: list[str] = []
-    signer = f'domain {owner.name}' if owner.kind == 'domain' else f'handle {owner.name}'
-    if owner.kind == 'handle':
-        signer = f'handle {owner.name} (granted {owner.granted} by the registry {r.name})' if owner.granted != '' else f'handle {owner.name} (granted by the registry {r.name})'
-    first = owner.first_seen[:10] if owner.first_seen != '' else 'unknown'
+    made = owner.created[:10] if owner.created != '' else 'unknown'
     similar = owner.similar if owner.similar != '' else 'none'
     count = len(rec.versions)
-    out.append(f'{rec.full} {v.version}  signed by {signer} (key {v.key}), first seen {first}, {count} version' + ('' if count == 1 else 's') + f', similar to: {similar}')
+    out.append(f'{rec.full} {v.version}  owner {owner.name} (account made {made}), {count} version' + ('' if count == 1 else 's') + f', similar to: {similar}')
+    first = rec.first_listed[:10] if rec.first_listed != '' else 'unknown'
+    out.append(f'repository: {rec.git} at {v.commit[:12]}, first listed {first}')
     stem = rec.name.replace('-', '_')
     out.append(f'imported as: from {stem} import ...')
     policy = read_policy(idx)
     if policy.level_zero:
         out.append('status: listed (policy level 0: structural checks only), no endorsements or test results collected by this client')
     else:
-        out.append(f'status: not evaluated (the policy of this registry asks for {", ".join(policy.asks)}, which this client does not check: listing.toml is stage 5b)')
+        out.append(f'status: listed (the policy of this registry asks for {", ".join(policy.asks)}, which this client does not check)')
     if pick.how == 'short':
         names = load_names(idx)
         for short in names.names.keys():
             if names.names[short] == rec.full:
-                out.append(f'short name: {short} (granted {names.granted[short]} by a maintainer of {r.name})')
+                out.append(f'short name: {short} (granted {names.granted[short]} by a reviewer of {r.name})')
     if owner.similar != '':
-        out.append(f'warning: the owner {owner.name} looks like {owner.similar} (the index marks it as similar): check that this is the owner you mean')
-    if len(owner.keys) > 1:
-        out.append(f'note: the owner has changed its key {len(owner.keys) - 1} time' + ('' if len(owner.keys) == 2 else 's') + f'; this version is signed by the key {v.key}')
+        out.append(f'warning: the owner {owner.name} looks like {owner.similar} (the registry marks it as similar): check that this is the owner you mean')
+    if owner.recovered != '':
+        out.append(f'note: the account {owner.name} was recovered by a reviewer on {owner.recovered}: check that this is still the owner you mean')
     return out
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -659,7 +712,7 @@ def missing_version(idx: Index | None, name: str, version: str, by: str) -> str:
         return f'{name} {version}, which {by} asks for, is not in tomato.lock'
     rec = load_seed(idx, name)
     if rec is None:
-        return f'the registry {idx.name} has no seed {name} (asked for at {version} by {by})'
+        return f'{name} is not listed in the registry {idx.name} (asked for at {version} by {by}); to use an unlisted seed: tomato seed add --unlisted --git URL --rev COMMIT'
     have = ', '.join([v.version for v in rec.versions])
     return f'the registry {idx.name} has no version {version} of {name} (asked for by {by}); its versions: {have if have != "" else "none"}'
 
@@ -773,74 +826,3 @@ export def yank_warnings(names: list[str], versions: list[str], registry: str) -
         close_index(idx)
     return out
 
-# ---------------------------------------------------------------------------------------------------------------------
-# the owner's own server (design sections 1.5, 9 and 18.2): a domain owner publishes its signed statements at
-# https://DOMAIN/.well-known/tomato-seeds/NAME.toml and its public keys at https://DOMAIN/.well-known/tomato-seeds.toml (`[[key]] public = "ssh-ed25519 ..."`).
-# Both come over https only (curl with --proto =https, no redirect is followed, a size and a time limit). Nothing here is believed on the server's word: a statement
-# still has to verify against a key the domain lists, and a seed's files still have to hash to what the statement says.
-
-# the text at an https URL, or E687
-def fetch_https(url: str) -> str:
-    out = ''
-    try:
-        r = run(['curl', '--proto', '=https', '--fail', '--silent', '--show-error', '--max-time', '30', '--max-filesize', '1048576', '--', url])
-        if r.status != 0:
-            why = r.stderr.strip().split('\n')[-1] if r.stderr.strip() != '' else f'curl ended with status {r.status}'
-            fail(687, f'{url} could not be fetched: {why}')
-        out = r.stdout
-    catch FileNotFoundError as e:
-        fail(687, 'curl is needed to read the owner\'s own server, and the command `curl` was not found')
-    return out
-
-# the public keys a domain lists in its well-known file
-def well_known_keys(domain: str) -> list[str]:
-    url = f'https://{domain}/.well-known/tomato-seeds.toml'
-    text = fetch_https(url)
-    keys: list[str] = []
-    try:
-        doc = loads(text)
-        if doc.has('key'):
-            t = doc['key']
-            items = t.as_list() if is_array(t) else [t]
-            for item in items:
-                if is_table(item) and item.has('public') and item['public'].kind() == 'str':
-                    why = key_problem(item['public'].as_str())
-                    if why != '':
-                        fail(687, f'{url} lists a key that is not usable: {why}')
-                    keys.append(key_line(item['public'].as_str()))
-    catch RuntimeError as e:
-        fail(687, f'{url} is not valid TOML: {e.message}')
-    if len(keys) == 0:
-        fail(687, f'{url} lists no key: a domain proves its owner by listing the owner\'s ssh-ed25519 key in [[key]] public = "..."')
-    return keys
-
-# the live check of a domain owner of the index (design section 12: on the first `add` of an owner): the well-known file of the domain must list one of the keys
-# the index says are the owner's current ones. A hostile index can claim a domain with a key of its own, but cannot make the domain's web server list it.
-# Returns the line `add` prints
-export def domain_proof(owner: OwnerRec) -> str:
-    keys = well_known_keys(owner.name)
-    for k in owner.keys:
-        if k.ended == '' and k.public in keys:
-            return f'owner proof: https://{owner.name}/.well-known/tomato-seeds.toml lists the owner\'s key {k.fingerprint} (checked now)'
-    have = ', '.join([k.fingerprint for k in owner.keys if k.ended == ''])
-    fail(687, f'the domain {owner.name} does not list a key that the index gives its owner (the index: {have if have != "" else "none that is current"}; the domain lists {len(keys)} other key' + ('' if len(keys) == 1 else 's') + f'): https://{owner.name}/.well-known/tomato-seeds.toml\n  = help: the index and the domain disagree about who {owner.name} is; do not add this seed until the owner says which is right')
-    return ''
-
-# the seed `full` (a domain owner's) as the owner's own server gives it: an index of its own in a scratch folder, whose one seed file is what the server sent and whose
-# owner has the keys the domain lists. The statements are checked exactly as an index's are (load_seed)
-export def open_owner_direct(full: str) -> Index:
-    parts = full.split('/')
-    why = full_name_problem(full)
-    if why != '':
-        fail(682, f'"{full}" is not a seed name: {why}')
-    if '.' not in parts[0]:
-        fail(682, f'{full} has a handle for an owner, and a handle is granted by a registry: only a domain owner serves its own statements')
-    keys = well_known_keys(parts[0])
-    text = fetch_https(f'https://{parts[0]}/.well-known/tomato-seeds/{parts[1]}.toml')
-    root = make_scratch()
-    makedirs(root + '/seeds/' + parts[0], True)
-    write_text(root + '/seeds/' + parts[0] + '/' + parts[1] + '.toml', text)
-    idx = open_index(root, 'the owner ' + parts[0], [], True)
-    idx.owns_root = True
-    idx.owners[parts[0]] = owner_from_keys(parts[0], keys)
-    return idx

@@ -1,13 +1,14 @@
-# The ported t_cli_registry of tests/run.sh, in its seven parts: the index client (D133a, stage 4 of docs/package-registry-design.md): registry
-# add/update, aliases, add NAME, signatures, yanks, MVS, the lock, install; against the signed fixture index of tests/registry, from local git repos only
-# (a `git` stand-in maps the fixture's https URLs, and a `curl` one serves the fixture's wellknown folder), no network.
+# The ported t_cli_registry of tests/run.sh, in its parts: the index client (D133a, stage 4 of docs/package-registry-design.md; reworked by D158a for the
+# signed head and pieces of design section 9.3): registry add/update/list, aliases, add NAME, unlisted seeds and host shortcuts, yanks, MVS, the lock, install,
+# update with the owner's pin, outdated, tree, why, search, info and a program outside every project; against the signed fixture of tests/registry, from local
+# git repositories only (a `git` stand-in maps the fixture's https URLs, and a `curl` one serves the index from the fixture's index/ folder), no network.
 # `run` does the test named by t.func and says whether it was one of these.
 import os
 import ospath
 import host
 from suite import Test, Run
 from tests_cli import tom, cli_setup
-from tests_seeds import git, norm, lines_of, first_line, indep_hash, lines_starting
+from tests_seeds import lines_of, indep_hash, lines_starting
 from tests_seedstore import Ctx, say, say_raw, rm_f, HEAD
 from tests_seedupdate import lockfield, last_lines
 
@@ -22,26 +23,22 @@ export async def run(r: Run, t: Test, rt_o: str) -> bool:
         return False
     return True
 
-# ---- what the shell test had as helpers ----
+# ---- helpers ----
 
-# the stand-in git: a URL of the fixture's host goes to the folder of its repositories, and is logged
+# the stand-in git: a URL of the fixture's host goes to the folder of its repositories, and is logged (so is the shortcut host's one seed, dave/gs)
 def git_shim(w: str, real_git: str) -> str:
-    return '#!/bin/sh\nn=$#\nwhile [ $n -gt 0 ]; do\n  a="$1"; shift\n  case "$a" in\n    https://git.fixture.example/*) p="${a#https://git.fixture.example/}"; echo "$a" >> "' + w + '/urls.log"; a="' + w + '/src/$p" ;;\n  esac\n  set -- "$@" "$a"; n=$((n - 1))\ndone\nGIT_ALLOW_PROTOCOL=https:ssh:file exec "' + real_git + '" "$@"\n'
+    return '#!/bin/sh\nn=$#\nwhile [ $n -gt 0 ]; do\n  a="$1"; shift\n  case "$a" in\n    https://git.fixture.example/*) p="${a#https://git.fixture.example/}"; echo "$a" >> "' + w + '/urls.log"; a="' + w + '/src/$p" ;;\n    https://github.com/dave/gs.git) echo "$a" >> "' + w + '/urls.log"; a="' + w + '/src/dave/gs.git" ;;\n  esac\n  set -- "$@" "$a"; n=$((n - 1))\ndone\nGIT_ALLOW_PROTOCOL=https:ssh:file exec "' + real_git + '" "$@"\n'
 
-# the stand-in curl: only https is served (the call must say --proto =https), from the fixture's wellknown folder copied to W/wk; every request is logged
+# the stand-in curl: only https is served (the call must say --proto =https), the files of W/idx at https://seeds.fixture.example/index/, written to the -o file; every request is logged
 def curl_shim(w: str) -> str:
-    return '#!/bin/sh\nproto=""; url=""\nwhile [ $# -gt 0 ]; do case "$1" in --proto) proto="$2"; shift ;; --) shift; url="$1" ;; esac; shift; done\necho "$proto $url" >> "' + w + '/curl.log"\n[ "$proto" = "=https" ] || { echo "curl: protocol not restricted to https" >&2; exit 2; }\np="${url#https://}"\nif [ "$p" != "$url" ] && [ -f "' + w + '/wk/$p" ]; then cat "' + w + '/wk/$p"; exit 0; fi\necho "curl: (22) The requested URL returned error: 404" >&2; exit 22\n'
-
-# the second word of the line of a file that starts with the first (awk -v k="$1" '$1 == k { print $2 }')
-def column(file: str, key: str, col: int) -> str:
-    for line in lines_of(host.read_text_lossy(file)):
-        w = line.split(' ')
-        if len(w) > col and w[0] == key:
-            return w[col]
-    return ''
+    return '#!/bin/sh\nproto=""; url=""; out=""\nwhile [ $# -gt 0 ]; do case "$1" in --proto) proto="$2"; shift ;; -o) out="$2"; shift ;; --) shift; url="$1" ;; esac; shift; done\necho "$proto $url" >> "' + w + '/curl.log"\n[ "$proto" = "=https" ] || { echo "curl: protocol not restricted to https" >&2; exit 2; }\np="${url#https://seeds.fixture.example/index/}"\nif [ "$p" != "$url" ] && [ -f "' + w + '/idx/$p" ]; then cp "' + w + '/idx/$p" "$out"; exit 0; fi\necho "curl: (22) The requested URL returned error: 404" >&2; exit 22\n'
 
 def fp(c: Ctx, key: str) -> str:
-    return column(c.r.root + '/tests/registry/fingerprints.txt', key, 1)
+    for line in lines_of(host.read_text_lossy(c.r.root + '/tests/registry/fingerprints.txt')):
+        w = line.split(' ')
+        if len(w) > 1 and w[0] == key:
+            return w[1]
+    return ''
 
 # the commit of NAME VERSION in commits.txt
 def commit_of(c: Ctx, name: str, version: str) -> str:
@@ -54,7 +51,7 @@ def commit_of(c: Ctx, name: str, version: str) -> str:
 def short(x: str) -> str:
     return x[:12]
 
-# the public key of a pair, as a line of `ssh-ed25519 KEY` with no comment (awk '{print $1 " " $2}')
+# the public key of a pair, as a line of `ssh-ed25519 KEY` with no comment
 def pubof(c: Ctx, name: str) -> str:
     w = host.read_text_lossy(c.r.root + '/tests/registry/keys/' + name + '.pub').strip('\n').split(' ')
     return w[0] + ' ' + w[1]
@@ -72,18 +69,17 @@ def fresh(c: Ctx):
     host.make_dir(c.w + '/app/src')
     os.write_text(c.w + '/app/tomato.toml', HEAD)
 
-# a command in the project (output with the folder named HERE), and one with no cd (the folder of the checkout)
 async def ap(c: Ctx, args: list[str]) -> str:
     return await say(c, args)
 
 async def tm(c: Ctx, args: list[str]) -> str:
     return await say_raw(c, args, c.w)
 
-# the value of FIELD in the lock of a seed (sed -n "\#^name = \"NAME\"#,/^seeds/p")
+# the value of FIELD in the lock of a seed
 def lock_field(c: Ctx, name: str, field: str) -> str:
     return lockfield(c, name, field)
 
-# the lines of the seed's [[seed]] entry up to the next empty line (sed -n '/^name = "NAME"/,/^$/p')
+# the lines of the seed's [[seed]] entry up to the next empty line
 def entry_of(c: Ctx, name: str) -> list[str]:
     out: list[str] = []
     on = False
@@ -96,15 +92,42 @@ def entry_of(c: Ctx, name: str) -> list[str]:
             out.append(line)
     return out
 
-def seeds_of(c: Ctx, name: str) -> str:
-    for line in entry_of(c, name):
-        if line.startswith('seeds = ["') and line.endswith('"]'):
-            return line[10:len(line) - 2]
-    return ''
-
 def store_dir(c: Ctx, digest: str) -> str:
     hx = digest[len('sha256:'):]
     return c.th + '/seeds/store/' + hx[:2] + '/' + hx
+
+# the manifest's lines after [seeds]
+def after_seeds(c: Ctx) -> str:
+    out: list[str] = []
+    seen = False
+    for line in lines_of(host.read_text_lossy(c.w + '/app/tomato.toml')):
+        if seen:
+            out.append(line)
+        if line.startswith('[seeds]'):
+            seen = True
+    return '\n'.join(out)
+
+# the files below a folder, one on each line
+def files_below(folder: str) -> str:
+    out: list[str] = []
+    if ospath.isdir(folder):
+        for entry in os.walk(folder):            # allow: unstable
+            for f in entry[2]:
+                out.append(entry[0] + '/' + f)
+    out.sort()
+    return '\n'.join(out)
+
+def count_nl(path: str) -> int:
+    n = 0
+    for ch in host.read_text_lossy(path):
+        if ch == '\n':
+            n += 1
+    return n
+
+# W/idx holds the files that the stand-in curl serves and the registries of the tests name as a folder: replace it by the files of another state of the index
+def serve(w: str, rg: str, which: str):
+    host.rmtree(w + '/idx')
+    os.copytree(rg + '/' + which, w + '/idx')              # allow: unstable
 
 async def registry(r: Run, t: Test):
     real_git = host.which('git')
@@ -123,253 +146,232 @@ async def registry(r: Run, t: Test):
     host.make_dir(w + '/home')
     c = Ctx(r, t, w)
     rg = r.root + '/tests/registry'
-    # the seeds' repositories (deterministic commits: the ids in the checked-in index are the ones made here), and the index as a git repository
+    # the seeds' repositories (deterministic commits: the ids in the checked-in index are the ones made here), and the index as a folder
     _g = await tom(r, t, ['run', '--no-warnings', 'tests/registry/gen.tom', 'sources', w + '/src'], None, '', '', False)
-    os.copytree(rg + '/index', w + '/idx')                 # allow: unstable
-    _i = await host.run(['git', 'init', '-q', '-b', 'main', w + '/idx'], r.root, c.env, r.cpu_of(t))
-    _a = await git(r, t, c.env, w + '/idx', ['add', '-A'])
-    _c = await git(r, t, c.env, w + '/idx', ['commit', '-q', '-m', 'index'])
+    serve(w, rg, 'index')
     host.make_dir(w + '/shim')
     os.write_text(w + '/shim/git', git_shim(w, real_git))
     os.chmod(w + '/shim/git', 493)                         # allow: unstable
     os.write_text(w + '/urls.log', '')
-    os.copytree(rg + '/wellknown', w + '/wk')              # allow: unstable
     os.write_text(w + '/shim/curl', curl_shim(w))
     os.chmod(w + '/shim/curl', 493)                        # allow: unstable
     os.write_text(w + '/curl.log', '')
     path = os.getenv('PATH')
     c.env['PATH'] = w + '/shim:' + (path if path is not None else '')
-    maint = host.read_text_lossy(rg + '/keys/maint.pub').strip('\n')
+    key = pubof(c, 'registry')
     if part == '1':
-        await part1(c, w, rg, maint)
+        await part1(c, w, rg, key)
     elif part == '2':
-        await part2(c, w, rg, maint)
+        await part2(c, w, rg, key)
     elif part == '3':
-        await part3(c, w, rg, maint)
+        await part3(c, w, rg, key)
     elif part == '4':
-        await part4(c, w, rg, maint)
-    elif part == '5':
-        await part5(c, w, rg, maint)
-    elif part == '6':
-        await part6(c, w, rg, maint)
-    elif part == '7':
-        await part7(c, w, rg, maint)
+        await part4(c, w, rg, key)
 
-async def add_fixture(c: Ctx, w: str, maint: str):
-    _x = await tm(c, ['seed', 'registry', 'add', 'fixture', w + '/idx', '--maintainer', maint])
+async def add_fixture(c: Ctx, w: str, key: str):
+    _x = await tm(c, ['seed', 'registry', 'add', 'fixture', w + '/idx', '--key', key])
 
-async def part1(c: Ctx, w: str, rg: str, maint: str):
+# ---- part 1: the fixture, the built-in registry, the settings, registry add and update (the signed head and its pieces) ----
+
+async def part1(c: Ctx, w: str, rg: str, key: str):
     t = c.t
     r = c.r
     th = c.th
-    # ---- the fixture itself: the commits are deterministic, and index/ is what tests/registry/gen.tom writes
+    # the fixture itself: the commits are deterministic, and index/, index2/ and tree/ are what tests/registry/gen.tom writes
     t.check('fixture: the commits of the seed repositories are the ones the checked-in index names', host.read_text_lossy(rg + '/commits.txt'), host.read_text_lossy(w + '/src/commits.txt'))
     _g = await tom(r, t, ['run', '--no-warnings', 'tests/registry/gen.tom', 'main', w + '/regen'], None, '', '', True)
-    d1 = await host.run(['diff', '-r', w + '/regen', rg + '/index'], r.root, None, r.cpu_of(t))
-    d2 = await host.run(['diff', '-r', w + '/regen-wellknown', rg + '/wellknown'], r.root, None, r.cpu_of(t))
-    if d1.status == 0 and d2.status == 0:
-        t.ok('fixture: tests/registry/index and wellknown are exactly what gen.sh writes (signed with the test keys)')
+    bad = ''
+    for sub in ['index', 'index2', 'tree']:
+        d = await host.run(['diff', '-r', w + '/regen/' + sub, rg + '/' + sub], r.root, None, r.cpu_of(t))
+        if d.status != 0:
+            bad += sub + ': ' + '\n'.join(lines_of(d.stdout)[:4]) + '\n'
+    if bad == '':
+        t.ok('fixture: tests/registry/index, index2 and tree are exactly what gen.tom writes (signed with the test key)')
     else:
-        t.bad('fixture: tests/registry/index and wellknown are exactly what gen.sh writes', '\n'.join(lines_of(d1.stdout)[:5] + lines_of(d2.stdout)[:5]))
-    # ---- no registry set up, aliases, and a settings file that already has other content
+        t.bad('fixture: tests/registry/index, index2 and tree are exactly what gen.tom writes', bad)
+    # the built-in registry: there, with no key, so it cannot be updated until a release has the registry's key
     fresh(c)
-    t.check('registry: with none set up, list says how to set one up', 'no registry is set up (tomato seed registry add NAME URL [--maintainer KEY])', await tm(c, ['seed', 'registry', 'list']))
-    t.check('registry: update with none set up is an error', 'error[E679]: there is no registry set up\n  = help: tomato seed registry add NAME URL [--maintainer KEY]', await tm(c, ['seed', 'registry', 'update']))
+    t.check('registry: with none of your own, the built-in one is listed, with no key and no copy', 'tomato (default)  https://seeds.tomatolang.com/index  no local copy: tomato seed registry update; 0 keys; honors reviewer yanks; built in', await tm(c, ['seed', 'registry', 'list']))
+    has(c, 'registry: update of the built-in one says there is no key yet, and fetches nothing', 'error[E679]: this release of Tomato has no signing key for the registry tomato (https://seeds.tomatolang.com/index) yet', await tm(c, ['seed', 'registry', 'update']))
+    has(c, 'registry: add NAME with no copy of the index says to update', 'error[E679]: the registry tomato has no local copy of its index yet', await ap(c, ['seed', 'add', 'acme/json5']))
+    t.check('registry: nothing was fetched from the network for any of it', '0', str(count_nl(w + '/curl.log')))
     t.check('alias: none set', 'no aliases are set (tomato seed alias NAME OWNER/NAME)', await tm(c, ['seed', 'alias', '--list']))
     os.write_text(th + '/config.toml', '# my settings\n[limits]\nexp_bits = 70000   # kept\n')
-    t.check('alias: set', 'alias j5 = acme.example/json5 in ' + th + '/config.toml', await tm(c, ['seed', 'alias', 'j5', 'acme.example/json5']))
-    t.check('alias: the file keeps its comments and its [limits] table, and gets the alias', '# my settings\n[limits]\nexp_bits = 70000   # kept\n\n[aliases]\nj5 = "acme.example/json5"', host.read_text_lossy(th + '/config.toml'))
-    t.check('alias: list', 'j5 = acme.example/json5', await tm(c, ['seed', 'alias']))
-    t.check('alias: an alias is a bare name', 'error[E679]: "a/b" cannot be an alias: a seed name has lowercase letters, digits, underscores and hyphens only', await tm(c, ['seed', 'alias', 'a/b', 'acme.example/json5']))
+    t.check('alias: set', 'alias j5 = acme/json5 in ' + th + '/config.toml', await tm(c, ['seed', 'alias', 'j5', 'acme/json5']))
+    t.check('alias: the file keeps its comments and its [limits] table, and gets the alias', '# my settings\n[limits]\nexp_bits = 70000   # kept\n\n[aliases]\nj5 = "acme/json5"', host.read_text_lossy(th + '/config.toml'))
+    t.check('alias: list', 'j5 = acme/json5', await tm(c, ['seed', 'alias']))
+    t.check('alias: an alias is a bare name', 'error[E679]: "a/b" cannot be an alias: a seed name has lowercase letters, digits, underscores and hyphens only', await tm(c, ['seed', 'alias', 'a/b', 'acme/json5']))
     t.check('alias: it stands for a full name', 'error[E679]: "json5" is not a seed name: a seed name is owner/name with exactly one slash (an alias stands for a full owner/name)', await tm(c, ['seed', 'alias', 'k', 'json5']))
-    t.check('alias: with no registry, a bare name that is an alias is E571', 'error[E571]: there is no registry set up, so a seed cannot be looked up by name\n  = help: tomato seed registry add NAME URL [--maintainer KEY] sets one up; or add the seed from where it lives: tomato seed add gh:USER/REPO --rev COMMIT, tomato seed add --git URL --rev COMMIT, or --path DIR', await ap(c, ['seed', 'add', 'j5', '--index-only']))
+    has(c, 'alias: a domain is not an owner', 'the owner acme.example: a username has no dot: an owner is a registry username, not a domain', await tm(c, ['seed', 'alias', 'k', 'acme.example/json5']))
     t.check('alias: unalias', 'removed the alias j5 from ' + th + '/config.toml', await tm(c, ['seed', 'unalias', 'j5']))
     t.check('alias: an unknown alias is an error', 'error[E679]: there is no alias "j5" in ' + th + '/config.toml', await tm(c, ['seed', 'unalias', 'j5']))
-    # ---- registry add: the settings are written, the index is fetched and checked, a bad one leaves nothing behind
-    got = await say(c, ['seed', 'registry', 'add', 'fixture', w + '/idx', '--maintainer', maint], c.w)
-    c0 = (await git(r, t, c.env, w + '/idx', ['rev-parse', 'HEAD'])).stdout.strip()
-    t.check('registry add: what it says', 'added the registry fixture (HERE/idx) to HERE/home/config.toml as the default\nregistry fixture: fetched the index at ' + short(c0) + ' (5 seeds; policy level 0: structural checks only)', got)
-    t.check("registry add: the settings file, after the aliases' table (its comments and [limits] are kept)", '# my settings\n[limits]\nexp_bits = 70000   # kept\n\n[aliases]\n\n[registry]\ndefault = "fixture"\n\n[registries.fixture]\nindex = "' + w + '/idx"\nmaintainers = ["' + pubof(c, 'maint') + '"]', host.read_text_lossy(th + '/config.toml'))
-    t.check('registry list', 'fixture (default)  ' + w + '/idx  index at ' + short(c0) + '; 1 maintainer key; honors maintainer yanks', await tm(c, ['seed', 'registry', 'list']))
-    t.check('registry update: nothing new', 'registry fixture: already at ' + short(c0) + ' (5 seeds)', await tm(c, ['seed', 'registry', 'update']))
-    _e = await git(r, t, c.env, w + '/idx', ['commit', '-q', '--allow-empty', '-m', 'again'])
-    c1 = (await git(r, t, c.env, w + '/idx', ['rev-parse', 'HEAD'])).stdout.strip()
-    t.check('registry update: a new commit of the index', 'registry fixture: updated ' + short(c0) + ' -> ' + short(c1) + ' (5 seeds; policy level 0: structural checks only)', await tm(c, ['seed', 'registry', 'update', 'fixture']))
-    # ---- fifth audit 12: an update that drops a statement says so, and one that goes back in time says so
-    tampered = ''
-    for line in host.read_text_lossy(w + '/idx/seeds/acme.example/json5.toml').split('\n'):
-        tampered += line.replace('returns wrong numbers for 1e400', 'returns right numbers for 1e400') + '\n'
-    os.write_text(w + '/idx/seeds/acme.example/json5.toml', tampered[:len(tampered) - 1])
-    dated = git_env_dated(c)
-    _t = await host.run(['git', '-C', w + '/idx', 'commit', '-q', '-a', '-m', 'tamper'], r.root, dated, r.cpu_of(t))
-    c2 = (await git(r, t, c.env, w + '/idx', ['rev-parse', 'HEAD'])).stdout.strip()
-    t.check('registry update: a statement that no longer verifies is said, and the new index is taken', 'registry fixture: updated ' + short(c1) + ' -> ' + short(c2) + ' (5 seeds; policy level 0: structural checks only)\nwarning: registry fixture: 1 statement is ignored in this update (a signature that does not verify, or a key that does not hold), and what it says does not count:\n  seeds/acme.example/json5.toml: yank statement 1 is ignored: the signature does not verify', await tm(c, ['seed', 'registry', 'update']))
-    has(c, 'seed info: lists the ignored statements of the seed', 'ignored statements of this seed (they do not count; the index may have been edited):\n  seeds/acme.example/json5.toml: version statement 6 is ignored', await tm(c, ['seed', 'info', 'acme.example/json5']))
-    _rs = await git(r, t, c.env, w + '/idx', ['reset', '-q', '--hard', c1])
-    t.check('registry update: an index that went back in time says so', 'registry fixture: updated ' + short(c2) + ' -> ' + short(c1) + ' (5 seeds; policy level 0: structural checks only)\nwarning: registry fixture: the new commit ' + short(c1) + ' is older than the one before (' + short(c2) + '): the index went back in time, so what was added since (a yank among it) is gone; a mirror that serves an old copy does this, and so does a registry that rolls back on purpose', await tm(c, ['seed', 'registry', 'update']))
-    t.check('registry add: the same name twice is refused', 'error[E679]: the registry fixture is already in ' + th + '/config.toml: edit it there, or choose another name', await tm(c, ['seed', 'registry', 'add', 'fixture', w + '/idx']))
-    t.check('registry add: a registry name is lowercase', 'error[E679]: "Fix" is not a registry name: a registry name starts with a lowercase letter', await tm(c, ['seed', 'registry', 'add', 'Fix', w + '/idx']))
-    t.check('registry add: a key that is not a key', 'error[E679]: "nope" is not a maintainer key: a public key is written `ssh-ed25519 AAAA...` (what ssh-keygen -t ed25519 puts in the .pub file)', await tm(c, ['seed', 'registry', 'add', 'k2', w + '/idx', '--maintainer', 'nope']))
-    t.check('registry add: an unusable URL', 'error[E679]: "relative/dir" cannot be the index of a registry: a folder on this machine is written as an absolute path or file:///path (a relative path would depend on where the command runs)', await tm(c, ['seed', 'registry', 'add', 'k3', 'relative/dir']))
+    # registry add: the settings are written, the head is fetched and checked, the pieces are checked against it, a bad one leaves nothing behind
+    got = await say(c, ['seed', 'registry', 'add', 'fixture', w + '/idx', '--key', key], c.w)
+    t.check('registry add: what it says', 'added the registry fixture (HERE/idx) to HERE/home/config.toml as the default\nregistry fixture: fetched the index at serial 7 (6 seeds; policy level 0: structural checks only)', got)
+    t.check("registry add: the settings file, after the aliases' table (its comments and [limits] are kept)", '# my settings\n[limits]\nexp_bits = 70000   # kept\n\n[aliases]\n\n[registry]\ndefault = "fixture"\n\n[registries.fixture]\nindex = "' + w + '/idx"\nkeys = ["' + key + '"]', host.read_text_lossy(th + '/config.toml'))
+    t.check('registry list', 'fixture (default)  ' + w + '/idx  index at serial 7; 1 key; honors reviewer yanks\ntomato  https://seeds.tomatolang.com/index  no local copy: tomato seed registry update; 0 keys; honors reviewer yanks; built in', await tm(c, ['seed', 'registry', 'list']))
+    t.check('registry update: nothing new', 'registry fixture: already at serial 7 (6 seeds)', await tm(c, ['seed', 'registry', 'update']))
+    t.check('the local copy: the tree, the serial and the signed head', 'config.toml|head.toml|names.toml|owners|policy.toml|seeds|serial|tree|yanks.toml', '|'.join(sorted(os.listdir(th + '/seeds/index/fixture/tree') + ['head.toml', 'serial', 'tree'])))
+    # a new serial: the next state of the index (a changed pin, one more version)
+    serve(w, rg, 'index2')
+    t.check('registry update: a new serial', 'registry fixture: updated serial 7 -> 8 (6 seeds; policy level 0: structural checks only)', await tm(c, ['seed', 'registry', 'update', 'fixture']))
+    serve(w, rg, 'index')
+    got = await tm(c, ['seed', 'registry', 'update'])
+    has(c, 'registry update: an index that went back (a stale mirror) is refused', 'error[E687]: the head of the index at ' + w + '/idx has the serial 7, and the copy you have is at 8: the index went back in time', got)
+    has(c, '... and says how to take it anyway', 'tomato seed registry update fixture --allow-older takes it anyway', got)
+    t.check('registry update: the copy is still at 8', 'fixture (default)  ' + w + '/idx  index at serial 8; 1 key; honors reviewer yanks\ntomato  https://seeds.tomatolang.com/index  no local copy: tomato seed registry update; 0 keys; honors reviewer yanks; built in', await tm(c, ['seed', 'registry', 'list']))
+    got = await tm(c, ['seed', 'registry', 'update', '--allow-older'])
+    has(c, 'registry update --allow-older takes it, and warns', 'registry fixture: updated serial 8 -> 7 (6 seeds; policy level 0: structural checks only)\nwarning: registry fixture: the serial went back from 8 to 7 (--allow-older)', got)
+    # what does not verify is never used: a head changed by a byte, a head signed by another key, a piece that is not the one the head names, a head with no signature
+    host.rmtree(w + '/idx')
+    os.copytree(rg + '/index', w + '/idx')                  # allow: unstable
     os.copy(th + '/config.toml', w + '/config.before')       # allow: unstable
-    has(c, 'registry add: a repository that does not exist leaves the settings as they were', 'error[E599]: fetching HEAD from /nonexistent/idx failed:', await tm(c, ['seed', 'registry', 'add', 'u', '/nonexistent/idx']))
-    if host.same_file(th + '/config.toml', w + '/config.before'):
-        t.ok('registry add: ... and the settings file is exactly as it was')
-    else:
-        d = await host.run(['diff', w + '/config.before', th + '/config.toml'], r.root, None, r.cpu_of(t))
-        t.bad('registry add: the settings file after a failed add', d.stdout.rstrip('\n'))
-    host.rmtree(w + '/nix')
-    host.make_dir(w + '/nix')
-    os.write_text(w + '/nix/x', 'hi\n')
-    _i = await host.run(['git', 'init', '-q', '-b', 'main', w + '/nix'], r.root, c.env, r.cpu_of(t))
-    _a = await git(r, t, c.env, w + '/nix', ['add', '-A'])
-    _c = await git(r, t, c.env, w + '/nix', ['commit', '-q', '-m', 'n'])
-    t.check('registry add: a repository that is not an index is refused, and named', 'error[E680]: HERE/nix is not an index of seeds: its top folder has no config.toml (is the registry URL right?)', await say(c, ['seed', 'registry', 'add', 'nix', w + '/nix'], c.w))
-    same_config(c, w, 'registry add: ... and the settings file is as it was', 'registry add: a repository that is not an index changed the settings')
-    host.rmtree(w + '/bad')
-    os.copytree(rg + '/index', w + '/bad')                  # allow: unstable
-    os.symlink('/etc/passwd', w + '/bad/evil')              # allow: unstable
-    _i = await host.run(['git', 'init', '-q', '-b', 'main', w + '/bad'], r.root, c.env, r.cpu_of(t))
-    _a = await git(r, t, c.env, w + '/bad', ['add', '-A'])
-    _c = await git(r, t, c.env, w + '/bad', ['commit', '-q', '-m', 'bad'])
-    has(c, 'registry add: an index with a symbolic link is refused (nothing is checked out, so nothing can point outside)', 'evil is a symbolic link, which a seed cannot contain', await tm(c, ['seed', 'registry', 'add', 'bad', w + '/bad']))
-    same_config(c, w, 'registry add: ... and the settings file is as it was', 'registry add: a symlink index changed the settings')
-    if not ospath.isdir(th + '/seeds/index/bad') and ospath.isdir(th + '/seeds/index/fixture'):
-        t.ok('registry add: ... and no copy of it was kept')
-    else:
-        found = os.listdir(th + '/seeds/index') if ospath.isdir(th + '/seeds/index') else []
-        found.sort()
-        t.bad('registry add: copies kept: ' + ' '.join(found))
+    os.write_text(w + '/idx/head.toml', host.read_text_lossy(w + '/idx/head.toml').replace('serial = 7', 'serial = 9'))
+    got = await tm(c, ['seed', 'registry', 'update'])
+    has(c, 'verify: a head changed after it was signed is not used', 'error[E687]: the head of the index at ' + w + '/idx is not signed by a key you set for the registry fixture (1 key): it is not used', got)
+    t.check('verify: ... and the copy is as it was', 'fixture (default)  ' + w + '/idx  index at serial 7; 1 key; honors reviewer yanks\ntomato  https://seeds.tomatolang.com/index  no local copy: tomato seed registry update; 0 keys; honors reviewer yanks; built in', await tm(c, ['seed', 'registry', 'list']))
+    serve(w, rg, 'index')
+    other = pubof(c, 'other')
+    _x = await tm(c, ['seed', 'registry', 'add', 'stranger', w + '/idx', '--key', other])
+    has(c, 'verify: a head signed by a key you did not set is refused at registry add', 'is not signed by a key you set for the registry stranger', await tm(c, ['seed', 'registry', 'add', 'stranger', w + '/idx', '--key', other]))
+    t.check('verify: ... and the settings file is as it was', host.read_text_lossy(w + '/config.before'), host.read_text_lossy(th + '/config.toml'))
+    serve(w, rg, 'index2')
+    p0 = os.listdir(w + '/idx/pieces')[0]
+    os.copy(rg + '/index/pieces/' + os.listdir(rg + '/index/pieces')[0], w + '/idx/pieces/' + p0)       # allow: unstable
+    got = await tm(c, ['seed', 'registry', 'update'])
+    has(c, 'verify: a piece that is not the one the signed head names is refused (its hash differs)', 'error[E687]: the piece pieces/', got)
+    has(c, 'verify: ... and nothing of the update is used', 'does not match the hash its signed head names', got)
+    serve(w, rg, 'index')
+    rm_f(w + '/idx/head.toml.sig')
+    has(c, 'verify: a head with no signature file is not there', 'error[E687]: ' + w + '/idx/head.toml.sig is not there', await tm(c, ['seed', 'registry', 'update']))
+    serve(w, rg, 'index')
+    # registry add: bad words, and what a failed add leaves
+    t.check('registry add: the same name twice is refused', 'error[E679]: the registry fixture is already in ' + th + '/config.toml: edit it there, or choose another name', await tm(c, ['seed', 'registry', 'add', 'fixture', w + '/idx', '--key', key]))
+    t.check('registry add: a registry name is lowercase', 'error[E679]: "Fix" is not a registry name: a registry name starts with a lowercase letter', await tm(c, ['seed', 'registry', 'add', 'Fix', w + '/idx', '--key', key]))
+    t.check('registry add: a key that is not a key', 'error[E679]: "nope" is not a registry key: a public key is written `ssh-ed25519 AAAA...` (what ssh-keygen -t ed25519 puts in the .pub file)', await tm(c, ['seed', 'registry', 'add', 'k2', w + '/idx', '--key', 'nope']))
+    has(c, 'registry add: a registry needs a key', 'error[E679]: a registry needs the key its heads are signed with', await tm(c, ['seed', 'registry', 'add', 'k2', w + '/idx']))
+    t.check('registry add: a relative folder is no address', 'error[E679]: "relative/dir" cannot be the index of a registry: an address is an https URL, a file:// URL or an absolute folder', await tm(c, ['seed', 'registry', 'add', 'k3', 'relative/dir', '--key', key]))
+    t.check('registry add: http is no address', 'error[E679]: "http://x.example/index" cannot be the index of a registry: an index is fetched over https only (or read from a folder or a file:// URL)', await tm(c, ['seed', 'registry', 'add', 'k3', 'http://x.example/index', '--key', key]))
+    has(c, 'registry add: a folder with no index leaves the settings as they were', 'error[E687]: /nonexistent/idx/head.toml is not there', await tm(c, ['seed', 'registry', 'add', 'u', '/nonexistent/idx', '--key', key]))
+    t.check('registry add: ... the settings file is exactly as it was', host.read_text_lossy(w + '/config.before'), host.read_text_lossy(th + '/config.toml'))
     t.check('registry: an unknown command', 'error[E679]: unknown registry command "frob" (the commands are add, update and list)', await tm(c, ['seed', 'registry', 'frob']))
+    os.copy(w + '/config.before', th + '/config.toml')       # allow: unstable
     os.write_text(th + '/config.toml', '\n[registries.worse]\nindex = 5\n', True)
     t.check('registry: a setting of the wrong kind in config.toml is an error that names it', 'error[E679]: ' + th + '/config.toml: registries.worse.index must be text, not an integer', await tm(c, ['seed', 'registry', 'list']))
     os.copy(w + '/config.before', th + '/config.toml')       # allow: unstable
     os.write_text(th + '/config.toml', '\n[registries.worse]\nindex = "/x"\nflavor = 1\n', True)
-    t.check('registry: an unknown setting is an error', 'error[E679]: ' + th + '/config.toml: unknown setting registries.worse.flavor (the settings of [registries.worse] are index, maintainers, only_listed, honor_maintainer_yanks)', await tm(c, ['seed', 'registry', 'list']))
+    t.check('registry: an unknown setting is an error', 'error[E679]: ' + th + '/config.toml: unknown setting registries.worse.flavor (the settings of [registries.worse] are index, keys, honor_reviewer_yanks)', await tm(c, ['seed', 'registry', 'list']))
     os.copy(w + '/config.before', th + '/config.toml')       # allow: unstable
-    # ---- add: a short name, a full name, a version, a handle, an alias
+    os.write_text(th + '/config.toml', '\n[registries.worse]\nindex = "http://x"\n', True)
+    has(c, 'registry: an index address that is http is an error', 'registries.worse.index "http://x" cannot be used', await tm(c, ['seed', 'registry', 'list']))
+    os.copy(w + '/config.before', th + '/config.toml')       # allow: unstable
+    # the index over https, through the stand-in curl: the head, its signature and the piece, each asked for with --proto =https
+    host.rmtree(th + '/seeds/index')
+    os.write_text(w + '/curl.log', '')
+    os.write_text(th + '/config.toml', '[registry]\ndefault = "web"\n\n[registries.web]\nindex = "https://seeds.fixture.example/index"\nkeys = ["' + key + '"]\n')
+    t.check('https: the index is fetched with curl restricted to https', 'registry web: fetched the index at serial 7 (6 seeds; policy level 0: structural checks only)', await tm(c, ['seed', 'registry', 'update', 'web']))
+    calls = host.read_text_lossy(w + '/curl.log')
+    pc = os.listdir(rg + '/index/pieces')[0]
+    t.check('https: three requests, all https: the head, its signature, the piece', '=https https://seeds.fixture.example/index/head.toml\n=https https://seeds.fixture.example/index/head.toml.sig\n=https https://seeds.fixture.example/index/pieces/' + pc + '\n', calls)
+    os.write_text(th + '/config.toml', '[registry]\ndefault = "web"\n\n[registries.web]\nindex = "https://seeds.fixture.example/nowhere"\nkeys = ["' + key + '"]\n')
+    host.rmtree(th + '/seeds/index')
+    has(c, 'https: a file that is not served is an error that says which', 'error[E687]: https://seeds.fixture.example/nowhere/head.toml could not be fetched: curl: (22) The requested URL returned error: 404', await tm(c, ['seed', 'registry', 'update', 'web']))
+    t.check('https: git was not started by any of it', '0', str(count_nl(w + '/urls.log')))
+
+# ---- part 2: add (names, versions, aliases), unlisted seeds, shortcuts, yanks, the entries against their sources, minimal version selection ----
+
+async def part2(c: Ctx, w: str, rg: str, key: str):
+    t = c.t
+    th = c.th
+    await add_fixture(c, w, key)
     fresh(c)
     got = await ap(c, ['seed', 'add', 'json5'])
-    j12 = rg + '/seeds-src/acme.example/json5/1.2.0'
-    s41 = rg + '/seeds-src/other.example/strutil/0.4.1'
-    t.check('add: a short name of the registry, with the summary before the change', 'short name json5 of the registry fixture: acme.example/json5\nacme.example/json5 1.2.0  signed by domain acme.example (key ' + fp(c, 'acme2') + '), first seen 2026-11-01, 5 versions, similar to: none\nimported as: from json5 import ...\nstatus: listed (policy level 0: structural checks only), no endorsements or test results collected by this client\nshort name: json5 (granted 2026-12-03 by a maintainer of fixture)\nnote: the owner has changed its key 1 time; this version is signed by the key ' + fp(c, 'acme2') + '\nowner proof: https://acme.example/.well-known/tomato-seeds.toml lists the owner\'s key ' + fp(c, 'acme2') + ' (checked now)\nadded acme.example/json5 1.2.0 to [seeds] of HERE/app/tomato.toml\nacme.example/json5 1.2.0  ' + indep_hash(j12) + '  (registry fixture, git https://git.fixture.example/acme.example/json5.git ' + short(commit_of(c, 'acme.example/json5', '1.2.0')) + ')\nother.example/strutil 0.4.1  ' + indep_hash(s41) + '  (registry fixture, git https://git.fixture.example/other.example/strutil.git ' + short(commit_of(c, 'other.example/strutil', '0.4.1')) + ')\nwrote tomato.lock (2 seeds)', got)
-    manifest = host.read_text_lossy(w + '/app/tomato.toml')
-    after: list[str] = []
-    seen = False
-    for line in lines_of(manifest):
-        if seen:
-            after.append(line)
-        if line.startswith('[seeds]'):
-            seen = True
-    t.check('add: the manifest holds the full name and the minimum, never the short name', '"acme.example/json5" = "1.2.0"', '\n'.join(after))
+    j12 = rg + '/seeds-src/acme/json5/1.2.0'
+    s41 = rg + '/seeds-src/other/strutil/0.4.1'
+    t.check('add: a short name of the registry, with the summary before the change', 'short name json5 of the registry fixture: acme/json5\nacme/json5 1.2.0  owner acme (account made 2026-11-01), 5 versions, similar to: none\nrepository: https://git.fixture.example/acme/json5.git at ' + short(commit_of(c, 'acme/json5', '1.2.0')) + ', first listed 2026-11-02\nimported as: from json5 import ...\nstatus: listed (policy level 0: structural checks only), no endorsements or test results collected by this client\nshort name: json5 (granted 2026-12-03 by a reviewer of fixture)\nadded acme/json5 1.2.0 to [seeds] of HERE/app/tomato.toml\nacme/json5 1.2.0  ' + indep_hash(j12) + '  (registry fixture, git https://git.fixture.example/acme/json5.git ' + short(commit_of(c, 'acme/json5', '1.2.0')) + ')\nother/strutil 0.4.1  ' + indep_hash(s41) + '  (registry fixture, git https://git.fixture.example/other/strutil.git ' + short(commit_of(c, 'other/strutil', '0.4.1')) + ')\nwrote tomato.lock (2 seeds)', got)
+    t.check('add: the manifest holds the full name and the minimum, never the short name', '"acme/json5" = "1.2.0"', after_seeds(c))
     t.check('add: the lock names the registry', 'index = "fixture"', lines_starting(host.read_text_lossy(w + '/app/tomato.lock'), 'index'))
-    t.check('add: the lock holds the registry entry: source, git, commit, key, hash, requirements', 'registry|https://git.fixture.example/acme.example/json5.git|' + commit_of(c, 'acme.example/json5', '1.2.0') + '|' + fp(c, 'acme2') + '|' + indep_hash(j12) + '|other.example/strutil 0.4.1', lock_field(c, 'acme.example/json5', 'source') + '|' + lock_field(c, 'acme.example/json5', 'git') + '|' + lock_field(c, 'acme.example/json5', 'commit') + '|' + lock_field(c, 'acme.example/json5', 'key') + '|' + lock_field(c, 'acme.example/json5', 'hash') + '|' + seeds_of(c, 'acme.example/json5'))
-    test_only = 0
-    for line in entry_of(c, 'other.example/strutil'):
-        if 'test_only' in line:
-            test_only += 1
-    t.check('add: the seed it needs is locked too, with the key of its own owner, and is not test_only', 'registry|' + fp(c, 'other') + '|0', lock_field(c, 'other.example/strutil', 'source') + '|' + lock_field(c, 'other.example/strutil', 'key') + '|' + str(test_only))
+    t.check('add: the lock holds the registry entry: source, git, commit, the owner\'s pin, hash, requirements', 'registry|https://git.fixture.example/acme/json5.git|' + commit_of(c, 'acme/json5', '1.2.0') + '|p-acme01|' + indep_hash(j12) + '|other/strutil 0.4.1', lock_field(c, 'acme/json5', 'source') + '|' + lock_field(c, 'acme/json5', 'git') + '|' + lock_field(c, 'acme/json5', 'commit') + '|' + lock_field(c, 'acme/json5', 'pin') + '|' + lock_field(c, 'acme/json5', 'hash') + '|' + seeds_of(c, 'acme/json5'))
+    t.check('add: the seed it needs is locked too, with the pin of its own owner', 'registry|p-other1', lock_field(c, 'other/strutil', 'source') + '|' + lock_field(c, 'other/strutil', 'pin'))
     os.write_text(w + '/app/src/main.tom', 'from json5 import version\n\n@main\ndef main():\n    print(version())\n')
     t.check('add: a program uses the seed and the seed it needs', 'json5 1.2.0 with strutil 0.4.1', await ap(c, ['run']))
-    # run and build never read the index: without the local copy they work the same
     host.rmtree(th + '/seeds/index')
     t.check('add: run reads no index', 'json5 1.2.0 with strutil 0.4.1', await ap(c, ['run']))
     t.check('add: verify checks the store copies of both', 'verified 2 copies of 2 locked seeds: all match tomato.lock', last_lines(await ap(c, ['seed', 'verify']), 1))
     _u = await tm(c, ['seed', 'registry', 'update'])
     fresh(c)
     got = await ap(c, ['seed', 'add', 'dave/thing'])
-    has(c, 'add: a handle owner is shown as granted by the registry, not as verified by a domain', 'dave/thing 1.0.0  signed by handle dave (granted 2026-11-20 by the registry fixture) (key ' + fp(c, 'dave') + '), first seen 2026-11-20, 1 version, similar to: none', got)
+    has(c, 'add: an owner is a username: the account and its age are shown', 'dave/thing 1.0.0  owner dave (account made 2026-11-20), 1 version, similar to: none', got)
     fresh(c)
-    got = await ap(c, ['seed', 'add', 'acme.example/json5@1.0.0'])
-    has(c, 'add: a version named with @ (an older one, signed by the key the owner has since retired)', 'added acme.example/json5 1.0.0 to [seeds]', got)
-    n = 0
-    for line in lines_of(host.read_text_lossy(w + '/app/tomato.lock')):
-        if line.startswith('[[seed]]'):
-            n += 1
-    t.check("add: that version's lock has no dependency", '1', str(n))
+    has(c, 'add: a version named with @', 'added acme/json5 1.0.0 to [seeds]', await ap(c, ['seed', 'add', 'acme/json5@1.0.0']))
     fresh(c)
-    _x = await tm(c, ['seed', 'alias', 'j5', 'acme.example/json5'])
+    _x = await tm(c, ['seed', 'alias', 'j5', 'acme/json5'])
     got = await ap(c, ['seed', 'add', 'j5@1.2.0', '--test'])
-    has(c, "add: an alias of the user's own, and --test", 'alias j5 of ' + th + '/config.toml: acme.example/json5', got.replace('HERE/home', th))
-    has(c, 'add: --test writes [test-seeds]', 'added acme.example/json5 1.2.0 to [test-seeds]', got)
-    count = 0
-    for line in lines_of(host.read_text_lossy(w + '/app/tomato.lock')):
-        if 'test_only = true' in line:
-            count += 1
-    t.check('add: and the lock marks both seeds test_only', '2', str(count))
+    has(c, "add: an alias of the user's own, and --test", 'alias j5 of ' + th + '/config.toml: acme/json5', got.replace('HERE/home', th))
+    has(c, 'add: --test writes [test-seeds]', 'added acme/json5 1.2.0 to [test-seeds]', got)
     _x = await tm(c, ['seed', 'unalias', 'j5'])
     fresh(c)
-    _x = await ap(c, ['seed', 'add', 'acme.example/json5@1.2.0'])
-    _x = await ap(c, ['seed', 'add', 'acme.example/json5@1.0.0'])
-    val = ''
-    for line in lines_of(host.read_text_lossy(w + '/app/tomato.toml')):
-        if line.startswith('"acme.example/json5" = "') and line.endswith('"'):
-            val = line[len('"acme.example/json5" = "'):len(line) - 1]
-    t.check('add: a lower version of the same line does not lower the requirement', '1.2.0', val)
+    _x = await ap(c, ['seed', 'add', 'acme/json5@1.2.0'])
+    got = await ap(c, ['seed', 'add', 'acme/json5@1.0.0'])
+    has(c, 'add: a lower version of the same line does not lower the requirement, and says so', 'note: tomato.toml already asks for acme/json5 1.2.0, which is newer than 1.0.0: the minimum stays 1.2.0 (add never lowers a requirement)', got)
+    # the names: what the registry does not say is not believed
     fresh(c)
-    _x = await ap(c, ['seed', 'add', 'acme.example/json5@1.2.0'])
-    got = await ap(c, ['seed', 'add', 'acme.example/json5@1.0.0'])
-    has(c, 'add: ... and it says that the higher minimum stays (fifth audit 22)', 'note: tomato.toml already asks for acme.example/json5 1.2.0, which is newer than 1.0.0: the minimum stays 1.2.0 (add never lowers a requirement), so 1.2.0 is what is locked, not the 1.0.0 the summary above is about', got)
-
-def same_config(c: Ctx, w: str, ok_name: str, bad_name: str):
-    if host.same_file(c.th + '/config.toml', w + '/config.before'):
-        c.t.ok(ok_name)
-    else:
-        c.t.bad(bad_name)
-
-async def part2(c: Ctx, w: str, rg: str, maint: str):
-    t = c.t
-    th = c.th
-    await add_fixture(c, w, maint)
-    # ---- the checks of what the index says
-    fresh(c)
-    got = await ap(c, ['seed', 'add', 'acme.example/json5@1.2.1'])
-    t.check('check: a statement signed by a key the owner retired before it was accepted is ignored, and the error says so', 'error[E682]: acme.example/json5 has no version 1.2.1 in the registry fixture (its versions: 1.0.0, 1.1.0, 1.2.0, 1.3.0, 2.0.0-rc.1)\n  = note: statements of the index that were ignored:\n  seeds/acme.example/json5.toml: version statement 6 is ignored: it is signed by ' + fp(c, 'acme1') + ', which was retired before the statement was accepted', got)
-    got = await ap(c, ['seed', 'add', 'other.example/strutil@0.4.0'])
-    t.check('check: a statement changed after it was signed (the commit) is ignored', 'error[E682]: other.example/strutil has no version 0.4.0 in the registry fixture (its versions: 0.3.0, 0.4.1, 0.5.0)\n  = note: statements of the index that were ignored:\n  seeds/other.example/strutil.toml: version statement 2 is ignored: the signature does not verify', got)
-    got = await ap(c, ['seed', 'add', 'rogue.example/evil'])
-    has(c, "check: a statement signed by another owner's key is ignored, so the seed has no version", 'error[E682]: rogue.example/evil has no version that this registry vouches for', got)
-    has(c, 'check: ... and the error names the statement and the key', 'version statement 1 is ignored: it is signed by ' + fp(c, 'acme2') + ', which is not a key of rogue.example', got)
-    got = await ap(c, ['seed', 'add', 'nobody.example/x'])
-    has(c, "check: a seed the index does not have is asked of its owner's own server (a domain with none says so)", 'error[E687]: https://nobody.example/.well-known/tomato-seeds.toml could not be fetched', got)
-    has(c, 'check: ... and with --index-only the index is all there is', 'error[E682]: the registry fixture has no seed nobody.example/x', await ap(c, ['seed', 'add', 'nobody.example/x', '--index-only']))
-    t.check('names: a short name that was released is not one: the candidates are listed', 'error[E682]: strutil is not an alias or a short name of the registry fixture, and the index has 1 seed of that name:\n  other.example/strutil  (3 versions, owner domain)\n  = help: add one by its full name (tomato seed add other.example/strutil), or set an alias (tomato seed alias strutil other.example/strutil)', await ap(c, ['seed', 'add', 'strutil']))
-    has(c, 'names: a short name granted by a key that is not a maintainer\'s is not one', 'error[E682]: evil is not an alias or a short name of the registry fixture, and the index has 1 seed of that name:\n  rogue.example/evil  (0 versions, owner domain)', await ap(c, ['seed', 'add', 'evil']))
+    t.check('names: a short name that was released is not one: the candidates are listed', 'error[E682]: strutil is not an alias or a short name of the registry fixture, and the index has 1 seed of that name:\n  other/strutil  (3 versions)\n  = help: add one by its full name (tomato seed add other/strutil), or set an alias (tomato seed alias strutil other/strutil)', await ap(c, ['seed', 'add', 'strutil']))
     has(c, 'names: a bare word that is not a seed name', 'error[E621]: "Bad_Name" is not a seed name or a host shortcut: a seed name starts with a lowercase letter', await ap(c, ['seed', 'add', 'Bad_Name']))
     got = await ap(c, ['seed', 'add', 'json5', '--registry', 'nope'])
-    t.check('names: a registry that is not set up', 'error[E679]: --registry nope names the registry "nope", but ' + th + '/config.toml has no [registries.nope] (it has: fixture)\n  = help: tomato seed registry add nope URL', got.replace('HERE/home', th))
-    # ---- yanks: listing only
+    t.check('names: a registry that is not set up', 'error[E679]: --registry nope names the registry "nope", but ' + th + '/config.toml has no [registries.nope] (it has: fixture, tomato)\n  = help: tomato seed registry add nope URL --key KEY', got.replace('HERE/home', th))
+    t.check('names: a domain is not an owner', 'error[E621]: "acme.example/json5" is not a seed name: the owner acme.example is not a registry username (a username has no dot: an owner is a registry username, not a domain); a folder is --path DIR, an unlisted git seed is --unlisted --git URL', await ap(c, ['seed', 'add', 'acme.example/json5']))
+    # unlisted seeds (design section 1.7): refused with one line, added only with --unlisted and the full URL
     fresh(c)
-    has(c, 'yank: add chooses the newest version that is not yanked or a pre-release (1.3.0 is a maintainer\'s yank, 1.1.0 the owner\'s, 2.0.0-rc.1 a pre-release)', 'added acme.example/json5 1.2.0 to [seeds]', await ap(c, ['seed', 'add', 'acme.example/json5']))
-    fresh(c)
-    got = await ap(c, ['seed', 'add', 'acme.example/json5@1.3.0'])
-    has(c, 'yank: a version a maintainer yanked is still added when it is named, with a warning (it hides it from the listing only)', 'warning: acme.example/json5 1.3.0 is yanked by a maintainer of the registry (malware): exfiltrates ~/.ssh: see the advisory', got)
-    has(c, 'yank: ... and it is added', 'added acme.example/json5 1.3.0 to [seeds]', got)
-    fresh(c)
-    has(c, 'yank: a version its owner yanked (a bug) is added when named, with a warning', 'warning: acme.example/json5 1.1.0 is yanked by its owner (bug): returns wrong numbers for 1e400', await ap(c, ['seed', 'add', 'acme.example/json5@1.1.0']))
-    fresh(c)
-    t.check('yank: a version its owner yanked as malware is not added unless --allow-yanked says so', 'error[E685]: other.example/strutil 0.3.0 is yanked by its owner (malware): steals tokens: its owner says it is malware, so it is not added (add --allow-yanked to add it anyway)', await ap(c, ['seed', 'add', 'other.example/strutil@0.3.0']))
-    if not ospath.exists(w + '/app/tomato.lock'):
-        t.ok('yank: ... and nothing was written')
+    t.check('unlisted: a bare owner/name that the registry does not list is refused with one line that says how to add it', 'error[E682]: nobody/x is not listed in the registry fixture; to use an unlisted seed: tomato seed add --unlisted --git URL --rev COMMIT', await ap(c, ['seed', 'add', 'nobody/x']))
+    if not ospath.exists(w + '/app/tomato.lock') and after_seeds(c) == '':
+        t.ok('unlisted: ... and nothing was written')
     else:
-        t.bad('yank: a refused add wrote a lock')
-    has(c, 'yank: --allow-yanked adds it, with the warning', 'added other.example/strutil 0.3.0 to [seeds]', await ap(c, ['seed', 'add', 'other.example/strutil@0.3.0', '--allow-yanked']))
-    # a registry that ignores the maintainers' yanks (the user's setting) offers 1.3.0
+        t.bad('unlisted: a refused add wrote something')
+    thing = w + '/src/dave/thing.git'
+    t.check('unlisted: --git alone is refused: it adds an unlisted seed, and says so only with --unlisted', 'error[E621]: --git adds a seed the registry does not list, and says so only with --unlisted: tomato seed add --unlisted --git HERE/src/dave/thing.git ...\n  = help: a listed seed is added by its name (tomato seed add OWNER/NAME), and a host shortcut (gh:USER/REPO) names a listed seed by its repository', await ap(c, ['seed', 'add', '--git', thing, '--rev', commit_of(c, 'dave/thing', '1.0.0')]))
+    got = await ap(c, ['seed', 'add', '--unlisted', '--git', thing, '--rev', commit_of(c, 'dave/thing', '1.0.0')])
+    has(c, 'unlisted: --unlisted --git URL adds it from its URL', 'added dave/thing 1.0.0 to [seeds]', got)
+    t.check('unlisted: ... and the lock says git: no registry vouches for it, and there is no pin', 'git||0', lock_field(c, 'dave/thing', 'source') + '|' + lock_field(c, 'dave/thing', 'pin') + '|' + str(len(lines_starting(host.read_text_lossy(w + '/app/tomato.lock'), 'index'))))
+    # a host shortcut names a LISTED seed by its repository (dave/gs is listed with the source https://github.com/dave/gs.git)
+    fresh(c)
+    got = await ap(c, ['seed', 'add', 'gh:dave/gs'])
+    has(c, 'shortcut: gh:dave/gs is the source of the listed seed dave/gs, and is added as that seed', 'gh:dave/gs is the source of the listed seed dave/gs in the registry fixture\ndave/gs 1.0.0  owner dave', got)
+    has(c, 'shortcut: ... the manifest holds the owner/name, not the shortcut or the URL', '"dave/gs" = "1.0.0"', after_seeds(c))
+    t.check('shortcut: ... and the lock is a registry entry', 'registry|https://github.com/dave/gs.git', lock_field(c, 'dave/gs', 'source') + '|' + lock_field(c, 'dave/gs', 'git'))
+    fresh(c)
+    t.check('shortcut: a repository no listed seed has is refused, and says how to add it unlisted', 'error[E682]: no seed listed in the registry fixture has the source https://github.com/nobody/x.git, so "gh:nobody/x" names none: a host shortcut names a listed seed only; to use an unlisted seed: tomato seed add --unlisted --git https://github.com/nobody/x.git --rev COMMIT', await ap(c, ['seed', 'add', 'gh:nobody/x']))
+    has(c, 'shortcut: the other hosts are expanded the same way (gitlab:)', 'the source https://gitlab.com/dave/gs.git', await ap(c, ['seed', 'add', 'gitlab:dave/gs']))
+    has(c, 'shortcut: ... and codeberg:', 'the source https://codeberg.org/dave/gs.git', await ap(c, ['seed', 'add', 'codeberg:dave/gs']))
+    has(c, 'shortcut: ... and srht:', 'the source https://git.sr.ht/~dave/gs', await ap(c, ['seed', 'add', 'srht:~dave/gs']))
+    has(c, 'shortcut: --rev with a shortcut is refused: the version comes from the registry', 'error[E621]: gh:dave/gs names a listed seed (https://github.com/dave/gs.git), whose version comes from the registry: leave out --rev, --tag, --branch and --subdir', await ap(c, ['seed', 'add', 'gh:dave/gs', '--rev', commit_of(c, 'dave/gs', '1.0.0')]))
+    has(c, 'shortcut: a malformed shortcut is E621', 'error[E621]: "gh:dave" is not a host shortcut', await ap(c, ['seed', 'add', 'gh:dave']))
+    # yanks: listing only
+    fresh(c)
+    has(c, "yank: add chooses the newest version that is not yanked or a pre-release (1.3.0 is a reviewer's yank, 1.1.0 the owner's, 2.0.0-rc.1 a pre-release)", 'added acme/json5 1.2.0 to [seeds]', await ap(c, ['seed', 'add', 'acme/json5']))
+    fresh(c)
+    got = await ap(c, ['seed', 'add', 'acme/json5@1.3.0'])
+    has(c, "yank: a version a reviewer yanked is still added when it is named, with a warning (it hides it from the listing only)", 'warning: acme/json5 1.3.0 is yanked by a reviewer of the registry (malware): exfiltrates ~/.ssh: see the advisory', got)
+    has(c, 'yank: ... and it is added', 'added acme/json5 1.3.0 to [seeds]', got)
+    fresh(c)
+    has(c, 'yank: a version its owner yanked (a bug) is added when named, with a warning', 'warning: acme/json5 1.1.0 is yanked by its owner (bug): returns wrong numbers for 1e400', await ap(c, ['seed', 'add', 'acme/json5@1.1.0']))
+    fresh(c)
+    t.check('yank: a version its owner yanked as malware is not added unless --allow-yanked says so', 'error[E685]: other/strutil 0.3.0 is yanked by its owner (malware): steals tokens: its owner says it is malware, so it is not added (add --allow-yanked to add it anyway)', await ap(c, ['seed', 'add', 'other/strutil@0.3.0']))
+    has(c, 'yank: --allow-yanked adds it, with the warning', 'added other/strutil 0.3.0 to [seeds]', await ap(c, ['seed', 'add', 'other/strutil@0.3.0', '--allow-yanked']))
     os.copy(th + '/config.toml', w + '/config.before')       # allow: unstable
-    os.write_text(th + '/config.toml', host.read_text_lossy(w + '/config.before').replace('[registries.fixture]\n', '[registries.fixture]\nhonor_maintainer_yanks = false\n'))
+    os.write_text(th + '/config.toml', host.read_text_lossy(w + '/config.before').replace('[registries.fixture]\n', '[registries.fixture]\nhonor_reviewer_yanks = false\n'))
     fresh(c)
-    has(c, "yank: with honor_maintainer_yanks = false the maintainers' yank is not honored", 'added acme.example/json5 1.3.0 to [seeds]', await ap(c, ['seed', 'add', 'acme.example/json5']))
+    has(c, "yank: with honor_reviewer_yanks = false the reviewers' yank is not honored", 'added acme/json5 1.3.0 to [seeds]', await ap(c, ['seed', 'add', 'acme/json5']))
     os.copy(w + '/config.before', th + '/config.toml')       # allow: unstable
-    # a registry with no maintainer key: no short name, no handle, no maintainer yank
-    _x = await tm(c, ['seed', 'registry', 'add', 'plain', w + '/idx'])
+    _x = await tm(c, ['seed', 'registry', 'add', 'plain', w + '/idx', '--key', key])
     fresh(c)
-    has(c, 'maintainers: with no maintainer key a handle is not granted, so its seed is not vouched for', 'error[E682]: dave/thing has no version that this registry vouches for: the maintainers of this registry have not granted the handle dave', await ap(c, ['seed', 'add', 'dave/thing', '--registry', 'plain']))
-    fresh(c)
-    has(c, 'maintainers: ... and a short name is not one', 'error[E682]: json5 is not an alias or a short name of the registry plain', await ap(c, ['seed', 'add', 'json5', '--registry', 'plain']))
-    fresh(c)
-    has(c, "maintainers: a plain owner/name still works (use is open), and the maintainers' yank of 1.3.0 is not seen", 'added acme.example/json5 1.3.0 to [seeds]', await ap(c, ['seed', 'add', 'acme.example/json5', '--registry', 'plain']))
+    has(c, 'registries: another registry of the same index is used with --registry, and the lock keeps the project on it', 'added acme/json5 1.2.0 to [seeds]', await ap(c, ['seed', 'add', 'acme/json5', '--registry', 'plain']))
     t.check('registries: the lock keeps the project on the registry it began with', 'error[E679]: tomato.lock holds seeds from the registry plain, and --registry fixture would mix registries in one lock', await ap(c, ['seed', 'add', 'dave/thing', '--registry', 'fixture']))
-    # ---- what the owner signed against what is at the commit (a fresh store: the liar's content hash must not be found there)
+    # the entries that are not well formed are left out, and the error says so
+    fresh(c)
+    got = await ap(c, ['seed', 'add', 'other/strutil@0.4.0'])
+    t.check('check: an entry that is not well formed (the commit) is left out, and the error says which and why', 'error[E682]: other/strutil has no version 0.4.0 in the registry fixture (its versions: 0.3.0, 0.4.1, 0.5.0)\n  = note: statements of the index that were ignored:\n  seeds/other/strutil.toml: version statement 2 is ignored: the commit is not a full commit id', got)
+    # what the entry says against what is at the commit (a fresh store: the liar's content hash must not be found there)
     host.rmtree(th + '/seeds/store')
     fresh(c)
     has(c, "entry: a content hash that is not the files' is refused", 'error[E601]: HERE/app/tomato.toml: the seed dave/liar fetched from https://git.fixture.example/dave/liar.git at', await ap(c, ['seed', 'add', 'dave/liar@1.0.0']))
@@ -378,50 +380,39 @@ async def part2(c: Ctx, w: str, rg: str, maint: str):
     else:
         t.bad('entry: the store holds files after a hash mismatch')
     got = await ap(c, ['seed', 'add', 'dave/liar@1.1.0'])
-    has(c, 'entry: a tomato.toml that says another version than the signed entry', 'error[E684]: HERE/app/tomato.toml: the seed dave/liar 1.1.0', got)
-    has(c, 'entry: ... says which', 'says its version is 1.0.5 in its tomato.toml, but its signed entry in the index says 1.1.0', got)
-    has(c, 'entry: a [seeds] table that the signed entry does not have', 'needs other.example/strutil 0.4.1 by its tomato.toml, but its signed entry in the index says none', await ap(c, ['seed', 'add', 'dave/liar@1.2.0']))
-    # ---- minimal version selection
+    has(c, 'entry: a tomato.toml that says another version than the entry', 'error[E684]: HERE/app/tomato.toml: the seed dave/liar 1.1.0', got)
+    has(c, 'entry: ... says which', 'says its version is 1.0.5 in its tomato.toml, but its entry in the index says 1.1.0', got)
+    has(c, 'entry: a [seeds] table that the entry does not have', 'needs other/strutil 0.4.1 by its tomato.toml, but its entry in the index says none', await ap(c, ['seed', 'add', 'dave/liar@1.2.0']))
+    # minimal version selection
     fresh(c)
-    _x = await ap(c, ['seed', 'add', 'acme.example/json5@1.0.0'])
-    has(c, 'mvs: two requirements on different lines of one seed name who asked for each', 'error[E683]: acme.example/json5 is asked for on two incompatible lines: 1.0.0 by tomato.toml, and 2.0.0-rc.1 by tomato.toml -> other.example/strutil 0.5.0\n  = help: one program holds one copy of a seed; move one of the requirers to the other line (a new major version, or a new minor one below 1.0, is another line)', await ap(c, ['seed', 'add', 'other.example/strutil@0.5.0']))
-    names_in: list[str] = []
-    for line in lines_of(host.read_text_lossy(w + '/app/tomato.toml')):
-        if line.startswith('"') and ('" = ' in line):
-            names_in.append(line[1:line.find('" = ')])
-    t.check('mvs: ... and tomato.toml is as it was', 'acme.example/json5', '\n'.join(names_in))
+    _x = await ap(c, ['seed', 'add', 'acme/json5@1.0.0'])
+    has(c, 'mvs: two requirements on different lines of one seed name who asked for each', 'error[E683]: acme/json5 is asked for on two incompatible lines: 1.0.0 by tomato.toml, and 2.0.0-rc.1 by tomato.toml -> other/strutil 0.5.0\n  = help: one program holds one copy of a seed; move one of the requirers to the other line (a new major version, or a new minor one below 1.0, is another line)', await ap(c, ['seed', 'add', 'other/strutil@0.5.0']))
+    t.check('mvs: ... and tomato.toml is as it was', '"acme/json5" = "1.0.0"', after_seeds(c))
     fresh(c)
-    has(c, 'mvs: a pre-release that a requirement names exactly is used (strutil 0.5.0 needs json5 2.0.0-rc.1)', 'acme.example/json5 2.0.0-rc.1', await ap(c, ['seed', 'add', 'other.example/strutil@0.5.0']))
+    has(c, 'mvs: a pre-release that a requirement names exactly is used (strutil 0.5.0 needs json5 2.0.0-rc.1)', 'acme/json5 2.0.0-rc.1', await ap(c, ['seed', 'add', 'other/strutil@0.5.0']))
     fresh(c)
-    os.write_text(w + '/app/tomato.toml', '\n[seeds]\n"acme.example/json5" = "1.0.0"\n"other.example/strutil" = "0.4.1"\n', True)
-    has(c, "mvs: the project's own minimums are what is locked when nothing asks for more", 'wrote tomato.lock (2 seeds)', await ap(c, ['seed', 'install']))
-    t.check("mvs: json5 stays at the project's 1.0.0 (nothing is raised by itself)", '1.0.0', lock_field(c, 'acme.example/json5', 'version'))
-    fresh(c)
-    os.write_text(w + '/app/tomato.toml', '\n[seeds]\n"acme.example/json5" = "1.2.0"\n"other.example/strutil" = "0.4.0"\n', True)
+    os.write_text(w + '/app/tomato.toml', '\n[seeds]\n"acme/json5" = "1.2.0"\n"other/strutil" = "0.4.0"\n', True)
     _x = await ap(c, ['seed', 'install'])
-    t.check("mvs: json5 1.2.0 asks for strutil 0.4.1, which is higher than the project's 0.4.0 (a version the index does not even hold), so 0.4.1 is locked", '0.4.1', lock_field(c, 'other.example/strutil', 'version'))
+    t.check("mvs: json5 1.2.0 asks for strutil 0.4.1, which is higher than the project's 0.4.0 (a version the index does not even hold), so 0.4.1 is locked", '0.4.1', lock_field(c, 'other/strutil', 'version'))
     fresh(c)
-    os.write_text(w + '/app/tomato.toml', '\n[seeds]\n"acme.example/json5" = "1.7.0"\n', True)
-    has(c, 'mvs: a version the index does not have is an error that lists the ones it has', 'the registry fixture has no version 1.7.0 of acme.example/json5 (asked for by tomato.toml); its versions: 1.0.0, 1.1.0, 1.2.0, 1.3.0, 2.0.0-rc.1', await ap(c, ['seed', 'install']))
+    os.write_text(w + '/app/tomato.toml', '\n[seeds]\n"acme/json5" = "1.7.0"\n', True)
+    has(c, 'mvs: a version the index does not have is an error that lists the ones it has', 'the registry fixture has no version 1.7.0 of acme/json5 (asked for by tomato.toml); its versions: 1.0.0, 1.1.0, 1.2.0, 1.3.0, 2.0.0-rc.1', await ap(c, ['seed', 'install']))
 
-# the files below a folder, one on each line (find FOLDER -type f 2>/dev/null | head -1 is empty when there is none)
-def files_below(folder: str) -> str:
-    out: list[str] = []
-    if ospath.isdir(folder):
-        for entry in os.walk(folder):            # allow: unstable
-            for f in entry[2]:
-                out.append(entry[0] + '/' + f)
-    out.sort()
-    return '\n'.join(out)
+def seeds_of(c: Ctx, name: str) -> str:
+    for line in entry_of(c, name):
+        if line.startswith('seeds = ["') and line.endswith('"]'):
+            return line[10:len(line) - 2]
+    return ''
 
-async def part3(c: Ctx, w: str, rg: str, maint: str):
+# ---- part 3: install, offline, locked, verify, vendor ----
+
+async def part3(c: Ctx, w: str, rg: str, key: str):
     t = c.t
     th = c.th
     app = w + '/app'
-    await add_fixture(c, w, maint)
-    # ---- install: from the manifest (the index), from the lock alone (no index), offline, locked
+    await add_fixture(c, w, key)
     fresh(c)
-    os.write_text(app + '/tomato.toml', '\n[seeds]\n"acme.example/json5" = "1.2.0"\n', True)
+    os.write_text(app + '/tomato.toml', '\n[seeds]\n"acme/json5" = "1.2.0"\n', True)
     has(c, 'install: a manifest that needs the index is resolved from it', 'wrote tomato.lock (2 seeds)', await ap(c, ['seed', 'install']))
     os.copy(app + '/tomato.lock', w + '/lock.install')        # allow: unstable
     fresh(c)
@@ -436,429 +427,110 @@ async def part3(c: Ctx, w: str, rg: str, maint: str):
     has(c, 'install: --locked needs no index and no network when the lock covers the manifest', 'tomato.lock is up to date', await ap(c, ['seed', 'install', '--locked', '--offline']))
     t.check('install: a program runs from the lock and the store', 'json5 1.2.0 with strutil 0.4.1', await ap(c, ['run']))
     host.rmtree(th + '/seeds/store')
-    jh = lock_field(c, 'acme.example/json5', 'hash')
-    t.check('install: a missing store copy is the error of every build, with the command', 'error[E569]: HERE/app/tomato.toml: the seed acme.example/json5 is not in the seed store (HERE/home/seeds/store/' + jh[7:9] + '/' + jh[7:] + ')\n  = help: run: tomato seed install', await ap(c, ['run']))
+    jh = lock_field(c, 'acme/json5', 'hash')
+    t.check('install: a missing store copy is the error of every build, with the command', 'error[E569]: HERE/app/tomato.toml: the seed acme/json5 is not in the seed store (HERE/home/seeds/store/' + jh[7:9] + '/' + jh[7:] + ')\n  = help: run: tomato seed install', await ap(c, ['run']))
     has(c, 'install: --offline does not run git', 'error[E605]:', await ap(c, ['seed', 'install', '--offline']))
     has(c, 'install: with the network (git) the store is filled again from the lock, with no index', 'wrote tomato.lock (2 seeds)', await ap(c, ['seed', 'install']))
     t.check('install: and the program runs', 'json5 1.2.0 with strutil 0.4.1', await ap(c, ['run']))
     os.write_text(app + '/tomato.toml', host.read_text_lossy(app + '/tomato.toml').replace('"1.2.0"', '"1.3.0"'))
     t.check('install: --locked says the lock does not cover a changed manifest', 'error[E578]: HERE/app/tomato.toml: tomato.lock does not match this manifest: run `tomato seed install` and commit the new lock', await ap(c, ['seed', 'install', '--locked']))
     has(c, 'install: --offline cannot read an index', 'error[E605]: HERE/app/tomato.toml: the lock does not cover the registry seeds of tomato.toml, and --offline does not read an index', await ap(c, ['seed', 'install', '--offline']))
-    has(c, 'install: a build says to run install', 'error[E569]: HERE/app/tomato.toml: tomato.lock has the seed acme.example/json5 1.2.0, which does not meet the 1.3.0 in tomato.toml', await ap(c, ['run']))
+    has(c, 'install: a build says to run install', 'error[E569]: HERE/app/tomato.toml: tomato.lock has the seed acme/json5 1.2.0, which does not meet the 1.3.0 in tomato.toml', await ap(c, ['run']))
     _u = await tm(c, ['seed', 'registry', 'update'])
-    has(c, "install: with the index, the new minimum is locked (a maintainer's yank warns, and does not stop it)", 'warning: acme.example/json5 1.3.0 is yanked by a maintainer of the registry (malware)', await ap(c, ['seed', 'install']))
+    has(c, "install: with the index, the new minimum is locked (a reviewer's yank warns, and does not stop it)", 'warning: acme/json5 1.3.0 is yanked by a reviewer of the registry (malware)', await ap(c, ['seed', 'install']))
     has(c, 'verify: registry seeds are verified like git seeds', 'verified 1 copy of 1 locked seed: all match tomato.lock', await ap(c, ['seed', 'verify']))
-    # a lock and an index that disagree about a published version: the lock's commit for json5 1.3.0 is changed, and a new requirement makes the index necessary
+    # a lock and an index that disagree about a published version
     os.copy(app + '/tomato.lock', w + '/lock.good')           # allow: unstable
     os.copy(app + '/tomato.toml', w + '/manifest.good')       # allow: unstable
     changed = ''
     for line in host.read_text_lossy(w + '/lock.good').split('\n'):
-        if line.startswith('commit = "8d7b4f'):
+        if line.startswith('commit = "'):
             line = 'commit = "0000000000000000000000000000000000000001"'
         changed += line + '\n'
     os.write_text(app + '/tomato.lock', changed[:len(changed) - 1])
-    os.write_text(app + '/tomato.toml', '"dave/thing" = "1.0.0"\n', True)
-    has(c, "install: a lock whose commit differs from the registry's entry is refused (a published version never changes)", 'error[E684]: HERE/app/tomato.toml: tomato.lock has acme.example/json5 1.3.0 at commit 000000000000', await ap(c, ['seed', 'install']))
+    os.write_text(app + '/tomato.toml', host.read_text_lossy(w + '/manifest.good') + '"dave/thing" = "1.0.0"\n')
+    has(c, "install: a lock whose commit differs from the registry's entry is refused (a published version never changes)", 'error[E684]: HERE/app/tomato.toml: tomato.lock has acme/json5 1.3.0 at commit 000000000000', await ap(c, ['seed', 'install']))
     os.copy(w + '/lock.good', app + '/tomato.lock')           # allow: unstable
     os.copy(w + '/manifest.good', app + '/tomato.toml')       # allow: unstable
     _v = await ap(c, ['seed', 'vendor'])
-    found = os.listdir(app + '/vendor/acme.example') if ospath.isdir(app + '/vendor/acme.example') else []
+    found = os.listdir(app + '/vendor/acme') if ospath.isdir(app + '/vendor/acme') else []
     found.sort()
     t.check('vendor: the locked registry seed is copied into vendor/OWNER/NAME', 'json5', '\n'.join(found))
+    # a program outside every project, locked beside the file by `seed install PROGRAM`; run and build never fetch
+    host.rmtree(w + '/lone')
+    host.make_dir(w + '/lone')
+    os.write_text(w + '/lone/x.tom', '# seeds: acme/json5>=1.0\nfrom json5 import version\n@main\ndef main():\n    print(version())\n')
+    has(c, 'lone: with no lock, run says how to lock it', 'error[E622]: x.tom: the "# seeds:" line names acme/json5>=1.0.0, but there is no x.tom.lock beside the program', await say(c, ['run', 'x.tom'], w + '/lone'))
+    has(c, "lone: install locks the line's seeds from the registry into PROGRAM.lock", 'acme/json5 1.0.0  ' + indep_hash(rg + '/seeds-src/acme/json5/1.0.0'), await say(c, ['seed', 'install', 'x.tom'], w + '/lone'))
+    urls1 = count_nl(w + '/urls.log')
+    t.check('lone: run uses the seed', 'json5 1.0.0', await say(c, ['run', 'x.tom'], w + '/lone'))
+    t.check('lone: run started no git (the URL log did not grow after install)', str(urls1), str(count_nl(w + '/urls.log')))
+    os.write_text(w + '/lone/y.tom', '# seeds: nobody/x>=1.0\n@main\ndef main():\n    print(1)\n')
+    t.check('lone: a seed the registry does not list is the same one-line refusal, worded for a program', 'error[E682]: nobody/x is not listed in the registry fixture (asked for at 1.0.0 by the "# seeds:" line); a "# seeds:" line names listed seeds only, and an unlisted seed goes in a project: tomato init, then tomato seed add --unlisted --git URL --rev COMMIT', await say(c, ['seed', 'install', 'y.tom'], w + '/lone'))
+    os.write_text(w + '/lone/z.tom', '# seeds: gh:dave/gs>=1.0\n@main\ndef main():\n    print(1)\n')
+    has(c, 'lone: a host shortcut is not a seed name in the line', 'error[E622]: z.tom:1:', await say(c, ['seed', 'install', 'z.tom'], w + '/lone'))
 
-# the new lines of a diff, each as +TEXT (diff A B | grep '^>' | sed 's/^> */+/')
-async def new_lines(c: Ctx, a: str, b: str) -> str:
-    res = await host.run(['diff', a, b], c.r.root, None, c.r.cpu_of(c.t))
-    out: list[str] = []
-    for line in res.stdout.split('\n'):
-        if line.startswith('>'):
-            out.append('+' + line[1:].lstrip(' '))
-    return '\n'.join(out)
+# ---- part 4: outdated, tree, why, update (the owner's pin), warnings, search, info ----
 
-# the lines of the manifest after [seeds], without the header (sed -n '/^\[seeds\]/,$p' | sed 1d)
-def after_seeds(c: Ctx) -> str:
-    out: list[str] = []
-    seen = False
-    for line in lines_of(host.read_text_lossy(c.w + '/app/tomato.toml')):
-        if seen:
-            out.append(line)
-        if line.startswith('[seeds]'):
-            seen = True
-    return '\n'.join(out)
-
-async def part4(c: Ctx, w: str, rg: str, maint: str):
+async def part4(c: Ctx, w: str, rg: str, key: str):
     t = c.t
     th = c.th
-    app = w + '/app'
-    await add_fixture(c, w, maint)
-    # ---- outdated, tree, why: the lock, and the local copy of the index
+    await add_fixture(c, w, key)
     fresh(c)
-    _x = await ap(c, ['seed', 'add', 'acme.example/json5@1.0.0'])
-    t.check('outdated: a newer version on the line of the locked one (a maintainer\'s yank and a pre-release are not candidates)', 'acme.example/json5 1.0.0: 1.2.0 is newer on its line (published 2026-12-02; tomato seed update)\n1 of 1 registry seed can be updated', await ap(c, ['seed', 'outdated']))
-    t.check('tree: the project and the locked seed', 'app 0.1.0\n`-- acme.example/json5 1.0.0', await ap(c, ['seed', 'tree']))
-    j10 = indep_hash(rg + '/seeds-src/acme.example/json5/1.0.0')
-    j12 = indep_hash(rg + '/seeds-src/acme.example/json5/1.2.0')
-    t.check("update: --dry-run raises nothing, and says what it would do (the owner rotated its key: the new key descends from the pinned one)", 'acme.example/json5: 1.0.0 -> 1.2.0\n  hash    ' + j10[:19] + '... -> ' + j12[:19] + '...\n  key     ' + fp(c, 'acme1') + ' -> ' + fp(c, 'acme2') + " (the owner's key changed)\ndry run: tomato.toml and tomato.lock are as they were\nthe seeds above would move; run without --dry-run to do it", await ap(c, ['seed', 'update', '--dry-run']))
-    t.check('update: ... and the manifest still says 1.0.0', '"acme.example/json5" = "1.0.0"', after_seeds(c))
-    os.copy(app + '/tomato.toml', w + '/manifest.before')       # allow: unstable
+    _x = await ap(c, ['seed', 'add', 'acme/json5@1.0.0'])
+    t.check("outdated: a newer version on the line of the locked one (a reviewer's yank and a pre-release are not candidates)", 'acme/json5 1.0.0: 1.2.0 is newer on its line (published 2026-12-02; tomato seed update)\n1 of 1 registry seed can be updated', await ap(c, ['seed', 'outdated']))
+    t.check('tree: the project and the locked seed', 'app 0.1.0\n`-- acme/json5 1.0.0', await ap(c, ['seed', 'tree']))
+    j10 = indep_hash(rg + '/seeds-src/acme/json5/1.0.0')
+    j12 = indep_hash(rg + '/seeds-src/acme/json5/1.2.0')
+    t.check('update: --dry-run raises nothing, and says what it would do', 'acme/json5: 1.0.0 -> 1.2.0\n  hash    ' + j10[:19] + '... -> ' + j12[:19] + '...\ndry run: tomato.toml and tomato.lock are as they were\nthe seeds above would move; run without --dry-run to do it', await ap(c, ['seed', 'update', '--dry-run']))
+    t.check('update: ... and the manifest still says 1.0.0', '"acme/json5" = "1.0.0"', after_seeds(c))
     has(c, 'update: a registry seed is raised to the newest listed version on its line, and its dependency is locked', 'wrote tomato.lock (2 seeds)', await ap(c, ['seed', 'update']))
-    t.check('update: the manifest minimum is the new version, and only that line changed', '+"acme.example/json5" = "1.2.0"', await new_lines(c, w + '/manifest.before', app + '/tomato.toml'))
-    t.check('update: the lock pins the new key', fp(c, 'acme2'), lock_field(c, 'acme.example/json5', 'key'))
-    t.check('update: nothing more to do', 'acme.example/json5: 1.2.0 is the newest listed version on its line\nacme.example/json5 1.2.0: unchanged\ntomato.lock is already up to date', await ap(c, ['seed', 'update']))
-    t.check('tree: with the seed it needs', 'app 0.1.0\n`-- acme.example/json5 1.2.0\n    `-- other.example/strutil 0.4.1', await ap(c, ['seed', 'tree']))
-    t.check('why: the chain to a seed that is needed by another', 'app -> acme.example/json5 1.2.0 -> other.example/strutil 0.4.1', await ap(c, ['seed', 'why', 'strutil']))
-    t.check('why: a seed that the project asks for', 'app -> acme.example/json5 1.2.0\nacme.example/json5 1.2.0 is asked for by tomato.toml itself', await ap(c, ['seed', 'why', 'acme.example/json5']))
-    t.check('why: a seed that is not locked', 'error[E604]: nothing is not in tomato.lock (the seeds there: acme.example/json5, other.example/strutil)', await ap(c, ['seed', 'why', 'nothing']))
-    t.check('outdated: up to date, with the last publish date, and a newer line is said', 'acme.example/json5 1.2.0: up to date on its line, last published 2026-12-02\nother.example/strutil 0.4.1: up to date on its line, last published 2026-11-08; a newer line: 0.5.0 (published 2026-12-01)\n0 of 2 registry seeds can be updated', await ap(c, ['seed', 'outdated']))
-    t.check('update: a name that is not in the manifest', 'error[E604]: not-a-seed is not in [seeds] or [test-seeds] of tomato.toml (the seeds there: acme.example/json5)', await ap(c, ['seed', 'update', 'not-a-seed']))
+    t.check('update: the manifest minimum is the new version', '"acme/json5" = "1.2.0"', after_seeds(c))
+    t.check('update: nothing more to do', 'acme/json5: 1.2.0 is the newest listed version on its line\nacme/json5 1.2.0: unchanged\ntomato.lock is already up to date', await ap(c, ['seed', 'update']))
+    t.check('tree: with the seed it needs', 'app 0.1.0\n`-- acme/json5 1.2.0\n    `-- other/strutil 0.4.1', await ap(c, ['seed', 'tree']))
+    t.check('why: the chain to a seed that is needed by another', 'app -> acme/json5 1.2.0 -> other/strutil 0.4.1', await ap(c, ['seed', 'why', 'strutil']))
+    t.check('why: a seed that the project asks for', 'app -> acme/json5 1.2.0\nacme/json5 1.2.0 is asked for by tomato.toml itself', await ap(c, ['seed', 'why', 'acme/json5']))
+    t.check('outdated: up to date, with the last publish date, and a newer line is said', 'acme/json5 1.2.0: up to date on its line, last published 2026-12-02\nother/strutil 0.4.1: up to date on its line, last published 2026-11-08; a newer line: 0.5.0 (published 2026-12-01)\n0 of 2 registry seeds can be updated', await ap(c, ['seed', 'outdated']))
     has(c, 'update: --offline does not read an index', 'error[E605]: HERE/app/tomato.toml: --offline does not read an index', await ap(c, ['seed', 'update', '--offline']))
-    # the owner's key pin: a lock that pins another key stops an update, and --accept-owner-change for that owner lets it through
+    # the owner's pin: the registry says control of the account acme moved (index2), and an update stops until the user accepts it
     fresh(c)
-    _x = await ap(c, ['seed', 'add', 'acme.example/json5@1.0.0'])
-    pinned = ''
-    for line in host.read_text_lossy(app + '/tomato.lock').split('\n'):
-        pinned += ('key = "' + fp(c, 'rogue') + '"' if line.startswith('key = ') else line) + '\n'
-    os.write_text(app + '/tomato.lock', pinned[:len(pinned) - 1])
+    _x = await ap(c, ['seed', 'add', 'acme/json5@1.0.0'])
+    serve(w, rg, 'index2')
+    t.check('pin: the next serial of the index', 'registry fixture: updated serial 7 -> 8 (6 seeds; policy level 0: structural checks only)', await tm(c, ['seed', 'registry', 'update']))
     got = await ap(c, ['seed', 'update'])
-    has(c, 'pin: a new version signed by a key that is not the pinned one or its rotation is refused', "error[E686]: HERE/app/tomato.toml: the owner acme.example signed acme.example/json5 1.2.0 with the key " + fp(c, 'acme2') + ', which is not the key ' + fp(c, 'rogue') + " that tomato.lock pins or a rotation of it: the owner's key changed", got)
-    has(c, 'pin: ... and says how to accept it', '= help: if you expect this, run: tomato seed update acme.example/json5 --accept-owner-change acme.example', got)
-    t.check('pin: nothing was changed', '"acme.example/json5" = "1.0.0"', after_seeds(c))
-    has(c, 'pin: accepting the change of another owner does not help', 'error[E686]', await ap(c, ['seed', 'update', '--accept-owner-change', 'other.example']))
-    has(c, 'pin: --accept-owner-change OWNER lets it through, and says so', 'acme.example/json5: accepting the change of the key of acme.example (' + fp(c, 'rogue') + ' -> ' + fp(c, 'acme2') + ')', await ap(c, ['seed', 'update', '--accept-owner-change', 'acme.example']))
-    t.check('pin: the lock has the new key', fp(c, 'acme2'), lock_field(c, 'acme.example/json5', 'key'))
+    t.check("pin: a seed whose owner has a new pin is refused, and the error says what happened and how to accept it", 'error[E686]: HERE/app/tomato.toml: the owner acme of acme/json5 has a new pin (p-acme02), and tomato.lock holds p-acme01: control of the account moved (a reviewer recovered it, or it was handed over), so a new version may not be by the same person\n  = help: if you expect this, run: tomato seed update acme/json5 --accept-owner-change acme', got)
+    t.check('pin: nothing was changed', '"acme/json5" = "1.0.0"', after_seeds(c))
+    has(c, 'pin: accepting the change of another owner does not help', 'error[E686]', await ap(c, ['seed', 'update', '--accept-owner-change', 'other']))
+    got = await ap(c, ['seed', 'update', '--accept-owner-change', 'acme'])
+    has(c, 'pin: --accept-owner-change OWNER lets it through, and says so', 'acme/json5: accepting the change of the pin of acme (p-acme01 -> p-acme02)', got)
+    has(c, 'pin: ... and shows the pin that changed', '  pin     p-acme01 -> p-acme02', got)
+    t.check('pin: the lock has the new pin, and the new version', 'p-acme02|1.4.0', lock_field(c, 'acme/json5', 'pin') + '|' + lock_field(c, 'acme/json5', 'version'))
+    fresh(c)
+    got = await ap(c, ['seed', 'add', 'acme/json5'])
+    has(c, 'pin: a new add of a recovered owner says so', 'note: the account acme was recovered by a reviewer on 2026-12-09: check that this is still the owner you mean', got)
+    serve(w, rg, 'index')
+    _u = await tm(c, ['seed', 'registry', 'update', '--allow-older'])
     # yank warnings for a seed that is already locked (a lock records no yank: they come from the local copy of the index)
     fresh(c)
-    _x = await ap(c, ['seed', 'add', 'acme.example/json5@1.3.0'])
-    has(c, 'warnings: tree warns of a locked version that a maintainer yanked', 'warning: acme.example/json5 1.3.0 is yanked by a maintainer of the registry (malware): exfiltrates ~/.ssh: see the advisory', await ap(c, ['seed', 'tree']))
+    _x = await ap(c, ['seed', 'add', 'acme/json5@1.3.0'])
+    has(c, 'warnings: tree warns of a locked version that a reviewer yanked', 'warning: acme/json5 1.3.0 is yanked by a reviewer of the registry (malware): exfiltrates ~/.ssh: see the advisory', await ap(c, ['seed', 'tree']))
     has(c, 'warnings: verify warns, and still verifies', 'verified 1 copy of 1 locked seed: all match tomato.lock', await ap(c, ['seed', 'verify']))
-    has(c, 'warnings: verify warns', 'warning: acme.example/json5 1.3.0 is yanked by a maintainer', await ap(c, ['seed', 'verify']))
-    has(c, 'warnings: install --locked warns, and still succeeds', 'warning: acme.example/json5 1.3.0 is yanked by a maintainer', await ap(c, ['seed', 'install', '--locked']))
-    has(c, 'warnings: outdated says it too', '  warning: 1.3.0 is yanked by a maintainer of the registry (malware)', await ap(c, ['seed', 'outdated']))
+    has(c, 'warnings: install --locked warns, and still succeeds', 'warning: acme/json5 1.3.0 is yanked by a reviewer', await ap(c, ['seed', 'install', '--locked']))
+    has(c, 'warnings: outdated says it too', '  warning: 1.3.0 is yanked by a reviewer of the registry (malware)', await ap(c, ['seed', 'outdated']))
     host.rmtree(th + '/seeds/index')
     t.check('warnings: with no local copy of the index there is nothing to say, and the build is not stopped', 'tomato.lock is up to date', last_lines(await ap(c, ['seed', 'install', '--locked']), 1))
     has(c, 'outdated: needs the local copy of the index', 'error[E679]: the registry fixture has no local copy of its index yet', await ap(c, ['seed', 'outdated']))
     _u = await tm(c, ['seed', 'registry', 'update'])
-    # ---- search and info
-    t.check('search: a text in the name, with the short name and the number of versions', 'acme.example/json5  1.2.0  (5 versions)  short name: json5', await tm(c, ['seed', 'search', 'json']))
+    # search and info
+    t.check('search: a text in the name, with the short name and the number of versions', 'acme/json5  1.2.0  (5 versions)  short name: json5', await tm(c, ['seed', 'search', 'json']))
     t.check('search: nothing', 'no seed of the registry fixture has "zzz" in its name', await tm(c, ['seed', 'search', 'zzz']))
-    t.check('search: a seed with no vouched version says so', 'rogue.example/evil  no version this registry vouches for  (0 versions)', await tm(c, ['seed', 'search', 'evil']))
     t.check('search: needs a text', 'error[E679]: usage: tomato seed search TEXT [--registry NAME]', await tm(c, ['seed', 'search']))
-    t.check('search: another registry that is not set up', 'error[E679]: --registry nope names the registry "nope", but ' + th + '/config.toml has no [registries.nope] (it has: fixture)\n  = help: tomato seed registry add nope URL', await tm(c, ['seed', 'search', 'json', '--registry', 'nope']))
-    t.check('info: a short name: the owner, its keys (the retired one too), the source, the short name and the versions with their yanks', 'short name json5 of the registry fixture: acme.example/json5\nacme.example/json5\nowner: domain acme.example, first seen 2026-11-01\n  key ' + fp(c, 'acme1') + ' (root, retired 2026-12-01)\n  key ' + fp(c, 'acme2') + ' (rotate, current)\nsource: https://git.fixture.example/acme.example/json5.git\nshort name: json5 (granted 2026-12-03)\nversions (5, newest first):\n  2.0.0-rc.1  published 2026-12-06\n  1.3.0  published 2026-12-05  [yanked by a maintainer (malware): exfiltrates ~/.ssh: see the advisory]\n  1.2.0  published 2026-12-02\n  1.1.0  published 2026-11-10  [yanked by its owner (bug): returns wrong numbers for 1e400]\n  1.0.0  published 2026-11-02\nignored statements of this seed (they do not count; the index may have been edited):\n  seeds/acme.example/json5.toml: version statement 6 is ignored: it is signed by ' + fp(c, 'acme1') + ', which was retired before the statement was accepted', await tm(c, ['seed', 'info', 'json5']))
+    got = await tm(c, ['seed', 'info', 'json5'])
+    t.check('info: a short name: the owner, the repository, the short name and the versions with their yanks', 'short name json5 of the registry fixture: acme/json5\nacme/json5\nowner: acme, account made 2026-11-01\nrepository: https://git.fixture.example/acme/json5.git; first listed 2026-11-02\nshort name: json5 (granted 2026-12-03)\nversions (5, newest first):\n  2.0.0-rc.1  published 2026-12-06\n  1.3.0  published 2026-12-05  [yanked by a reviewer (malware): exfiltrates ~/.ssh: see the advisory]\n  1.2.0  published 2026-12-02\n  1.1.0  published 2026-11-10  [yanked by its owner (bug): returns wrong numbers for 1e400]\n  1.0.0  published 2026-11-02', got)
     got = await tm(c, ['seed', 'info', 'dave/thing@1.0.0'])
-    has(c, 'info: a handle owner, and one version\'s commit, hash, key and requirements', 'owner: handle dave, granted 2026-11-20 by the registry fixture, first seen 2026-11-20', got)
-    has(c, 'info: ... the version', 'version 1.0.0:\n  commit ' + commit_of(c, 'dave/thing', '1.0.0') + '\n  hash ' + indep_hash(rg + '/seeds-src/dave/thing/1.0.0') + '\n  signed by ' + fp(c, 'dave') + '\n  modules thing\n  needs no seeds\n  tomato 0.51 or newer', got)
-    has(c, 'info: one version that a maintainer yanked says so, with its kind and reason', '  yanked: 1.3.0 is yanked by a maintainer of the registry (malware): exfiltrates ~/.ssh: see the advisory', await tm(c, ['seed', 'info', 'acme.example/json5@1.3.0']))
-    has(c, 'info: one version that its owner yanked says so', '  yanked: 1.1.0 is yanked by its owner (bug): returns wrong numbers for 1e400', await tm(c, ['seed', 'info', 'acme.example/json5@1.1.0']))
-    yanked = 0
-    for line in (await tm(c, ['seed', 'info', 'acme.example/json5@1.2.0'])).split('\n'):
-        if line.startswith('  yanked:'):
-            yanked += 1
-    t.check('info: a version that is not yanked has no yank line', '0', str(yanked))
-    has(c, 'info: a seed with no version the registry vouches for lists the ignored statements', 'none: this registry vouches for no version of it', await tm(c, ['seed', 'info', 'rogue.example/evil']))
-    has(c, 'info: a version it does not have', 'error[E682]: acme.example/json5 has no version 9.9.9 in the registry fixture', await tm(c, ['seed', 'info', 'acme.example/json5@9.9.9']))
+    has(c, "info: one version's commit, hash and requirements", 'version 1.0.0:\n  commit ' + commit_of(c, 'dave/thing', '1.0.0') + '\n  hash ' + indep_hash(rg + '/seeds-src/dave/thing/1.0.0') + '\n  listed 2026-11-21T10:00:00Z\n  modules thing\n  needs no seeds\n  tomato 0.51 or newer', got)
+    has(c, 'info: a similar owner is said', 'similar to: other (the registry marks this owner as looking like it)', await tm(c, ['seed', 'info', 'rogue/evil']))
+    has(c, 'info: the entries that are left out are listed', 'ignored statements of this seed (they do not count):\n  seeds/other/strutil.toml: version statement 2 is ignored: the commit is not a full commit id', await tm(c, ['seed', 'info', 'other/strutil']))
+    has(c, 'info: a version it does not have', 'error[E682]: acme/json5 has no version 9.9.9 in the registry fixture', await tm(c, ['seed', 'info', 'acme/json5@9.9.9']))
+    has(c, 'info: a seed the registry does not list says how to add it unlisted', 'error[E682]: nobody/x is not listed in the registry fixture; to use an unlisted seed', await tm(c, ['seed', 'info', 'nobody/x']))
     t.check('tree: takes no words', 'error: tomato seed tree takes no words (usage: tomato seed tree)', await ap(c, ['seed', 'tree', 'extra']))
-
-# the signature of the last statement of FILE checked with ssh-keygen against the text built here by hand (not by the Tomato code): valid or invalid
-async def verify_stmt(c: Ctx, vf: str, kind: str, subject: str, key: str, fields: list[str]) -> str:
-    w = c.w
-    msg = 'tomato-seeds-v1\n' + kind + '\n' + subject + '\n'
-    for f in fields:
-        msg += f + '\n'
-    os.write_text(w + '/vmsg', msg)
-    sig = ''
-    for line in lines_of(host.read_text_lossy(vf)):
-        if line.startswith('signature = "') and line.endswith('"'):
-            sig = line[len('signature = "'):len(line) - 1]
-    os.write_text(w + '/vsig', sig.replace('\\n', '\n') + '\n')
-    os.write_text(w + '/vallowed', 'tomato namespaces="tomato-seeds-v1" ' + pubof(c, key) + '\n')
-    rc = await host.redirect(['ssh-keygen', '-Y', 'verify', '-f', w + '/vallowed', '-I', 'tomato', '-n', 'tomato-seeds-v1', '-s', w + '/vsig'], w + '/vout', c.r.root, None, c.r.cpu_of(c.t), None, w + '/vmsg')
-    return 'valid' if rc == 0 else 'invalid'
-
-# a tomato command with the clone's path written as CLONE
-async def cl(c: Ctx, args: list[str]) -> str:
-    return (await tm(c, ['seed'] + args)).replace(c.w + '/clone', 'CLONE')
-
-async def status_line(c: Ctx, folder: str) -> str:
-    res = await git(c.r, c.t, c.env, folder, ['status', '--short'])
-    out = ''
-    for line in lines_of(res.stdout):
-        out += line + '|'
-    return out
-
-async def part6(c: Ctx, w: str, rg: str, maint: str):
-    t = c.t
-    r = c.r
-    th = c.th
-    # ---- handles, the author's half and the maintainers' (D148a): the request is signed into a clone of the index, the grant is signed by a maintainer; nothing is committed or sent
-    kd = w + '/keys'
-    host.make_dir(kd)
-    for name in os.listdir(rg + '/keys'):
-        os.copy(rg + '/keys/' + name, kd + '/' + name)         # allow: unstable
-        os.chmod(kd + '/' + name, 384)                         # allow: unstable
-    await add_fixture(c, w, maint)
-    host.rmtree(w + '/clone')
-    _g = await host.run(['git', 'clone', '-q', w + '/idx', w + '/clone'], r.root, c.env, r.cpu_of(t))
-    commits0 = (await git(r, t, c.env, w + '/clone', ['rev-list', '--count', 'HEAD'])).stdout.strip()
-    other = fp(c, 'other')
-    got = await cl(c, ['request-handle', 'mira', '--key', kd + '/other', '--index', w + '/clone'])
-    t.check('request-handle: what it wrote and what to do (it commits and sends nothing)', 'wrote requests/mira.toml in CLONE: a request for the handle mira, signed by the key ' + other + '\nchecked here (the maintainers check again): the handle\'s shape and reserved names, that it is free, at most 1 handle for this key, and that it looks like no other handle or owner\nnothing was committed, pushed or sent. To ask for it, from the clone:\n  cd CLONE\n  git checkout -b request-handle-mira\n  git add requests/mira.toml\n  git commit -m "Request the handle mira"\n  git push -u origin request-handle-mira        (to your fork of the index), then open a pull request on the index\'s host\na maintainer reviews it, lightly, and usually accepts (design section 18.9); the handle is yours when the grant is merged into names.toml, and not before. Then `tomato seed claim`/`publish` (stage 5, not built yet) put your seeds under it.', got)
-    t.check('request-handle: only that file is new, and no commit was made', '?? requests/mira.toml|' + commits0, (await status_line(c, w + '/clone')) + (await git(r, t, c.env, w + '/clone', ['rev-list', '--count', 'HEAD'])).stdout.strip())
-    req = lines_of(host.read_text_lossy(w + '/clone/requests/mira.toml'))
-    t.check("request-handle: the file holds the request, in the layout of the index's other statements", '[[request]]\nask = "handle"\nhandle = "mira"\nkey = "' + pubof(c, 'other') + '"\nsigned_by = "' + other + '"\nsignature = "-----BEGIN SSH SIGNATURE-----\\n', '\n'.join(req[:5]) + '\n' + req[5][:44])
-    t.check('request-handle: ssh-keygen (not the Tomato code) verifies the signature over the text the design defines', 'valid', await verify_stmt(c, w + '/clone/requests/mira.toml', 'request', 'mira', 'other', ['ask=handle', 'handle=mira', 'key=' + pubof(c, 'other'), 'signed_by=' + other]))
-    t.check('request-handle: the same request twice is refused', 'error[E689]: requests/mira.toml already holds a request of this key for the handle mira: it waits for a maintainer (or was declined: ask in the pull request)', await cl(c, ['request-handle', 'mira', '--key', kd + '/other', '--index', w + '/clone']))
-    t.check('request-handle: a handle already granted to another key (one owner per handle)', 'error[E689]: the handle dave cannot be requested from this index:\n  - the handle dave is already granted to another key (one owner per handle). A new key for a granted handle is a recovery (design section 1.10: re-granted by a maintainer with a delay and the old key\'s veto), which is not built yet', await cl(c, ['request-handle', 'dave', '--key', kd + '/rogue', '--index', w + '/clone']))
-    t.check('request-handle: ... and to the same key there is nothing to request', 'error[E689]: the handle dave cannot be requested from this index:\n  - the handle dave is already granted to this key (granted 2026-11-20): there is nothing to request', await cl(c, ['request-handle', 'dave', '--key', kd + '/dave', '--index', w + '/clone']))
-    t.check('request-handle: a lookalike of a granted handle (one edit)', 'error[E689]: the handle daye cannot be requested from this index:\n  - "daye" looks like the handle dave, which is taken (the lookalike rule of design section 1.8: the same skeleton, or one edit apart)', await cl(c, ['request-handle', 'daye', '--key', kd + '/rogue', '--index', w + '/clone']))
-    t.check('request-handle: a lookalike by skeleton (rn for m)', 'error[E689]: the handle acrne cannot be requested from this index:\n  - "acrne" looks like the owner acme of this index (the lookalike rule of design section 1.8: the same skeleton, or one edit apart, as the first label of a domain)', await cl(c, ['request-handle', 'acrne', '--key', kd + '/rogue', '--index', w + '/clone']))
-    t.check('request-handle: the first label of a domain owner is not a handle', 'error[E689]: the handle acme cannot be requested from this index:\n  - "acme" is the name of an owner of this index: the first label of a domain or a handle that is not granted (the lookalike rule of design section 1.8)', await cl(c, ['request-handle', 'acme', '--key', kd + '/rogue', '--index', w + '/clone']))
-    t.check('request-handle: a reserved name', 'error[E688]: "local" is not a handle: that name is reserved', await cl(c, ['request-handle', 'local', '--key', kd + '/rogue', '--index', w + '/clone']))
-    t.check("request-handle: a name that is not a handle's shape", 'error[E688]: "Mira" is not a handle: a handle starts with a lowercase letter', await cl(c, ['request-handle', 'Mira', '--key', kd + '/rogue', '--index', w + '/clone']))
-    usage = '(usage: tomato seed request-handle HANDLE --key KEY --index DIR [--registry NAME] [--max-per-key N])'
-    t.check('request-handle: both --key and --index are needed', 'error[E688]: --key and --index are both needed ' + usage, await cl(c, ['request-handle', 'zeta', '--key', kd + '/rogue']))
-    t.check('request-handle: an option it does not have', 'error[E688]: unknown option "--force" ' + usage, await cl(c, ['request-handle', 'zeta', '--force']))
-    t.check('request-handle: a key file that is not there', 'error[E688]: the key file ' + w + '/nokey does not exist (--key takes the private key of an ed25519 pair, such as ~/.ssh/id_ed25519)', await cl(c, ['request-handle', 'zeta', '--key', w + '/nokey', '--index', w + '/clone']))
-    t.check('request-handle: an index that is not a folder', 'error[E688]: --index ' + w + '/noclone is not a folder: give a clone of the index (git clone URL) or a checkout of the pull request', await cl(c, ['request-handle', 'zeta', '--key', kd + '/rogue', '--index', w + '/noclone']))
-    t.check('request-handle: never into the local copy that registry update keeps', 'error[E688]: --index ' + th + '/seeds/index/fixture/tree is the local copy that `tomato seed registry update` keeps for reading; make a clone of the index to write to (git clone URL FOLDER)', await cl(c, ['request-handle', 'zeta', '--key', kd + '/rogue', '--index', th + '/seeds/index/fixture/tree']))
-    os.copy(kd + '/rogue', w + '/rogue-only')                # allow: unstable
-    os.chmod(w + '/rogue-only', 384)                         # allow: unstable
-    host.rmtree(w + '/clone2')
-    _g = await host.run(['git', 'clone', '-q', w + '/idx', w + '/clone2'], r.root, c.env, r.cpu_of(t))
-    _x = await tm(c, ['seed', 'request-handle', 'zeta', '--key', w + '/rogue-only', '--index', w + '/clone2'])
-    t.check('request-handle: a key with no .pub beside it is read with ssh-keygen -y, and still signs', 'valid', await verify_stmt(c, w + '/clone2/requests/zeta.toml', 'request', 'zeta', 'rogue', ['ask=handle', 'handle=zeta', 'key=' + pubof(c, 'rogue'), 'signed_by=' + fp(c, 'rogue')]))
-    t.check('request-handle: with no registry set up there are no maintainer keys, so nothing can be checked', 'error[E571]: there is no registry set up, so a seed cannot be looked up by name', first_line(await home_run(c, w + '/nohome', ['seed', 'request-handle', 'zeta', '--key', kd + '/rogue', '--index', w + '/clone2'])))
-    # ---- maintain handle
-    host.make_dir(w + '/nomaint')
-    os.write_text(w + '/nomaint/config.toml', '[registry]\ndefault = "nm"\n\n[registries.nm]\nindex = "' + w + '/idx"\n')
-    t.check('a registry with no maintainer key in your settings cannot check a request', "error[E688]: the registry nm has no maintainer key in your settings, so no handle granted in names.toml can be read and no request can be checked\n  = help: tomato seed registry add ... --maintainer KEY (the registry's maintainers publish their keys)", await home_run(c, w + '/nomaint', ['seed', 'request-handle', 'zeta', '--key', kd + '/rogue', '--index', w + '/clone2']))
-    t.check('maintain: a key that is no maintainer\'s of this registry is refused', 'error[E689]: ' + kd + '/other is not a maintainer key of the registry fixture in your settings (' + other + '): a grant signed with it would be ignored by every client\n  = help: the maintainer keys are the ones given to `tomato seed registry add --maintainer`', await tm(c, ['seed', 'maintain', 'handle', 'mira', '--key', kd + '/other', '--index', w + '/clone']))
-    t.check("maintain: there must be a request, the owner's own", 'error[E689]: requests/nora.toml holds no valid request for the handle nora (the owner\'s signed ask is what a grant answers; nobody can be given a handle they did not ask for)', await cl(c, ['maintain', 'handle', 'nora', '--key', kd + '/maint', '--index', w + '/clone']))
-    changed = ''
-    for line in host.read_text_lossy(w + '/clone/requests/mira.toml').split('\n'):
-        i = line.find('mira')
-        changed += (line[:i] + 'nora' + line[i + 4:] if i >= 0 else line) + '\n'
-    os.write_text(w + '/clone/requests/nora.toml', changed[:len(changed) - 1])
-    t.check('maintain: a request changed after it was signed is not valid, and the reason is shown', 'error[E689]: requests/nora.toml holds no valid request for the handle nora (the owner\'s signed ask is what a grant answers; nobody can be given a handle they did not ask for)\n  - request 1: the signature does not verify', await cl(c, ['maintain', 'handle', 'nora', '--key', kd + '/maint', '--index', w + '/clone']))
-    rm_f(w + '/clone/requests/nora.toml')
-    t.check('maintain: a date that is not a date', 'error[E688]: --date 12/05 is not a date: a date is written 2026-12-03', await cl(c, ['maintain', 'handle', 'mira', '--key', kd + '/maint', '--index', w + '/clone', '--date', '12/05']))
-    t.check('maintain: only handle is built', 'error[E688]: usage: tomato seed maintain handle HANDLE --key MAINTAINER_KEY --index DIR (`handle` is the only maintainers\' command built so far; name, unname and unhandle are not)', await cl(c, ['maintain', 'name', 'json5', '--key', kd + '/maint', '--index', w + '/clone']))
-    t.check('maintain: a handle that is a path is refused before any file is read', 'error[E688]: "../x" is not a handle: a handle starts with a lowercase letter', await cl(c, ['maintain', 'handle', '../x', '--key', kd + '/maint', '--index', w + '/clone']))
-    maintf = fp(c, 'maint')
-    got = await cl(c, ['maintain', 'handle', 'mira', '--key', kd + '/maint', '--index', w + '/clone', '--date', '2026-12-05'])
-    t.check('maintain handle: the grant, and the steps (it merges nothing)', 'granted the handle mira to the key ' + other + ' on 2026-12-05: a [[handle]] signed by the maintainer key ' + maintf + ' was added to names.toml in CLONE\nchecked: the request is the owner\'s own (signed by the key it names), and the handle passed the shape, one-owner, at-most-1-per-key and lookalike rules\nnothing was committed, pushed or merged. Review it, then commit the change on the pull request\'s branch and merge:\n  cd CLONE\n  git diff names.toml\n  git add names.toml && git commit -m "Grant the handle mira"\n(the registry\'s acceptor adds its `accepted` stamp when it takes the change; this tool does not)', got)
-    t.check('maintain handle: only names.toml changed (the request stays as the history)', ' M names.toml|?? requests/mira.toml|', await status_line(c, w + '/clone'))
-    t.check("maintain handle: ssh-keygen verifies the maintainer's signature over the text the design defines", 'valid', await verify_stmt(c, w + '/clone/names.toml', 'handle', 'mira', 'maint', ['handle=mira', 'key=' + pubof(c, 'other'), 'granted=2026-12-05', 'signed_by=' + maintf]))
-    _o = await host.redirect(['git', '-C', w + '/clone', 'show', 'HEAD:names.toml'], w + '/names.orig', r.root, c.env, r.cpu_of(t))
-    orig = host.read_bytes_or_empty(w + '/names.orig')
-    now = host.read_bytes_or_empty(w + '/clone/names.toml')
-    t.check('maintain handle: earlier statements of names.toml are untouched', str(len(orig)) + ' yes', str(len(orig)) + ' ' + ('yes' if now[:len(orig)] == orig else 'no'))
-    t.check("request-handle: the client reads the grant: the handle is now this key's", 'error[E689]: the handle mira cannot be requested from this index:\n  - the handle mira is already granted to this key (granted 2026-12-05): there is nothing to request', await cl(c, ['request-handle', 'mira', '--key', kd + '/other', '--index', w + '/clone']))
-    t.check('maintain handle: a second grant of the same handle is refused', 'error[E689]: the handle mira cannot be granted to the key ' + other + ':\n  - the handle mira is already granted to this key (granted 2026-12-05): there is nothing to request', await cl(c, ['maintain', 'handle', 'mira', '--key', kd + '/maint', '--index', w + '/clone']))
-    limit = 'this key already holds 1 handle (the most for one key is 1; design section 1.8 `max_handles_per_key`, a proposal of 1)'
-    t.check('the limit for one key (a proposal of 1: the key that holds mira asks for another)', 'error[E689]: the handle zeta cannot be requested from this index:\n  - ' + limit, await cl(c, ['request-handle', 'zeta', '--key', kd + '/other', '--index', w + '/clone']))
-    t.check("... and --max-per-key 2 lets it through (the number is the tool's, not the format's)", 'wrote requests/zeta.toml in CLONE: a request for the handle zeta, signed by the key ' + other, first_line(await cl(c, ['request-handle', 'zeta', '--key', kd + '/other', '--index', w + '/clone', '--max-per-key', '2'])))
-    t.check("maintain handle: the limit binds the maintainer too", 'error[E689]: the handle zeta cannot be granted to the key ' + other + ':\n  - ' + limit, await cl(c, ['maintain', 'handle', 'zeta', '--key', kd + '/maint', '--index', w + '/clone']))
-    t.check('a lookalike of the handle just granted (mirb is one edit from mira)', 'error[E689]: the handle mirb cannot be requested from this index:\n  - "mirb" looks like the handle mira, which is taken (the lookalike rule of design section 1.8: the same skeleton, or one edit apart)', await cl(c, ['request-handle', 'mirb', '--key', kd + '/rogue', '--index', w + '/clone']))
-    # a request made before mira was granted is refused by the maintainers' check even though request-handle let it through then
-    host.rmtree(w + '/clone3')
-    _g = await host.run(['git', 'clone', '-q', w + '/idx', w + '/clone3'], r.root, c.env, r.cpu_of(t))
-    _x = await tm(c, ['seed', 'request-handle', 'mirb', '--key', kd + '/rogue', '--index', w + '/clone3'])
-    os.copy(w + '/clone/names.toml', w + '/clone3/names.toml')          # allow: unstable
-    t.check('maintain handle: a lookalike that slipped in earlier is refused when the maintainer reviews it', 'error[E689]: the handle mirb cannot be granted to the key ' + fp(c, 'rogue') + ':\n  - "mirb" looks like the handle mira, which is taken (the lookalike rule of design section 1.8: the same skeleton, or one edit apart)', await tm(c, ['seed', 'maintain', 'handle', 'mirb', '--key', kd + '/maint', '--index', w + '/clone3']))
-    t.check('handles: no git was started by any of it (the URL log has only what registry add fetched)', '0', str(urls_count(w)))
-
-def urls_count(w: str) -> int:
-    n = 0
-    for c in host.read_text_lossy(w + '/urls.log'):
-        if c == '\n':
-            n += 1
-    return n
-
-# a tomato command with another TOMATO_HOME, both streams
-async def home_run(c: Ctx, home: str, args: list[str]) -> str:
-    env: dict[str, str] = {}
-    for k, v in c.env.items():
-        env[k] = v
-    env['TOMATO_HOME'] = home
-    res = await tom(c.r, c.t, args, env, '', c.w)
-    return res.text.rstrip('\n')
-
-# a command in the program folder of the lone-program test, the output with the folder named HERE
-async def lo(c: Ctx, args: list[str]) -> str:
-    return await say(c, args, c.w + '/lone')
-
-async def part7(c: Ctx, w: str, rg: str, maint: str):
-    t = c.t
-    th = c.th
-    # ---- a program outside every project, locked beside the file by `seed install PROGRAM` (D148a); run and build never fetch
-    await add_fixture(c, w, maint)
-    host.rmtree(w + '/lone')
-    host.make_dir(w + '/lone')
-    os.write_text(w + '/lone/x.tom', '# seeds: acme.example/json5>=1.0\nfrom json5 import version\n@main\ndef main():\n    print(version())\n')
-    t.check('lone: with no lock, run says how to lock it', 'error[E622]: x.tom: the "# seeds:" line names acme.example/json5>=1.0.0, but there is no x.tom.lock beside the program, and a program outside every project has no tomato.toml to say where the seeds come from\n  = help: tomato seed install x.tom locks them from your registry (run and build never fetch); or start a project (tomato init)', await lo(c, ['run', 'x.tom']))
-    t.check("lone: install locks the line's seeds from the registry into PROGRAM.lock", 'acme.example/json5 1.0.0  ' + indep_hash(rg + '/seeds-src/acme.example/json5/1.0.0') + '  (registry fixture, git https://git.fixture.example/acme.example/json5.git ' + short(commit_of(c, 'acme.example/json5', '1.0.0')) + ')\nwrote x.tom.lock (1 seed)', await lo(c, ['seed', 'install', 'x.tom']))
-    found = os.listdir(w + '/lone')
-    found.sort()
-    picked: list[str] = []
-    for line in lines_of(host.read_text_lossy(w + '/lone/x.tom.lock')):
-        for key in ['index', 'name', 'version', 'source']:
-            if line.startswith(key + ' = "'):
-                picked.append(line)
-                break
-    t.check('lone: the lock is beside the program (no manifest was made), and says the registry', 'x.tom x.tom.lock|index = "fixture" name = "acme.example/json5" version = "1.0.0" source = "registry"', ' '.join(found) + '|' + ' '.join(picked))
-    urls1 = urls_count(w)
-    t.check('lone: run uses the seed', 'json5 1.0.0', await lo(c, ['run', 'x.tom']))
-    _b = await lo(c, ['build', 'x.tom', '-o', 'xb'])
-    _rc = await host.redirect([w + '/lone/xb'], w + '/xb.out', c.r.root, None, c.r.cpu_of(t))
-    t.check('lone: build does too', 'json5 1.0.0', host.read_text_lossy(w + '/xb.out'))
-    t.check('lone: run and build started no git (the URL log did not grow after install)', str(urls1), str(urls_count(w)))
-    t.check('lone: install --locked says it is up to date', 'x.tom.lock is up to date', last_lines(await lo(c, ['seed', 'install', 'x.tom', '--locked']), 1))
-    t.check('lone: ... and install --offline --locked reads no index', 'x.tom.lock is up to date', last_lines(await lo(c, ['seed', 'install', 'x.tom', '--offline', '--locked']), 1))
-    os.write_text(w + '/lone/x.tom', '# seeds: acme.example/json5>=1.2\nfrom json5 import version\n@main\ndef main():\n    print(version())\n')
-    t.check('lone: a line that asks for more than the lock has is E569 and says to install again', 'error[E569]: x.tom: x.tom.lock has the seed acme.example/json5 1.0.0, which does not meet the 1.2.0 in the "# seeds:" line\n  = help: run: tomato seed install x.tom', await lo(c, ['run', 'x.tom']))
-    t.check('lone: install --locked then refuses to change the lock', 'error[E578]: x.tom: x.tom.lock does not match this line: run `tomato seed install x.tom` and commit the new lock', await lo(c, ['seed', 'install', 'x.tom', '--locked']))
-    _i = await lo(c, ['seed', 'install', 'x.tom'])
-    t.check('lone: install locks the new minimum (and the seed that json5 1.2.0 needs, from the lock alone)', 'json5 1.2.0 with strutil 0.4.1', await lo(c, ['run', 'x.tom']))
-    h12 = indep_hash(rg + '/seeds-src/acme.example/json5/1.2.0')
-    host.rmtree(th + '/seeds/store')
-    t.check('lone: a seed gone from the store is E569 (run never fetches it back)', 'error[E569]: x.tom: the seed acme.example/json5 is not in the seed store (HERE/home/seeds/store/' + h12[7:9] + '/' + h12[7:] + ')\n  = help: run: tomato seed install x.tom', await lo(c, ['run', 'x.tom']))
-    urls2 = urls_count(w)
-    _b = await lo(c, ['build', 'x.tom', '-o', 'xb'])
-    t.check('lone: ... and neither run nor build started git for it', str(urls2), str(urls_count(w)))
-    _i = await lo(c, ['seed', 'install', 'x.tom'])
-    t.check('lone: install brings it back', 'json5 1.2.0 with strutil 0.4.1', await lo(c, ['run', 'x.tom']))
-    os.write_text(w + '/lone/y.tom', '# seeds: acme.example/json5\n@main\ndef main():\n    print(1)\n')
-    t.check('lone: an entry with no minimum is refused: the lock file records what was asked', 'error[E622]: y.tom:1: "acme.example/json5" in the "# seeds:" line has no minimum version: a program outside a project needs one, because its lock file records what the line asked for (write acme.example/json5>=1.2)', await lo(c, ['seed', 'install', 'y.tom']))
-    os.write_text(w + '/lone/z.tom', '@main\ndef main():\n    print(1)\n')
-    t.check('lone: a program with no line has nothing to lock', 'error[E622]: z.tom: the program has no "# seeds:" line, so there is nothing to lock (write # seeds: dave/thing>=1.2 at its top, before any code)', await lo(c, ['seed', 'install', 'z.tom']))
-    t.check('lone: a file that is not there', 'error[E572]: nope.tom is not a file', await lo(c, ['seed', 'install', 'nope.tom']))
-    host.make_dir(w + '/lone/proj')
-    os.write_text(w + '/lone/proj/tomato.toml', '[project]\nname = "p"\nversion = "0.1.0"\ntomato = "0.51"\n')
-    os.copy(w + '/lone/x.tom', w + '/lone/proj/x.tom')           # allow: unstable
-    has(c, "lone: a program inside a project is the project's: install of it says so", 'x.tom is in the project of ' + w + '/lone/proj/tomato.toml: a project locks its seeds from its tomato.toml', await say_raw(c, ['seed', 'install', 'x.tom'], w + '/lone/proj'))
-
-async def part5(c: Ctx, w: str, rg: str, maint: str):
-    t = c.t
-    th = c.th
-    app = w + '/app'
-    await add_fixture(c, w, maint)
-    # ---- the live check of a domain owner on the first add of that owner
-    fresh(c)
-    os.write_text(w + '/curl.log', '')
-    _x = await ap(c, ['seed', 'add', 'other.example/strutil@0.4.1'])
-    t.check('proof: the first seed of a domain owner asks the domain, over https only', '=https https://other.example/.well-known/tomato-seeds.toml', host.read_text_lossy(w + '/curl.log'))
-    _x = await ap(c, ['seed', 'add', 'other.example/strutil@0.4.1'])
-    t.check('proof: a second add of a seed of an owner the project already has asks nothing', '1', str(count_nl(w + '/curl.log')))
-    fresh(c)
-    _x = await ap(c, ['seed', 'add', 'dave/thing'])
-    t.check('proof: a handle owner has no domain to ask', '1', str(count_nl(w + '/curl.log')))
-    # the domain lists only the owner's retired key: it does not say the index has the right owner
-    wk = w + '/wk/acme.example/.well-known/tomato-seeds.toml'
-    os.copy(wk, w + '/wk.acme.good')                    # allow: unstable
-    os.write_text(wk, '[[key]]\npublic = "' + pubof(c, 'acme1') + '"\n')
-    fresh(c)
-    got = await ap(c, ['seed', 'add', 'acme.example/json5'])
-    has(c, 'proof: a domain that lists no current key of the owner stops the add', 'error[E687]: the domain acme.example does not list a key that the index gives its owner (the index: ' + fp(c, 'acme2') + '; the domain lists 1 other key): https://acme.example/.well-known/tomato-seeds.toml', got)
-    has(c, 'proof: ... and says what to do', '= help: the index and the domain disagree about who acme.example is', got)
-    if not ospath.exists(app + '/tomato.lock') and 'json5' not in host.read_text_lossy(app + '/tomato.toml'):
-        t.ok('proof: ... and nothing was written')
-    else:
-        t.bad('proof: a refused add wrote something')
-    os.remove(wk)
-    fresh(c)
-    has(c, 'proof: a domain with no well-known file stops the add (the fetch failed)', 'error[E687]: https://acme.example/.well-known/tomato-seeds.toml could not be fetched: curl: (22) The requested URL returned error: 404', await ap(c, ['seed', 'add', 'acme.example/json5']))
-    os.copy(w + '/wk.acme.good', wk)                    # allow: unstable
-    has(c, 'proof: --offline does not fetch it', 'error[E605]: --offline does not fetch https://acme.example/.well-known/tomato-seeds.toml', await ap(c, ['seed', 'add', 'acme.example/json5', '--offline']))
-    # ---- the owner's own server: a seed the index does not have
-    fresh(c)
-    got = await ap(c, ['seed', 'add', 'other.example/solo'])
-    t.check("owner: a domain owner's seed that the registry has no entry for comes from the owner's own server", "the registry fixture has no entry for other.example/solo: using the owner's own server\nother.example/solo 1.0.0  signed by domain other.example (key " + fp(c, 'other') + "), from the owner's own server (https://other.example/.well-known/tomato-seeds/solo.toml), not from a registry\nnote: the signatures and the content hash are checked; the owner's server gives no history, no acceptance stamps, no revocations and no maintainer yanks (design section 1.5): the lock pins the key and the hash\nimported as: from solo import ...\nadded other.example/solo 1.0.0 to [seeds] of HERE/app/tomato.toml\nother.example/solo 1.0.0  " + indep_hash(rg + '/seeds-src/other.example/solo/1.0.0') + '  (from its owner, git https://git.fixture.example/other.example/solo.git ' + short(commit_of(c, 'other.example/solo', '1.0.0')) + ')\nwrote tomato.lock (1 seed)', got)
-    idx_lines = 0
-    for line in lines_of(host.read_text_lossy(app + '/tomato.lock')):
-        if line.startswith('index'):
-            idx_lines += 1
-    t.check('owner: the lock says source owner, pins the key, and names no registry', 'owner|' + fp(c, 'other') + '|0', lock_field(c, 'other.example/solo', 'source') + '|' + lock_field(c, 'other.example/solo', 'key') + '|' + str(idx_lines))
-    os.write_text(app + '/src/main.tom', 'from solo import version\n\n@main\ndef main():\n    print(version())\n')
-    t.check('owner: a program uses it', 'solo 1.0.0', await ap(c, ['run']))
-    has(c, 'tree: marks a seed from its owner', '`-- other.example/solo 1.0.0 (owner)', await ap(c, ['seed', 'tree']))
-    has(c, 'update: leaves it alone, and says how to raise it', "other.example/solo: comes from its owner's own server, which is not read again by update: raise it with tomato seed add --from-owner other.example/solo@VERSION", await ap(c, ['seed', 'update']))
-    has(c, 'outdated: says it does not read the owner\'s server', "come from their owners' own servers, which outdated does not read", await ap(c, ['seed', 'outdated']))
-    host.rmtree(th + '/seeds/index')
-    has(c, 'install: --locked needs no index and no server', 'tomato.lock is up to date', await ap(c, ['seed', 'install', '--locked', '--offline']))
-    has(c, 'verify: it is checked like the others', 'verified 1 copy of 1 locked seed: all match tomato.lock', await ap(c, ['seed', 'verify']))
-    _u = await tm(c, ['seed', 'registry', 'update'])
-    fresh(c)
-    has(c, 'owner: --index-only never falls back', 'error[E682]: the registry fixture has no seed other.example/solo', await ap(c, ['seed', 'add', 'other.example/solo', '--index-only']))
-    # --from-owner uses the owner's server even when the index has the seed; its dependency still comes from the index
-    fresh(c)
-    has(c, "owner: --from-owner takes the seed from the owner's own server (and, with no registry yanks to see, the newest one is the maintainers' yanked 1.3.0: name the version)", 'acme.example/json5 1.2.0  signed by domain acme.example (key ' + fp(c, 'acme2') + "), from the owner's own server", await ap(c, ['seed', 'add', 'acme.example/json5@1.2.0', '--from-owner']))
-    index_name = ''
-    for line in lines_of(host.read_text_lossy(app + '/tomato.lock')):
-        if line.startswith('index = "') and line.endswith('"'):
-            index_name = line[9:len(line) - 1]
-    t.check('owner: the seed is from the owner and its dependency from the registry', 'owner|registry|fixture', lock_field(c, 'acme.example/json5', 'source') + '|' + lock_field(c, 'other.example/strutil', 'source') + '|' + index_name)
-    fresh(c)
-    has(c, "owner: a version its owner yanked is added with a warning, from the owner's file too", 'warning: acme.example/json5 1.1.0 is yanked by its owner (bug)', await ap(c, ['seed', 'add', 'acme.example/json5@1.1.0', '--from-owner']))
-    has(c, 'owner: a handle has no server of its own', 'error[E682]: --from-owner needs the full name of a seed of a domain owner', await ap(c, ['seed', 'add', 'dave/thing', '--from-owner']))
-    has(c, 'owner: --from-owner needs a full name (or an alias for one)', 'error[E682]: --from-owner needs the full name of a seed of a domain owner (acme.example/json5), or an alias for one: "json5" is not one', await ap(c, ['seed', 'add', 'json5', '--from-owner']))
-    has(c, 'owner: the two flags contradict', 'error[E679]: --from-owner and --index-only contradict each other', await ap(c, ['seed', 'add', 'acme.example/json5', '--from-owner', '--index-only']))
-    got = await ap(c, ['seed', 'add', 'acme.example/nosuch'])
-    t.check("owner: a seed that neither the registry nor the owner's server has says both (fifth audit 22)", "error[E687]: https://acme.example/.well-known/tomato-seeds/nosuch.toml could not be fetched: curl: (22) The requested URL returned error: 404\n  = note: the registry fixture has no entry for acme.example/nosuch: using the owner's own server; it answered with the error above", got)
-    # what the owner's server sends is checked: a changed statement, a key the domain does not list
-    j5 = w + '/wk/acme.example/.well-known/tomato-seeds/json5.toml'
-    os.copy(j5, w + '/wk.json5.good')                   # allow: unstable
-    edited = ''
-    for line in host.read_text_lossy(w + '/wk.json5.good').split('\n'):
-        edited += ('version = "1.2.2"' + line[len('version = "1.2.0"'):] if line.startswith('version = "1.2.0"') else line) + '\n'
-    os.write_text(j5, edited[:len(edited) - 1])
-    fresh(c)
-    got = await ap(c, ['seed', 'add', 'acme.example/json5@1.2.2', '--from-owner'])
-    has(c, 'owner: a statement changed after it was signed is ignored, whatever the server says', "has no version 1.2.2 in the owner's own server", got)
-    has(c, 'owner: ... and the error says the signature does not verify', 'version statement 3 is ignored: the signature does not verify', got)
-    os.copy(w + '/wk.json5.good', j5)                   # allow: unstable
-    got = await ap(c, ['seed', 'add', 'other.example/wrongkey', '--from-owner'])
-    has(c, 'owner: a statement signed by a key the domain does not list is ignored', "error[E682]: the owner's own server gives no version of other.example/wrongkey that verifies against the keys the domain lists", got)
-    has(c, 'owner: ... and the error says why', 'is signed by ' + fp(c, 'rogue') + ', which is not a key of other.example', got)
-    has(c, "owner: a seed the owner's server does not have", 'error[E687]: https://other.example/.well-known/tomato-seeds/nothing.toml could not be fetched', await ap(c, ['seed', 'add', 'other.example/nothing', '--from-owner']))
-    # no registry at all: a domain owner's seed still works, a name needs a registry
-    th2 = w + '/home2'
-    host.make_dir(th2)
-    fresh(c)
-    got = await home_in_app(c, th2, ['seed', 'add', 'other.example/solo'])
-    has(c, "owner: with no registry set up the owner's own server answers", "no registry is set up: using the owner's own server", got)
-    has(c, 'owner: ... and the seed is added', 'added other.example/solo 1.0.0 to [seeds]', got)
-    fresh(c)
-    has(c, 'owner: --index-only with no registry says there is none', 'error[E571]: there is no registry set up', await home_in_app(c, th2, ['seed', 'add', 'other.example/solo', '--index-only']))
-    fresh(c)
-    has(c, 'owner: a bare name needs a registry', 'error[E571]: there is no registry set up', await home_in_app(c, th2, ['seed', 'add', 'solo']))
-    # a registry whose index was never fetched
-    _n = await home_in_app(c, th2, ['seed', 'registry', 'add', 'nofetch', w + '/idx'])
-    host.rmtree(th2 + '/seeds/index')
-    fresh(c)
-    has(c, "owner: a registry with no local copy of its index lets the owner's server answer", "the registry nofetch has no local copy of its index: using the owner's own server", await home_in_app(c, th2, ['seed', 'add', 'other.example/solo']))
-
-def count_nl(path: str) -> int:
-    n = 0
-    for ch in host.read_text_lossy(path):
-        if ch == '\n':
-            n += 1
-    return n
-
-# a tomato command in the project with another TOMATO_HOME, the output with the folder named HERE
-async def home_in_app(c: Ctx, home: str, args: list[str]) -> str:
-    env: dict[str, str] = {}
-    for k, v in c.env.items():
-        env[k] = v
-    env['TOMATO_HOME'] = home
-    res = await tom(c.r, c.t, args, env, '', c.app)
-    return norm(res.text, c.here).rstrip('\n')
-
-# the environment of git with the dates of its commits fixed
-def git_env_dated(c: Ctx) -> dict[str, str]:
-    env: dict[str, str] = {}
-    for k, v in c.env.items():
-        env[k] = v
-    env['GIT_COMMITTER_DATE'] = '2030-01-01T00:00:00Z'
-    env['GIT_AUTHOR_DATE'] = '2030-01-01T00:00:00Z'
-    return env

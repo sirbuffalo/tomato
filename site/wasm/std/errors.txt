@@ -577,7 +577,7 @@ ConfigError {}: a seed cannot contain a symbolic link or another kind of file
 ConfigError {}: the seeds {} and {} both provide the module '{}': one program holds one copy of a module
 ConfigError {}: tomato.lock is damaged, out of date or not version 1
 ConfigError {}: the module '{}' has the name of a standard module, so imports of it would change meaning
-ConfigError {}: the owner "{}" is not one a registry accepts: it is a domain name with a dot (acme.example) or a handle (a short name with no dot, 2 to 32 characters){}
+ConfigError {}: the owner "{}" is not one the registry accepts: an owner is a registry username (2 to 32 characters, lowercase letters, digits and hyphens, no dot){}
 CompileError the module '{}' is in the seed {} and in the standard library, so the import is ambiguous
 CompileError cannot read the file {} of the seed {}
 CompileError '{}' and '{}' are both marked @{}
@@ -618,7 +618,7 @@ JSONEncodeError a date or time cannot be written as JSON text
 MsgpackError a date or time cannot be written as MessagePack
 MsgpackError the float {} cannot be written as MessagePack
 ValueError {} value cannot be written as TOML
-ConfigError {}: the word given to tomato seed add is not a host shortcut (gh:USER/REPO, gitlab:USER/REPO, codeberg:USER/REPO, srht:~USER/REPO) or a seed name, or a shortcut has none of --rev, --tag and --branch
+ConfigError {}: the word given to tomato seed add is not a host shortcut (gh:USER/REPO, gitlab:USER/REPO, codeberg:USER/REPO, srht:~USER/REPO) or a seed name, a shortcut has --rev, --tag, --branch or --subdir (a shortcut names a listed seed), or --git has no --unlisted
 ConfigError {}: the "# seeds:" line of a program cannot be used: it is not NAME or NAME>=VERSION separated by commas, or it has no lock (a project's tomato.lock, or PROGRAM.lock beside a program outside every project), or the project does not list the seeds it names, or a locked seed is older than it asks
 CompileError '{}' is the name of a built-in type, so a variable cannot have it
 ValueError bytes() needs a count that is not negative
@@ -676,17 +676,17 @@ TarError an entry would leave the folder it is extracted into
 TarError the archive holds more than max_size bytes of files
 TarError a folder holds something that cannot be archived
 ValueError strip cannot be negative
-ConfigError {}: the registry settings are not usable: [registry], [registries.NAME] or [aliases] of config.toml, a registry name or index URL, or the words of tomato seed registry, alias or unalias
-ConfigError {}: the index is not one this Tomato reads: it has no config.toml, is a newer format, or a file of it is not valid TOML
-ConfigError {}: the signatures of the index cannot be checked: ssh-keygen (OpenSSH 8.0 or newer) is missing
-ConfigError {}: the registry has no such seed or version, or a word is not an alias, a short name or a seed name
+ConfigError {}: the registry settings are not usable: [registry], [registries.NAME] (index, keys, honor_reviewer_yanks) or [aliases] of config.toml, a registry name, an index address or a key, or the words of tomato seed registry, alias or unalias
+ConfigError {}: the index is not one this Tomato reads: its head or config.toml is missing, is a newer format, or is not valid TOML
+ConfigError {}: the signature of the index cannot be checked: ssh-keygen (OpenSSH 8.0 or newer) is missing
+ConfigError {}: the registry has no such seed or version (a seed it does not list is unlisted: tomato seed add --unlisted --git URL), or a word is not an alias, a short name or a seed name
 ConfigError {}: the requirements of the seeds cannot all be met: two requirements are on different compatible lines of one seed, or the selection does not settle
-ConfigError {}: a registry seed is not what its signed entry says: its tomato.toml, modules or requirements differ, or the lock and the index disagree about a published version
+ConfigError {}: a registry seed is not what its entry says: its tomato.toml, modules or requirements differ, or the lock and the index disagree about a published version
 ConfigError {}: a version its owner yanked as malware is not fetched or added without --allow-yanked
-ConfigError {}: the owner key of a registry seed changed: a new version is signed by a key that is not the one tomato.lock pins or a rotation of it
-ConfigError {}: the owner's own server cannot be used: https://DOMAIN/.well-known/tomato-seeds.toml or the seed file cannot be fetched or is not usable, or the domain does not list a key the index gives its owner
-ConfigError {}: a handle request or grant cannot be made: the words of tomato seed request-handle or maintain, a key or an index folder that cannot be used
-ConfigError {}: the handle is refused by an automatic check: not free, a lookalike, too many for the key, a request that is not valid, or a key that is no maintainer's
+ConfigError {}: the owner of a registry seed has a new pin: control of the account moved (a reviewer recovered it or handed it over), and tomato.lock holds the old one
+ConfigError {}: the registry's index cannot be fetched or does not verify: a file of it cannot be read or downloaded, its head is not signed by a key you set, a piece does not match the head's hash, or the serial went back
+ConfigError (retired: the words of tomato seed request-handle and maintain, which the registry with its own accounts replaced (D157a); the id stays so that later ids do not move)
+ConfigError (retired: the handle checks of tomato seed request-handle and maintain, which the registry with its own accounts replaced (D157a); the id stays so that later ids do not move)
 CompileError '{}' is a name the language provides, so a module cannot be imported under it
 CompileError len() takes a text, a list, a tuple, a set, a dict or bytes, but this is {}
 CompileError a value of type {} cannot be indexed

@@ -32,7 +32,7 @@ def names_here(c: Case, folder: str) -> str:
     return ' '.join(sorted(os.listdir(c.path(folder))))
 
 def bad_seed(c: Case, n: str, name: str):
-    c.run_check(f'init --seed {name} is not a seed name', '1', '', f"error: '{name}' is not a seed name: write tomato init --seed owner/name (an owner is lowercase letters, digits, dots and hyphens, a name starts with a letter)", ['init', '--seed', name], cwd=f'badseed_{n}')
+    c.run_check(f'init --seed {name} is not a seed name', '1', '', f"error: '{name}' is not a seed name: write tomato init --seed owner/name (an owner is a registry username: lowercase letters, digits and hyphens; a name starts with a letter)", ['init', '--seed', name], cwd=f'badseed_{n}')
     c.check(f'init --seed {name} writes nothing', '', c.files_in(f'badseed_{n}'))
 
 @main
@@ -101,7 +101,7 @@ def main():
         text = c.norm(c.read('lib/' + f)).replace('lib_name', '@STEM@').replace('lib-name', '@NAME@')
         golden_check(c, f'init --seed: {f} is the golden text', text, f"{c.golden}/init_{g.replace('lib_name', 'stem')}")
     c.run_check("init --seed with no name takes the folder's name, lowercased, under a placeholder owner", '0', '~created tomato.toml, src/some_folder.tom,', '', ['init', '--seed'], cwd='Some Folder')
-    c.check('init --seed: the placeholder name', 'name = "yourdomain.example/some-folder"', grep_start(c, 'Some Folder/tomato.toml', 'name'))
+    c.check('init --seed: the placeholder name', 'name = "yourname/some-folder"', grep_start(c, 'Some Folder/tomato.toml', 'name'))
     c.run_check('init --seed works with the flag first or last', '0', '~created', '', ['init', '--seed', 'other.example/x'], cwd='seedflag')
     c.run_check('init NAME --seed', '0', '~created tomato.toml, src/y.tom,', '', ['init', 'other.example/y', '--seed'], cwd='seedflag2')
     bad_seed(c, '1', 'acme')

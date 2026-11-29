@@ -1,0 +1,7 @@
+[seed]
+name = "other/strutil"
+version = "0.5.0"
+tomato = "0.51"
+
+[seeds]
+"acme/json5" = "2.0.0-rc.1"

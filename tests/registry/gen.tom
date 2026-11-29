@@ -1,27 +1,25 @@
 # The fixture index of the registry tests, and the git repositories of its seeds (the port of gen.sh and build-sources.sh; stage 6 of
-# docs/shell-to-tomato-plan.md). From the root of the repository:
+# docs/shell-to-tomato-plan.md; reworked for the signed head and pieces of docs/package-registry-design.md section 9.3, D158a). From the root of the repository:
 #
-#     tomato run tests/registry/gen.tom main [OUTDIR]       writes index/ (config.toml, policy.toml, owners/, seeds/, requests/, names.toml,
-#                                                            yanks.toml) and wellknown/, signed with the test keys of keys/ by `ssh-keygen -Y sign`
+#     tomato run tests/registry/gen.tom main [OUTDIR]       writes index/ (head.toml, head.toml.sig, pieces/SHA256.tar: what a registry serves), index2/ (the next
+#                                                            serial: a changed owner pin, one more version) and tree/ (the files inside the piece of index/, to
+#                                                            read), signed with the test key of keys/registry by `ssh-keygen -Y sign`
 #     tomato run tests/registry/gen.tom sources DEST        one bare git repository for each fixture seed, DEST/OWNER/NAME.git, and DEST/commits.txt
 #
-# The signed text is built here, independently of the code of the compiler that reads it (docs/package-registry-design.md section 1.4,
-# compiler/src/index.tom `signing_text`): it imports nothing of compiler/src, and writes the text field by field:
+# The head is built here, independently of the code of the compiler that reads it (compiler/src/index.tom `parse_head`): it imports nothing of compiler/src. The
+# signature covers the exact bytes of head.toml (namespace tomato-seeds-index-v1); the piece is a tar of tree/ made by std/tarfile, named by its sha256.
 #
-#   tomato-seeds-v1 LF  KIND LF  SUBJECT LF  then NAME=VALUE LF for each field the statement has, in the schema's order
-#   (a list is its items joined by commas, a table `key:value` items sorted and joined by commas)
+# With an OUTDIR the files are written there and nothing in this folder changes (the suite does that, to check that index/ is what this program makes). Run it
+# again after changing a seed under seeds-src/ or this program; the output is the same on every run (ed25519 signatures are deterministic, the stamps are
+# written here). The test keys are public test data: nothing is secret in this folder.
 #
-# With an OUTDIR the index is written there (and the owners' servers in OUTDIR-wellknown) and nothing in this folder changes (the suite does
-# that, to check that index/ is what this program makes). Run it again after changing a seed under seeds-src/ or this program; the output
-# is the same on every run (ed25519 signatures are deterministic, the stamps are written here). The test keys are public test data: nothing
-# is secret in this folder.
-#
-# The repositories: a commit for each version listed in seeds-src/ORDER, from seeds-src/OWNER/NAME/VERSION/, with fixed names, dates,
-# messages and trees, so the ids in the checked-in index are the ones this program makes on any machine with git.
+# The repositories: a commit for each version listed in seeds-src/ORDER, from seeds-src/OWNER/NAME/VERSION/, with fixed names, dates, messages and trees, so the
+# ids in the checked-in index are the ones this program makes on any machine with git.
 import sys
 import os
 import ospath
 import hashlib
+import tarfile
 
 const URL = 'https://git.fixture.example'
 
@@ -107,16 +105,8 @@ class Gen:
     def keyfile(self, k: str) -> str:
         return self.tmp + '/keys/' + k
 
-    # the fingerprint (SHA256:...), the public line without its comment, and the whole public line
     def fp(self, k: str) -> str:
         return must(['ssh-keygen', '-l', '-f', self.keyfile(k) + '.pub']).split(' ')[1]
-
-    def pub(self, k: str) -> str:
-        w = os.read_text(self.keyfile(k) + '.pub').strip().split(' ')
-        return w[0] + ' ' + w[1]
-
-    def pubc(self, k: str) -> str:
-        return os.read_text(self.keyfile(k) + '.pub').rstrip('\n')
 
     def commit_of(self, n: str, v: str) -> str:
         key = n + ' ' + v
@@ -138,160 +128,128 @@ class Gen:
             lines += hashlib.sha256_hex(os.read_bytes(top + '/' + f)) + '  ' + mode + '  ' + f + '\n'
         return 'sha256:' + hashlib.sha256_hex(lines.encode())
 
-    # One statement. A field is TYPE:name=value (s text, l list, d table). signed_by is added last, the signature covers every field;
-    # tamper=name=value writes that field with another value after signing.
-    def emit(self, table: str, kind: str, subject: str, key: str, accepted: str, fields: list[str], tamper: str = '') -> str:
-        msg = self.tmp + '/msg'
-        text = 'tomato-seeds-v1\n' + kind + '\n' + subject + '\n'
-        for f in fields:
-            text += f[2:] + '\n'
-        text += 'signed_by=' + self.fp(key) + '\n'
-        os.write_text(msg, text)
-        if ospath.exists(msg + '.sig'):
-            os.remove(msg + '.sig')
-        must(['ssh-keygen', '-q', '-Y', 'sign', '-f', self.keyfile(key), '-n', 'tomato-seeds-v1', msg])
-        out = '[[' + table + ']]\n'
-        for f in fields:
-            t = f[0]
-            rest = f[2:]
-            name = rest.partition('=')[0]
-            val = rest.partition('=')[2]
-            if tamper != '' and tamper.startswith(name + '='):
-                val = tamper[len(name) + 1:]
-            if t == 's':
-                out += name + ' = "' + val + '"\n'
-            elif t == 'l':
-                items: list[str] = []
-                for i in val.split(','):
-                    if i != '':
-                        items.append('"' + i + '"')
-                out += name + ' = [' + ', '.join(items) + ']\n'
-            elif t == 'd':
-                pairs: list[str] = []
-                for i in val.split(','):
-                    if i != '':
-                        pairs.append('"' + i.partition(':')[0] + '" = "' + i.partition(':')[2] + '"')
-                out += name + ' = { ' + ', '.join(pairs) + ' }\n'
-        out += 'signed_by = "' + self.fp(key) + '"\n'
-        if accepted != '':
-            out += 'accepted = ' + accepted + '\n'
-        sig = ''
-        for line in os.read_text(msg + '.sig').rstrip('\n').split('\n'):
-            sig += line + '\\n'
-        out += 'signature = "' + sig + '"\n\n'
+    # a [[version]] table of the commit and hash of that version; `listed` is the registry's clock
+    def ver(self, o: str, n: str, v: str, listed: str, deps: str = '', published: str = '') -> str:
+        out = '[[version]]\nversion = "' + v + '"\ncommit = "' + self.commit_of(o + '/' + n, v) + '"\nhash = "' + self.hash_of(o + '/' + n, v) + '"\ntomato = "0.51"\nmodules = ["' + n.replace('-', '_') + '"]\n'
+        if deps != '':
+            pairs: list[str] = []
+            for i in deps.split(','):
+                pairs.append('"' + i.partition(':')[0] + '" = "' + i.partition(':')[2] + '"')
+            out += 'seeds = { ' + ', '.join(pairs) + ' }\n'
+        if published != '':
+            out += 'published = ' + published + '\n'
+        out += 'listed = ' + listed + '\n\n'
         return out
 
-    # a [[version]] statement of the commit and hash of that version
-    def ver(self, o: str, n: str, v: str, k: str, a: str, deps: str = '', published: str = '', tamper: str = '') -> str:
-        fields = ['s:version=' + v, 's:commit=' + self.commit_of(o + '/' + n, v), 's:hash=' + self.hash_of(o + '/' + n, v), 's:tomato=0.51', 'l:modules=' + n.replace('-', '_')]
-        if deps != '':
-            fields.append('d:seeds=' + deps)
-        if published != '':
-            fields.append('s:published=' + published)
-        return self.emit('version', 'version', o + '/' + n, k, a, fields, tamper)
+    def source(self, o: str, n: str) -> str:
+        return '[[source]]\ngit = "' + URL + '/' + o + '/' + n + '.git"\n\n'
+
+    def owner(self, pin: str, created: str, extra: str = '') -> str:
+        return '[owner]\npin = "' + pin + '"\ncreated = ' + created + '\n' + extra
 
 const CONFIG = '# the fixture index of the registry tests (not a real registry)\nformat = 1\nname = "fixture"\n'
 const POLICY = '# the launch policy: nothing is required (design section 18.3)\nversion = 1\nnotice_days = 60\n\n[listing]\nrequire_tests_pass = false\nmin_tests_per_module = 0\nmin_age_days = 0\nmin_score = 0\nrequire_license = false\nmin_stars = 0\nmin_endorsements = 0\n\n[short_name]\nmin_stars = 0\nmin_endorsements = 0\n\n[demotion]\nenabled = false\ngrace_days = 90\n'
 
+# the files of one state of the index: `more` is the second state (a changed pin and one more version)
+def write_tree(g: Gen, out: str, more: bool):
+    os.rmtree(out, missing_ok=True)                                  # allow: unstable
+    for d in ['owners', 'seeds/acme', 'seeds/other', 'seeds/dave', 'seeds/rogue']:
+        os.makedirs(out + '/' + d, True)
+    os.write_text(out + '/config.toml', CONFIG)
+    os.write_text(out + '/policy.toml', POLICY)
+    # ---- owners: acme's pin changes in the second state (a reviewer recovered the account)
+    if more:
+        os.write_text(out + '/owners/acme.toml', g.owner('p-acme02', '2026-11-01T09:00:00Z', 'recovered = 2026-12-09\n'))
+    else:
+        os.write_text(out + '/owners/acme.toml', g.owner('p-acme01', '2026-11-01T09:00:00Z'))
+    os.write_text(out + '/owners/other.toml', g.owner('p-other1', '2026-11-02T09:00:00Z'))
+    os.write_text(out + '/owners/dave.toml', g.owner('p-dave01', '2026-11-20T09:00:00Z'))
+    os.write_text(out + '/owners/rogue.toml', g.owner('p-rogue1', '2026-11-25T09:00:00Z', 'similar = "other"\n'))
+    # ---- seeds
+    text = g.source('acme', 'json5')
+    text += g.ver('acme', 'json5', '1.0.0', '2026-11-02T10:00:00Z', '', '2026-11-02')
+    text += g.ver('acme', 'json5', '1.1.0', '2026-11-10T10:00:00Z', '', '2026-11-10')
+    text += g.ver('acme', 'json5', '1.2.0', '2026-12-02T10:00:00Z', 'other/strutil:0.4.1', '2026-12-02')
+    text += g.ver('acme', 'json5', '1.3.0', '2026-12-05T10:00:00Z', '', '2026-12-05')
+    text += g.ver('acme', 'json5', '2.0.0-rc.1', '2026-12-06T10:00:00Z', '', '2026-12-06')
+    if more:
+        text += g.ver('acme', 'json5', '1.4.0', '2026-12-09T10:00:00Z', '', '2026-12-09')
+    text += '[[yank]]\nversion = "1.1.0"\nkind = "bug"\nreason = "returns wrong numbers for 1e400"\n\n'
+    os.write_text(out + '/seeds/acme/json5.toml', text)
+    text = g.source('other', 'strutil')
+    text += g.ver('other', 'strutil', '0.3.0', '2026-10-01T10:00:00Z', '', '2026-10-01')
+    # 0.4.0 has a commit that is not a full commit id: the entry is left out, and `info` says so
+    text += '[[version]]\nversion = "0.4.0"\ncommit = "0000001"\nhash = "' + g.hash_of('other/strutil', '0.4.0') + '"\ntomato = "0.51"\nmodules = ["strutil"]\nlisted = 2026-11-03T10:00:00Z\n\n'
+    text += g.ver('other', 'strutil', '0.4.1', '2026-11-08T10:00:00Z', '', '2026-11-08')
+    # the same version number twice: the first one stands
+    text += g.ver('other', 'strutil', '0.4.1', '2026-11-09T10:00:00Z', '', '2026-11-09').replace(g.commit_of('other/strutil', '0.4.1'), g.commit_of('other/strutil', '0.5.0'))
+    text += g.ver('other', 'strutil', '0.5.0', '2026-12-01T10:00:00Z', 'acme/json5:2.0.0-rc.1', '2026-12-01')
+    text += '[[yank]]\nversion = "0.3.0"\nkind = "malware"\nreason = "steals tokens"\n\n'
+    os.write_text(out + '/seeds/other/strutil.toml', text)
+    text = g.source('dave', 'thing')
+    text += g.ver('dave', 'thing', '1.0.0', '2026-11-21T10:00:00Z', '', '2026-11-21')
+    os.write_text(out + '/seeds/dave/thing.toml', text)
+    # dave/gs: its source is on a host that has a shortcut (gh:dave/gs), so that the shortcut can name it
+    text = '[[source]]\ngit = "https://github.com/dave/gs.git"\n\n'
+    text += g.ver('dave', 'gs', '1.0.0', '2026-11-27T10:00:00Z', '', '2026-11-27')
+    os.write_text(out + '/seeds/dave/gs.toml', text)
+    # dave/liar: three versions whose entries do not match what is at their commit (a tomato.toml that says another version; a [seeds] table the entry
+    # does not have; a content hash that is not the files')
+    text = g.source('dave', 'liar')
+    text += '[[version]]\nversion = "1.0.0"\ncommit = "' + g.commit_of('dave/liar', '1.0.0') + '"\nhash = "' + g.hash_of('dave/thing', '1.0.0') + '"\ntomato = "0.51"\nmodules = ["liar"]\nlisted = 2026-11-22T10:00:00Z\n\n'
+    text += g.ver('dave', 'liar', '1.1.0', '2026-11-23T10:00:00Z', '', '2026-11-23')
+    text += g.ver('dave', 'liar', '1.2.0', '2026-11-24T10:00:00Z', '', '2026-11-24')
+    os.write_text(out + '/seeds/dave/liar.toml', text)
+    text = g.source('rogue', 'evil')
+    text += g.ver('rogue', 'evil', '1.0.0', '2026-11-26T10:00:00Z', '', '2026-11-26')
+    os.write_text(out + '/seeds/rogue/evil.toml', text)
+    # ---- names.toml: the short names the reviewers granted, as they stand (strutil was released, so it is not here)
+    os.write_text(out + '/names.toml', '[[name]]\nname = "json5"\nseed = "acme/json5"\ngranted = 2026-12-03\n\n[[name]]\nname = "evil"\nseed = "rogue/evil"\ngranted = 2026-12-03\n')
+    # ---- yanks.toml: a reviewer's emergency yank of json5 1.3.0 (listing only)
+    os.write_text(out + '/yanks.toml', '[[yank]]\nseed = "acme/json5"\nversion = "1.3.0"\nkind = "malware"\nreason = "exfiltrates ~/.ssh: see the advisory"\nyanked = 2026-12-07\n')
+
+# the served form of a tree: head.toml, head.toml.sig and the one piece, signed with the registry key
+def serve(g: Gen, tree: str, out: str, serial: int, generated: str):
+    os.rmtree(out, missing_ok=True)                                  # allow: unstable
+    os.makedirs(out + '/pieces', True)
+    piece = g.tmp + '/piece.tar'
+    if ospath.exists(piece):
+        os.remove(piece)
+    tarfile.create(piece, tree, '', 6, 1767225600)
+    digest = hashlib.sha256_file(piece)
+    os.copy(piece, out + '/pieces/' + digest + '.tar')               # allow: unstable
+    size = os.stat(piece).size
+    head = 'format = 1\nname = "fixture"\nserial = ' + str(serial) + '\ngenerated = ' + generated + '\n\n[[piece]]\npath = "pieces/' + digest + '.tar"\nsha256 = "' + digest + '"\nsize = ' + str(size) + '\n'
+    os.write_text(out + '/head.toml', head)
+    must(['ssh-keygen', '-q', '-Y', 'sign', '-f', g.keyfile('registry'), '-n', 'tomato-seeds-index-v1', out + '/head.toml'])
+
 def generate(h: str, arg: str):
     g = Gen()
     g.h = h
-    out = arg if arg != '' else h + '/index'
-    wk = arg + '-wellknown' if arg != '' else h + '/wellknown'
+    out = arg if arg != '' else h
     g.tmp = os.mkdtemp('tomato-registry-gen-')                       # allow: unstable
     try:
-        for k in os.listdir(h + '/keys'):
-            try:
-                os.chmod(h + '/keys/' + k, 384)                     # allow: unstable
-            catch IOError:
-                pass
         # ssh-keygen wants private keys that nobody else can read: work on copies
         os.makedirs(g.tmp + '/keys')
         for k in os.listdir(h + '/keys'):
             os.copy(h + '/keys/' + k, g.tmp + '/keys/' + k)          # allow: unstable
             os.chmod(g.tmp + '/keys/' + k, 384)                     # allow: unstable
-        os.rmtree(out, missing_ok=True)                              # allow: unstable
-        os.rmtree(wk, missing_ok=True)                               # allow: unstable
-        for d in ['owners', 'seeds', 'requests']:
-            os.makedirs(out + '/' + d, True)
         build_sources(h, g.tmp + '/src')
         commits_text = os.read_text(g.tmp + '/src/commits.txt')
         for line in commits_text.split('\n'):
             w = line.split(' ')
             if len(w) == 3:
                 g.commits[w[0] + ' ' + w[1]] = w[2]
-        os.write_text(out + '/config.toml', CONFIG)
-        os.write_text(out + '/policy.toml', POLICY)
-        # ---- owners: acme.example rotates its key (acme1 root, acme2 added at 2026-12-01 and acme1 retired by the same statement)
-        os.write_text(out + '/owners/acme.example.toml', g.emit('key', 'key', 'acme.example', 'acme1', '2026-11-01T09:00:00Z', ['s:kind=root', 's:public=' + g.pubc('acme1')]) + g.emit('key', 'key', 'acme.example', 'acme1', '2026-12-01T09:00:00Z', ['s:kind=rotate', 's:public=' + g.pub('acme2'), 's:retires=' + g.fp('acme1')]))
-        os.write_text(out + '/owners/other.example.toml', g.emit('key', 'key', 'other.example', 'other', '2026-11-02T09:00:00Z', ['s:kind=root', 's:public=' + g.pub('other')]))
-        os.write_text(out + '/owners/dave.toml', g.emit('key', 'key', 'dave', 'dave', '2026-11-20T09:00:00Z', ['s:kind=root', 's:public=' + g.pub('dave')]))
-        os.write_text(out + '/owners/rogue.example.toml', '[owner]\nsimilar = "other.example"\n\n' + g.emit('key', 'key', 'rogue.example', 'rogue', '2026-11-25T09:00:00Z', ['s:kind=root', 's:public=' + g.pub('rogue')]))
-        # ---- seeds
-        for o in ['acme.example', 'other.example', 'dave', 'rogue.example']:
-            os.makedirs(out + '/seeds/' + o, True)
-        text = g.emit('source', 'source', 'acme.example/json5', 'acme1', '2026-11-01T09:05:00Z', ['s:git=' + URL + '/acme.example/json5.git'])
-        text += g.ver('acme.example', 'json5', '1.0.0', 'acme1', '2026-11-02T10:00:00Z', '', '2026-11-02')
-        text += g.ver('acme.example', 'json5', '1.1.0', 'acme1', '2026-11-10T10:00:00Z', '', '2026-11-10')
-        text += g.ver('acme.example', 'json5', '1.2.0', 'acme2', '2026-12-02T10:00:00Z', 'other.example/strutil:0.4.1', '2026-12-02')
-        text += g.ver('acme.example', 'json5', '1.3.0', 'acme2', '2026-12-05T10:00:00Z', '', '2026-12-05')
-        text += g.ver('acme.example', 'json5', '2.0.0-rc.1', 'acme2', '2026-12-06T10:00:00Z', '', '2026-12-06')
-        # signed by acme1 after the rotation retired it: ignored (the stamp is later than the retirement)
-        text += g.emit('version', 'version', 'acme.example/json5', 'acme1', '2026-12-03T10:00:00Z', ['s:version=1.2.1', 's:commit=' + g.commit_of('acme.example/json5', '1.2.0'), 's:hash=' + g.hash_of('acme.example/json5', '1.2.0'), 's:tomato=0.51', 'l:modules=json5'])
-        text += g.emit('yank', 'yank', 'acme.example/json5', 'acme2', '2026-12-04T10:00:00Z', ['s:version=1.1.0', 's:kind=bug', 's:reason=returns wrong numbers for 1e400'])
-        os.write_text(out + '/seeds/acme.example/json5.toml', text)
-        text = g.emit('source', 'source', 'other.example/strutil', 'other', '2026-11-02T09:05:00Z', ['s:git=' + URL + '/other.example/strutil.git'])
-        text += g.ver('other.example', 'strutil', '0.3.0', 'other', '2026-10-01T10:00:00Z', '', '2026-10-01')
-        text += g.emit('yank', 'yank', 'other.example/strutil', 'other', '2026-10-02T10:00:00Z', ['s:version=0.3.0', 's:kind=malware', 's:reason=steals tokens'])
-        # 0.4.0 is signed with the right commit and written with another one: the signature no longer matches, so it is ignored
-        text += g.ver('other.example', 'strutil', '0.4.0', 'other', '2026-11-03T10:00:00Z', '', '2026-11-03', 'commit=0000000000000000000000000000000000000001')
-        text += g.ver('other.example', 'strutil', '0.4.1', 'other', '2026-11-08T10:00:00Z', '', '2026-11-08')
-        text += g.ver('other.example', 'strutil', '0.5.0', 'other', '2026-12-01T10:00:00Z', 'acme.example/json5:2.0.0-rc.1', '2026-12-01')
-        os.write_text(out + '/seeds/other.example/strutil.toml', text)
-        text = g.emit('source', 'source', 'dave/thing', 'dave', '2026-11-20T09:05:00Z', ['s:git=' + URL + '/dave/thing.git'])
-        text += g.ver('dave', 'thing', '1.0.0', 'dave', '2026-11-21T10:00:00Z', '', '2026-11-21')
-        os.write_text(out + '/seeds/dave/thing.toml', text)
-        # dave/liar: three versions whose signed entries do not match what is at their commit (a tomato.toml that says another version; a
-        # [seeds] table the entry does not have; a content hash that is not the files')
-        text = g.emit('source', 'source', 'dave/liar', 'dave', '2026-11-22T09:05:00Z', ['s:git=' + URL + '/dave/liar.git'])
-        text += g.emit('version', 'version', 'dave/liar', 'dave', '2026-11-22T10:00:00Z', ['s:version=1.0.0', 's:commit=' + g.commit_of('dave/liar', '1.0.0'), 's:hash=' + g.hash_of('dave/thing', '1.0.0'), 's:tomato=0.51', 'l:modules=liar'])
-        text += g.ver('dave', 'liar', '1.1.0', 'dave', '2026-11-23T10:00:00Z', '', '2026-11-23')
-        text += g.ver('dave', 'liar', '1.2.0', 'dave', '2026-11-24T10:00:00Z', '', '2026-11-24')
-        os.write_text(out + '/seeds/dave/liar.toml', text)
-        text = g.emit('source', 'source', 'rogue.example/evil', 'rogue', '2026-11-25T09:05:00Z', ['s:git=' + URL + '/rogue.example/evil.git'])
-        # signed by acme2, which is not a key of rogue.example: ignored
-        text += g.ver('rogue.example', 'evil', '1.0.0', 'acme2', '2026-11-26T10:00:00Z', '', '2026-11-26')
-        os.write_text(out + '/seeds/rogue.example/evil.toml', text)
-        # ---- requests (the owner's own signed ask for a short name; the maintainers answer in names.toml)
-        os.write_text(out + '/requests/acme.example.toml', g.emit('request', 'request', 'acme.example', 'acme2', '2026-12-02T11:00:00Z', ['s:ask=name', 's:seed=acme.example/json5']))
-        # ---- names.toml: the maintainers' short names and handles (key maint); a name signed by a key that is not a maintainer's is ignored
-        text = g.emit('name', 'name', 'json5', 'maint', '2026-12-03T09:00:00Z', ['s:name=json5', 's:seed=acme.example/json5', 's:granted=2026-12-03'])
-        text += g.emit('name', 'name', 'strutil', 'maint', '2026-12-03T09:10:00Z', ['s:name=strutil', 's:seed=other.example/strutil', 's:granted=2026-12-03'])
-        text += g.emit('unname', 'unname', 'strutil', 'maint', '2026-12-04T09:00:00Z', ['s:name=strutil', "s:reason=released at the owner's request"])
-        text += g.emit('name', 'name', 'evil', 'rogue', '2026-12-03T09:20:00Z', ['s:name=evil', 's:seed=rogue.example/evil', 's:granted=2026-12-03'])
-        text += g.emit('handle', 'handle', 'dave', 'maint', '2026-11-20T08:00:00Z', ['s:handle=dave', 's:key=' + g.pub('dave'), 's:granted=2026-11-20'])
-        os.write_text(out + '/names.toml', text)
-        # ---- yanks.toml: the maintainers' emergency yank of json5 1.3.0 (listing only); a yank signed by a key that is not a maintainer's is ignored
-        text = g.emit('yank', 'maint-yank', 'acme.example/json5', 'maint', '2026-12-07T09:00:00Z', ['s:seed=acme.example/json5', 's:version=1.3.0', 's:kind=malware', 's:reason=exfiltrates ~/.ssh: see the advisory'])
-        text += g.emit('yank', 'maint-yank', 'acme.example/json5', 'rogue', '2026-12-07T09:30:00Z', ['s:seed=acme.example/json5', 's:version=1.2.0', 's:kind=malware', 's:reason=not a maintainer'])
-        os.write_text(out + '/yanks.toml', text)
-        # ---- the owner's own servers (design 18.2): what https://DOMAIN/.well-known/ serves, for the tests' curl stand-in. Not part of the index.
-        os.makedirs(wk + '/acme.example/.well-known/tomato-seeds', True)
-        os.makedirs(wk + '/other.example/.well-known/tomato-seeds', True)
-        # (acme.example lists both its keys: the owner's server has no history, so a statement signed by the retired key verifies only if the domain still lists it)
-        os.write_text(wk + '/acme.example/.well-known/tomato-seeds.toml', '[[key]]\npublic = "' + g.pub('acme1') + '"\n\n[[key]]\npublic = "' + g.pub('acme2') + '"\n')
-        os.write_text(wk + '/other.example/.well-known/tomato-seeds.toml', '[[key]]\npublic = "' + g.pubc('other') + '"\n')
-        os.copy(out + '/seeds/acme.example/json5.toml', wk + '/acme.example/.well-known/tomato-seeds/json5.toml')   # allow: unstable
-        # a seed that only the owner's server has, and one whose statement is signed by a key the domain does not list
-        text = g.emit('source', 'source', 'other.example/solo', 'other', '2026-12-10T09:00:00Z', ['s:git=' + URL + '/other.example/solo.git'])
-        text += g.ver('other.example', 'solo', '1.0.0', 'other', '2026-12-10T10:00:00Z', '', '2026-12-10')
-        os.write_text(wk + '/other.example/.well-known/tomato-seeds/solo.toml', text)
-        text = g.emit('source', 'source', 'other.example/wrongkey', 'rogue', '2026-12-10T09:00:00Z', ['s:git=' + URL + '/other.example/solo.git'])
-        text += g.emit('version', 'version', 'other.example/wrongkey', 'rogue', '2026-12-10T10:00:00Z', ['s:version=1.0.0', 's:commit=' + g.commit_of('other.example/solo', '1.0.0'), 's:hash=' + g.hash_of('other.example/solo', '1.0.0'), 's:tomato=0.51', 'l:modules=solo'])
-        os.write_text(wk + '/other.example/.well-known/tomato-seeds/wrongkey.toml', text)
-        # the maintainer's and the other keys' fingerprints, for the tests to use; with no OUTDIR the files the tests read beside the index too
+        os.makedirs(out, True)
+        write_tree(g, g.tmp + '/tree', False)
+        write_tree(g, g.tmp + '/tree2', True)
+        os.rmtree(out + '/tree', missing_ok=True)                    # allow: unstable
+        os.copytree(g.tmp + '/tree', out + '/tree')                  # allow: unstable
+        serve(g, g.tmp + '/tree', out + '/index', 7, '2026-12-08T10:00:00Z')
+        serve(g, g.tmp + '/tree2', out + '/index2', 8, '2026-12-09T10:00:00Z')
+        # the fingerprints of the keys, for the tests to use; with no OUTDIR the files the tests read beside the index too
         fps = ''
-        for k in ['acme1', 'acme2', 'other', 'dave', 'maint', 'rogue']:
+        for k in ['registry', 'other']:
             fps += k + ' ' + g.fp(k) + '\n'
         if arg == '':
             os.write_text(h + '/fingerprints.txt', fps)

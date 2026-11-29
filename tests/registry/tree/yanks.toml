@@ -1,0 +1,6 @@
+[[yank]]
+seed = "acme/json5"
+version = "1.3.0"
+kind = "malware"
+reason = "exfiltrates ~/.ssh: see the advisory"
+yanked = 2026-12-07

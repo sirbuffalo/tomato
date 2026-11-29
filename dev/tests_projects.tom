@@ -179,7 +179,7 @@ async def cli_manifest(r: Run, t: Test):
     for line in helped.split('\n'):
         if 'tomato seed ' in line:
             seeds += 1
-    t.check('tomato help lists the seed commands', '14', str(seeds))
+    t.check('tomato help lists the seed commands', '12', str(seeds))
 
 def last_line(text: str) -> str:
     lines = text.split('\n')
@@ -431,10 +431,10 @@ async def cli_project(r: Run, t: Test):
     host.make_dir(seedy2)
     _s2 = await noconf(r, t, uh, ['init', '--seed'], True, seedy2)
     owner = replace_first(replace_first(line_of(seedy2 + '/tomato.toml', 2), 'name = "', '').rstrip('"'), 'seedy2', 'seedy')
-    t.check('init --seed: the default owner is a placeholder that seed check accepts as a name', 'yourdomain.example/seedy', owner)
+    t.check('init --seed: the default owner is a placeholder that seed check accepts as a name', 'yourname/seedy', owner)
     bad_dir = b + '/bad'
     host.make_dir(bad_dir)
-    t.check('init: a bad seed name is refused', "error: 'Bad' is not a seed name: write tomato init --seed owner/name (an owner is lowercase letters, digits, dots and hyphens, a name starts with a letter)", (await noconf(r, t, uh, ['init', '--seed', 'Bad'], True, bad_dir)).text)
+    t.check('init: a bad seed name is refused', "error: 'Bad' is not a seed name: write tomato init --seed owner/name (an owner is a registry username: lowercase letters, digits and hyphens; a name starts with a letter)", (await noconf(r, t, uh, ['init', '--seed', 'Bad'], True, bad_dir)).text)
     t.check('init: an unknown option is refused', "error: unknown option '--lib' for 'tomato init' (usage: tomato init [NAME] [--seed])", (await noconf(r, t, uh, ['init', '--lib'], True, bad_dir)).text)
     t.check('init: two names are refused', "error: tomato init takes one NAME, not 'a' and 'b'", (await noconf(r, t, uh, ['init', 'a', 'b'], True, bad_dir)).text)
     left = ' '.join(os.listdir(bad_dir))

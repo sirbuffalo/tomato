@@ -243,11 +243,11 @@ for when Enter submits, the indent of a new line and colors (`Validator`, `Inden
   A registry name such as `dave/thing` (a handle) or `acme.example/json5` is recognised and reported as not available yet (E571: there is no registry).
   A program may name the seeds it needs in a comment at the top, `# seeds: dave/thing>=1.2`, which `tomato run`, `build` and `compile` check against the
   project's `tomato.toml` and `tomato.lock` (E622) without ever fetching; a program outside every project with such a line is an error for now.
-- Handles and lone programs (D148a, `docs/registry.md`): `tomato seed request-handle HANDLE --key KEY --index DIR` signs a request for a handle (`dave/thing`) into a clone of
-  the registry's index and prints the steps of the pull request, and a maintainer's `tomato seed maintain handle HANDLE --key KEY --index DIR` checks the request (shape, one owner,
-  one handle for a key, the lookalike rule) and signs the grant into `names.toml`; neither uses git or the network (E688, E689). A program outside every project locks the registry seeds of its `# seeds:`
-  line into `PROGRAM.tom.lock` with `tomato seed install PROGRAM.tom` (each entry needs a minimum, `NAME>=1.2`), and `run`, `build` and `compile` then use it without fetching.
-  `tomato seed check` no longer accepts a `k-...` key owner: an owner is a domain or a handle.
+- The registry is a service with its own accounts (D157a, D158a, `docs/registry.md`, `docs/package-registry-design.md`): the owner of `dave/thing` is the registry username `dave`; the index is a signed `head.toml` and hash-named pieces read over https
+  (`tomato seed registry add NAME URL --key KEY`, `registry update [NAME] [--allow-older]`; the built-in registry is `https://seeds.tomatolang.com/index` and has no key until the service exists). The git-repository index, domain owners, handles
+  granted on a pull request, owner and maintainer keys and the owner's own server of D141a to D148a are gone (`request-handle` and `maintain` too; E688 and E689 are retired), and `tomato.lock` pins the owner's `pin` instead of a key. **A seed the
+  registry does not list needs `--unlisted`**: `tomato seed add --unlisted --git URL --rev COMMIT`; `--git` alone is E621, a bare `owner/name` the registry does not have is refused with one line, and a host shortcut (`gh:USER/REPO`) names a **listed**
+  seed by its repository. A program outside every project locks the registry seeds of its `# seeds:` line into `PROGRAM.tom.lock` with `tomato seed install PROGRAM.tom` (D148a, unchanged).
 
 ### Performance
 

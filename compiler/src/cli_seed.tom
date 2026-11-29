@@ -27,7 +27,7 @@ export def seed_cmd(s: Settings, words: list[str], home: str, version: str) -> i
     arg = ''
     rev = ''
     flags: list[str] = []
-    if sub == 'registry' or sub == 'alias' or sub == 'unalias' or sub == 'search' or sub == 'info' or sub == 'request-handle' or sub == 'maintain':
+    if sub == 'registry' or sub == 'alias' or sub == 'unalias' or sub == 'search' or sub == 'info':
         # the registry, aliases and the user's settings need no project: the seed code gets the words, joined by tabs
         lines0: list[str] = []
         try:
@@ -76,7 +76,7 @@ export def seed_cmd(s: Settings, words: list[str], home: str, version: str) -> i
         asub = ''
         aword = ''
         areg = ''
-        addusage = 'usage: tomato seed add NAME[@VERSION] [--registry NAME] [--allow-yanked] [--from-owner | --index-only] | --path DIR | --git URL | gh:USER/REPO (--rev COMMIT | --tag TAG | --branch BRANCH) [--subdir DIR] [--test] [--yes] [--offline]'
+        addusage = 'usage: tomato seed add NAME[@VERSION] [--registry NAME] [--allow-yanked] | gh:USER/REPO | --path DIR | --unlisted --git URL (--rev COMMIT | --tag TAG | --branch BRANCH) [--subdir DIR] [--test] [--yes] [--offline]'
         i = 0
         while i < len(rest):
             w = rest[i]
@@ -120,10 +120,8 @@ export def seed_cmd(s: Settings, words: list[str], home: str, version: str) -> i
                 i += 1
             elif w == '--allow-yanked':
                 add_flag(flags, 'allow-yanked')
-            elif w == '--from-owner':
-                add_flag(flags, 'from-owner')
-            elif w == '--index-only':
-                add_flag(flags, 'index-only')
+            elif w == '--unlisted':
+                add_flag(flags, 'unlisted')
             elif w == '--test':
                 add_flag(flags, 'test')
             elif w == '--yes':
@@ -158,7 +156,7 @@ export def seed_cmd(s: Settings, words: list[str], home: str, version: str) -> i
         elif mode_set == 101 or mode_set == 110 or mode_set == 111:
             die(s, f"a name or a shortcut ('{aword}') does not go with --path or --git: the name of a seed added from a folder or a git URL is the one in its own tomato.toml ({addusage})")
         else:
-            die(s, f'tomato seed add takes --path DIR, --git URL or a host shortcut such as gh:USER/REPO, one of them once, with --rev COMMIT, --tag TAG or --branch BRANCH for a git seed ({addusage})')
+            die(s, f'tomato seed add takes a seed name, a host shortcut such as gh:USER/REPO, --path DIR or --unlisted --git URL, one of them once, with --rev COMMIT, --tag TAG or --branch BRANCH for a git seed ({addusage})')
     elif sub == 'update':
         ureg = ''
         uown = ''
@@ -223,7 +221,7 @@ export def seed_cmd(s: Settings, words: list[str], home: str, version: str) -> i
             usage()
         arg = rest[0] if len(rest) == 1 else '.'
     else:
-        die_usage(s, f"unknown seed command '{sub}' (run 'tomato help'; the commands here are install, add, remove, update, verify, vendor, check, hash, outdated, tree, why, search, info, registry, alias, unalias, request-handle and maintain)")
+        die_usage(s, f"unknown seed command '{sub}' (run 'tomato help'; the commands here are install, add, remove, update, verify, vendor, check, hash, outdated, tree, why, search, info, registry, alias and unalias)")
     found = find_config('.')
     if sub != 'hash' and found.project == '' and program == '':
         die(s, 'there is no tomato.toml in this folder or a parent folder' + ('\n  = help: tomato init starts a project here, and a seed is added to a project' if sub == 'add' else ''))

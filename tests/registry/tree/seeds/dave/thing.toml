@@ -1,0 +1,12 @@
+[[source]]
+git = "https://git.fixture.example/dave/thing.git"
+
+[[version]]
+version = "1.0.0"
+commit = "84945a8a764717ea1df497a7b7456ec046736c55"
+hash = "sha256:c25ac838c79e33196498d44e6ffabcfbd810c3b0fc0e1fd6a3a62b122c8feee7"
+tomato = "0.51"
+modules = ["thing"]
+published = 2026-11-21
+listed = 2026-11-21T10:00:00Z
+

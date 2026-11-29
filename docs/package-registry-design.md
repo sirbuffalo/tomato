@@ -1,49 +1,30 @@
 # Seeds: packages and a registry for Tomato: design
 
 Status: **proposal for Davis to review. The local part is built (the manifest, path and git seeds, the store and the `tomato seed`
-commands: D95a, D101a); the registry, signatures and the index client are not, and no language rule changes until Davis answers the questions
-at the end.** It records the decisions Davis has already made (the first section), settles what can be settled, and lists the
-few real forks. The source facts about the compiler were read on `main` at `a58ae90b` (v0.51).
+commands: D95a, D101a). The registry client (stage 4) is built against the registry described here, a signed index read over HTTPS
+(D158a); the registry service itself is designed in this document and is not built: nothing exists on Cloudflare, and no language rule
+changes until Davis answers the questions at the end.** The source facts about the compiler were read on `main` at `a58ae90b` (v0.51).
 
-**Update, 2026-11-26 (stage 0, D89a in `docs/decisions.md`):** Davis gave his direction on the model: Homebrew-like (anyone
-uses `owner/name` at once, no approval), a default index that **starts with no requirements beyond structural validity** and
-whose requirements (passing tests, community recommendations, a score) are **raised over time** by a versioned policy file.
-Section 18 records it and the ramp; sections 1.5, 1.7, 9, 11, 12, 13, 15 and 17 carry the small changes it needs. The five
-older open questions stay open; questions 6 to 11 are new (section 19).
+**Update, 2026-11-29 (D157a in `docs/decisions.md`): the registry is a service with its own accounts.** Davis's direction: the registry is a
+**Cloudflare Worker** at `https://seeds.tomatolang.com` (the address is a setting), **nothing requires GitHub or any git host**, and the
+registry has **its own accounts and usernames**: the username is the owner (`dave/thing`). This **supersedes**:
 
-**Update, 2026-11-27 (D117a in `docs/decisions.md`):** Davis answered open questions 1, 2, 4, 5 and 8 and part of 3 (section 19):
-handles (`dave/thing`) and host shortcuts (`gh:`, `gitlab:`, `codeberg:`, `srht:`) are **in for 1.0**; maintainers may yank in an emergency,
-**listing only**; owners are git-host owners, **no key-only owners**; `tomato run` and `build` never fetch; a `.tom` file names its seeds in a
-`# seeds:` header comment; `tomato seed` is usable from `sys.run`. The 5 names per owner, the 90-day hold and "listed first" are **not decided**.
-**The sections below were rewritten to match D117a on 2026-11-27 (task "Rewrite registry design sections"):** the `k-...` key
-owner is gone (what remains of it is marked *not adopted for 1.0*), a maintainer's emergency yank is designed (sections 1.4, 4,
-17, 18.9.4 and stages 4 and 5), and handles and host shortcuts read as decided. Signing keys stay: every statement is still signed by a
-key, but the key is never an identity by itself.
+- D117a's "owners are git-host owners, no key-only owners" (the owner is now a registry account; there are still no key-only owners);
+- the git repository as the index, and the pull request, the merge bot and the push-hook acceptor of D100a and sections 1.5 and 18.9 of the
+  earlier text: the index is **written by a service** and **read as static files**;
+- owners that are domains, handles granted on a pull request, owner and maintainer signing keys, key chains and the owner's own server
+  (D141a, D146a, D148a): an account replaces all of them, and one **registry key** signs the whole index.
 
-**Update, 2026-11-27 (D124a in `docs/decisions.md`):** what D117a decided and the registry does not need is **built**: the host shortcuts in
-`tomato seed add` (section 6, item 3; only the https URL is stored), the handle grammar and the refusal of a registry name while there is no
-registry (section 1.10), and the `# seeds:` line of a program, read by `run`/`build`/`compile` and checked against the project's lock, never
-fetching (sections 5 and 6; `docs/manifest.md`). Looking up a handle and its grant were built with D141a; `[git-hosts]` is not built.
+What stays: **seed source code stays on any git host and the registry stores only a pointer** (a git URL, a commit and a content hash); **using
+a seed needs no account**; the lock pins content hashes; `tomato run` and `build` never fetch (D117a); the `# seeds:` header of a single file
+(D117a); Davis's open-use model and ramp (D89a: usable at once, listing automatic under a policy that rises, section 18); a maintainer's
+emergency yank is listing-only (D117a; the maintainers are now the registry's **reviewers**); short names are decided by a person who usually
+accepts (D100a; the pull request is replaced by a **reviewer queue**, section 9.8). **Davis's principle is "freeze less than more"**, so every
+number, endpoint and field below that is not marked *decided* is a proposal, and the client reads the index so that a new field never breaks it
+(section 9.3).
 
-**Update, 2026-11-27 (D141a in `docs/decisions.md`; the sheet of what is built is `docs/registry.md`):** the first part of stage 4 is **built**: the formats of the index
-(`config.toml`, `policy.toml`, `owners/`, `seeds/`, `requests/`, `names.toml`, `yanks.toml`) and their reading, the signed text and its check through `ssh-keygen -Y verify`, key
-rotation and revocation, `tomato seed registry add|update|list`, `alias`, `unalias`, `tomato seed add NAME[@VERSION]` (an alias, a short name, `owner/name`, a handle), `--registry`,
-`--allow-yanked`, minimal version selection over the index or over the lock, `source = "registry"` entries in `tomato.lock`, and `install`, `verify`, `vendor` and the builds for them, tested against a
-signed fixture index in `tests/registry/`. The second part (D144a) built `update` (with the lock's key pin and `--accept-owner-change`), `outdated`, `tree`, `why`, `search`, `info` and the yank warnings for a seed already locked. The third part (D146a) built the owner's own server (`--from-owner`, `--index-only`, the fallback) and the live check of a domain owner; **stage 4 is complete**.
-Choices where this design left a fork or a number open are listed in D141a (they are the implementer's, for Davis to confirm).
-
-**Update, 2026-11-28 (D148a in `docs/decisions.md`; `docs/registry.md`, "Handles" and "A program outside every project"):** the author's half of a handle is **built** as far as a hosted index is not needed: `tomato seed request-handle` signs the request into a clone of the index, and `tomato seed maintain handle` checks it and signs the grant into `names.toml` (the checks of sections 1.8, 1.10 and 18.9.2: shape, one owner, a limit of 1 handle for a key that is a tool flag, the lookalike rule that refuses), with no git, no network and no pull request opened; a program outside every project locks its `# seeds:` line beside the file (`PROGRAM.tom.lock`, written only by `tomato seed install PROGRAM.tom`); and `tomato seed check` no longer accepts a `k-` owner. Not built: a handle's recovery (new key, delay, veto), its release and hold, `maintain name|unname|unhandle|yank`, `request-name`, `claim`, `publish`, `index-check`.
-
-**Update, 2026-11-27 (D100a in `docs/decisions.md`):** Davis added that **short (bare) names** are granted by a **reviewed
-pull request**, Homebrew-like: "you put in a pull request and it probably will be accepted". A pull request here is any
-request to merge a change into the index, on whatever host the index lives. Use (`owner/name`, no approval, no accounts, any
-git host) and **listing** (automatic under the `policy.toml` ramp above, to which he may later add a star requirement) are
-**unchanged**. A short name is `tomato seed add json5`: one listed seed per name, decided by a maintainer (at first Davis)
-after automatic checks, lightly, usually accepted; a maintainer may later release it, and **never touches `owner/name` use or
-a locked build**. There is no invitation chain and no inviter key (an earlier form of the same day, dropped).
-Handles (`dave/thing`, granted the same way, section 1.10) and host shortcuts
-(`gh:dave/thing`, section 6) were proposed here and **decided on the same day (D117a)**. Sections 1.2, 1.4, 1.5, 1.7, 1.9, 1.10, 6, 9, 10, 12, 13, 15, 17 and 18 carry it; questions 1
-(in part), 6 to 11 and 8 are updated in section 19.
+What the earlier updates (D89a, D100a, D117a, D124a, D141a, D144a, D146a, D148a) built and decided is in `docs/decisions.md`; where they say
+git repository, domain owner, handle, maintainer key, pull request or the owner's own server, **this document replaces them**.
 
 ## The requirement
 
@@ -51,69 +32,68 @@ Davis wants to share Tomato code the way other languages share packages, with th
 
 - A package is called a **seed**. (`basket` was considered; it is kept for a bundle or workspace of seeds, section 16.)
   `tomato seed add owner/name`.
-- Names are `owner/name` from day one. There are **no flat global names**, so nothing can be squatted the way names on
-  PyPI and crates.io are.
-- **Owners are git-host owners (D117a):** a domain that proves control, or a handle that a maintainer grants on a reviewed pull request.
-  There are **no key-only owners**. Signing keys may later be an addition, never an identity.
-- **Nothing depends on GitHub.** A seed's source and the registry are git repositories on any host: self-hosted, Gitea,
-  GitLab, plain ssh or https. A host is storage, never an identity.
-- **No curator, no human approval step anywhere in publishing.** An owner proves who they are, signs what they
-  publish, and the registry accepts a change by an automatic rule check (valid signature, rules, rate limits). The humans
-  are the **maintainers**, and they decide only short names, handles and the policy's numbers, and may hide a version in an
-  emergency (a listing-only yank, section 18.9.4); they never decide use, publishing or listing of one seed.
-- Users do not type long names every day: short names come from a local alias layer and, for a listed seed that a
-  maintainer has given one by a reviewed pull request, from the default index (`tomato seed add json5`, section 1.7);
-  `tomato.lock` pins what was chosen. A direct git URL stays available as an escape hatch for an unregistered seed.
+- Names are `owner/name` from day one. There are **no flat global names**, so nothing can be squatted the way names on PyPI and crates.io
+  are. **The owner is a registry username** (D157a): `dave/thing` is the seed `thing` of the account `dave`.
+- **Nothing depends on GitHub.** The registry is a Cloudflare Worker with its own accounts, sign-in and tokens; no sign-in, repository check or
+  review step needs GitHub, GitLab or any other host. **Seed code stays where its author keeps it**, on any git host (self-hosted, Gitea,
+  GitLab, Codeberg, Sourcehut, plain ssh or https); **the registry stores only a pointer** (URL, commit, content hash) and the seed's
+  metadata. A host is storage, never an identity.
+- **Using a seed needs no account.** Reading the index, `tomato seed add`, `install`, `search` and `info` work for anyone. An account is for
+  **publishing, yanking, endorsing and asking for a short name**.
+- **Listing is automatic for an account holder** under the rising-bar policy (section 18): publish a version and, when the automatic checks
+  pass, the seed is in the index. No person decides it.
+- **Short names** (`tomato seed add json5`) are **requested and approved through the service**: a request from the web form or the command
+  line goes to a reviewer queue, and a reviewer (at first Davis) usually accepts (section 9.8 and 18.9).
+- **A seed that is not in the index is unlisted.** Using one needs an explicit flag and the full git URL: `tomato seed add --unlisted --git URL`.
+  A bare `owner/name` that the index does not have is refused with one line that says how to add it; **host shortcuts** (`gh:`, `gitlab:`,
+  `codeberg:`, `srht:`) name **listed** seeds only; the `# seeds:` header of a single file follows the same rule (section 1.7).
+- Users do not type long names every day: short names come from a local alias layer and, for a listed seed a reviewer gave one, from the
+  registry; `tomato.lock` pins what was chosen.
 - The manifest is `tomato.toml` and the lockfile `tomato.lock`, with content hashes. Configuration in general is TOML
   (the huge-float limits, D77g, are its first user: `[limits]` in `tomato.toml` and `config.toml`; section 13).
-- Written policies: no squatting, a way to reclaim abandoned work, yank instead of delete.
-- **`tomato run` and `tomato build` never fetch** (D117a): only `tomato seed add` and `tomato seed install` use the network, and a
+- Written policies: no squatting, a way to reclaim abandoned work, yank instead of delete (section 17).
+- **`tomato run` and `tomato build` never fetch** (D117a): only `tomato seed add`, `install` and `registry update` use the network, and a
   missing seed is an error that says to run `tomato seed install`. A single `.tom` file names its seeds in a header line,
   `# seeds: dave/thing>=1.2` (section 5).
-- The registry index is designed so a hosted service can replace the git repository later without changing any seed.
-- **Homebrew-like use (added 2026-11-26):** any seed is usable as `owner/name` at once, with no approval and no registry
-  needed; the default index's listing starts with **no requirements** beyond structural validity, and requirements are
-  raised over time by a versioned policy file, never in a way that breaks a lock (section 18). A **short name** is a reviewed
-  pull request, probably accepted, one seed per name, and never touches use or a lock (2026-11-27, section 18.9).
+- **The index can be mirrored by anyone**: it is a few static files, signed once by the registry, so a mirror on any web server or a disk
+  gives the same answers and a client trusts the signature, not the place (section 9.4).
+- **Homebrew-like use (2026-11-26):** any listed seed is usable as `owner/name` at once, with no approval; the listing starts with **no
+  requirements** beyond structural validity, and requirements are raised over time by a versioned policy, never in a way that breaks a lock
+  (section 18).
 
-Candidate domains, **unregistered and unconfirmed when checked, and not contacted**: `tomatoseeds.dev` for the registry
-and `tomatolang.dev` for the project. This document needs neither: the index location is a setting (section 13), so the
-names below are only examples.
+The service's address is `https://seeds.tomatolang.com` and the site's is `tomatolang.com`; the index location is a setting (section 13), so a
+company or a mirror can use its own.
 
 ## Recommendation in short
 
-1. **Owner identity is proved by a git-host owner, never by a bare key.** An owner is a **domain** (`acme.example`) whose web
-   server publishes the owner's signing key at `/.well-known/tomato-seeds.toml`, or a **handle** (`dave`) that a maintainer
-   grants to one signing key on a reviewed pull request, for an author with no domain (D117a). There is no account system,
-   no first-come name table and no `k-...` key owner, so there is nothing to squat at the owner level and nothing inside
-   an owner's names that anyone else can take (section 1).
-2. **The registry is untrusted storage of signed statements.** It is one git repository holding one TOML file per owner
-   and per seed. Every statement in it (a key, a source URL, a version, a yank) is signed by the owner's key (a maintainer's
-   statements, by a maintainer's key), and the client verifies the signatures itself. The registry's jobs are discovery, availability, an append-only history and
-   rate limiting; it is never asked to be honest (sections 1 and 8).
-3. **Changes to the registry are accepted by a program, not a person**: `tomato seed index-check` is a pure function of
-   (the tree before, the tree after) and either accepts or rejects. Whether it runs as a push hook, a merge bot or a
-   hosted service is a deployment choice (section 1.5).
-4. **`owner/name` is what is stored; short names only help typing.** `tomato.toml` and `tomato.lock` always hold the full
-   `owner/name`; an alias (`tomato seed alias json5 acme.example/json5`) is a shortcut in the user's own configuration, and
-   a **short name** is a label the default index's maintainers give to one listed seed by a reviewed pull request
-   (section 18.9); both are expanded when you run `add` and never stored (section 1.7).
-5. **A seed is plain Tomato source, pinned by a content hash**, found by git URL plus commit in the owner's own
-   repository. No install scripts, no build scripts, no native extensions (sections 6 and 8).
-6. **Imports do not change.** A seed's module is imported with the existing `from name import x` or `import name`. The
-   compiler learns one more place to look for a module file, after the project's own folder and before `std/`
-   (section 5). Module names are made unique by a naming rule, not by new syntax.
-7. **Versions resolve by minimal version selection (MVS), not semver ranges** (section 4). The reason is not taste: the
-   compiler has one flat module namespace, so a program can hold only one copy of a seed, and that is the case MVS
-   handles best.
-8. **`tomato seed` is part of the compiler's own program, written in Tomato** (the built part, D101a, runs `git` through `sys.run`;
-   section 14); a program can run `tomato seed ...` like any command (D117a). The shell front end only passes the arguments on.
-9. **Seven small stages**, each shippable alone; the first three need no registry at all (section 15).
-10. **Use is open, listing is a ratchet.** `owner/name` always works. The default index's listing starts with structural
-    checks only; tests, endorsements and a score are collected from the first day, and `policy.toml` raises the bar for **new**
-    listings with a notice period, grandfathering what is already listed (section 18). A **short name** is the one thing a
-    person decides: a maintainer reviews a pull request lightly and usually accepts (section 18.9). The one other power a
-    maintainer has is an **emergency yank**, which only hides a version from the index and never stops a build (section 18.9.4).
+1. **The registry is a service with its own accounts; the username is the owner.** An account has a unique, immutable, lowercase username
+   (`dave`), an email, optional passkeys and API tokens. Names stay `owner/name`, so a name can only be taken inside one's own username; the
+   one shared namespace is the usernames themselves, protected by a lookalike rule and reserved words (section 1).
+2. **Sign-up and sign-in are by email link and, recommended, a passkey; the command line uses API tokens** created on the website or by a
+   device-login flow. No passwords, no GitHub (section 1.3).
+3. **Ownership of a repository is shown by a two-way link, never by a host's login.** The registry's entry points at the repository; the
+   repository's own `tomato.toml` at the published commit must name the same `owner/name`, and the registry's verifier reads it. `tomato seed
+   info` shows both ends (section 1.4).
+4. **The index is a small set of static files, signed once.** A Cloudflare Worker writes accounts, seeds and versions to **D1**, a verifier checks
+   each version's source, and a generator writes the index as immutable **pieces** (tar files of TOML, in **R2**) plus a tiny signed **head**.
+   Reads are cacheable `GET`s that never touch the database (sections 9.2 and 9.3).
+5. **One registry key signs the head; clients take the key from their own settings.** A mirror is any host that serves the same bytes, and a
+   hostile mirror can only serve an old copy, which the head's serial number lets a client refuse (section 9.4). The per-statement owner and
+   maintainer signatures of the git design are gone.
+6. **`owner/name` is what is stored; short names only help typing.** `tomato.toml` and `tomato.lock` always hold the full `owner/name`; an alias
+   is a shortcut in the user's own configuration, and a **short name** is a label a reviewer gives to one listed seed (section 1.7).
+7. **A seed is plain Tomato source, pinned by a content hash**, found by git URL plus commit in the author's own repository. No install scripts,
+   no build scripts, no native extensions (sections 6 and 8).
+8. **Imports do not change.** A seed's module is imported with the existing `from name import x` or `import name`. The compiler learns one more
+   place to look for a module file, after the project's own folder and before `std/` (section 5).
+9. **Versions resolve by minimal version selection (MVS), not semver ranges** (section 4). The compiler has one flat module namespace, so a
+   program can hold only one copy of a seed, and that is the case MVS handles best.
+10. **`tomato seed` is part of the compiler's own program, written in Tomato** (D101a; section 14); a program can run `tomato seed ...` like any
+    command (D117a). The registry service is a separate, small TypeScript program that is **not part of this repository's build** (section 9).
+11. **Use is open, listing is a ratchet, unlisted is explicit.** Anyone uses a listed seed as `owner/name`. The listing starts with structural checks
+    only and `policy.toml` raises the bar for **new** listings with a notice period (section 18). A seed outside the index is used with `--unlisted`
+    and its full git URL. The two human powers are a **short name** and an **emergency yank**, both by a reviewer, both public (sections 9.8, 18.9).
+12. **Stages** (section 15): the first three need no registry; the client is built (stage 4); the service is stage 5.
 
 ## What exists today
 
@@ -155,312 +135,190 @@ Read from the source (nothing here is new behavior):
 | Word | Meaning |
 | --- | --- |
 | **seed** | a package: a folder of `.tom` files plus a `tomato.toml` with a `[seed]` table (the manifest's tables: section 2) |
-| **owner** | the identity that signs for a set of seeds: a domain, or a handle a maintainer granted (never a bare key, D117a) |
-| **maintainer** | a person whose key is in the index's `config.toml`: decides short names, handles and the policy's numbers, and may hide a version with an emergency yank (listing-only); section 18.9.3 |
-| **index** | the registry's data: a git repository of signed TOML files |
-| **version entry** | the signed statement "version V of owner/name is commit C of git URL U with hash H" |
+| **account**, **username** | a person's or organisation's sign-in at the registry, and its unique, immutable, lowercase name (section 1.2) |
+| **owner** | the username a seed is published under: `dave` in `dave/thing` (D157a) |
+| **reviewer** | a person the registry's administrators have made one (at first Davis): decides short names, may hide a version with an emergency yank (listing-only), suspends an abusive account; section 9.8 and 18.9.3 |
+| **registry** | the service (a Cloudflare Worker with D1 and R2) at `seeds.tomatolang.com`, or another one a user names (section 9) |
+| **index** | what the registry publishes: a signed `head.toml` and pieces of TOML files, readable by anyone from any mirror (section 9.3) |
+| **version entry** | the registry's record "version V of owner/name is commit C of git URL U with hash H" |
+| **pin** | the opaque mark of an owner in the index that changes when control of the account moved by a reviewer's act; `tomato.lock` keeps it (section 1.5) |
+| **listed**, **unlisted** | in the index (and so found by `add owner/name`), or not (added with `--unlisted` and a full git URL, section 1.7) |
 | **store** | the user's local, content-addressed folder of fetched seeds (`~/.tomato/seeds/`) |
 | **test seeds** | `[test-seeds]` in `tomato.toml` (D94b): seeds used only by `tomato test`; `[seeds]` is for every build |
 | **build table** | `[build]` (defaults) or `[build.ENTRY]` in a project's `tomato.toml`: `mode` and `output` of one entry point's build; the flags win |
 | **project** | a folder with a `tomato.toml` that has a `[project]` table (a program that uses seeds) |
 | **basket** | reserved for a bundle or workspace of seeds in one repository; not designed here (section 16) |
 
-## 1. Names and owners
+## 1. Names, accounts and ownership
 
-### 1.1 Why the owner has to be self-proving
+### 1.1 What changed, and what it costs
 
-Davis's first sketch tied the owner to a GitHub user or organisation. That was replaced for two reasons: GitHub must
-not be needed, and no person may have to approve an owner. What is left to answer is "who is allowed to publish under
-`acme.example/`?" with nobody to ask. The answer has to be something a program can check and anybody can verify later.
+The git design made the owner something a program could prove with no one's help (a domain, or a handle a maintainer granted), kept the
+registry untrusted, and signed every statement with the owner's key. Davis replaced it (D157a): the registry has **its own accounts**, so the
+owner is a username the registry vouches for, and the registry is trusted to say who owns what. Said plainly:
 
-| Owner kind | Spelled | Proof | Who can squat | Recovery if the key is lost | Human-readable |
-| --- | --- | --- | --- | --- | --- |
-| **Domain** (recommended) | `acme.example/json5` | a file on the domain's web server lists the signing key | nobody: only the domain's operator can prove it, and a lookalike is a different string | prove the domain again (section 1.6) | yes |
-| ~~**Key**~~ (**not adopted for 1.0**, D117a) | `k-5kq3x…/json5` | possession of the private key | nobody: the name is a hash of the key | none: the identity is the key | no, so aliases carry it |
-| Host account (GitHub, GitLab, ...) | `acme/json5` | the host says so | the host's first-come table | the host's account recovery | yes |
-| Git URL as identity (Go-like) | `git.example.net/acme/json5` | none: the URL is the name | nobody, but moving the repo renames the seed | none | long |
-| **Registry-granted handle** (**decided for 1.0**, D117a) | `dave/json5` | a maintainer grants it on a reviewed pull request (section 1.10) | no first come: a person decides, and lookalikes are refused | a maintainer re-grants it | yes |
-
-The URL row is rejected: it is a location, and a seed that moves host must keep its name. The **key** row was kept in the
-first design for authors with no domain; Davis ruled it out on 2026-11-27 (D117a: "owners are git-host owners, no key-only
-owners"), so an author with no domain gets a **handle** instead. The host account row is what D117a means by a git-host owner,
-but a registry that trusts "the host says so" needs an account system, so the design reads it as the two forms that need none:
-a domain, whose proof is public and which any client can re-check, and a handle that a person grants (the first design
-rejected handles because they needed a curator; since D100a the default index has maintainers, and D117a took handles into 1.0,
-section 1.10). Signing keys are not dropped: every statement is signed by a key, but a key is the *signer* of an owner and never
-the owner (a later release may add keys as an addition, D117a).
-
-### 1.2 The owner string and the seed name
-
-- A **domain owner** is a lowercase ASCII domain name with at least one dot: labels of `a-z0-9-`, no leading or
-  trailing hyphen, no `xn--` label in version 1 (no internationalised names), at most 253 characters. Any domain or
-  subdomain may be an owner; `git.acme.example` and `acme.example` are two owners and neither controls the other's
-  names.
-- A **handle owner** (**decided for 1.0**, D117a, section 1.10) is a short name the default index's maintainers grant:
-  `[a-z][a-z0-9-]{1,31}`, no dot, not beginning `k-`, not reserved (`local`, `std`, `tomato`, a std module name). It has no
-  dot, so it never collides with a domain.
-- **There is no key owner** (D117a). The `k-<26 base32 characters>` form of the first design is not adopted; an owner that
-  begins `k-` is refused as an unknown kind, and the handle rule keeps the prefix free in case signing keys are later added
-  as an owner kind.
-- A **seed name** is `[a-z][a-z0-9_-]{0,63}`. Two names in one owner are the same name when `-` is replaced by `_`
-  (`json-5` and `json_5` cannot both exist). The name with `-` turned into `_` is also the seed's **module name** stem
-  (section 5), so it must be a valid Tomato identifier.
-- A name that is also a standard module (`json`, `math`, ... : the list in `std_modules()`, copied into the index's
-  `config.toml`) is refused for every owner, and so is anything beginning `std_` or `builtin`. This keeps today's
-  imports from changing meaning when a seed appears (section 5). **Reserved names are built (D115a, 2026-11-27):** the refused
-  list is `std/reserved.txt`, which holds every std module and the names std may add later (`http`, `log`, `queue`, ... 54 of
-  them); the index's `config.toml` copies that file (the compiler's copy is `compiler/src/modnames.tom`, and the suite checks the
-  two), not only `std_modules()`. `tomato seed check` and the manifest reader already refuse a seed whose stem is a `planned`
-  name (E561) and a module of any reserved name (E579, E615); a std module name was refused at the module check before.
-- `owner/name` in text has exactly one slash: a domain has none and a name has none, so it splits unambiguously.
-
-### 1.3 The owner's keys and the proof
-
-An owner (a domain or a handle) signs with one or more **ed25519 keys in OpenSSH format**. That is not decoration: `ssh-keygen -t ed25519`
-exists on every machine that runs Tomato, `ssh-keygen -Y sign` and `-Y verify` produce and check detached signatures
-(OpenSSH 8.0 or newer), and git itself already uses these keys for signed commits. Signatures use the namespace
-`tomato-seeds-v1`.
-
-- **Domain owner.** The proof is `https://DOMAIN/.well-known/tomato-seeds.toml`, a file only the domain's operator
-  can place:
-
-  ```toml
-  # https://acme.example/.well-known/tomato-seeds.toml
-  [[key]]
-  public = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... acme release key"
-  ```
-
-  A DNS TXT record (`_tomato-seeds.DOMAIN`) as an alternative for a domain with no web server is a later stage
-  (section 15); it needs a DNS lookup that the shell front end does not have to hand.
-- **Handle owner.** The proof is the maintainers' grant of the key written in the request (section 1.10): the first statement
-  is signed by that key, and the checker confirms it is the key of a `[[handle]]` in `names.toml`.
-- **Key owner: not adopted for 1.0** (D117a). The first design let the hash of a key be the owner (`k-...`, shown as
-  "unverified: no domain", with a proof of work on the claim and a daily cap). Davis ruled it out: an owner is a git-host owner.
-
-### 1.4 The statements and where they live
-
-Every fact the index holds is a **signed statement**, a small TOML table whose `signature` covers the table's other
-fields in a fixed order, prefixed by the owner/name it belongs to (so a signed statement cannot be replayed under
-another name). There are five kinds:
-
-| Statement | In file | Says |
+| | Git design (D117a to D148a) | Service with accounts (D157a) |
 | --- | --- | --- |
-| `[[key]]` | `owners/OWNER.toml` | this public key may sign for OWNER (the first is `root`, proved by the domain or, for a handle, by the maintainers' grant; later ones are `rotate`, signed by an earlier key) |
-| `[[source]]` | `seeds/OWNER/NAME.toml` | the seed's git URL (and optional `path` and `mirrors`); repeatable, the **last** one in the file applies |
-| `[[version]]` | the same | version V is commit C, content hash H, with these seeds and modules |
-| `[[yank]]` | the same | the **owner** yanks version V, with a reason and a kind (`bug`, `security`, `malware`) |
-| `[moved]` | the same | the seed continues as another `owner/name` (a notice, never an automatic redirect) |
+| Who an owner is | a domain that serves a key, or a handle a maintainer granted | a username on the registry |
+| What proves it | the owner's key, checked by every client | the registry's key signs the index; the registry checked who signed in |
+| Getting an owner | a domain (money) or a reviewed pull request | sign up (an email, a minute) |
+| Lost key | re-root with a delay and a veto | email, passkey or recovery codes; a person for the rest (section 1.6) |
+| Trusted to be honest | nobody but the owner's key and domain | the registry and its signing key, for who owns a name and what is listed |
+| What a bad registry can do | hide, replay an old state | also publish a version under a name; the lock's hash still pins what is already used |
+| Needs | a git host and a bot | a Worker, a database, an email sender |
 
-Those five are the **owner's** statements, accepted by a program. A second family belongs to the **maintainers** of the
-registry and is signed by their keys (sections 1.5 and 18.9): `[[request]]` (an owner's signed ask for a short name or a
-handle, in `requests/OWNER.toml`), in `names.toml`, `[[name]]`, `[[unname]]`, `[[handle]]` and `[[unhandle]]`, and, in
-`yanks.toml`, the maintainers' **emergency yank** `[[yank]]` and its `[[unyank]]` (section 18.9.4, **listing-only**). The first group says
-what the **default index calls**; the yank says what it **shows**. None changes what a seed *is*: they are never needed to use a
-seed, never touch a lock, and none can delete or edit anything.
+What the registry **cannot** do to a user who already locked a seed does not change: the lock holds the content hash, and a build checks it.
+What a compromised registry **can** do is serve a new version of a seed for a **new** `add` or an `update`, which is why `update` stops
+when an owner's pin changed (section 1.5), and why the head is signed by a key that is kept off the web path as far as possible (section 9.4).
+This is the same trust a user already gives PyPI, crates.io and npm; the difference from the earlier design is stated, not hidden.
 
-**The exact signed text and the fields of each statement are in `docs/registry.md`** (built, D141a).
+### 1.2 Usernames, seed names and what is reserved
 
-Because each statement is self-contained and signed, **an index file can come from anywhere**: the registry repository,
-a mirror, a hosted service, or the owner's own server at `https://DOMAIN/.well-known/tomato-seeds/NAME.toml`. A client
-trusts the signature, not the place (section 8). That is what lets a hosted service replace the git repository later
-without any seed noticing.
+- A **username** is `[a-z][a-z0-9-]{1,31}`: lowercase ASCII letters, digits and hyphens, 2 to 32 characters, starting with a letter. It has **no
+  dot**, so `owner/name` splits on the one slash and a username never looks like a host name. It is **not** `local`, `std` or `tomato`, not a
+  std module name or one std keeps (`std/reserved.txt`), and not a word the service keeps (`admin`, `api`, `www`, `seeds`, `registry`,
+  `support`, `security`, `root`, ...: the list is a setting of the service, section 9.8). *Decided for the shape:* it is the handle shape of
+  D124a, built; the rest is proposed.
+- **Usernames are immutable and never reissued.** There is no rename. An account that is deleted or banned leaves its username as a tombstone
+  that nobody can take (a reissued username would let a stranger become `dave/*` under every project that names it). To move, create a new
+  account and publish a `[moved]` notice (section 1.5).
+- **The lookalike rule.** Two usernames have the same *skeleton* when they are equal after lowercasing, `0`→`o`, `1`→`l`, `rn`→`m`, `vv`→`w`
+  and dropping hyphens. A sign-up with the skeleton of an existing username (or of a reserved word) is **refused** with a message that says
+  to choose another. A sign-up one edit away from an older username is **allowed and flagged**: the index marks the newer owner
+  `similar = "older"` and `tomato seed add` prints a warning with both ages (section 18.7), and the sign-up shows in the reviewers' queue.
+  (This is the first-come namespace that the git design avoided by using domains; it is the price of one-minute sign-up, and it is
+  bounded by the reviewers' power to reserve a name for its real holder, section 9.8.)
+- A **seed name** is `[a-z][a-z0-9_-]{0,63}`. Two names in one owner are the same name when `-` is replaced by `_` (`json-5` and `json_5` cannot
+  both exist), and the name with `-` turned into `_` is the seed's **module name** stem (section 5), so it must be a valid Tomato identifier.
+- A name that is also a standard module (`json`, `math`, ...: `std/reserved.txt`) is refused for every owner, and so is anything beginning
+  `std_` or `builtin`, so today's imports never change meaning when a seed appears (section 5). Built: D115a, `compiler/src/modnames.tom`.
+- `owner/name` in text has exactly one slash, so it splits unambiguously. An owner part that has a dot (the form of the git design) is **not an
+  owner**: `acme/json5` is refused with a line that says owners are usernames now.
 
-### 1.5 How an owner claims a name, and how the index accepts it
+### 1.3 Accounts: sign-up, sign-in, tokens
 
-**Two paths into the index (D100a).** *Use and listing* are approved by nobody; *short names* are decided by a person.
+**Proposed** (the details are the service's and may change; none of this is in the lock or the manifest):
 
-- **The open path** (rules 1 to 8 below): `owners/`, `seeds/`, `endorsements/` and the runner's `results/`. A program checks the
-  change and accepts it within seconds, for anyone. This is what makes a seed **usable** as `owner/name`, and what
-  the automatic listing of section 18.3 is computed from.
-- **The reviewed path**: `requests/`, `names.toml`, `yanks.toml`, `policy.toml` and `config.toml`. A request is the owner's own signed ask
-  (so only the owner can ask for its name); the change that **grants** it is signed by a **maintainer** key (the keys in
-  `config.toml`, which a client takes from its own configuration, section 18.9.3) after a light review on a pull request
-  (section 18.9). The program checks the same rules on it and, in addition, that the signature is a maintainer's. Nothing on
-  this path can touch a statement of the open path.
+- **Sign-up** is a web form: a username and an email address. The service sends a one-time link (valid 15 minutes, single use, stored hashed);
+  clicking it creates the account, then asks for a **passkey** (WebAuthn, a discoverable credential) and shows ten **recovery codes** once.
+  A Turnstile challenge guards the form (section 9.7). No password exists anywhere.
+- **Sign-in** is a passkey, or a one-time email link when there is no passkey. A session is a `__Host-` cookie (`HttpOnly`, `Secure`,
+  `SameSite=Lax`), stored hashed in D1, 30 days sliding.
+- **Why not GitHub (or any other) sign-in:** Davis's rule is that nothing requires GitHub, and a host login would also make that host the
+  identity. *Why email and passkeys:* email is the one recovery root every person has; passkeys give a phishing-resistant sign-in with nothing
+  to leak; a password database is a liability the registry does not need. A second email provider or sign-in method (an OIDC login, for
+  instance) can be added later as one more way to reach the same account; it is not in the first version.
+- **API tokens** are for the command line and CI. They are made on the website, or by `tomato seed login` (the device flow below), are
+  `tsd_` and 32 random bytes in base32 (160 bits plus a checksum), **shown once**, and stored as a SHA-256 hash. A token has **scopes**
+  (`publish`, `yank`, `names` for short-name requests, `read-account`), an optional list of seeds it is limited to, an expiry (default
+  one year, at most two) and a last-used time. At most 20 per account. A token can be revoked at any time, and a stolen token is limited by its scopes
+  and seeds. Tokens are used as `Authorization: Bearer ...` over https only.
+- **Device login.** `tomato seed login` asks the service for a code, prints `https://seeds.tomatolang.com/device` and a short user code, waits
+  while the user approves it in a signed-in browser (the approval screen names the requested scopes), and stores the token it receives in
+  `${TOMATO_HOME:-$HOME/.tomato}/credentials.toml` (mode 0600, one entry per registry name). `tomato seed login --token` reads a token
+  from standard input instead, and **`TOMATO_REGISTRY_TOKEN` in the environment wins over the file** (CI). `tomato seed logout` removes the
+  entry and revokes the token. A token is never written to `tomato.toml`, `tomato.lock` or the index.
+- **What the registry keeps and shows.** Public (in the index): the username, the date the account was made, the owner's pin (section 1.5), a
+  `similar` mark, and what the account published. **Private:** the email (never published; used to send links and notices), credentials and
+  recovery-code hashes, tokens' hashes, sign-in history. The registry sends no mail except links, security notices and the answers of
+  reviewers.
 
-`tomato seed claim DOMAIN` writes `owners/OWNER.toml` with the root key and signs it (a handle owner is not claimed but granted:
-section 1.10); the owner then sends the change to the index and a program runs the rules:
+### 1.4 How ownership of a repository is shown
 
-1. **Format and paths.** Only files under `owners/` and `seeds/` change (on the open path), only for owners whose statements are present,
-   and every file parses and matches the format version in the index's `config.toml`.
-2. **Proof.** A new domain owner: the checker fetches the well-known file over https (certificate verified, no
-   redirect to another host) and requires the signing key in it. A handle owner is accepted only when a maintainer's
-   `[[handle]]` in `names.toml` names that key (the reviewed path, section 18.9). There is no third kind (D117a).
-3. **Signatures.** Every added or changed statement verifies against a key that is valid for that owner **in the tree
-   before the change** (a new owner's root key is the exception).
-4. **Append only.** Existing bytes never change: a statement can be added, never edited or removed. (`yank`, `unyank`, `moved`
-   and a key rotation are new statements.) So a version, once published, is immutable in the index.
-5. **Source check** for each new `[[version]]`: the checker fetches the source (section 6) and recomputes the
-   content hash; reads `tomato.toml` at that commit and requires the same name, version, `[seeds]` (`[test-seeds]` is not in the index) and module
-   list; and applies the seed checks of section 11 (size, file types, module names; a foreign declaration is allowed, and the listing records its symbols).
-6. **Names.** The name rules above, and one deterministic look-alike rule (section 1.8).
-7. **Rate limits.** At most a stated number of new versions per owner per day, a maximum size per seed, a maximum
-   number of new owners per day, and a maximum number of seeds per owner. (Handles are rate-limited by the reviewed path: a
-   person grants each.) The numbers live in the index's `config.toml`, so they can change without
-   changing the checker.
-8. **Order.** Where two changes conflict, the one the acceptor sees first wins; the other is rejected on the base
-   it did not have, and its sender rebases. This is the only "first come" in the system, and it covers a version
-   number inside one owner, which only that owner can publish.
+The registry stores a pointer (`[[source]]`: a git URL and, for a repository that holds several seeds, a folder). The question "does this
+account own that repository?" has no host-independent answer: a host login would make that host the identity (GitHub must not be needed), and
+git has no accounts. The design therefore shows ownership as a **two-way link** that anyone can check, and never as a claim by a host:
 
-The acceptor is the same program anywhere: a `pre-receive` or `update` hook on a git server that lets anyone push,
-a bot that merges requests on a hosted forge, or a service. Pushing to a branch the rules do not accept simply fails.
-(Time-based rules, section 1.6, need an acceptor with a trusted clock, which a bare shared repository does not have;
-the hook or service stamps the time.)
+1. **Registry to repository.** The seed's entry names the git URL; the account that made it is the owner of the entry.
+2. **Repository to registry.** The seed's own `tomato.toml` at every published commit must say `[seed] name = "dave/thing"`, the same
+   `owner/name` (section 2). **The verifier refuses a version whose manifest at that commit names another seed** (section 9.6). Only someone
+   who can commit to a repository can put a name in it, so pointing `eve/thing` at `dave`'s repository fails while the repository says
+   `dave/thing`; a fork that renames itself `eve/thing` is a different seed by a different person, which is what a fork is.
+3. **The client checks it too.** When `add` or `install` fetches a registry seed, the repository's `tomato.toml` at that commit must name the same `owner/name`, the same version, the same `[seeds]` and the same modules as the registry's entry,
+   or the fetch stops with E684 (built, D158a). **What the website shows** (proposed): the repository URL, the account and its age, `repository agrees: yes (the verifier read tomato.toml at 9f2c1d, which names dave/thing)`, the first and the
+   latest listing date, and, as a **hint only**, whether the URL's host account has the same name as the username (`github.com/dave/thing` and `dave`): it is printed as `same name as the host's account` and is never a rule. `tomato seed info`
+   shows the repository URL and the dates the index holds (built).
 
-**Which time counts.** The `published` date in a version entry and any date a signer writes are **display only**: a
-thief holding a stolen key can write any date. What the rules and the clients rely on is **order**, which an append-only
-file fixes: a statement is "before" another when it comes earlier in its file (and an owner's key statements in
-`owners/OWNER.toml` are ordered the same way). A key revoked by statement N cannot validly sign anything placed after N.
-The acceptor also stamps `accepted = <its clock>` on each statement it takes, for the delay rules (re-root), for
-`outdated` and for audit; that stamp is authoritative where there is one. **A file served by the owner directly, or by a
-mirror that does not run the acceptor, has no stamp and no assurance of order**: a thief could present a file in which
-the revocation is missing. So a client takes the order and the revocations from the registry's log when it can reach
-it, and `tomato seed add --from-owner` says plainly that the owner-direct form is verified for signatures but not for
-history (the lock's key pin and the content hash still hold for anything already locked).
+The remaining hole is plain: whoever signs up as `dave` first can list a seed named `dave/x` from a repository whose manifest says `dave/x`,
+even if that repository is another person's. The defences are the same as for every first-come username (reserved names, the lookalike
+rule, reports, the reviewers' power to reserve a name for its holder and to yank, section 9.8) plus **an optional proof for disputes**: a
+reviewer may ask the account to put a challenge string, shown on its account page, in a file of the repository at a commit
+(`.tomato-registry-claim`), which only someone who can commit there can do, and the answer is shown on the seed (`repository claim: verified
+2026-12-03`). The challenge is a **proposal**, used for disputes, recovery (section 1.6) and, if Davis wants it, for short names; it is
+never required to publish.
 
-### 1.6 Rotation, loss, and abandoned owners
+### 1.5 The owner's pin, `[moved]`, and what a lock pins
 
-- **Rotation** (a planned key change): a new `[[key]]` signed by a current key. The old key is marked retired by a
-  later statement; entries it signed stay valid.
-- **Compromise or loss when the owner still has another key**: that key signs a `[[key]]` that revokes the other one.
-  A revoked key's statements that come **before the revocation in the file's order** are still trusted, those after it
-  are not; `yank` the bad versions. (Order, not a date: see "Which time counts" in section 1.5.)
-- **Loss of every key, a domain owner**: the domain is the root of trust, so it is also the recovery path.
-  The owner puts the new key in the well-known file and sends a `reroot` statement. The checker records a pending
-  re-root and its own clock; if **no current key has signed anything or vetoed it within 30 days** (the delay is a
-  setting), a second change completes it: the new key becomes the root, the old ones are retired. The delay lets a
-  live owner stop a takeover by signing anything; the lock's key pin (section 3) tells every consumer that the owner's
-  key changed. No person is involved.
-- **Loss of every key, a handle owner**: a new request signed by the new key, re-granted by a maintainer with the delay and
-  the veto of section 1.10. (There is no key owner to lose, D117a: the identity is the domain or the granted handle, never
-  the key.) A seed that people depend on should have a domain owner, whose recovery needs no person.
-- **Abandoned owners and seeds.** A name inside an owner can only be used by that owner, so the squatting that
-  worries other registries does not arise: nobody else *wants* `acme.example/json5`, they publish
-  `theirs.example/json5`. The reclaim paths are therefore about owners: a domain that **expires and is bought by someone
-  else** is the case that matters. The new registrant can prove the domain and re-root it after the delay, and
-  every existing consumer is protected the way they are against any key change: their lock pins the old key and the
-  old content hash, and `tomato seed update` stops with "the owner's key changed" until the user runs
-  `tomato seed update --accept-owner-change acme.example`. New consumers see the owner's age and the re-root date
-  in `tomato seed add` (section 1.8). Abandoned seeds under a live owner stay as they are; the usual answer is a fork
-  under another owner, announced with a `[moved]` notice by whoever can sign one.
-- **Hosts and moves.** The source URL is a `[[source]]` statement; the owner supersedes it at any time by appending a new one (the last applies, the older ones stay as history). A
-  moved or dead repository never changes what a version *is*: the content hash does. A new URL is accepted only if
-  the checker finds every published commit there with the same hash, so moving host cannot be used to swap content.
+The index holds, for every owner, a short opaque **pin** (`pin = "p-4kq9x2"`, section 9.3). The pin **changes when control of the account
+moves to someone else by an act of the reviewers**: an account recovery with no credential left, a transfer after a dispute, an adopted
+abandoned name (section 1.6). It does not change on sign-in, on a new passkey, on a new email or on a new token. `tomato.lock` records the pin
+of each registry seed's owner. `tomato seed update` stops with "the owner changed" (E686) when a new version's owner has another pin,
+unless `--accept-owner-change OWNER` names that owner, which keeps the property of the git design that a stranger who ends up with a name
+cannot reach existing users unseen. `add` of a new seed shows the owner's age and any `recovered` date.
 
-### 1.7 Short names: the alias layer and the index's short names
+A seed that continues under another `owner/name` carries `[moved] to = "other/name"` in its entry: a notice shown by `add`, `info` and
+`outdated`, **never an automatic redirect**.
 
-The user's configuration (section 13) has an `[aliases]` table:
+### 1.6 Recovery, abandonment, bans, and deletion
 
-```toml
-# ~/.tomato/config.toml
-[aliases]
-json5 = "acme.example/json5"
-```
+- **Lost passkey, email works:** an email link signs in; register a new passkey. **Lost email, passkey works:** sign in; change the email (the
+  new address is verified, and the old one is told, with a 7-day window to cancel the change). **Lost both:** a **recovery code** (one-time,
+  shown at sign-up) signs in. **Lost everything:** a request to `security@` or the support form. A reviewer decides with evidence (control of
+  the email address, a challenge file in the seed's repository, section 1.4), waits **14 days** with notices to the old email and a public
+  `recovered` date on the owner (section 9.3), and then, **if control moved to someone else, changes the pin** (section 1.5). The delay and the
+  notice are the veto the git design gave the old key.
+- **Abandoned and squatted usernames.** A name inside an owner can only be used by that owner. A username with **no seed and no sign-in for two
+  years** may be released by a reviewer after two notices to its email, and a username that is **reserved for a real holder** (a project
+  or a company, with the evidence a reviewer asks for) is given to them with a **new pin**. Both are public acts with a reason (section 9.8),
+  both **hold the username for 90 days** before it can go to someone else (**proposed**), and neither touches a lock. A username with a seed that
+  anyone uses is **never released**.
+- **Bans.** An account that publishes malware or abuses the service can be **suspended** by a reviewer: it can no longer publish or sign in
+  to change things, its existing versions stay as they are (a version is hidden only by a yank, section 17), and its username becomes a tombstone.
+- **Deletion.** An account may delete itself only when it has **no listed seed**; otherwise the seeds are yanked first or moved. Its username
+  becomes a tombstone (section 1.2).
 
-- `tomato seed alias json5 acme.example/json5`, `tomato seed alias --list`, `tomato seed unalias json5` edit it.
-- **`tomato seed add json5` (a bare name, no slash) is resolved in this order, and `add` says which step answered:**
-  1. **The user's alias**, if there is one: it expands to the full name and proceeds as `add acme.example/json5`.
-  2. **The default index's short name** `json5` (section 18.9): the one listed seed a maintainer gave that name by a reviewed
-     pull request. `add` expands it to the full name, prints `short name json5 of the default index: acme.example/json5`
-     with the usual summary line, and proceeds. Short names come only from the registry the user's configuration names (and
-     its maintainer keys, section 18.9.3); a project cannot make a user's tool pick a different seed.
-  3. **Neither (the seed has no short name): the candidates list.** The client searches the index for seeds called `json5` and
-     prints the candidates (owner, first-seen date, number of versions, signing domain or handle),
-     **listed seeds first** with their score and signals, then the rest under `not listed`; it stops with exit status 2 and the
-     user picks one with the full name or sets an alias. There is no popularity ranking and no automatic "default" owner for
-     a name: only a maintainer's short name (step 2) is one, and it is a reviewed decision, not first come.
-- The manifest and the lock record the **full name** (`owner/name`, a handle form as it is), never the alias or the short
-  name, so a project means the same thing on every machine and a short name that is later moved or released changes
-  nothing already locked. Aliases are not read from a project's `tomato.toml`, and a project cannot give a user an alias.
-- Direct add is the escape hatch: `tomato seed add --git URL [--rev COMMIT|--tag TAG] [--name NAME]`, the host shortcuts
-  `gh:USER/REPO`, `gitlab:USER/REPO`, `codeberg:USER/REPO`, `srht:~USER/REPO` (decided for 1.0, D117a) and `--path DIR` (section 12). They have no owner and no signature, so
-  they are allowed only in a project, never in a seed that is published, and `add` prints that the seed is **unregistered**.
+### 1.7 Short names, aliases, and what is not in the index
 
-### 1.8 What remains without a curator, honestly
+The user's configuration (section 13) has an `[aliases]` table; `tomato seed alias json5 acme/json5`, `alias --list` and `unalias json5` edit it.
+**`tomato seed add json5` (a bare name, no slash) is resolved in this order, and `add` says which step answered:**
 
-| Risk | Without a curator | What reduces it | What is left |
-| --- | --- | --- | --- |
-| **Squatting a name** | cannot happen inside an owner; cannot happen at the owner level either, since owners prove control | none needed | squatting *domains*, a domain-market problem, not ours |
-| **Taking over a name** (hijack) | an attacker needs the owner's key, or the domain | signatures checked by every client; lock pins the key; immutable, hash-pinned versions; re-root delay and veto | an owner whose domain lapses (above): consumers are warned, **new** consumers are only informed |
-| **Typosquatting**, `acme.exampel/json5`, `acme-example.com/json5` | **nothing stops it**: anyone can own a lookalike domain | owner and name shown at `add` (with age and signer); the full name is stored once and never retyped; a warn-only **skeleton** check on owners (below); first-seen date; a lookalike costs a domain | a user who types the wrong owner the first time and does not read the summary |
-| **Flooding** the index | domains cost money and a handle needs a pull request a person reviews (there are no free key owners, D117a) | daily allowances; per-owner and per-seed caps; at most `max_handles_per_key` handles | an attacker who spends real money on domains |
-| **Malware** in a seed | no one reviews code | the language has no sandbox (section 8); hash pins keep a good version good; the owner's yank, and in an emergency a maintainer's **listing-only** yank (section 18.9.4), hide a bad version from `add`, `update` and `search` | a bad version that is already locked still builds (that is the promise of D117a), and a malicious *owner* stays in the index |
-| **Abandonment** | not detected | consumers see the last version date in `tomato seed outdated` | nobody is forced to fix anything |
+1. **The user's alias**, if there is one: it expands to the full name and proceeds as `add acme/json5`.
+2. **The registry's short name** `json5` (section 18.9): the one listed seed a reviewer gave that name. Short names come only from the registry the
+   user's configuration names, so a project cannot make a user's tool pick a different seed.
+3. **Neither: the candidates list.** The client searches the index for seeds called `json5` and prints them (owner, first-listed date, versions),
+   and stops with exit status 1; the user picks one by its full name or sets an alias. There is no popularity ranking and no default owner.
 
-The **skeleton rule** (automatic and deterministic) is **warn-only for owners and refusing only for names inside one
-owner**:
+The manifest and the lock record the **full name** (`owner/name`), never the alias or the short name.
 
-- *Owners* (domains; a handle is compared the same way, section 1.10). Two owners have "the same skeleton" when they are equal after lowercasing, mapping `0->o`, `1->l`, `rn->m`,
-  `vv->w` and dropping a `www.` label. The checker **never refuses** an owner for this: a refusal would be first-come
-  squatting (an attacker who proves `acrne.example` first would lock the real `acme.example` out of the index), which
-  is exactly what this design removes. Instead each owner is marked `similar = "other.owner"` in the index when a
-  skeleton or an edit distance of 1 matches an older owner, and `tomato seed add` shows "similar to X, older" or
-  "similar to X, newer" with both first-seen dates. The cost is stated plainly: a lookalike owner is allowed to exist,
-  and the protection is the warning and the lock, not a refusal.
-- *Names.* Inside one owner, two names are the same name when they are equal after the rules of section 1.2
-  (`-` and `_`) or have the same skeleton as above; the owner's second claim is refused. That is the owner's own
-  namespace, so it is not a squat of anybody else's. Names are **never** compared across owners by the open path: `acme.example/json5` and
-  `dave.example/json5` coexist (forks, section 5). (The one place where seeds of different owners compete for a name is a
-  **short name**, section 18.9, and there a maintainer decides, one seed per name.)
+**Unlisted seeds (decided, D157a).** A seed the index does not have is **unlisted**. It can be used, but only deliberately:
 
-### 1.9 Comparing the curated model, briefly
+- `tomato seed add --unlisted --git URL (--rev COMMIT | --tag TAG | --branch BRANCH) [--subdir DIR]` adds one by its **full git URL**. The flag says
+  the user knows the seed is outside the registry's checks; `add` prints that the seed is **unlisted** (no registry vouches for it, no
+  yank can reach it). `--git` without `--unlisted` is refused with a line that says to add it. `--path DIR` (a folder for development)
+  needs no flag, since it names no registry seed. Unlisted seeds are allowed only in a project, never in a seed that is published (section 2).
+- **A bare unlisted `owner/name` is refused.** `tomato seed add dave/thing` when the index has no `dave/thing` stops with one line:
+  `dave/thing is not listed in the registry tomato; to use an unlisted seed: tomato seed add --unlisted --git URL --rev COMMIT`.
+  It does not guess a host or look anywhere else.
+- **Host shortcuts** (`gh:USER/REPO`, `gitlab:USER/REPO`, `codeberg:USER/REPO`, `srht:~USER/REPO`; D117a, section 6) are typing aids **for listed
+  seeds only**. `tomato seed add gh:dave/thing` expands the shortcut to its URL and **looks for a listed seed whose source is that
+  repository**; if there is one it is added exactly as `add dave/thing` would be (a shortcut with `--rev`, `--tag` or `--branch` is refused:
+  versions come from the registry, `add dave/thing@1.2.0`); if there is none it is refused with the line above. A shortcut never makes an unlisted seed.
+- **The `# seeds:` header of a single `.tom` file follows the same rule** (section 5): its entries are listed seeds, `owner/name>=VERSION`; an entry
+  the index does not have is refused with the same one line, and there is no header form for an unlisted seed in this version (a program that needs
+  one lives in a project, where `--unlisted` records it). The grammar for an explicit unlisted entry in a header is open (section 19).
 
-The first design had maintainers who reviewed claims and approved changes. It is stronger in two ways and weaker in
-four.
+### 1.8 What remains, honestly
 
-| | Curated (maintainers approve) | Automatic (this design) |
+| Risk | What reduces it | What is left |
 | --- | --- | --- |
-| Lookalike owners and names | a person can refuse them | a deterministic lookalike check that **warns** (owners) and refuses only inside one owner's own names; the rest is shown, not stopped |
-| Malicious seeds | can be removed | cannot be removed; hidden by the owner's yank or, in an emergency, a maintainer's listing-only yank (section 18.9.4) |
-| Scaling and delay | a queue of reviews | none: accepted in seconds |
-| Who is trusted | the maintainers (a single point of trust and failure) | nobody but the owner's own key and domain |
-| Subjectivity | "is this name too generic or hyped?" | rules are written down and apply to everyone |
-| Cost to run | people's time, forever | a small program and a git host |
-
-Davis chose automatic; this document designs that and says what it costs. Two things limit it. Davis's direction of
-2026-11-26 (section 18) adds a deliberately weak lever, a versioned `policy.toml` that raises the bar for **listing** over
-time; it sets rules for everyone and cannot touch one seed. His direction of 2026-11-27 (D100a) puts **one narrow human step**
-back where discovery is shaped: a maintainer reviews a pull request for a **short name**, lightly, and usually accepts. That
-is the "curated" column's subjectivity and single point of trust, limited to short names (and handles, if adopted) and bounded
-by what a maintainer cannot do (section 18.9.3: no deleting or editing, no listing or delisting one seed, no touching
-`owner/name` use or a lock). Davis answered the remaining point on 2026-11-27 (D117a): maintainers **may** yank a version in an emergency, **listing-only**, designed in section 18.9.4 (open question 1).
-
-### 1.10 Handles: `dave/thing` (**decided for 1.0, Davis, 2026-11-27, D117a**; the numbers marked proposed below are still open; **built so far, D124a, D141a and D148a:** the shape `[a-z][a-z0-9-]{1,31}` with the reserved names, `seed check` accepting a handle owner, the lookup and the check of a grant, `tomato seed request-handle` and the maintainers' `tomato seed maintain handle` with the checks of this section, a limit of 1 handle for a key that is a flag of the tool; **not built:** the recovery of a lost key, the release and its hold)
-
-Davis asked for `username/x` names and for hosts other than GitHub. With short names decided by a reviewed pull request, a
-short **handle** is possible without an account system. With key-only owners ruled out (D117a) a handle is **how an author with
-no domain gets an owner**; it stays optional, because a domain owner needs no pull request.
-
-- **What a handle is.** An owner name with no dot, like `dave`, granted to **one owner**: a key (OpenSSH ed25519,
-  section 1.3) written in the request, the handle's root key. `dave/thing` is then the seed `thing` of owner `dave`, stored in
-  `seeds/dave/thing.toml` like any other, with its `[[source]]` and `[[version]]` statements signed by that key. **The index
-  entry holds the git URL, on any host, plus the commit and the content hash** (sections 1.4 and 6): the handle names the
-  owner, never a host (a host is storage, never an identity, section 1).
-- **How it is granted.** `tomato seed request-handle dave` writes a `[[request]]` (`ask = "handle"`) signed by the key; the
-  author sends it as a pull request (section 18.9.1); the automatic checks run (the name rules of section 1.2, the reserved
-  names, **one owner per handle**, at most `max_handles_per_key` handles for one key, a proposal of 1, and the **lookalike
-  rule**: refused when its skeleton or an edit distance of 1 matches another handle or the first label of a domain owner,
-  section 1.8); a maintainer reviews and, if it fits, signs a `[[handle]]` in `names.toml`. **It is decided by the
-  maintainers, not first come**, like a short name, and usually accepted. After the grant the handle's owner publishes by the
-  open path.
-- **A handle does not list its seeds and gives no short name.** Seeds under a handle are usable at once and are listed
-  automatically by the policy (section 18.3), like any other owner's; a short name is a separate request.
-- **Trust.** The handle's root is the **maintainers' grant of that key**, not a domain. `add` shows it as
-  `handle dave (granted 2026-12-03 by the default index)`, not "verified by a domain" and not "unverified". The lock pins the
-  key, so if a handle ever moves to another key `tomato seed update` stops with "the owner's key changed" as it does for a
-  re-rooted domain (section 1.6).
-- **Recovery and release.** A lost key is replaced by a new request signed by the new key and re-granted by a maintainer,
-  as a public `[[handle]]` that supersedes the old one with the delay and the key-change warning of section 1.6 (a veto by the
-  old key stops it). A handle is **released** by its owner's signed request or by a maintainer's `[[unhandle]]` with a
-  reason, and is **held** for 90 days (**proposed, not decided**: a setting) before it can be given to a different key. Releasing a handle does not
-  remove the seeds in `seeds/dave/`: they stay usable (their statements are append only) but have no owner to sign new
-  versions until it is re-granted to the same key.
-- **A handle belongs to one registry.** `dave/thing` means what the registry in use says (the default one, or
-  `--registry NAME`).
-- **Cost, stated plainly.** Handles are a shared namespace with a human at the gate, which sections 1.1 and 1.9 avoided for
-  owners. The risks are a maintainer's judgment and a lookalike that a reviewer misses; the protections are the lookalike
-  rule, the public log of every grant, the lock's key pin, and that **nobody is ever forced to have one**. Handles do not
-  change a seed's module name (section 5) or the open path.
+| **Squatting a username** | immutable, never reissued; reserved words; the lookalike rule; reviewers reserve a name for its holder; email and Turnstile on sign-up; a rate limit per address | a person who signs up as someone else first, until a reviewer acts. First come is back at the owner level, deliberately |
+| **Squatting a seed name** | cannot happen inside an owner (names are `owner/name`); a short name is decided by a person | nothing new |
+| **Typosquatting**, `acrne/json5` | the full name stored once and never retyped; owner age and `similar` shown at `add`; the skeleton rule refuses the clear cases | a user who types the wrong owner the first time and does not read the summary |
+| **Spam and flooding** | email-link sign-up, Turnstile, per-address and per-IP limits, new-account quotas that rise with age (section 9.7), a verifier that rejects empty or hostile seeds, reviewers' suspend | an attacker who spends real effort on many addresses |
+| **Malware** in a seed | no code runs at install; hash pins; the owner's yank and a reviewer's **listing-only** emergency yank; reports (section 17) | a bad version already locked still builds (D117a), and a malicious *owner* stays an owner until suspended |
+| **An account taken over** (email or token stolen) | passkeys, token scopes and seed limits, the 7-day email-change window, a notice to the email on every new token or publish from a new token, `update`'s pin check | a thief with a publish token can publish a new version; users who `update` get it. Yank and suspend are the answer |
+| **The registry is compromised** | the head's signing key is kept as a Worker secret that can only sign heads, a second key held offline can rotate it (section 9.4); locks pin hashes; a mirror and a serial number expose a rolled-back index | a new `add` or `update` from a compromised registry can bring in what the attacker published; this is the trust any registry has |
+| **Abandonment** | not detected | consumers see the last version date in `tomato seed outdated` |
 
 ## 2. The manifest: `tomato.toml`
 
@@ -473,7 +331,7 @@ package) **or** `[project]` (a program that uses seeds), never both. Keys with a
 ```toml
 # a seed that is published
 [seed]
-name = "acme.example/json5"           # owner/name
+name = "acme/json5"           # owner/name
 version = "1.2.0"                      # MAJOR.MINOR.PATCH, optional -pre.N
 tomato = "0.52"                        # the oldest compiler that builds it
 description = "JSON5 reader and writer"   # optional
@@ -481,10 +339,10 @@ license = "MIT"                        # an SPDX id
 modules = ["json5", "json5_pretty"]    # optional: all of src/*.tom otherwise (section 5)
 
 [seeds]                                # a minimum version of each seed it imports from
-"other.example/strutil" = "0.4.1"
+"other/strutil" = "0.4.1"
 
 [test-seeds]                           # only `tomato test` in this seed reads it (D94b)
-"other.example/fixtures" = "1.0.0"
+"other/fixtures" = "1.0.0"
 ```
 
 ```toml
@@ -495,12 +353,12 @@ version = "0.3.0"
 tomato = "1.0"                         # the oldest compiler that builds it
 
 [seeds]                                # packages and their minimum versions
-"acme.example/json5" = "1.2.0"
-"dave.example/scratch" = { git = "https://git.example.net/dave/scratch.git", rev = "9f2c...40hex" }   # unregistered; also tag = "v1" or branch = "main" (what `seed update` follows) and path = "seeds/scratch" (D103a)
+"acme/json5" = "1.2.0"
+"dave/scratch" = { git = "https://git.example.net/dave/scratch.git", rev = "9f2c...40hex" }   # unregistered; also tag = "v1" or branch = "main" (what `seed update` follows) and path = "seeds/scratch" (D103a)
 "local/thing" = { path = "../thing" }                                                                  # unregistered
 
 [test-seeds]                           # only `tomato test` reads it (D94b)
-"other.example/fixtures" = "1.0.0"
+"other/fixtures" = "1.0.0"
 
 [build]                                # defaults for every build (D92c)
 mode = "release"
@@ -526,7 +384,7 @@ Rules:
 - `[seeds]` lists the seeds used by every build. `[test-seeds]` (D94b, which replaced D92b's per-entry `[seeds.ENTRY]` tables)
   lists those only tests use, in the same forms; there is no `[dev-seeds]`. A table below either one (`[seeds.test]`) is an
   error that points at `[test-seeds]`. A requirement
-  `"acme.example/json5" = "1.2.0"` means **at least 1.2.0, and the same compatible line** (section 4). There is no range
+  `"acme/json5" = "1.2.0"` means **at least 1.2.0, and the same compatible line** (section 4). There is no range
   syntax, no `^`, no `<`.
 - **Which tables a build reads.** `[seeds]` always, and `[test-seeds]` too when the build is for tests: `tomato test` asks for it,
   and the option `--test-seeds` of `run`, `build` and `compile` does the same by hand.
@@ -534,9 +392,9 @@ Rules:
   `git` or `path` and the other a version, or the two forms differ, it is an error.
 - **A published seed's `[test-seeds]` is read only by `tomato test` inside that seed**,
   never by a user of the seed and never in the index entry. The rule that `git` and `path` need a project holds for it too.
-- The `git` and `path` forms are **unregistered**. They are accepted only in a project, and a seed's index check
-  rejects them: a registered seed depends only on registered seeds, so the index is closed under its `[seeds]` and a
-  seed's graph can always be resolved from signed statements.
+- The `git` and `path` forms are **unregistered** (a `git` form is an **unlisted** seed, added with `--unlisted`, section 1.7). They are accepted only in a project, and the verifier
+  rejects them in a seed that is published: a registered seed depends only on registered seeds, so the index is closed under its `[seeds]` and a
+  seed's graph can always be resolved from the index.
 - `tomato` is also a minimum (`tomato version` is compared; an older compiler stops with a clear message).
 - **Build tables (D92c).** `[build]` holds defaults for every build and `[build.ENTRY]` (`[build.main]`, `[build.greet.loud]`)
   holds the settings of one entry point, with the dotted names of the `@` markers. 1.0 has **two
@@ -568,31 +426,31 @@ version = 1
 index = "tomato"                        # the registry's name in the user's config, not its URL
 
 [[seed]]
-name = "acme.example/json5"
+name = "acme/json5"
 version = "1.2.0"
 source = "registry"
 git = "https://git.example.net/acme/json5.git"
 commit = "9f2c1d...40hex"
 hash = "sha256:ab12...64hex"
-key = "SHA256:Qn3...base64"             # the owner key that signed this version
+pin = "p-4kq9x2"                       # the owner's pin in the index when this was locked (section 1.5)
 modules = ["json5", "json5_pretty"]
-seeds = ["other.example/strutil 0.4.1"]
+seeds = ["other/strutil 0.4.1"]
 
 [[seed]]
-name = "other.example/strutil"
+name = "other/strutil"
 version = "0.4.1"
 source = "registry"
-git = "https://git.other.example/strutil.git"
+git = "https://git.other/strutil.git"
 commit = "..."
 hash = "sha256:..."
 key = "SHA256:..."
 modules = ["strutil"]
 
 [[seed]]
-name = "other.example/fixtures"         # only in [test-seeds] of this manifest
+name = "other/fixtures"         # only in [test-seeds] of this manifest
 version = "1.0.0"
 source = "registry"
-git = "https://git.other.example/fixtures.git"
+git = "https://git.other/fixtures.git"
 commit = "..."
 hash = "sha256:..."
 key = "SHA256:..."
@@ -600,7 +458,7 @@ modules = ["fixtures"]
 test_only = true
 
 [[seed]]
-name = "dave.example/scratch"           # unregistered: no signature, no index
+name = "dave/scratch"           # unlisted: not in the registry, added with --unlisted
 version = "0.0.0"
 source = "git"
 git = "https://git.example.net/dave/scratch.git"
@@ -622,9 +480,9 @@ modules = ["scratch"]
 - **`symbols`** (**built for local and git seeds, D101a**; the index listing's record of them is not) lists the `!name(...)` foreign symbols the seed's modules declare, as `tomato seed
   add` showed them and the user agreed to them (section 8). A new symbol in a later version is not in the list, so `seed add` and
   `seed update` ask again.
-- `key` pins who signed it. `tomato seed update` refuses a new version signed by a key that is not in the owner's
-  chain from this key, unless told `--accept-owner-change` (section 1.6).
-- A lock does **not** record whether a version is **yanked or unlisted** (by the owner, or by a maintainer's emergency yank,
+- `pin` records who the owner was: the owner's pin in the index when the entry was locked. `tomato seed update` refuses a new
+  version of a seed whose owner now has another pin, unless told `--accept-owner-change` (section 1.5).
+- A lock does **not** record whether a version is **yanked or unlisted** (by the owner, or by a reviewer's emergency yank,
   section 18.9.4): that is index data, and `run`, `build`, `install --locked` and `verify` ignore it, so a yank never changes
   what a lock builds.
 - A lock does **not** record the URL of the index, the compiler version, or any setting. It does record the registry's
@@ -655,7 +513,7 @@ error. That decides the comparison.
 | Needs the whole graph's metadata | yes: each version entry lists its seeds | yes |
 | Trust in `owner`'s semver discipline | needed only when bumping | needed on every resolve |
 
-**Recommendation: MVS.** In a world with no curator and signed, immutable versions, a build that picks up code no one
+**Recommendation: MVS.** In a world where versions are immutable and hash-pinned, a build that picks up code no one
 asked for (ranges) is the wrong default; the lock then records *hashes*, not *choices*, which is a simpler job. It is
 also the only one of the two whose solver is small enough to write, test and trust in Tomato.
 
@@ -672,16 +530,16 @@ also the only one of the two whose solver is small enough to write, test and tru
   raises the minimum of the seeds named (or all) to the newest in their line and re-locks.
   (**Built without the index, D103a:** `update` of a git seed that follows a `tag` or `branch` moves the commit to where it points now and always writes the new content hash into the lock; there are no versions to compare, so a new version is shown, never refused.) **`install`** never changes
   versions.
-- **Yanked versions** (section 17) are skipped by `add` and `update`, whoever yanked them: the owner, or a maintainer in an
+- **Yanked versions** (section 17) are skipped by `add` and `update`, whoever yanked them: the owner, or a reviewer in an
   emergency (section 18.9.4). A requirement that names a yanked version still resolves to it, **and the build still
-  succeeds**, so existing locks keep building (**D117a**: a maintainer's yank is **listing-only**). The warning appears
-  wherever the local clone of the index is read: `tomato seed install`, `verify`, `outdated`, `tree` and `update` print
-  `acme.example/json5 1.1.0 is yanked (security): reason` (a maintainer's yank says so). `tomato run`, `build`, `compile`
+  succeeds**, so existing locks keep building (**D117a**: a reviewer's yank is **listing-only**). The warning appears
+  wherever the local copy of the index is read: `tomato seed install`, `verify`, `outdated`, `tree` and `update` print
+  `acme/json5 1.1.0 is yanked (security): reason` (a reviewer's yank says so). `tomato run`, `build`, `compile`
   and `test` never read the index (section 6), so they print nothing and are never stopped by a yank.
   **No yank, by anyone, stops `run`, `build` or `install --locked` of a seed already in the lock and the store.** The older
   rule that a `malware` yank is an error unless `--allow-yanked` is given is **replaced** by: an *owner's* `malware` yank makes
   `tomato seed install` and `add` **refuse to fetch that version into the store** unless `--allow-yanked` is given (a fetch
-  is a decision to bring code in, which the yank answers; a build is not), and a maintainer's yank only warns. (**Proposed**,
+  is a decision to bring code in, which the yank answers; a build is not), and a reviewer's yank only warns. (**Proposed**,
   the one consequence of D117a that is not stated in it: the stop moves from the build, which no longer reads the index, to
   the fetch.)
 - **`[test-seeds]`** (D94b) uses the same rules. `tomato seed install`, `add` and `update` run MVS once, over
@@ -703,7 +561,7 @@ also the only one of the two whose solver is small enough to write, test and tru
   pressure is on the seed authors, not on users, and it is cheap to explain in the error.
 - Upgrades are explicit, so `tomato seed outdated` (newer versions, yanks, advisories, last-publish age) has to be good
   and is part of stage 4.
-- If side-by-side majors are ever wanted, the Go answer (the major in the name: `acme.example/json5` for 1 and a new
+- If side-by-side majors are ever wanted, the Go answer (the major in the name: `acme/json5` for 1 and a new
   module name for 2) would work with this index without changes. Not designed now.
 
 ## 5. Imports in `.tom` files and the compiler
@@ -716,16 +574,16 @@ parser changes. What makes that safe is a naming rule enforced by `tomato seed c
 > A seed whose name is `owner/name` may contain only the module files `name.tom` and `name_*.tom` (with `-` in the
 > name written `_`) in its `src/` folder.
 
-So `acme.example/json5` provides `json5` and `json5_pretty`. Two seeds can collide in exactly two cases:
+So `acme/json5` provides `json5` and `json5_pretty`. Two seeds can collide in exactly two cases:
 
-- **the same name under different owners** (`acme.example/json5` and `dave.example/json5`);
+- **the same name under different owners** (`acme/json5` and `dave/json5`);
 - **one name that extends another with `_`**: seed `foo` may ship `foo_bar.tom`, and a different seed `foo_bar` provides
   `foo_bar.tom` too. The same holds across owners for any such pair.
 
 Both can be in the index, but **not in one program**: the resolver compares the module lists of every seed in the graph
 and stops with "the seeds `A` and `B` both provide the module `M`" (the lock records each seed's `modules`, so this
-needs no fetch). The index cannot refuse the second one, since refusing would let the first claimant block the second
-(first-come again), so `index-check` only marks the overlap (`overlaps = "owner/name"` on the version entry) and
+needs no fetch). The registry cannot refuse the second one, since refusing would let the first claimant block the second
+(first-come again), so the verifier only marks the overlap (`overlaps = "owner/name"` on the version entry; **proposed**) and
 `tomato seed add` shows it. Seed authors avoid it by not shipping a `name_*` module that another registered seed is
 called; `tomato seed check` warns when the local index has such a seed.
 
@@ -756,7 +614,7 @@ empty). No map means today's behavior exactly, so every existing program and tes
 ### What else the compiler must do for seeds
 
 - **Name the seed in errors.** `source_path` (line 12815) shows `{module}.tom`; for a seed module it should show
-  `acme.example/json5 1.2.0: src/json5.tom` so a user can tell their code from a dependency's.
+  `acme/json5 1.2.0: src/json5.tom` so a user can tell their code from a dependency's.
 - **Hide warnings from seeds.** `collect_warnings` runs for every module; lint warnings from code the user did not write
   and cannot change are noise. Show them only under a flag.
 - **No check against `!name(...)` declarations** (D94b): a seed may use them. `tomato seed add` lists the symbols a seed's
@@ -773,12 +631,12 @@ is a comment, so a compiler that does not read it ignores it; and `run` and `bui
 missing from the store is an error that says `tomato seed install` (section 6). **Not decided and left to whoever implements
 it, to be proposed first:** the exact grammar, the form for several seeds, and how the line meets a `tomato.toml` and the lock
 (a project with a manifest ignores the line, or the two must agree; a lock for a single file). **Built (D124a, D148a):** a program in a project is checked against the project's lock; a program outside every project has its lock beside it, `PROGRAM.tom.lock`, written only by `tomato seed install PROGRAM.tom` (registry seeds, each with a minimum), and `run`/`build`/`compile` read it without fetching. The names in the line follow
-the same rule as the manifest's: the full `owner/name` or a handle, never an alias or a short name (section 1.7). New
-import syntax (`from acme.example/json5 import parse`) and per-importer renaming stay open (question 3).
+the same rule as the manifest's: the full `owner/name`, never an alias or a short name (section 1.7). **An entry is a listed seed** (D117a, D157a): one the index does not have is refused with one line that says how to add it, and the header has no form for an unlisted seed in this version (section 1.7). New
+import syntax (`from acme/json5 import parse`) and per-importer renaming stay open (question 3).
 
 ### What stays out
 
-- **No import syntax with the owner** (`from acme.example/json5 import x`): a language decision, open question 3. `as` is
+- **No import syntax with the owner** (`from acme/json5 import x`): a language decision, open question 3. `as` is
   built (D115a, 2026-11-27): `import json5 as j`, `from json5 import parse as parse5`, which resolve the two collisions of
   "What a seed's module is called" without renaming files (a program imports the module it wants under a name it chooses; two
   seeds that provide one module still stop `install`, E577, since one program holds one copy of a module).
@@ -811,18 +669,16 @@ loop, independent of the Tomato implementation.
 A seed's git URL is **plain data**. Nothing in the fetch, the hash or the lock knows which host it is: GitHub, GitLab,
 Codeberg, Sourcehut, a self-hosted Gitea or `git daemon`, plain ssh, or a local folder all work, as long as `git fetch` of
 the commit works over a protocol the hardened fetch allows (below). A seed is added from a host in four ways, and **the lock
-always stores the real URL, the commit and the content hash, never a shortcut or a handle** (section 3):
+always stores the real URL, the commit and the content hash, never a shortcut** (section 3):
 
-1. a registered `owner/name` or a **handle** `dave/thing` (section 1.10): the index entry holds the URL;
-2. `tomato seed add --git URL --rev TAG|COMMIT` (unregistered, a project only);
-3. a **host shortcut** (**decided for 1.0**, D117a; **built D124a** except the user's `[git-hosts]`), expanded by `add` before it does anything else: `gh:USER/REPO`,
-   `gitlab:USER/REPO`, `codeberg:USER/REPO`, `srht:~USER/REPO`, equal to `--git https://github.com/USER/REPO.git`,
-   `https://gitlab.com/USER/REPO.git`, `https://codeberg.org/USER/REPO.git` and `https://git.sr.ht/~USER/REPO`. The table is
-   built in and a user may add entries in `[git-hosts]` of the user's configuration; a project's `tomato.toml` cannot, so a
-   project cannot redirect a shortcut. They are typing aids with no owner and no signature and are **unregistered**, like
-   (2); the full URL is what the manifest and the lock hold, so a shortcut that later changes meaning changes nothing
-   already locked;
-4. `--git file:///path` or `--path DIR`, a local repository or folder, which the hardened fetch refuses unless the user
+1. a listed `owner/name` (`dave/thing`, section 1.2): the index entry holds the URL;
+2. `tomato seed add --unlisted --git URL --rev TAG|COMMIT` (a seed the index does not have, a project only; section 1.7);
+3. a **host shortcut** (**decided for 1.0**, D117a; **built D124a**, **changed by D157a**): `gh:USER/REPO`, `gitlab:USER/REPO`, `codeberg:USER/REPO`, `srht:~USER/REPO`,
+   equal to the URLs `https://github.com/USER/REPO.git`, `https://gitlab.com/USER/REPO.git`, `https://codeberg.org/USER/REPO.git` and
+   `https://git.sr.ht/~USER/REPO`. A shortcut is a typing aid **for a listed seed only**: `add` expands it and looks for a **listed seed whose source
+   is that repository**, then adds that seed as `add OWNER/NAME` would; with none it is refused and says to spell the URL with `--unlisted`. It never makes an unlisted
+   seed. The table is built in; the user's `[git-hosts]` is **not built**. The lock holds the owner's name, the URL and the hash, never the shortcut;
+4. `--git file:///path` or `--path DIR`, a local repository or folder (`--git file://...` needs `--unlisted` too; `--path` does not), which the hardened fetch refuses unless the user
    types it (below).
 
 ### Fetching
@@ -849,7 +705,7 @@ can find it.**
 seeds/
   store/ab/12cd...64hex/      one folder per content hash: the seed's files, read-only by convention
   git/                        bare scratch clones, so an update fetches only new objects (a cache, safe to delete)
-  index/<registry-name>/      a shallow clone of the index repository, refreshed by `tomato seed registry update`
+  index/<registry-name>/      the registry's index: `tree/` (the extracted pieces), `head.toml` and `serial`; refreshed by `tomato seed registry update`
 ```
 
 A store folder is named by its hash and written once. Two projects using the same seed share it; nothing in it is ever
@@ -911,23 +767,25 @@ files, sockets and processes through `std`. **Hash pinning and signatures say "t
 | --- | --- |
 | A host serves different bytes than were published | the content hash in the lock; a mismatch is fatal and nothing is stored |
 | A host rewrites history or deletes the repository | hash identifies content; store, vendor folder, mirrors; stage 6 archives |
-| The index is altered (a bad clone, a hostile mirror) | statements are signed by the owner's key and verified by the client; a statement with no valid signature is ignored. A hostile index can still **hide** versions or replay an old state; the lock's pins and `outdated` are the defence |
-| Someone publishes as an owner | needs the owner's private key or the domain (or, for a handle, the maintainers' grant); first `add` re-fetches the well-known file live and compares |
-| A key is stolen | rotation and revocation statements; `yank`; the lock's `key` pin makes a surprise key visible |
-| A seed version is malware, illegal or leaks secrets, and its owner will not or cannot yank it | the **maintainers' emergency yank** (section 18.9.4): the version disappears from `add`, `update` and `search` and a public, signed statement says why. It is **listing-only**: it cannot stop a build that is already locked, and nothing is deleted. A user who has it in a lock learns of it at the next `install`, `outdated` or `verify` |
-| A domain lapses and is re-registered | re-root only after the delay and a veto window; consumers' locks pin the old key; `--accept-owner-change` |
+| The index is altered (a bad copy, a hostile mirror) | the head is signed by the registry's key and the client checks it against keys of its own settings, then checks every piece against the head's hashes; what does not verify is never used. A hostile mirror can still serve an **old** index (hiding a yank or a version): the head's serial number lets the client refuse one older than it has seen (section 9.4); the lock's pins and `outdated` are the defence |
+| Someone publishes as an owner | needs the account's sign-in (a passkey or an email link) or a token with the `publish` scope for that seed (section 1.3); a stolen token is limited by its scopes and seeds, and the owner and a reviewer can yank and suspend |
+| An account or a token is stolen | revoke tokens, passkeys and sessions on the website; `yank`; the notice mails; the pin changes only when a reviewer moves control (section 1.5) |
+| The registry itself is compromised, or its signing key leaks | the key is one secret that signs heads only; a second, offline key can retire it (section 9.4); hash pins keep every locked build; `update` stops on a changed pin. A **new** `add` or `update` can still bring in what the attacker published, which is the trust any registry has |
+| A seed version is malware, illegal or leaks secrets, and its owner will not or cannot yank it | the **reviewers' emergency yank** (section 18.9.4): the version disappears from `add`, `update` and `search` and a public entry in the signed index says why. It is **listing-only**: it cannot stop a build that is already locked, and nothing is deleted. A user who has it in a lock learns of it at the next `install`, `outdated` or `verify` |
+| A username is taken over after its holder leaves | usernames are never reissued; a recovery or a release by a reviewer is public, waits 14 days or 90 days, and changes the pin (section 1.6) |
 | Typosquat | section 1.8: owner and age shown, skeleton rule, store the full name once; open |
+| An **unlisted** seed (not in the index) is added by mistake or by a hostile README | `--unlisted` and the full URL are required, a bare name is refused, and a shortcut only names a listed seed (section 1.7) |
 | Dependency confusion (a public seed shadows an internal one) | project files shadow seeds; unregistered git/path dependencies are explicit; a seed can only be depended on by its full `owner/name` |
-| Hostile git URL (a command-running transport, a file path, an option) | protocol allow-list, `--` before the URL, no hooks or filters, size and time limits (section 6); the acceptor runs the same fetch in a throwaway sandbox |
+| Hostile git URL (a command-running transport, a file path, an option) | protocol allow-list, `--` before the URL, no hooks or filters, size and time limits (section 6); the verifier fetches only https URLs of public hosts, with size and time limits (section 9.6) |
 | Hostile tree (`..`, a symlink into the user's files, huge or case-colliding files) | the tree rules in sections 6 and 11 are checked before anything is written to the store |
-| A poisoned lock in a pull request | `tomato seed verify` and `install --locked` recompute the hashes; the diff of a lock is small and readable |
+| A poisoned lock in a pull request of the user's project | `tomato seed verify` and `install --locked` recompute the hashes; the diff of a lock is small and readable |
 | An old, broken seed that never changes | `outdated` shows the last-publish date |
 
 ### Signing: what is built when
 
-The *index* has signatures from the first release of the registry (stage 5), because there is nobody else to vouch for
-an entry. The client verifying them is stage 4, with `ssh-keygen -Y verify` called by the shell front end (so it needs
-OpenSSH 8.0 or newer, present on macOS and on current Linux). A Tomato implementation of ed25519 verification (the
+The *index* has **one signature, over its head** (section 9.3), made by the registry's key from the first release of the registry (stage 5). The client
+checks it (stage 4, **built**) by running `ssh-keygen -Y verify` through `sys.run` (so it needs OpenSSH 8.0 or newer, present on macOS and on current Linux).
+There are no per-owner signatures: who owns a name is the registry's word (section 1.1). A Tomato implementation of ed25519 verification (the
 `int` type is unlimited, and the verification is a few modular exponentiations) would drop that dependency and make the
 check work in the browser; it is a candidate later task, not a requirement. Signing the *seed's source tree* beyond the
 version entry (signed git tags) is optional for authors and not checked.
@@ -937,116 +795,275 @@ version entry (signed git tags) is optional for authors and not checked.
 `tomato update` trusts https plus one sha256 in `site/latest.json` and its archives are not signed (README, "Update
 trust"). Seeds do not change that, and nothing in this design should make the seed registry's trust model look
 stronger than the compiler's own.
+## 9. The registry service and its index
 
-## 9. Registry layout and the index format
+**The client (section 9.3 and 9.4) is built (D158a). Everything else in this section is a proposal for the service, which is not built and not
+deployed; no account, bucket, database or domain exists on Cloudflare.** The numbers are settings of the service and the shapes are a
+starting point (Davis: freeze less).
 
-A git repository, any host, any URL. The user's configuration names it (section 13); the default is a release-time
-setting. The files are the whole interface, so a client needs only to read files by path (`git` for the repository, plain
-HTTPS `GET`s for a hosted service).
+### 9.1 The shape
 
 ```
-config.toml                     index format version, the rule numbers (rate limits, delays, proof-of-work bits),
-                                the reserved names (every std module, `std_*`, `builtin*`), the index's own name
-owners/<owner>.toml             [owner]  and  [[key]] statements (section 1.4); <owner> is a domain or (section 1.10) a handle
-seeds/<owner>/<name>.toml       [[source]], [[version]], [[yank]] and [moved] statements, in the order they were accepted
-policy.toml                     what listing requires, versioned, every requirement off at launch (section 18.3)
-endorsements/<owner>.toml       [[endorse]] and [[unendorse]] statements by that owner (section 18.6)
-results/<owner>/<name>.toml     [[result]] and [[host]] statements signed by a runner key (section 18.4)
-requests/<owner>.toml           [[request]]: the owner's signed ask for a short name or a handle (section 18.9)
-names.toml                      the maintainers' signed [[name]], [[unname]], [[handle]], [[unhandle]] (section 18.9)
-yanks.toml                      the maintainers' signed emergency [[yank]] and [[unyank]]: LISTING-ONLY (section 18.9.4)
-listing.toml                    GENERATED: status, score, level and notices of each seed; verifiable, never hand-edited
+ browser ─── website, sign-in, tokens, short-name form, reviewer page ──┐
+ tomato  ─── write API (Bearer token) ─────────────────────────────────┤        ┌─ D1: accounts, seeds, versions, queue, audit
+ anyone  ─── GET /index/... (static, cached, no sign-in) ──┐           ▼        │
+                                                           │      Cloudflare Worker ── Queue ── verifier (fetches the git source)
+          Cloudflare cache ◄── R2: head.toml, head.toml.sig, pieces/*.tar ◄── generator (signs the head with the registry key)
 ```
 
-`config.toml` also holds the **maintainer keys** and the runner keys. The first four content files and the runner's
-`results/` are the **open path** (section 1.5); `requests/`, `names.toml`, `yanks.toml`, `policy.toml` and `config.toml` are the
-**reviewed path**. `names.toml`, `yanks.toml` and `listing.toml` are never needed to resolve a full name or to build a seed: a client
-reads `yanks.toml` only to hide a version and to warn (section 4).
+- **One Worker** (`seeds.tomatolang.com`) serves the website, the write API and the reviewer page; the index is served from **R2** through the
+  same hostname under `/index/` (the address is the client's `index` setting, so it can move to a bucket's own domain without any client
+  change).
+- **D1** (SQLite) is the source of truth for everything that changes. **R2** holds the published index and nothing else. A **Queue** carries
+  work to the **verifier** (a version's source check) and the **generator** (the index files).
+- **Email** is sent by a provider's API (the provider is a setting; Cloudflare's own sending, once generally available, or a service such as
+  Postmark or Resend): the Worker has no mail server and the registry sends only links, security notices and reviewers' answers.
+- **Cloudflare Turnstile** guards sign-up, link requests and reports. **Cloudflare Access** guards the reviewers' page (section 9.8).
+- The service is **TypeScript** on Workers. It is its own repository or folder with its own tests; this repository holds the client and the
+  design. Davis can replace any part (another database, another host) without touching a client, because the client sees only the index and
+  the API's shapes.
+
+### 9.2 Storage: why D1 and R2, and not KV
+
+| Need | Choice | Why |
+| --- | --- | --- |
+| Accounts, tokens, passkeys, seeds, versions, requests, audit log | **D1** | relational: a username and a `(seed, version)` must be **unique**, a version must be published once, a request must change state in one **transaction**, and the reviewers' queue is a query; D1 has time travel for restores |
+| The published index (head, signature, pieces) | **R2** | strongly consistent for a new object, cheap for many reads, immutable objects named by hash, no egress fee; the head is the only mutable object |
+| Reads of the index | **Cloudflare cache** in front of R2 | a read never reaches D1 or the Worker's logic; the head is cached for seconds, a piece for ever (section 9.3) |
+| Sessions | D1 | revocable, and no second store to keep consistent |
+| Rate counters | Cloudflare's rate-limiting rules, plus counters in D1 for per-account quotas | per-IP bursts are cheap at the edge; quotas must be exact |
+| Serialising the generator | one row (`index_state.serial`) updated in a D1 transaction | no Durable Object is needed at this size; one can be added if a single writer becomes a bottleneck |
+
+**KV is not used for state**: it is eventually consistent (a username taken at one place can look free at another), has no uniqueness or
+transaction, and a write-heavy counter in it loses updates. It would be fine for a cache; the Cloudflare cache already is one. A publish is a
+D1 transaction (the version row, the queue message) followed by the generator, which writes R2 and then flips the head; the head is written
+**last**, so a client never sees a head whose pieces are missing.
+
+### 9.3 The index: cacheable static files, signed once
+
+The index is what a client reads, with no sign-in. Under the `index` URL (default `https://seeds.tomatolang.com/index`) there are three kinds of file:
+
+| Path | What | Cache |
+| --- | --- | --- |
+| `head.toml` | the **head**: format, name, serial, time, and the list of pieces with their hashes | `public, max-age=30, stale-while-revalidate=300`, with an `ETag` |
+| `head.toml.sig` | an SSH signature (`ssh-keygen -Y sign -n tomato-seeds-index-v1`) of the exact bytes of `head.toml` | as the head |
+| `pieces/SHA256.tar` | a tar file (plain; the connection compresses it) of index files; the name is the hash of the bytes | `public, max-age=31536000, immutable` |
 
 ```toml
-# seeds/acme.example/json5.toml
-[[source]]
+# head.toml
+format = 1                         # the format of the index; a client that does not know it stops (E680)
+name = "tomato"                    # the registry's own name
+serial = 1042                      # 1 more at every change of the index; never lower, never repeated
+generated = 2026-12-01T10:15:00Z   # the service's clock, display only
+previous = "sha256:..."            # the hash of the previous head.toml: a chain a mirror cannot quietly cut (proposed; clients ignore it for now)
+
+[[piece]]
+path = "pieces/ab12...64hex.tar"   # relative to the index URL
+sha256 = "ab12...64hex"
+size = 123456
+```
+
+**The files inside the pieces** (the **tree**; a client extracts every piece into one folder, and the files of two pieces never share a path).
+There are **no per-statement signatures**: the head's signature covers the hash of every piece, and so every byte of the tree.
+
+```
+config.toml                      format = 1, name = "..."
+policy.toml                      what listing requires, versioned (section 18.3); every requirement off at launch
+owners/USER.toml                 [owner]: pin, created, similar (optional), recovered (optional)
+seeds/USER/NAME.toml             [[source]], [[version]], [[yank]] and [moved]
+names.toml                       [[name]]: the short names a reviewer granted, as they stand now
+yanks.toml                       [[yank]]: the reviewers' emergency yanks (LISTING-ONLY), as they stand now
+```
+
+```toml
+# owners/dave.toml
+[owner]
+pin = "p-4kq9x2"                   # changes when control of the account moved by a reviewer's act (section 1.5)
+created = 2026-11-20T09:00:00Z     # the account's age, shown by `add`
+similar = "dave1"                  # optional: the older username this one is within one edit of (section 1.2)
+recovered = 2026-12-03             # optional: a reviewer recovered the account on this date (section 1.6)
+```
+
+```toml
+# seeds/acme/json5.toml: current state, one table per fact, versions in the order they were published
+[[source]]                          # the last one applies
 git = "https://git.example.net/acme/json5.git"
+path = ""                           # the folder of the repository that holds the seed ('' for the root)
 mirrors = ["ssh://git@backup.example/acme/json5.git"]
-signed_by = "SHA256:Qn3..."
-signature = "-----BEGIN SSH SIGNATURE-----\n...\n-----END SSH SIGNATURE-----\n"
 
 [[version]]
 version = "1.2.0"
 commit = "9f2c1d...40hex"
-hash = "sha256:ab12...64hex"
+hash = "sha256:ab12...64hex"        # the seed hash v1 of section 6
 tomato = "0.52"
 modules = ["json5", "json5_pretty"]
-seeds = { "other.example/strutil" = "0.4.1" }
-published = 2026-12-01              # signer-declared, display only (section 1.5)
-accepted = 2026-12-01T10:15:00Z        # stamped by the acceptor; absent in owner-direct or mirrored copies
-signed_by = "SHA256:Qn3..."
-signature = "..."
+seeds = { "other/strutil" = "0.4.1" }
+published = 2026-12-01              # the author's date, display only
+listed = 2026-12-01T10:15:00Z       # when it entered the index: the service's clock
 
-[[yank]]
+[[yank]]                            # the owner's yank, while it stands
 version = "1.1.0"
-kind = "bug"                # bug, security or malware
+kind = "bug"                        # bug, security or malware
 reason = "returns wrong numbers for 1e400"
-signed_by = "SHA256:Qn3..."
-signature = "..."
 ```
 
 ```toml
-# yanks.toml (the maintainers', reviewed path; append only; proposed shape, section 18.9.4)
+# yanks.toml: a reviewer's emergency yank, listing-only (section 18.9.4)
 [[yank]]
-seed = "acme.example/json5"
-version = "1.1.0"
-kind = "malware"            # security or malware (a maintainer's yank is for an emergency, not for a bug)
-reason = "exfiltrates ~/.ssh: see SECURITY.md advisory 2026-12-04"
-signed_by = "SHA256:Maint..."    # a maintainer key of config.toml
-signature = "..."
-
-[[unyank]]                  # a maintainer undoes their own mistake: a new statement, never an edit
-seed = "acme.example/json5"
-version = "1.1.0"
-reason = "reported by mistake"
-signed_by = "SHA256:Maint..."
-signature = "..."
+seed = "acme/json5"
+version = "1.3.0"
+kind = "malware"                    # security or malware
+reason = "exfiltrates ~/.ssh: see the advisory"
+yanked = 2026-12-07
 ```
 
-- **Why one file per seed, with every version in it.** A client resolving a seed reads one file (one `GET` on a hosted
-  service) and an append-only rule is easy to check on a file. Different owners and seeds are different files, so changes
-  by different people never conflict.
-- **Search** is a client-side scan of the cloned index (`tomato seed search`, `info`): at this scale a clone is smaller
-  than the one-time download of a language server, and nothing needs a service.
-- **Seeds never mention the registry.** A seed's `tomato.toml` has an `owner/name` and requirements on other
-  `owner/name`s; no URL of an index. The lock has the registry's *name*. Replacing the git repository with a hosted
-  service, or mirroring it, is a change to one setting (`[registries.NAME] index`). **In stage 4 every `index` is a git URL** (https, ssh, file:// or an absolute folder); the hosted form, which serves the same files over plain
-  `GET`s, is stage 6 (an `https://` URL such as the example below is a git URL until then: the earlier text that made a `https://` URL the hosted form contradicted its own example).
-- **The same statement files can be served by the owner** at `https://DOMAIN/.well-known/tomato-seeds/NAME.toml`. A
-  client uses them automatically when the registry has no entry for the seed or cannot be reached, and on request with
-  `tomato seed add --from-owner acme.example/json5` (section 18.2), with exactly the same checks. This is the "decentralized" mode, costing no extra format.
-- **Several registries** (a company's own, a mirror) are `[registries.NAME]` entries; a project's lock names which one
-  each seed came from. Resolution never mixes registries behind the user's back.
-- The checker, `tomato seed index-check BASE HEAD`, is part of the `tomato` distribution so that **anyone can run the
-  rules** on a proposed change, and so the project's own index and a company's index use the same ones.
+```toml
+# names.toml: one short name for one seed (section 18.9)
+[[name]]
+name = "json5"
+seed = "acme/json5"
+granted = 2026-12-03
+```
+
+**Rules the client reads the index by** (so the service can grow without a format number):
+
+- **State, not history.** A file says what is true now. A yank that was undone is gone; a short name that was released is gone. The history is the
+  chain of heads and the service's audit log (section 9.8), which is why `serial` and `previous` exist.
+- **A version is published once.** The service never changes a `[[version]]` after it is listed; a client that holds a version and sees it differ
+  stops (E684). Unlisting a seed (the policy, section 18.3) removes its file and says so in the next head's serial; nothing locked breaks.
+- **Unknown fields and files are ignored**, so the service may add `[owner]` or `[[version]]` fields later (a README digest, a licence) without a
+  new format. A field that **changes the meaning** of an old one needs a new `format` number, and a client that reads another number stops.
+- **The listing is the index**: a seed in the index is listed; there is no `unlisted` state in the files (an account's seeds that have not
+  passed the policy are in D1 only, with a status the account sees). `only_listed` is therefore gone.
+
+**What a client does** (`tomato seed registry update`, built): fetch `head.toml` and `head.toml.sig` with `curl --proto =https` (a local folder or a
+`file://` URL is read directly, for a mirror on a disk), **verify the signature against its own keys** (`ssh-keygen -Y verify`, OpenSSH 8.0 or
+newer), refuse a head whose `serial` is below the one it holds, fetch the pieces it does not already have and check each against its `sha256`,
+extract them into a scratch folder with the careful `tarfile.extract` (no absolute name, no `..`, no link), check `config.toml`'s `format`, and
+only then replace its local copy (`seeds/index/NAME/tree`). A failure at any step leaves the old copy working.
+
+### 9.4 Signing, mirrors, and rolling back
+
+- **The registry key.** One ed25519 key (OpenSSH format, as `ssh-keygen -t ed25519` makes) signs every head. **A client takes the keys from its own
+  settings, never from the index**: the default registry's key ships with the release (the constant is empty until the service exists, so
+  the default registry does nothing before then), and another registry's key is given at `tomato seed registry add NAME URL --key KEY`. More
+  than one key may be listed, so a key can be replaced: the new release lists both, the service signs with the new one.
+- **Where the private key lives.** The signing key is a Worker secret that can do one thing, sign a head. A second key, **kept offline**, is the one
+  clients list as the long-term key when the service has one (**proposed**: the offline key signs a short statement naming the online key and
+  its expiry, and the client accepts a head by either; not in the first release, which lists the online key). The honest statement: a
+  compromised Worker can sign a head with an owner it should not have, and the defence is the lock's hashes and pins, the offline key's
+  ability to retire the online one, and this paragraph.
+- **Mirrors.** Anything that serves the same relative paths is a mirror: a web server, a bucket, a folder of files on a disk or a USB stick
+  (`registry add NAME /path/to/index --key KEY`), a copy in a git repository. The client's trust is the signature, so a mirror needs no
+  trust. **A mirror cannot forge, only be stale**: it may serve an old head. The client keeps the highest `serial` it has seen for a registry
+  and **refuses a head below it** (`registry update --allow-older` accepts one on purpose, for a registry restored from a backup). The service
+  also publishes `generated`; a client may warn when a head is much older than the clock says (proposed, not built).
+- **A snapshot file.** The same bytes can be handed over as one file: `head.toml`, `head.toml.sig` and the pieces in a tar (`index-SERIAL.tar`),
+  which `tomato seed registry add NAME ./index-1042.tar --key KEY` could unpack (**not built**: the client reads a folder or a URL; a tar of a
+  mirror is one `tar -x` away).
+
+### 9.5 The write API (proposed)
+
+JSON over https at `/api/v1/`, `Authorization: Bearer TOKEN` (or the session cookie from the website, which also needs a CSRF token). Every write
+is **idempotent** with an `Idempotency-Key` header. None of it is read by the client; the commands of section 12 that call it (`login`, `publish`,
+`yank`, `request-name`) are **not built** in this repository (TODO), and the website does the same through forms.
+
+| Request | Scope | Does |
+| --- | --- | --- |
+| `POST /api/v1/seeds` `{name, git, path?}` | `publish` | creates `OWNER/name` under the token's account with its source; the name rules of section 1.2 |
+| `PUT /api/v1/seeds/OWNER/NAME/source` `{git, path?, mirrors?}` | `publish` | a new source (the verifier must find every listed commit there with the same hash, so a move cannot swap content) |
+| `POST /api/v1/seeds/OWNER/NAME/versions` `{version, commit, hash, tomato, modules, seeds}` | `publish` | adds a version as **pending**; answers 202 with its status URL |
+| `GET /api/v1/seeds/OWNER/NAME/versions/V` | any, or none | the status: `pending`, `listed`, or `rejected` with the rule that failed |
+| `POST /api/v1/seeds/OWNER/NAME/versions/V/yank` `{kind, reason}` and `DELETE` | `yank` | the owner's yank, and its undoing |
+| `POST /api/v1/names` `{seed, name}`, `GET`, `DELETE` | `names` | a request for a short name (to the queue), its state, and a release |
+| `POST /api/v1/reports` `{seed, version?, kind, text, contact?}` | none (Turnstile, rate limit) | a report: malware, a leaked secret, a lookalike, a legal demand (section 17.10) |
+| `POST /api/v1/device`, `POST /api/v1/device/token` | none | the device-login flow of section 1.3 |
+| `GET/POST/DELETE /api/v1/tokens` | session only | list, make and revoke tokens: a token cannot make a token |
+| `GET /api/v1/me` | `read-account` | the account, its seeds and their statuses |
+
+Account, sign-in, passkey and recovery routes belong to the website and are not part of the API a command-line tool needs.
+
+### 9.6 Publishing a version: the pipeline and the verifier
+
+1. **The author's tool** (`tomato seed publish`, **not built**) runs the seed checks of section 11 locally, computes the content hash (section 6)
+   and posts the version. Nothing the author's tool says is believed.
+2. **The Worker checks what it can without the network**: the token and its scope and seeds, the username's rules, the version is new and a valid
+   semver, quotas (section 9.7), and the requirement names are valid. A new version is **pending** and a message goes to the queue.
+3. **The verifier** (a Worker on the queue, with a time and a size limit) **fetches the source itself**: it does a shallow git fetch of the commit
+   over https (git's smart HTTP protocol, written in JavaScript; no `git` binary, no code from the seed runs), refuses a tree with a symlink,
+   a `..` or a `.git` part, a file over 1 MB or a tree over 5 MB, computes the seed hash v1, and compares it with the one posted. It reads
+   `tomato.toml` at that commit and requires the same `owner/name` (**this is the repository's half of the two-way link, section 1.4**), the
+   same version, `[seeds]` (`[test-seeds]` is not in the index) and module list, and applies the seed checks of section 11 (module names,
+   parse, no secret-looking file). A host that does not allow fetching a commit by its id is reported to the author, who can publish a tag.
+   SSRF is bounded because the verifier fetches only `https` URLs of public hosts, and the Worker cannot reach a private network.
+4. **On success** the version becomes **listed** when the policy (section 18.3) says so (at level 0 at once), and the generator writes the new pieces and
+   the head. **On failure** it becomes **rejected** with the rule, shown to the author on the website and by the status call. A rejected version
+   can be fixed by a new version number; a number is not reused once listed.
+5. **The verifier never runs a seed's tests or code** (section 11): running a stranger's code on the registry would be a remote-execution service.
+   Tests are the sandboxed runner's business (section 18.4), separate from the registry.
+
+### 9.7 Abuse limits (proposed numbers, all settings)
+
+- **Sign-up:** Turnstile; at most 5 sign-ups per IP and 3 links per email address per hour and per day; a list of disposable-email domains is refused
+  (a setting a reviewer can edit); a username that fails the lookalike rule is refused (section 1.2).
+- **New accounts** have a small quota that rises with the account's age and the versions it has had listed: for example 3 seeds and 10 versions
+  in the first week, 20 seeds and 100 versions a day after 30 days, with a ceiling of 100 seeds per account until a reviewer raises it. A seed with
+  no listed version for 90 days counts against the quota and may be removed by a reviewer.
+- **Publishing:** 30 new versions per account per day, 10 per seed per day; a version's metadata at most 64 KB; 5 MB of tree, 1 MB per file;
+  `seeds` at most 200 entries; a token 60 requests a minute and a burst of 10.
+- **Requests:** 5 open short-name requests and 5 short names per account (the numbers of question 7 of section 19 are still open).
+- **Reports:** 10 per IP per day; a report from an account counts for more than one with none.
+- **Reads** are static and cached: a flood hits Cloudflare's cache, not D1. Cloudflare's rate limiting and WAF rules protect the Worker routes.
+- **Everything is logged** (account, token, IP hash, action, time) for 90 days in D1 so that a reviewer can see a pattern; the IP is stored as a
+  salted hash, and the log is never published.
+
+### 9.8 The reviewers' page
+
+`https://seeds.tomatolang.com/admin`, behind **Cloudflare Access** (single sign-on, a one-time code to the reviewer's address, or a company IdP),
+and then a role check in the Worker. **Reviewer** can do the daily work; **admin** can also change policy and the reviewer list (and a change to
+either needs a second admin once there is one: **proposed**). At first the only reviewer and admin is Davis. Every action writes a row to an
+**append-only audit log** (who, what, why, when) and every action that changes the public index is **public**, with its reason.
+
+| Queue or action | What the reviewer sees and can do |
+| --- | --- |
+| **Short-name requests** | the seed, the name asked for, the account's age, the seed's listed versions and age, endorsements, similar names and lookalike hits, the repository and whether it agrees (section 1.4); **Approve**, **Decline** with a reason (mailed to the account), or **Ask** a question. The automatic checks (section 18.9.2) have already run; the reviewer decides what they cannot. Approve writes the `[[name]]` |
+| **Sign-ups flagged as lookalikes** | the new username, the older one it resembles, both accounts' details; **Allow** (it stays `similar`), **Reserve for the older**, or **Suspend** |
+| **Reports** | the report, the seed and version, the account; **Yank** (an emergency yank, below), **Ask the owner to yank**, **Suspend the account**, or **Close** with a reason |
+| **Emergency yank / unyank** | a version, a kind (`security` or `malware`) and a reason; **listing-only** (section 18.9.4); public in `yanks.toml` at once, with a notice to the owner. Undoing is another action |
+| **Accounts** | search by username or email; suspend, reinstate, **reserve a username** (for a real holder), **release** one (section 1.6), start a recovery (14 days, with notices) |
+| **Policy** | edit `policy.toml` as a draft, set the `effective` date, publish; the **notice rule** (60 days to tighten, none to loosen) is enforced by the service, not remembered (section 18.3) |
+| **Reserved words and disposable domains** | the lists of section 1.2 and 9.7 |
+| **The audit log** | every action, filterable |
+
+A reviewer **cannot**: edit or delete a version or a source, publish for an account, give a short name to a seed that did not ask, stop a locked
+build, or see an account's token or passkey (section 18.9.3 lists the powers and the limits).
+
+### 9.9 Running it, and what is not decided
+
+- **Backups:** D1's time travel, and R2 object versioning for the head; the index is also a pure function of D1, so it can be regenerated.
+- **Moving off Cloudflare:** the index is static files and the client takes any URL, so another host can serve the same bytes; the Worker is the part
+  that would be rewritten. The git source never moves.
+- **Not decided:** the email provider, the offline-key scheme, the numbers of section 9.7, whether the index is served by the Worker or by a bucket's own
+  domain, the exact shape of a snapshot tar, the paths of the API above, and the website's design. None of them reaches a client.
+- **Costs** (not measured here): a Workers plan, D1 and R2 inside their included usage at the start, and a mail provider's free tier; reads are
+  cached, so the cost grows with writes and sign-ups, not with users of the seeds.
 
 ## 10. Publishing, in order
 
-1. `tomato seed init acme.example/json5` makes `tomato.toml` and `src/`.
-2. The author tags a release in their own repository, on any host.
-3. `tomato seed check` lints the seed (section 11) and `tomato seed hash` prints its content hash.
-4. `tomato seed claim acme.example` (once): prints the key to place in `/.well-known/tomato-seeds.toml` and writes the owner
-   statement signed with it. An author with no domain asks for a **handle** instead (`tomato seed request-handle dave`, section
-   1.10) and publishes after the grant.
-5. `tomato seed publish [--rev TAG]` writes the signed `[[source]]` and `[[version]]` statements into a clone of the index.
-6. The author sends the change to the index however the index accepts changes (a push, a pull or merge request, a
-   patch): the acceptor runs `index-check` and applies it or rejects it with the rule that failed.
-7. A later version is steps 2, 3 and 5 only.
+1. **Sign up** on the website (a username, an email, a passkey) and, for the command line, **make a token or run `tomato seed login`** (section 1.3).
+2. `tomato seed init dave/thing` makes `tomato.toml` and `src/` (the `[seed] name` is `dave/thing`).
+3. The author tags a release in their own repository, on any host.
+4. `tomato seed check` lints the seed (section 11) and `tomato seed hash` prints its content hash.
+5. `tomato seed publish [--rev TAG]` (**not built**) posts the version (section 9.5); the verifier fetches the source and the version is listed, or
+   rejected with the rule, in minutes. The first version of a seed also needs its git URL, which the first `publish` takes from `--git URL`.
+6. A later version is steps 3 to 5 only.
 
-`tomato seed yank acme.example/json5 1.1.0 --kind security --reason "..."` writes a `[[yank]]` statement the same way (the owner's;
-a maintainer's emergency yank is `tomato seed maintain yank`, section 18.9.4).
+`tomato seed yank dave/thing 1.1.0 --kind security --reason "..."` (**not built**) posts the owner's yank; a reviewer's emergency yank is made on
+the reviewers' page (section 9.8).
 
-**Optional, for a short name or a handle (D100a):** after step 6 the seed is usable, and listed automatically by the policy
-(section 18.3). To get a short name, `tomato seed request-name acme.example/json5` writes a signed `[[request]]` into the
-index clone, the author sends it as a pull request, the automatic checks run on it, and a maintainer reviews it and
-usually accepts (section 18.9). `tomato seed request-handle dave` asks for a handle the same way (section 1.10). None of this
-is needed to publish, to be listed or to use a seed.
+**Optional, for a short name (D100a):** after step 5 the seed is usable and listed by the policy (section 18.3). To get a short name, ask on the website
+or with `tomato seed request-name dave/thing` (**not built**); it goes to the reviewers' queue and a reviewer usually accepts (section 18.9). None of
+this is needed to publish, to be listed or to use a seed.
 
 ## 11. Seed checks
 
@@ -1056,80 +1073,69 @@ is needed to publish, to be listed or to use a seed.
 - every file in `src/` is `name.tom` or `name_*.tom`; nothing else is a module;
 - every module **parses** (the compiler's parser, not a regular expression); the `!name(...)` declarations it makes are collected for the listing (allowed, D94b);
 - the seed imports only its own modules, `std`, and the seeds in `[seeds]` (`[test-seeds]` is for its own tests only, never for a module of `src/`);
-- no symlink, submodule, file over 1 MB or tree over 5 MB (the numbers are settings in the index's `config.toml`);
+- no symlink, submodule, file over 1 MB or tree over 5 MB (the numbers are settings of the service);
 - `[seeds]` and `[test-seeds]` are registered seeds (no `git` or `path` form), and there is no `[project]` table;
 - it compiles: `tomato compile` of a one-line program per module (this type-checks without running anything).
 
-The index's checker **never runs a seed's tests or code**. Running arbitrary code from a publisher inside the acceptor
-would turn the registry into a remote execution service. `tomato test` is for the owner, on their machine. The later
-listing levels (section 18) do need test results; they come from a separate **sandboxed runner** that appends signed results
-and gates nothing at launch (section 18.4), so this rule about the acceptor stays true.
+The registry's verifier (section 9.6) **never runs a seed's tests or code**. Running arbitrary code from a publisher inside the registry
+would turn it into a remote execution service. `tomato test` is for the owner, on their machine. The later
+listing levels (section 18) do need test results; they come from a separate **sandboxed runner** that posts results
+and gates nothing at launch (section 18.4), so this rule about the verifier stays true.
 
 ## 12. The `tomato seed` commands
 
-`tomato seed` is a subcommand of the existing command; the others keep working unchanged. `OWNER/NAME` is the full
-name (the owner a domain or a handle, section 1.10); an alias or a short name (section 1.7) is also
-accepted wherever a name is added.
+`tomato seed` is a subcommand of the existing command; the others keep working unchanged. `OWNER/NAME` is the full name (the owner is a registry
+username, section 1.2); an alias or a short name (section 1.7) is also accepted wherever a name is added. **Marked "not built"** are the commands that
+call the service's write API (section 9.5), which does not exist.
 
 ```
 tomato seed init [OWNER/NAME]               start a seed (`[seed]`, src/), or with no name a project (`[project]`)
-tomato seed add NAME[@VERSION]              add (or raise) a requirement, update tomato.toml and tomato.lock, fetch into the store
-tomato seed add --git URL [--rev R|--tag T|--branch B] [--subdir DIR] [--name N]    unregistered source, by git URL (a project only). Built (D103a) except --name:
-                                            --tag and --branch look the ref up once and write its commit as the rev (the name is kept for `update`); --subdir is `path`
-tomato seed add gh:USER/REPO | gitlab:USER/REPO | codeberg:USER/REPO | srht:~USER/REPO  [--rev R|--tag T|--branch B] [--subdir D]
-                                            host shortcuts (built, D124a; `--name` is not): expanded to the full https URL at once, then as --git;
-                                            the lock stores the URL and the hash, never the shortcut (section 6, "Any git host")
-tomato seed add --path DIR                  unregistered source, a local folder (a project only; for development)
-tomato seed add NAME --from-owner | --index-only    use only the owner's server (domain owners), or never fall back to it (section 18.2)
+tomato seed add NAME[@VERSION]              add (or raise) a requirement on a LISTED seed, update tomato.toml and tomato.lock, fetch into the store
+tomato seed add --unlisted --git URL (--rev R|--tag T|--branch B) [--subdir DIR]    a seed the registry does not have, by its full git URL (a project only).
+                                            --tag and --branch look the ref up once and write its commit as the rev (the name is kept for `update`)
+tomato seed add gh:USER/REPO | gitlab:USER/REPO | codeberg:USER/REPO | srht:~USER/REPO    a host shortcut: it names a LISTED seed whose source
+                                            is that repository (section 1.7); a shortcut with --rev, --tag or --branch is refused
+tomato seed add --path DIR                  a local folder (a project only; for development)
 tomato seed remove NAME                     drop a requirement and re-lock
 tomato seed install [--locked] [--offline]  fetch every seed in the lock into the store and check each hash
-tomato seed update [NAME...] [--accept-owner-change OWNER]   raise minimums to the newest in their line, re-lock. Built for git and path seeds (D103a), with --dry-run
-                                            and --yes: a git seed that follows a tag or branch moves its rev (docs/manifest.md); no registry, so no versions to raise
+tomato seed update [NAME...] [--accept-owner-change OWNER]   raise minimums to the newest in their line, re-lock (--dry-run, --yes, --offline, --registry)
 tomato seed outdated                        newer versions, yanks, last publish date
 tomato seed tree                            the resolved graph;  tomato seed why NAME   who requires it
-tomato seed verify [--inputs]               re-hash the store or vendor folder against the lock; list revoked keys; print build inputs.
-                                            Built without --inputs and the keys (D103a): store, vendor and path folders, exit 1 on a problem
+tomato seed verify                          re-hash the store or vendor folder against the lock
 tomato seed vendor                          copy the locked seeds to ./vendor/
-tomato seed search TEXT                     scan the index;  tomato seed info NAME   owner, signer, versions, first seen
+tomato seed search TEXT                     scan the index;  tomato seed info NAME   owner, repository, versions, first listed
 tomato seed alias [NAME OWNER/NAME]         set an alias (no arguments lists them);  tomato seed unalias NAME
-tomato seed registry update                 refresh the local clone of the index
-tomato seed registry add NAME URL [--maintainer KEY]   add another index (the analogue of a Homebrew tap); `add --registry NAME` uses it (built, D141a: also `--default`, `registry list`; every `tomato seed` error exits with 1, so the candidates list of a bare name does too, not 2);
-                                            the keys whose short names it trusts (section 18.9.3)
-tomato seed endorse NAME | unendorse NAME   sign a recommendation ("star") of a seed (section 18.6)
-tomato seed score NAME                      the listing status, policy level and the breakdown of the score (section 18.5)
+tomato seed registry add NAME URL --key KEY... [--default]   add a registry (the analogue of a Homebrew tap, or a company's own, or a mirror);
+                                            URL is an https address, a file:// URL or a folder; `add --registry NAME` uses it
+tomato seed registry update [NAME] [--allow-older]           fetch the signed head and the pieces again (section 9.3)
+tomato seed registry list                   the registries, the serial each local copy is at, and how many keys
 
-# for a seed's author:
+# for a seed's author (not built: they call the service, section 9.5; the website does the same):
+tomato seed login [--token] | logout        store or remove a token (section 1.3)
 tomato seed check                           the seed checks (section 11);  tomato seed hash    print the content hash
-tomato seed claim DOMAIN                    write the owner statement and the well-known file to place (no `--key`: key owners are not adopted, D117a)
-tomato seed publish [--rev REV]             write the signed [[source]] and [[version]] statements into an index clone
-tomato seed yank NAME VERSION --kind K --reason TEXT      write the owner's signed [[yank]]
-tomato seed index-check BASE HEAD           the registry's rules, for the acceptor and for anyone
-tomato seed admit-check NAME [VERSION]      reproduce a test result locally (runs the seed's tests: use a sandbox)
-tomato seed listing-verify                  recompute listing.toml from the index files; runs nothing
-tomato seed request-name NAME               a signed request for a short name, for a pull request (section 18.9)
-tomato seed request-handle HANDLE --key KEY --index DIR   a signed request for a handle, written into a clone of the index (built, D148a; it commits and sends nothing)
-
-# for a maintainer of an index (section 18.9.3):
-tomato seed maintain name|unname|handle|unhandle|notice ...    write a statement signed by the maintainer's key (`maintain handle HANDLE --key KEY --index DIR` is built, D148a)
-tomato seed maintain yank NAME VERSION --kind K --reason TEXT | unyank NAME VERSION --reason TEXT
-                                            the emergency yank, listing-only, into yanks.toml (section 18.9.4)
+tomato seed publish [--rev REV]             post a version; the service verifies the source and lists it
+tomato seed yank NAME VERSION --kind K --reason TEXT      the owner's yank;  tomato seed unyank NAME VERSION
+tomato seed request-name NAME               ask for a short name (to the reviewers' queue)
+tomato seed endorse NAME | unendorse NAME   a recommendation ("star") of a seed (section 18.6)
+tomato seed score NAME                      the listing status, policy level and the breakdown of the score (section 18.5)
 ```
 
 `add` prints one summary line before it changes anything and **never prompts** (so scripts behave like terminals):
 
 ```
-acme.example/json5 1.2.0  signed by acme.example (key SHA256:Qn3...), first seen 2026-12-01, 4 versions, similar to: none
+acme/json5 1.2.0  owner acme (account made 2026-11-01), 5 versions, similar to: none
+repository: https://git.example.net/acme/json5.git at 9f2c1d, first listed 2026-11-02
 imported as: from json5 import ...
+status: listed (policy level 0: structural checks only), no endorsements or test results collected by this client
 ```
 
-On the first `add` of an owner, `add` also fetches the domain's well-known file live (https only) and requires the signing
-key in the index to be listed there; a handle owner is shown as `handle dave (granted ... by the default index)`, not as verified by a domain. A first-time owner (first seen under 30 days ago), a re-rooted owner, a handle owner and an unregistered source
-each print a clearly worded extra line instead of a silent difference.
+A first-time owner (account made under 30 days ago), a `recovered` owner, a `similar` owner and a seed that is **unlisted** each print a clearly
+worded extra line instead of a silent difference.
 
-`tomato run FILE` looks for `tomato.toml` in the program's folder and each parent; with none (every existing program) it
-behaves exactly as today, except that it reads a `# seeds:` header line of the file itself (section 5). **`run` and `build` never
-fetch and never read the index** (D117a): a seed that is not in the store is an error that says `tomato seed install`. Only `add`
-and `install` use the network, and `tomato seed` can be run from a program with `sys.run` like any other command.
+`tomato run FILE` looks for `tomato.toml` in the program's folder and each parent; with none (every existing program) it behaves exactly as today,
+except that it reads a `# seeds:` header line of the file itself (section 5). **`run` and `build` never fetch and never read the index** (D117a): a seed
+that is not in the store is an error that says `tomato seed install`. Only `add`, `install` and `registry add`/`update` use the network, and `tomato seed`
+can be run from a program with `sys.run` like any other command.
 
 ## 13. Configuration in TOML
 
@@ -1147,8 +1153,7 @@ needs no `tomato-seed config get`, because the compiler (written in Tomato) alre
   `~/.tomato/config.toml` (`${TOMATO_HOME:-$HOME/.tomato}/config.toml`, the user's). Both TOML 1.0, read by the same code.
 - **Precedence**, highest first: the command line, the project's `tomato.toml`, the user's `config.toml`, the built-in
   default. A dependency's `tomato.toml` is **never** consulted for settings (section 2).
-- **Tables** reserved now: `[registry]`/`[registries.NAME]` (default registry and index URLs; `only_listed` and `maintainers`, user file only,
-  section 18; and **proposed, open**: `honor_maintainer_yanks`, default true, section 18.9.4), `[aliases]` (user file
+- **Tables** reserved now: `[registry]`/`[registries.NAME]` (default registry, index URLs, the registry's `keys` and `honor_reviewer_yanks`, user file only; sections 9.4 and 18.9.4), `[aliases]` (user file
   only), `[git-hosts]` (extra host shortcuts, user file only, section 6), `[seed-store]` (vendor folder, offline), `[limits]` (the float limits and the like) and `[build]`/`[build.ENTRY]` (D92c: `mode` and `output`; `target` reserved; section 2).
   Unknown tables and keys are errors, so a typo is not silently a default. `[build]` is read from a project's `tomato.toml` only
   (not a seed's, and, taking "only in a project" at its word, not the user's file either; that last reading is not yet
@@ -1182,27 +1187,28 @@ needs no `tomato-seed config get`, because the compiler (written in Tomato) alre
   [registry]
   default = "tomato"
 
+  # With no [registries.tomato] the built-in one is used: index = "https://seeds.tomatolang.com/index" and the keys that ship with the release
+  # (none until the service exists). A [registries.tomato] of your own replaces it.
   [registries.tomato]
-  index = "https://tomatoseeds.dev/index.git"   # an example: a candidate domain, not registered
-  only_listed = false                           # true: `search` and `outdated` use listed seeds only
+  index = "https://seeds.tomatolang.com/index"  # the address is a setting: https, a file:// URL or a folder (a mirror on a disk)
+  keys = ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... the registry's key"]   # the keys a head must verify against (section 9.4)
 
-  [registries.friends]                          # another index; its maintainer keys are the user's own choice
-  index = "https://git.example.net/friends-index.git"
-  maintainers = ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... a maintainer"]
+  [registries.friends]                          # another registry or a mirror; its keys are the user's own choice
+  index = "https://friends.example.net/index"
+  keys = ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... their key"]
 
   [git-hosts]                                   # extra shortcuts for `tomato seed add NAME:USER/REPO`
   mine = "https://git.example.net/"
 
   [aliases]
-  json5 = "acme.example/json5"
+  json5 = "acme/json5"
   ```
 
 ## 14. How `tomato seed` is built
 
-**Status note (2026-11-27).** The index client of stage 4 (D141a) is built in Tomato too (`compiler/src/index.tom`, `regclient.tom`), with `ssh-keygen` and `git` started through `sys.run`; there is no shell helper. The local part was built in Tomato, not as the shell-and-helper split below: the manifest reader,
+**Status note (2026-11-29).** The index client of stage 4 (D141a, **reworked by D158a** for the signed HTTPS index) is built in Tomato too (`compiler/src/index.tom`, `regclient.tom`), with `ssh-keygen`, `curl` and `git` started through `sys.run` and the pieces unpacked with `std/tarfile`; there is no shell helper. The local part was built in Tomato, not as the shell-and-helper split below: the manifest reader,
 the fetch and the store are in the compiler's own source (`compiler/src/manifest.tom`, `seedstore.tom`; D95a, D101a, D104a),
-using `sys.run` for `git`. The text below is the original plan and is kept for the parts not built yet (signatures through
-`ssh-keygen -Y`, the index client and `index-check`). D117a answered question 4: `tomato seed` is usable from `sys.run`
+using `sys.run` for `git`. The text below is the original plan and is kept for the parts not built yet (the author's commands, which call the service). D117a answered question 4: `tomato seed` is usable from `sys.run`
 with nothing special.
 
 When this section was written the standard library could not start a process; `sys.run` (D98a, 2026-11-27) now can, but the
@@ -1211,10 +1217,10 @@ design below was made without it and is unchanged: a Tomato program could now ru
 
 - **The shell front end** (`native/tomato`, one new `seed)` case in the file that already holds `update` and `test`)
   does everything that needs a process or the network: `git` fetches into the scratch folder, `ssh-keygen -Y` for signing
-  and verifying, `curl --proto '=https'` for the well-known files. It never parses TOML and never computes a hash.
+  and verifying, `curl --proto '=https'` for the index files. It never parses TOML and never computes a hash.
 - **A helper program in Tomato, `tomato-seed`** (`tools/seed/*.tom`, on `std/toml`, `std/hashlib`, `std/os`, `std/ospath`),
   does everything that is data: reads and writes `tomato.toml` and `tomato.lock`, runs MVS, computes the seed hash of a
-  folder, checks a seed, runs `index-check`, prints the module map and settings. The two talk through argv, files and exit
+  folder, checks a seed, prints the module map and settings. The two talk through argv, files and exit
   status; the helper prints *plans* ("fetch this URL at this commit into that folder, expecting this hash") that the front
   end executes, then the helper verifies the result.
 - **It is compiled on first use** and cached, keyed by the hash of its source and of the compiler (the same idea as
@@ -1228,186 +1234,137 @@ design below was made without it and is unchanged: a Tomato program could now ru
   helper do all of it in Tomato. It is a standard library API and a runtime change, so it is open question 4. **It now
   exists as `sys.run` (D98a, 2026-11-27, native only), added so that the `tomato` command's own build steps can be written in
   Tomato; the split above is unchanged until Davis decides to move `tomato seed` onto it.**
-
 ## 15. Plan
 
-Each stage is one reviewable change with the full test suite green and ships alone. The first three need no registry and
-already give a useful local package workflow. Sizes are rough guesses of hand-written lines, not measured.
+Each stage is one reviewable change with the full test suite green and ships alone. The first three need no registry and already give a useful
+local package workflow. Sizes are rough guesses of hand-written lines, not measured.
 
 | stage | content | size (lines) | risk |
 | --- | --- | ---: | --- |
-| 0 | Davis's direction recorded (**done: D89a and D100a**, sections 1.10 and 18); Davis answered questions 1, 2, 4, 5 and 8 on 2026-11-27 (D117a) and still owes 3 (syntax), 9, 10, 11 and the proposed details of 7; a short section in `docs/specification.md` when the first stage is built; reserve the `tomato seed` word | 0 | none |
-| 1 | `tomato-seed` helper skeleton and `seed check` and `seed hash`: read and validate `tomato.toml`, the naming rule, the seed hash v1 with test vectors cross-checked in shell; no network, no compiler change; measure the helper's first-use compile time | 700 | low |
-| 2 | **Compiler**: module map argument, the lookup order, seed names in errors, hidden warnings from seeds, the `src/` lookup; `tomato run` finds `tomato.toml`; works with `path` dependencies by hand-written lock; a test that compiles a seeded program twice and compares the IR | 350 + 300 test | medium: `tomatoc` is regenerated into `compiler/bootstrap/tomatoc.ll` and the wasm files |
-| 3 | `tomato.lock`, the store, **`add --git`, `add --path`, `install`, `verify`, `vendor`, `--offline`/`--locked`**, the hardened fetch; no registry yet. **Built (D101a, 27 Nov 2026; the bare-clone cache D104a); `verify`, `update` and the `[[source]]` `path` followed (D103a); the fetch is in Tomato (`compiler/src/seedstore.tom`) through `sys.run`, not in the shell** | 900 + 400 test | medium: git handling and hostile trees |
-| 4 | **Index client** (**first part built, D141a**: formats, parsing, signatures, key chains, `registry add|update|list`, aliases, `add NAME`, MVS, lock entries, `install`/`verify`/`vendor`/builds, the fixture index; the rest is listed in `docs/registry.md`; the text below is the whole stage as it was planned): `config.toml`, `policy.toml`, `owners/`, `seeds/`, `requests/` and `names.toml` formats, parsing, signature verification through `ssh-keygen -Y`, MVS, `add NAME` (an alias, a short name or a full name, section 1.7), host shortcuts (`gh:`, `gitlab:`, `codeberg:`, `srht:`, **decided for 1.0**, D117a), handles `dave/thing` (**decided**, section 1.10: request, grant and lookup), the `# seeds:` header of a single `.tom` file read by `tomato run`/`build` (**decided**; a missing seed is an error telling you to `tomato seed install`, never a fetch), **the maintainers' emergency yank, client half** (listing-only, section 18.9.4): read `yanks.toml`, hide a maintainer-yanked version from `add`, `update`, `search` and `outdated`'s candidates, warn at `install`, `verify`, `outdated` and `tree` (never at `run`/`build`, which do not read the index), keep every locked build working, and the proposed `honor_maintainer_yanks` setting, **`add` from the owner's own server (automatic fallback when the index has no entry or is unreachable, and the `--from-owner` and `--index-only` flags; moved up from stage 6: the tap-like path with no registry, section 18.2)**, `registry add`, `update`, `outdated`, `tree`, `why`, `search`, `info`, aliases; tested against a fixture index checked into `tests/` | 1,300 + 600 test | medium |
-| 5 | **The registry and its checker, launched at policy level 0** (no key owners, so no proof-of-work rule or separate key allowance): `index-check` with the rules (proof, signatures, append only, source check, names and skeleton, rate limits, the `policy.toml` notice rule, a request's owner signature and a maintainer's signature on `names.toml`), `claim`, `publish`, `yank`, `endorse`, `request-name`, `maintain`, the policy text as `POLICY.md` (with the short-name review guidance) and `SECURITY.md` in the index, a `policy.toml` with every requirement off, the maintainer keys in `config.toml` (Davis first), **the maintainers' emergency yank, registry half** (`yanks.toml`; `index-check` accepts a `[[yank]]` or `[[unyank]]` only when a maintainer's key signs it, only for an existing version, only as an appended statement, and refuses any change that edits or removes one; `tomato seed maintain yank|unyank`; the written procedure for an emergency in `SECURITY.md`; a test that a locked build is unchanged by a maintainer's yank), the first index repository and its acceptor. Endorsements and the acceptor's age stamps are collected from the first day. Short names and, if accepted, handles are statements of this stage | 1,400 + 700 test | **high**: this is the security-critical program and runs on untrusted input from strangers |
-| 5b | **Signals and the ramp machinery (section 18.3 to 18.6)**: the sandboxed runner and its signed `[[result]]` statements, the pure score function with test vectors, the star counts of the host (`[[host]]`), the generated `listing.toml` with the shadow score ("would pass level N"), `score`, `admit-check`, `listing-verify`, `only_listed`. **Still gates nothing**: every threshold stays at 0 until Davis raises one (open question 10) | 1,000 + 600 test | **high** for the runner (it runs strangers' code; the sandbox is the work), medium for the rest |
-| 6 | Re-root with delay and veto, mirrors, DNS TXT proof; a hosted service that serves the same files, accepts the same signed statements and keeps archives by hash | separate design | medium |
+| 0 | Davis's direction recorded (**done: D89a, D100a, D117a, D157a**); open questions in section 19 | 0 | none |
+| 1 | `tomato-seed` helper skeleton and `seed check` and `seed hash` (**built**, in the compiler's own program) | 700 | low |
+| 2 | **Compiler**: module map argument, the lookup order, seed names in errors, hidden warnings from seeds (**built**, D95a) | 350 + 300 test | medium |
+| 3 | `tomato.lock`, the store, `add --git`, `add --path`, `install`, `verify`, `vendor`, `--offline`/`--locked`, the hardened fetch (**built**, D101a, D103a, D104a) | 900 + 400 test | medium |
+| 4 | **The index client** (**built**: D141a, D144a, D146a, D148a for the git design; **D158a replaces them**): `registry add|update|list` over the signed head and pieces of section 9.3, the registry keys, `add NAME` (an alias, a short name or a full name), unlisted seeds with `--unlisted` and the shortcut rule of section 1.7, the `# seeds:` rule, minimal version selection, lock entries with the owner's pin, `install`, `verify`, `vendor`, `update`, `outdated`, `tree`, `why`, `search`, `info`, the yank warnings; tested against a signed fixture served by a `curl` stand-in. **Not built:** the author's commands (`login`, `publish`, `yank`, `request-name`, `endorse`, `score`) | 900 + 500 test | medium |
+| 5 | **The service** (section 9): the Worker, D1 schema, sign-up and sign-in, tokens and the device flow, the write API, the verifier, the generator and the signed head, the website's forms, the reviewers' page, Turnstile and the limits, `POLICY.md` and `SECURITY.md`, the first registry key (Davis), the default registry's key in the client. Then the author's commands in the client. **Separate repository or folder; not part of this repository's build** | large | **high**: it takes strangers' input and holds the signing key |
+| 5b | **Signals and the ramp machinery (section 18.3 to 18.6)**: the sandboxed runner and its test results, host star counts, the score function with test vectors, the shadow score in the index, `score`. Still gates nothing until Davis raises a number | 1,000 + 600 test | **high** for the runner (it runs strangers' code), medium for the rest |
+| 6 | A snapshot tar for mirrors, the offline key, archives of source by hash, an account-less passkey login, DNS or other extra proofs (all optional) | separate design | medium |
 | 7 | The compiler enforces which seeds a module may import; seeds in the playground and the repl through `extra`; in-Tomato ed25519 verification | separate design | medium |
 
-Raising the listing bar (section 18.3) is not a stage: it is a commit to `policy.toml`, made when the signals say so, with its
-notice period. Stage 5 ships with the launch policy and 5b makes the data for the first change.
+Raising the listing bar (section 18.3) is not a stage: it is a change to `policy.toml` on the reviewers' page, made when the signals say so, with its
+notice period. The settings work (section 13) is independent of these stages.
 
-The settings work (section 13) is independent of these stages and can start as soon as stage 1 exists; the float-limits
-task is its first user.
-
-Risks stated plainly: the acceptor's source check fetches URLs given by strangers and must run sandboxed with time,
-size and network limits (the work of stage 5 is mostly there); the skeleton check's warnings will have false positives (they are only warnings, so nobody is locked out), and the one
-refusing form, inside an owner's own names, cannot be appealed by a person, so it must be conservative; the helper depends on `git` and
-`ssh-keygen` being present, which the commands check up front with a clear message.
+Risks stated plainly: the verifier fetches URLs given by strangers (bounded to https, size and time limits, no code run); the signing key's
+exposure (section 9.4); the lookalike rule will have false positives at the edges (a refusal can be appealed to a reviewer); the client depends on `curl`,
+`tar`-free extraction through `std/tarfile`, and `ssh-keygen` being present, which the commands check up front with a clear message.
 
 ## 16. Alternatives considered
 
 - **Flat global names** (`json5`): rejected by Davis; they invite squatting and force a curator.
-- **Host accounts as the identity** (`acme/json5` because the host says so): need an account system, the thing removed
-  (section 1.1). **A registry-granted handle** was rejected by the first design for the same reason and is **in for 1.0** since
-  D100a and D117a, granted by a reviewed pull request (section 1.10). **Key-only owners** (`k-...`) were kept by the first design
-  and are **not adopted** (D117a).
-- **The URL as the name (Go style)**: no authority, but moving a repository renames the seed and names are long; Davis
-  dislikes typing them. Domain owners keep Go's best property (the proof is public and re-checkable) with a short
-  `owner/name` and a source URL that can move.
+- **The index as a git repository, with owners that are domains or handles, signed by owner and maintainer keys, accepted by a bot** (the design of
+  D117a to D148a, built as the client of stage 4): **replaced by D157a** for the reasons of section 1.1: Davis wanted accounts, nothing that needs GitHub or
+  a pull request, and a registry a person can sign up to in a minute. It kept the registry untrusted and the owner provable by a program; it needed
+  a domain or a reviewed pull request for every owner, a bot on some forge for acceptance, and a client that checked a signature per statement.
+- **Host accounts as the identity** (`acme/json5` because GitHub says so): makes one host the identity; refused (sections 1.1 and 1.4).
+- **The URL as the name (Go style)**: no authority, but moving a repository renames the seed and names are long.
 - **Semver ranges with a solver**: section 4.
 - **Several versions of one seed side by side**: needs a module rename per importer, a language change (open question 3).
-- **A central search service**: a clone of the index serves search at this size; a service is stage 6.
-- **Seeds as git submodules, or a `vendor` folder only**: no discovery, no immutability check, no update path; vendoring is
-  kept as the offline form of the same lock.
-- **`basket` as the name of a package**: it fits a bundle better (a workspace of seeds in one repository). Reserved, not
-  designed.
-- **Native extensions, or seeds that declare `!` functions**: would let a seed run unreviewed C at build; out of scope, and
-  the reason `check` rejects them.
+- **KV, Durable Objects or an external database for the registry's state**: KV is eventually consistent and has no uniqueness (section 9.2); Durable Objects
+  would serialise writes but make queries (the reviewers' queue) harder; an external SQL host adds a second vendor. D1 and R2 keep it on one platform.
+- **One signature per statement made by the registry** (keeping the git design's format with the registry's key as the only signer): a per-seed file
+  could then be fetched and verified alone, but it needs a signing call at every write, a signature check per statement in the client (the old client
+  ran `ssh-keygen` once for each), and it hides the rollback problem. One signed head over hashed pieces checks once and covers everything.
+- **Seeds as git submodules, or a `vendor` folder only**: no discovery, no immutability check, no update path; vendoring is kept as the offline form of
+  the same lock.
+- **`basket` as the name of a package**: it fits a bundle better. Reserved, not designed.
+- **Native extensions, or seeds that ship C**: out of scope.
 
-## 17. Policies (to be published as `POLICY.md` in the index)
+## 17. Policies (to be published as `POLICY.md` on the website and in the index)
 
-These are the written rules. Most are enforced by the checker, so they do not depend on someone's mood.
+These are the written rules. Most are enforced by the service, so they do not depend on someone's mood.
 
-1. **No squatting.** Names are scoped by an owner who proved control, so there is no first-come name to take. The shared
-   namespaces (short names, handles) are not first come either: a maintainer decides each, one seed per name. Claiming an
-   owner requires its proof (a domain's well-known file, or a handle's maintainer grant); there are no key-only owners (D117a). A lookalike owner is
-   marked and warned about, never refused (a refusal would itself be a first-come squat); within one owner, a name that
-   is the same skeleton as one of that owner's own is refused. Placeholder seeds with no
-   modules are refused. Owners may not hold more than a stated number of seeds with no published version.
-2. **Reclaim.** A seed under a live owner stays with that owner; anyone may fork under their own owner. An owner whose
-   domain control moves is re-rooted by the rule in section 1.6 (a pending state, a delay, a veto by the old key), with
-   no person involved and with the consumers' locks warning of the key change. A handle whose key is lost is re-granted to a new
-   key by a maintainer, with a delay and the old key's veto (section 1.10).
-3. **Yank, never delete.** A published version stays in the index for ever. An owner may add a `[[yank]]` with a kind and a
-   reason, and **in an emergency a maintainer may add one too** (`yanks.toml`, section 18.9.4; D117a). Both are **listing-only**:
-   new resolutions (`add`, `update`, `search`) skip a yanked version, and **existing locks keep building** (a warning at
-   `install`, `verify` and `outdated`, none at `run` or `build`, which never read the index). **No yank stops a build.** An owner's
-   `malware` yank also makes `install` refuse to fetch that version unless `--allow-yanked` is given (section 4, proposed). A
-   maintainer's yank is public, signed, carries a reason, and is not for ordinary bugs. The checker rejects any change that
-   removes or edits an existing statement, including a yank's removal (an un-yank is a new statement, and a maintainer may
-   only un-yank their own yank).
+1. **No squatting.** Seed names are scoped by a username, so there is no first-come seed name to take. The shared namespaces (usernames, short names)
+   are not squatted by stealth: a username is first come with a lookalike rule, reserved words and a reviewer's power to reserve it for its holder; a
+   short name is decided by a person, one seed per name. Placeholder seeds with no modules are refused. An account may not hold more than a stated number
+   of seeds with no listed version.
+2. **Reclaim.** A seed under a live account stays with that account; anyone may fork under their own username. A username with no seed and no sign-in
+   for two years may be released after two notices; a username may be reserved for its real holder; both hold the name for 90 days (section 1.6). A
+   change of who controls an account by a reviewer's act changes the owner's pin and every user's `update` says so.
+3. **Yank, never delete.** A published version stays in the index. An owner may yank with a kind and a reason, and **in an emergency a reviewer may
+   too** (section 18.9.4; D117a). Both are **listing-only**: new resolutions (`add`, `update`, `search`) skip a yanked version, and **existing locks keep
+   building** (a warning at `install`, `verify` and `outdated`, none at `run` or `build`, which never read the index). **No yank stops a build.** An owner's
+   `malware` yank also makes `install` refuse to fetch that version unless `--allow-yanked` is given (section 4, proposed). A reviewer's yank is public,
+   carries a reason, and is not for ordinary bugs.
 4. **Immutable versions.** A version number is published once. Fixing it is a new version.
-5. **Honest metadata.** The version entry must equal the seed's own `tomato.toml` at the commit; the checker verifies it.
-6. **No secrets, no binaries.** A tree with a file that looks like a private key, or a file that is not text up to the size
-   cap, is rejected (the exact rule is stage 5's).
-7. **Naming.** Owners and names follow section 1.2: ASCII only, no std names, no confusable collisions. A **short name** has at most
-   5 per owner and a **released name is held** for 90 days before it can go to another owner's seed (**proposed**, not decided,
-   D117a), and a seed must be **listed** before it asks for one (**proposed**, not decided).
-8. **Changes of rules** are changes to `config.toml`, `policy.toml` and `POLICY.md` in the index, announced there and effective
-   for later statements only, never retroactively; a tightening of what listing needs takes effect after a notice period
-   and grandfathers what is already listed (section 18.3).
-9. **No approval to use, publish or be listed.** No person decides whether a seed is accepted, usable, listed or delisted. A
-   listing requirement is a written rule that a program applies to everyone, starts at "structurally valid" (level 0), and
-   is raised only by a public `policy.toml` change with notice. Delisting never deletes a seed, never affects a lock, and
-   never stops `owner/name` from being used. **The human decisions are a short name or a handle** (a maintainer reviews a
-   pull request lightly and usually accepts; it is public, may be released later, and never touches use or a lock, section
-   18.9) **and the emergency yank** (a maintainer hides a version from the index, listing-only, in public with a reason;
-   it never touches a lock or a build, section 18.9.4).
-10. **Security reports.** The index has a `SECURITY.md` and shows an owner's optional `security` contact; the registry's only
-    automatic reaction to a report is the owner's own yank. A **maintainer's emergency yank** is a person's act on a report: listing-only, signed, public and with a reason (section 18.9.4, D117a).
+5. **Honest metadata.** The version entry must equal the seed's own `tomato.toml` at the commit, including its `owner/name`; the verifier checks it.
+6. **No secrets, no binaries.** A tree with a file that looks like a private key, or a file that is not text up to the size cap, is rejected.
+7. **Naming.** Usernames and names follow section 1.2: ASCII only, no std names, no lookalike collisions. A **short name** has at most 5 per account
+   (**proposed**) and a **released name is held** for 90 days (**proposed**), and a seed must be **listed** before it asks (**proposed**).
+8. **Changes of rules** are changes to `policy.toml` and `POLICY.md`, announced there and effective for later publishes only; a tightening of what
+   listing needs takes effect after a notice period and grandfathers what is already listed (section 18.3).
+9. **No approval to use, publish or be listed.** No person decides whether a seed is usable, listed or delisted. **The human decisions are a short name**
+   (a reviewer decides, usually accepts, in public, and it never touches use or a lock) **and the emergency yank and the suspension of an abusive account**
+   (public, with a reason, listing-only).
+10. **Security reports.** `SECURITY.md` and the report form (section 9.5) go to the reviewers; an owner may add a `security` contact to `[seed]`, shown by
+    `tomato seed info`. A reviewer's emergency yank is a person's act on a report: listing-only, public and with a reason.
 
-## 18. Open use and the default index: launch open, tighten over time; short names by reviewed pull request (Davis's directions of 2026-11-26, D89a, and 2026-11-27, D100a)
+## 18. Open use and the listing: launch open, tighten over time; short names by a reviewer (Davis, 2026-11-26 and 27, D89a, D100a, D157a)
 
 ### 18.1 What Davis said, and how it is read
 
-His words, verbatim and typo included:
+His words of 2026-11-26, verbatim and typo included:
 
 > I think we will do something like homebrew for seeds like a you can it username/whatever easy not paproval to get a
 > full thing with just test you need star recommendations not relay reuirements becouse like fi you adj and your @74 you
 > will probaly get acepted
 
-Then, in a clarification: **there are no requirements for the default index to start with (no test requirement, no score
-threshold, no star requirement), and requirements are increased over time.**
-
-**2026-11-27 (D100a).** Davis added: "named packages, no accounts, are invite only", then made it concrete: it is a **pull
-request**, in the manner of Homebrew, "you put in a pull request and it probably will be accepted", and it is **only for
-short names** (the bare name `json5`, and handles if they are adopted, section 1.10). **Listing stays automatic**: the
-policy ramp below is unchanged, and he may add a star requirement or a similar popularity signal to it later. A **pull
-request** in this document is any request to merge a change into the index repository: a pull or merge request on a
-forge, a pushed branch, or a patch sent by mail. The design needs no particular host and no account on one: who is
-asking is shown by the owner's own signature on the request (section 18.9), not by a forge login.
+Then, in a clarification: **there are no requirements for the default registry to start with (no test requirement, no score threshold, no star
+requirement), and requirements are increased over time.** On 2026-11-27 (D100a): short names are decided by a person who "probably accepts"; and
+(D157a, 2026-11-29): the person decides through the service's queue, not a pull request.
 
 | Davis's words | Read as | Confidence |
 | --- | --- | --- |
-| "something like homebrew ... you can it username/whatever easy" | Anyone can use a seed as `owner/name`, at once, from their own git repository on any host, like a Homebrew tap (`brew install user/tap/formula`). | high |
-| "not paproval" | **No approval step**, at launch or ever: nobody decides whether a seed may be used or listed. | high |
-| "username" | The `owner` part. Owners are a domain or a **handle** (a maintainer-granted short owner, `dave/thing`, D117a), not a free-text username and not a bare key; the alias layer (section 1.7) also gives a short spelling. | high: answered, question 8 |
-| "to get a full thing with just test you need star recommendations" | A **later** level of the default index asks for passing tests and for recommendations ("stars") from other people. | high |
-| "not relay reuirements" | Those signals are **soft**: they are not hard conditions on their own, and they are switched on later. At launch there is none. | high |
-| "named packages, no accounts, are invite only" and "you put in a pull request and it probably will be accepted" (2026-11-27) | **Short names** (`tomato seed add json5`) are granted by a pull request to the index that a maintainer (at first Davis) reviews lightly and usually accepts; one seed per name. Not listing, which stays automatic, and not use. | high for the PR; medium that "named packages" means short names and not every listing (the correction says it does): open question 7 |
-| "fi you adj and your @74 you will probaly get acepted" | I read it as an example: a project with roughly that many stars, or that score, would "probably" be accepted, which is why they are not hard requirements. **Unclear, and not needed now**: every number is a setting in a policy file (below), so none is decided here. It matters only when the first non-zero threshold is chosen (open question 10). | low |
+| "something like homebrew ... username/whatever easy" | Anyone can use a listed seed as `username/name`, at once, with no approval; the seed's code stays in its author's own repository. | high |
+| "not paproval" | **No approval step** to use or list: nobody decides whether a seed may be used or listed. | high |
+| "username" | The `owner` part: **a registry username** (D157a). | high |
+| "to get a full thing with just test you need star recommendations" | A **later** level of the listing asks for passing tests and for recommendations ("stars"). | high |
+| "not relay reuirements" | Those signals are **soft** and are switched on later. At launch there is none. | high |
+| "you put in a pull request and it probably will be accepted" (D100a) | **Short names** are asked for and a person usually accepts; one seed per name. Through the service's queue now. | high |
+| "fi you adj and your @74 you will probaly get acepted" | An example: a seed with roughly that many stars, or that score, would probably be accepted, which is why they are not hard requirements. Every number is a setting in the policy, so none is decided. | low |
 
-So there are **three things**, and the design keeps them apart:
+There are **three things**, kept apart:
 
-| | **Usable** (open) | **Listed** (the default index's listing) | **Short name** (`json5`) |
+| | **Usable** (open) | **Listed** (in the index) | **Short name** (`json5`) |
 | --- | --- | --- | --- |
-| What it is | `tomato seed add owner/name` works | the seed appears in the default index's listing (search, `outdated` notes, the optional `only_listed` filter) | `tomato seed add json5` resolves to this one seed |
-| Who decides | nobody: a program, for everyone | nobody: a program, by a written rule | **a maintainer**, on a reviewed pull request, **probably accepted**; one seed per name |
-| Condition at launch | the structural checks of section 1.5 (valid manifest, resolvable source, owner proof, name rules, no collisions, rate limits) | the same: **nothing more** | the seed is listed, the name rules and lookalike check (section 18.8), a light review |
-| Condition later | unchanged | raised step by step by a policy file (section 18.3), automatically | the same, plus whatever `[short_name]` in the policy adds (for example stars), plus the review |
-| Can it be taken away? | never by the index (statements are append only) | by the policy only, with notice, for everyone alike | yes, by a maintainer, in public: the name is released |
-| Who can use it | everyone, with no registry at all if the owner serves the statements (section 18.2) | everyone | everyone |
+| What it is | `tomato seed add owner/name` works | the seed is in the index: search, `outdated` notes, shortcuts | `tomato seed add json5` resolves to this one seed |
+| Who decides | nobody: a program | nobody: a program, by a written rule | **a reviewer**, usually accepts; one seed per name |
+| Condition at launch | the structural checks of section 9.6 | the same: **nothing more** | the seed is listed, the name rules, a light review |
+| Condition later | unchanged | raised by a policy (section 18.3), automatically | plus whatever `[short_name]` adds (for example stars), plus the review |
+| Can it be taken away? | not by the index | by the policy only, with notice | yes, by a reviewer, in public |
+| Who can use it | everyone | everyone | everyone |
 
-The line that matters for Davis's model: **raising the bar for listing, or releasing a short name, never stops anyone from
-using `owner/name`.** A seed that is not (or is no longer) listed, or has no short name, is still usable, locks that
-contain it still build, and only discovery and the typing shortcut change.
+**Raising the bar for listing, or releasing a short name, never stops anyone from using a seed that is in a lock**: the lock holds the hash. A seed
+that is not (or is no longer) listed is **unlisted**: new users add it with `--unlisted` and its URL (section 1.7), and locks that contain it still build.
 
-### 18.2 Using a seed with no approval (the tap-like path)
+### 18.2 Using a seed with no approval
 
-There is **no `tomato seed tap` command**: a tap exists in Homebrew because formulae live in separate repositories; a
-seed's statements already name its own repository and are verified by the owner's key, so adding a source is not a
-separate act. `tomato seed add owner/name` resolves in this order and says which one answered:
+There is **no tap command**: a tap exists in Homebrew because formulae live in separate repositories; here the registry stores the pointer and the
+author's own repository stays where it is. `tomato seed add owner/name` reads the registry's local index (the user's `[registry] default`, or `--registry NAME`) and
+says which step answered. Another registry (a company's, a friend's, a mirror) is `tomato seed registry add NAME URL --key KEY`, and a seed is added from it
+with `--registry NAME`; resolution never mixes registries behind the user's back (one lock names one registry). A seed in no registry is added with
+`--unlisted --git URL` (section 1.7). **There is no longer a fallback to a domain owner's own server**: the owners are usernames, and an unlisted seed is explicit.
 
-1. **The default index** (the user's `[registry] default`): the seed's file under `seeds/owner/`. This is "usable" by the
-   structural rule of section 1.5, accepted within seconds of the owner sending the change, with no review.
-2. **The owner's own server**, for a **domain** owner, **automatically only when** the default index has no entry for that
-   exact `owner/name` or cannot be reached (an index that has the entry always wins, so the index's order and revocations
-   are used when it has them). It is the same seed identity checked by the same owner key, not another registry, so it
-   does not break "never mixes registries"; the summary line says it answered, and `--index-only` turns the fallback off.
-   `--from-owner` (section 12) **forces** this path even when the index has an entry, for someone who does not want to use
-   the index at all. The address:
-   `https://DOMAIN/.well-known/tomato-seeds/NAME.toml` (section 9), with the same signature checks. This needs **no registry
-   at all** and no submission step: put the signed file on your own website and `tomato seed add your.example/thing` works
-   for everyone. It is verified for signatures but not for history (section 1.5, "Which time counts"), and the summary line
-   says "from the owner directly, not in the index". It is moved up from stage 6 to stage 4 for this reason.
-3. **Another index**, which is the real analogue of adding a tap: `tomato seed registry add NAME URL` puts a
-   `[registries.NAME]` entry in the user's configuration (a company's index, a friend's, a mirror), and a seed is added
-   from it with `--registry NAME`. Resolution never mixes registries behind the user's back (section 9). Each index has
-   its own policy, its own maintainers and its own short names.
-4. **A git URL**, `--git`, or a host shortcut (`gh:USER/REPO`, section 6, "Any git host"): the unregistered escape hatch
-   (section 12), unchanged.
-
-A **bare name** (no slash) is first an alias, then a short name of the default index (section 18.9), then the candidates
-list; section 1.7 gives the order. The summary line of `add` gains the status and the policy level:
-
-```
-acme.example/json5 1.2.0  signed by acme.example (key SHA256:Qn3...), first seen 2026-12-01, 4 versions, similar to: none
-status: listed (policy level 0: structural checks only), 2 endorsements, no test result yet
-short name: json5 (granted 2026-12-03 by a maintainer)
-```
+A **bare name** is first an alias, then a short name of the registry, then the candidates list (section 1.7).
 
 ### 18.3 The ramp: a versioned policy file, tightened over time
 
-The index holds **`policy.toml`**, the one file that says what listing requires. It is data, not code, so raising the bar
-is a change to numbers in a file, with no change to the checker or to any seed. At launch it is level 0:
+The registry's **`policy.toml`** is the one file that says what listing requires. It is data, not code, so raising the bar is a change to numbers, with no
+change to the service's code or to any seed. At launch it is level 0:
 
 ```toml
 # policy.toml (version 1: the launch policy, nothing required)
 version = 1
-notice_days = 60              # a tightening takes effect this long after it is committed (enforced by index-check)
+notice_days = 60              # a tightening takes effect this long after it is published (enforced by the service)
 
 [listing]                     # what a seed needs to be listed; every value here is "off"
 require_tests_pass = false    # the newest stable version's tests pass in the sandbox runner (section 18.4)
@@ -1416,7 +1373,7 @@ min_age_days = 0              # days since the seed's first accepted version
 min_score = 0                 # 0..100, section 18.5
 require_license = false
 min_stars = 0                 # 0 = off: stars of the seed's source repository on its own host, a signed host signal (18.4); Davis may set a number later
-min_endorsements = 0          # 0 = off: the weight of signed endorsements (18.6)
+min_endorsements = 0          # 0 = off: the weight of endorsements (18.6)
 
 [short_name]                  # extra, on top of [listing], for a request that asks for a short name (18.9); all off
 min_stars = 0
@@ -1432,76 +1389,56 @@ grace_days = 90
 # set = { "listing.require_tests_pass" = true }
 ```
 
-**Rules for changing it** (all checked by `index-check`, so nobody has to be trusted to remember them):
+**Rules for changing it** (enforced by the service):
 
-- A change that **tightens** anything (turns a requirement on, raises a number, enables demotion) must be committed at
-  least `notice_days` before its `effective` date. A change that **loosens** takes effect at once.
-- A tightening applies to **new listings** from the effective date. A seed already listed is **grandfathered** at the
-  policy version it was listed under (`listed_under = N` in the generated listing) and is not re-examined.
-- **Re-examining listed seeds is a separate switch** (`[demotion] enabled`), announced with its own notice and used last. When
-  it is on, a seed below the current bar gets a visible **notice** (`below policy since DATE, delisted on DATE + grace_days
-  unless it passes`), the owner can fix it in the meantime, and at the end it is **delisted**: flagged in the listing,
-  never deleted. A seed that later meets the bar is listed again with no one's decision.
-- **Nothing here touches a lock.** `tomato.lock` does not record the status (section 3), `install --locked` and
-  `verify` do not look at it, and an `owner/name` requirement still resolves to every non-deleted version entry. The only
-  people affected by a delisting are those who set `[registry] only_listed = true` (section 13), and `outdated` tells
-  them.
-- **Who may edit `policy.toml`** is open question 9: the **maintainers** (section 18.9; at first Davis), by a signed pull
-  request like any change on the reviewed path. The honest statement: it is, with short names, the lever a person holds.
-  It can change the rules **for everyone** and cannot approve, refuse, list or delist one named seed, and every change is a
-  public commit with a notice period.
-- **A popularity requirement can be added later** (Davis may want a minimum number of stars, or a similar signal, for
-  listing or for a short name): it is a number in `min_stars` or `min_endorsements` of `[listing]` or `[short_name]`, so it is
-  a change to this file with the same notice rule and grandfathering as any tightening, and **raising the bar never unlists
-  an existing seed without a notice period** (the demotion switch above). **No number is set now.** The star count comes
-  from the seed's own host as a signed signal (18.4) and is used **only when a seed is evaluated for listing or a short name**;
-  it is not part of use, and `add`, `install` and every locked build ignore it.
+- A change that **tightens** anything (turns a requirement on, raises a number, enables demotion) must be published at least `notice_days` before its
+  `effective` date. A change that **loosens** takes effect at once.
+- A tightening applies to **new listings** from the effective date. A seed already listed is **grandfathered** at the policy version it was listed under.
+- **Re-examining listed seeds is a separate switch** (`[demotion] enabled`), announced with its own notice and used last. When it is on, a seed below the
+  current bar gets a visible **notice** and the owner can fix it; at the end it is **delisted**: its file leaves the index (the account still sees it, with
+  the reason), and it is never deleted. A seed that later meets the bar is listed again with no one's decision.
+- **Nothing here touches a lock.** `tomato.lock` does not record the status (section 3), `install --locked` and `verify` do not look at it. The only effect
+  of delisting is that a **new** `add` of that seed needs `--unlisted` and its URL.
+- **Who may edit the policy**: the registry's admins (at first Davis), on the reviewers' page, with the notice rule enforced by the service (section 9.8).
+  It can change the rules for everyone and cannot approve, refuse, list or delist one named seed.
+- **A popularity requirement can be added later** (a minimum number of stars, or a similar signal): a number in `min_stars` or `min_endorsements`, with the
+  same notice rule and grandfathering. **No number is set now.**
 
-**The ramp** (a proposal; the numbers and the order are Davis's, open question 10). Each step is a new `policy.toml` version,
-made only when the signals of section 18.4 say that the existing seeds would mostly pass it:
+**The ramp** (a proposal; the numbers and the order are Davis's, open question 10). Each step is a new policy version, made only when the signals say that
+the existing seeds would mostly pass it:
 
 | Level | Listing asks for | Soft or hard | Raise it when |
 | ---: | --- | --- | --- |
-| 0 (launch) | the structural checks only | hard (they are the rules of section 1.5) | |
+| 0 (launch) | the structural checks only | hard (they are the rules of section 9.6) | |
 | 1 | a license, and the newest stable version's tests pass (at least one `@test` per module) | hard, for new listings | at least 80% of listed seeds already would pass |
-| 2 | level 1 **and** a score of at least 40 (section 18.5): documentation, age, metadata and endorsements add to the tests, and no single part is required (a seed with no endorsement can reach 70) | hard conjunction of level 1 and a soft score; each level only adds conditions | the score distribution has been public for 60 days |
+| 2 | level 1 **and** a score of at least 40 (section 18.5) | hard conjunction of level 1 and a soft score | the score distribution has been public for 60 days |
 | 3 | level 1 **and** a score of at least 60; demotion enabled | soft for new, with notice for old | last, after a full cycle of notices |
-
-Whether 74 is a score, a number of stars, or an example matters only at the step where a first non-zero threshold is
-picked; until then every value is 0 or off.
 
 ### 18.4 Signals collected from day one
 
-So that the later requirements are set from data and not guessed, these are recorded from the first release of the registry
-(or, for tests, from stage 5b), **and none of them gates anything at level 0**:
+So that the later requirements are set from data and not guessed, these are recorded from the first release of the service (or, for tests, from stage 5b),
+**and none of them gates anything at level 0**:
 
 | Signal | How it is collected | Available from |
 | --- | --- | --- |
-| **Age and history** | the acceptor's `accepted` stamp on each statement (section 1.5); number of versions; time between versions | stage 5 |
-| **Endorsements ("stars")** | signed `[[endorse]]` statements (section 18.6), accepted and stored from the start | stage 5 |
-| **Test results** | the **runner** (below) runs `tomato test` for the newest version of each seed and appends a signed `[[result]]` (status, number of tests, compiler version, platform, time taken); three runs, all must pass | stage 5b |
-| **Shadow score** | the pure scoring function of section 18.5 is run over every seed and its value and "would pass level N" are written into the generated `listing.toml`, so the effect of a threshold is visible **before** it is set | stage 5b |
-| **Host stars** | the runner (below) reads the star count the seed's own host shows for its repository, when the host offers one, and appends a signed `[[host]]` statement (count, host, time). A count is a number a host shows and nobody can verify, so it is a **signal to sort on, never a proof**; it exists so that a star requirement, if Davis adds one, is a pure function of the index files like every other. It is read at listing or short-name time only and never by `add`, `install` or a build | stage 5b |
-| **Yanks and reports** | the `[[yank]]` statements already in the index, by kind | stage 5 |
-| **Not collected** | downloads, installs, who uses which seed, any telemetry: there is no central service to hold it, and the design should not grow one for this | |
+| **Age and history** | the service's `listed` time on each version, the owner's `created`; number of versions; time between versions | stage 5 |
+| **Endorsements ("stars")** | an account's endorsement of a seed (section 18.6), accepted from the start | stage 5 |
+| **Test results** | the **runner** (below) runs `tomato test` for the newest version of each seed and posts the result (status, number of tests, compiler version, platform, time taken); three runs, all must pass | stage 5b |
+| **Shadow score** | the pure scoring function of section 18.5 is run over every seed and its value and "would pass level N" are recorded, so the effect of a threshold is visible **before** it is set | stage 5b |
+| **Host stars** | the runner reads the star count the seed's own host shows for its repository, when the host offers one, and records it. A count is a number a host shows and nobody can verify, so it is **a signal to sort on, never a proof**; it is read at listing or short-name time only and never by `add`, `install` or a build | stage 5b |
+| **Yanks and reports** | the yanks and reports already in the service, by kind | stage 5 |
+| **Not collected** | downloads, installs, who uses which seed, any telemetry: reads are static files from a cache, and the design should not grow a counter for them | |
 
-**The runner** is a separate program run by anyone with the index clone and a sandbox, not part of the acceptor: it reads
-the index, fetches each seed **by content hash** outside the sandbox, runs its tests **inside** one, and pushes `[[result]]`
-statements (and the `[[host]]` star counts) signed by a runner key listed in `config.toml` (a key that can only append under `results/`). It may run in a
-CI job on any git host, a cron job on any machine, or several of them. The sandbox is an operating-system one (a
-container, `bwrap`, a throwaway virtual machine), because the language has none: no network, a read-only file system
-except a temporary folder, no credentials in the environment, an unprivileged user, a time limit (five minutes), a memory
-limit and a process limit. Tests that need the network fail, and the policy says tests must be hermetic. **The acceptor of
-section 1.5 still never runs a seed's code** (section 11); the runner is the only place where stranger-written code runs,
-and only for the signals above. Anyone can reproduce a result with `tomato seed admit-check owner/name VERSION` on their
-own machine (it runs the seed's tests, which is code from the seed: use a sandbox), and `tomato seed listing-verify`
-recomputes `listing.toml` from the index files without running anything.
+**The runner** is a separate program, not part of the service's request path: it reads the index, fetches each seed **by content hash** outside a sandbox, runs its
+tests **inside** one, and posts results with a runner credential that can only post results. The sandbox is an operating-system one (a container, `bwrap`, a throwaway
+virtual machine), because the language has none: no network, a read-only file system except a temporary folder, no credentials, an unprivileged user, a time limit
+(five minutes), a memory limit and a process limit. **The verifier of section 9.6 never runs a seed's code**; the runner is the only place where stranger-written code runs, and only for
+the signals above. Anyone can reproduce a result with `tomato seed admit-check owner/name VERSION` on their own machine (it runs the seed's tests: use a sandbox).
 
 ### 18.5 The score (the later, soft tier)
 
-A transparent score from 0 to 100, computed by a pure function over the index files (so it is reproducible and has test
-vectors), shown by `tomato seed score owner/name` with every line of the breakdown. A proposal, to be tuned with the
-signals of section 18.4:
+A transparent score from 0 to 100, computed by a pure function (so it is reproducible and has test vectors), shown by `tomato seed score owner/name` with
+every line of the breakdown. A proposal, to be tuned with the signals of section 18.4:
 
 | Part | Points | Measured by |
 | --- | ---: | --- |
@@ -1511,288 +1448,133 @@ signals of section 18.4:
 | Endorsements | 30 | section 18.6; the points cannot pass the structural rules or the tests on their own |
 | Metadata | 10 | license present, description present, `tomato` matching what the tests ran on |
 
-Without a single endorsement the most a seed can reach is 70, so a threshold at or below 70 never *requires* a star; that is
-"soft". Endorsements move a seed with weaker documentation or less age over the line (the tests stay a separate condition from level 1 on). A threshold above 70 (for example, if 74
-meant a score) would make at least one endorsement necessary, which is a different, harder rule and should be chosen
-knowingly.
+Without a single endorsement the most a seed can reach is 70, so a threshold at or below 70 never *requires* a star; that is "soft".
 
-### 18.6 Endorsements ("stars") without an account system
+### 18.6 Endorsements ("stars"), now that there are accounts
 
-There is no account to star from. An endorsement is a **signed statement by an owner's key**, like everything else:
+An **endorsement** is a signed-in account's recommendation of a seed (`tomato seed endorse owner/name`, **not built**, or a button on the website). With accounts the
+old design's domain-owners-only restriction is gone, and with it most of its protection, so the counting is stricter:
 
-```toml
-# endorsements/dave.example.toml  (the endorser's file; append only, like all index files)
-[[endorse]]
-seed = "acme.example/json5"
-signed_by = "SHA256:..."
-signature = "..."
+- Counted once per account per seed, only while it stands.
+- **Eligible endorser:** an account at least 30 days old with at least one listed version or 14 days of sign-ins (a setting), not the seed's own owner, and not
+  holding more than 25 active endorsements.
+- **Weight:** 1 for an eligible account; accounts whose emails share a domain count together as one (a setting, not for the big mail providers); two accounts that
+  endorse each other count half each; an account with a reviewer's `malware` yank against it counts zero.
+- **Points:** `min(30, round(10 * log2(1 + total weight)))`: a total weight of 7 saturates, so the first few matter and the hundredth does not.
 
-[[unendorse]]          # a withdrawal is a new statement, never an edit
-seed = "acme.example/json5"
-signed_by = "SHA256:..."
-signature = "..."
-```
-
-`tomato seed endorse owner/name` and `unendorse` write them; any owner (a domain or a handle) can send one, so a person who
-only wants to recommend a seed and has no domain asks for a handle (section 1.10). With key owners not adopted (D117a) an
-endorser is never free, which is the Sybil protection the old 0.25 weight stood in for.
-The weight of an endorser is computed from the index files, never stated by anyone:
-
-- Counted once per endorser per seed, only while it is not withdrawn, and only while the endorser's key is valid (a
-  revoked key's earlier endorsements keep counting if they precede the revocation, as in section 1.6).
-- **Eligible endorser:** at least 30 days old (by the acceptor's stamp); not the seed's own owner and not an owner whose
-  domain is a subdomain of it or the other way round; not holding more than 25 active endorsements (so a farm of keys cannot
-  endorse everything cheaply).
-- **Weight:** a domain owner counts 1; a handle owner counts 1 too (**proposed**: a person approved it and one key holds at most
-  `max_handles_per_key` handles, so it is not free). Question 11, which asked about key owners' weight of 0.25, is moot (D117a). Two owners who endorse each other
-  count half each. An owner with a `malware` yank against it counts zero.
-- **Points:** `min(30, round(10 * log2(1 + total weight)))`: a total weight of 7 saturates, so the first few matter and the
-  hundredth does not.
-
-Abuse and Sybil resistance, honestly:
-
-| Attack | Cost to the attacker | What it gains | Left over |
-| --- | --- | --- | --- |
-| Many handles endorse one seed | a reviewed pull request each, `max_handles_per_key`, the lookalike rule, a 30-day wait | up to the full 30 points | needs about 7 handles granted by a maintainer: the review and the public log are the brake |
-| Many domains endorse one seed | about 7 real domains and a month | the full 30 points | a few tens of dollars a year: **this is the real hole** |
-| A ring of mutual endorsements | the same | half weight | still possible, only less |
-| Endorsement of a good seed by a bad actor | none | nothing: it is a vote for a seed | |
-| Endorsements as a way to bury a seed | none: there is no negative vote | | |
-
-The result: **endorsements are cheap to fake by someone who spends a little money, and the design assumes that.** They are
-capped at 30 points, they can never replace the structural checks (or, once required, the tests), and the listing never
-says a seed is safe, only "listed at level N, with this score and these signals". There is no way to make stars
-trustworthy without an account system or a person; the cap is what bounds the harm.
+**Abuse, honestly:** an email address is cheap, so a determined person can make many accounts and endorse their own seed. The age rule, the quotas of section
+9.7, the cap of 30 points and the fact that endorsements can never replace the structural checks (or, once required, the tests) bound the harm; a reviewer can
+zero a ring the queue shows. There is no way to make stars trustworthy without a person; the cap is what bounds the harm.
 
 ### 18.7 What launching with no requirements costs
 
 | Risk | At level 0 | What stays from day one | What is left |
 | --- | --- | --- | --- |
-| **Malware** | anyone can list a seed that does harm; "listed" means "structurally valid" and nothing more | no code runs at fetch or install (section 8); **hash pins**, so a bad version cannot replace a good one; signatures; **yank by the owner's key** and, in an emergency, **by a maintainer's key, listing-only** (a yank hides a version from `add` and `update` and never stops a locked build, sections 4 and 18.9.4); immutable versions; a **security contact** (below); the foreign symbols a seed declares are listed at `add` and asked about once (section 8) | a malicious owner who does not yank their own seed: a maintainer can hide the bad version, in public, but cannot delete it and **cannot stop a build that has it locked** (D117a). Say this to users |
-| **Squatting and typosquatting** | no name can be squatted inside an owner; lookalike *owners* are allowed | the warn-only skeleton rule, first-seen date and age shown at `add`, the full name stored once (section 1.8); the daily caps | a user who types a lookalike owner and does not read the line. Unchanged from section 1.8, and a listing at level 0 gives no extra signal |
-| **Abandoned and junk seeds** | nothing is removed or flagged; search fills with unmaintained work | rate limits and per-owner caps; `outdated` shows the last-publish date; the signals of section 18.4, so a later level can sort and filter on facts | search is poor at first. Mitigation without ranking power: default sort by endorsement weight, then by number of versions, shown with the numbers; `only_listed` becomes useful only at level 1 |
-| **Flooding** | a script can fill the index with valid seeds | per-owner and per-day caps; a handle needs a reviewed pull request; every statement is a small text file | an attacker who buys domains pays for it |
-| **Short names (a person's judgment)** | a maintainer decides each, lightly; this is the one place subjectivity is back (section 1.9) | the automatic name and lookalike checks bind the maintainer too; `POLICY.md` guidance; public, append-only decisions; a short name is released in public and never touches use or a lock; a second maintainer | a slow or arbitrary decision costs the author a typing shortcut, never use or listing |
+| **Malware** | anyone with an account can list a seed that does harm; "listed" means "structurally valid" and nothing more | no code runs at fetch or install (section 8); **hash pins**; the owner's yank and a reviewer's **listing-only** emergency yank; immutable versions; reports; a security contact; the foreign symbols a seed declares are listed at `add` and asked about once (section 8) | a malicious owner who does not yank: a reviewer can hide the bad version and suspend the account, in public, but cannot delete it and **cannot stop a build that has it locked** (D117a). Say this to users |
+| **Squatting and typosquatting** | no seed name can be squatted inside an owner; a lookalike *username* is flagged and the clear cases refused | the skeleton rule, owner age shown at `add`, the full name stored once (section 1.8) | a user who types a lookalike owner and does not read the line |
+| **Abandoned and junk seeds** | nothing is removed or flagged; search fills with unmaintained work | per-account quotas that rise with age; `outdated` shows the last-publish date; the signals of section 18.4 | search is poor at first: default sort by endorsement weight, then by versions, shown with the numbers |
+| **Flooding** | a script can make accounts and list valid seeds | Turnstile, email links, per-address and per-IP limits, quotas by account age | an attacker who spends effort on many addresses |
+| **Short names (a person's judgment)** | a reviewer decides each, lightly | the automatic name and lookalike checks bind the reviewer too; `POLICY.md` guidance; public decisions with reasons; a name is released in public and never touches use or a lock; a second reviewer | a slow or arbitrary decision costs the author a typing shortcut, never use or listing |
 | **A weak "default" meaning** | users may take "listed" for "trusted" | the summary line says `policy level 0: structural checks only` | |
 
-**Minimal safeguards that never wait for a later level:** hash pinning and the lock; signatures and the owner proof; no
-code at install; the structural checks of section 11; yank by the owner's key (and, in an emergency, by the maintainers' keys, listing-only, section 18.9.4; open question 1, answered); and a **security contact**: `SECURITY.md` in the index, plus an optional `security = "..."` (an email or
-a URL) that an owner may put in `[seed]`, shown by `tomato seed info`. A report goes to that contact; the registry itself
-has no staff queue to wait on, so the only action it can take automatically is the yank rule above.
+**Minimal safeguards that never wait for a later level:** hash pinning and the lock; the signed head; no code at install; the structural checks of sections 9.6 and 11; yank
+by the owner and, in an emergency, by a reviewer (listing-only); a **security contact** (`SECURITY.md`, the report form, and an optional `security = "..."` in `[seed]`).
 
 ### 18.8 Names under zero approval
 
-- **Owner scoped names do not need it** (section 1): `acme.example/json5` is only ever claimable by the owner.
+- **Owner-scoped names do not need it** (section 1): `acme/json5` is only ever creatable by `acme`.
 - **At level 0 nothing new:** listing is the same set as usable seeds, so no listing rule can refuse or reorder a name.
-- **When listing has requirements (levels 1 and up), a contested name** needs one deterministic rule: two seeds with the same
-  name under lookalike owners (equal skeleton or edit distance 1, section 1.8) and both eligible: the one with at least 10
-  more points of endorsement is listed and the other stays usable but unlisted; with a smaller difference **neither**
-  is listed. The rule can be griefed (register a lookalike and leave both unlisted) for the price of a domain, and
-  that is accepted because the damaged party remains usable and the owner can win the contest with real endorsements.
-  An owner can never be *blocked from use*, which is the property of section 1.8 that has to be kept.
-- **Bare names are not a listing's business.** Being listed gives no short name; a short name is a separate, reviewed grant
-  (section 18.9).
+- **When listing has requirements (levels 1 and up), a contested name** needs one deterministic rule: two seeds with the same name under lookalike owners (equal
+  skeleton) and both eligible: the one with at least 10 more points of endorsement is listed and the other stays unlisted; with a smaller difference **neither** is
+  listed. An owner can never be blocked from using their own seed in a project: `--unlisted` always works.
+- **Bare names are not a listing's business.** Being listed gives no short name; a short name is a separate, reviewed grant (section 18.9).
 
-### 18.9 Short names and handles: a reviewed pull request, probably accepted
+### 18.9 Short names: asked for through the service, decided by a reviewer, probably accepted
 
-A **short name** is a label in the default index for **one listed seed**: `tomato seed add json5` instead of
-`tomato seed add acme.example/json5` (section 1.7). It is the shared namespace that owner-scoped names avoid, so it is
-**decided by a person, not taken first come and not given by popularity or by score**. A **handle** (**decided for 1.0**, D117a, section
-1.10) is granted the same way. Listing, by contrast, is automatic (18.3).
+A **short name** is a label in the registry for **one listed seed**: `tomato seed add json5` instead of `tomato seed add acme/json5` (section 1.7). It is the shared
+namespace that owner-scoped names avoid, so it is **decided by a person, not taken first come and not given by popularity or by score**. Listing, by contrast, is
+automatic (18.3).
 
 #### 18.9.1 The request and the review
 
-1. The seed is **listed** under the policy (18.3) when a short name is asked for (**proposed, not decided**, D117a: "listed first"); a handle needs no seed.
-2. `tomato seed request-name acme.example/json5` (or `request-handle dave`) writes a `[[request]]` statement, signed by the
-   **owner's** key, into `requests/OWNER.toml` of a clone of the index. Only the owner can ask for its own seed's name, so
-   nobody can nominate someone else's, and the owner's signature is the whole identity of the asker (no account).
-3. The author sends the change as a **pull request**, to whatever host the index lives on.
-4. **Automatic checks** run on it, as everywhere in this design by one program, `tomato seed index-check BASE HEAD`, that
-   anyone can run locally first: the owner's signature, that the seed is listed, the name rules below, the `[short_name]`
-   floor of `policy.toml` (a star or endorsement minimum if one is ever set; none now). A request that fails a check cannot
-   be accepted, and the failing rule is printed.
-5. A **maintainer reviews, lightly, and usually accepts**: it checks what a program cannot (the seed is what its owner says,
-   it is not a lookalike of another listed seed, the name fits it). It is **not a code audit** and a short name never
-   says a seed is safe. The guidance is written in `POLICY.md` in the index, so the review is not a mood.
-6. **Accept**: the maintainer runs `tomato seed maintain name` (or `handle`) on the pull request, which appends a
-   `[[name]]` (or `[[handle]]`) statement **signed with the maintainer's key** to `names.toml`, and merges. **Decline**: the
-   pull request is closed with a reason written in it; a decline is not a statement in the index and is not a blacklist.
-7. The acceptor takes a change to `names.toml` only if the signature is a maintainer's and the checks of step 4 hold.
+1. The seed is **listed** under the policy when a short name is asked for (**proposed, not decided**, D117a: "listed first").
+2. The owner asks on the website (a form) or with `tomato seed request-name acme/json5` (**not built**; a token with the `names` scope). Only the owner of a seed
+   can ask for its name, so nobody can nominate someone else's.
+3. The service runs the **automatic checks**: the name rules below, the `[short_name]` floor of the policy (a star or endorsement minimum, if one is ever set;
+   none now), the account's open requests. A request that fails a check is refused at once with the rule.
+4. The request goes to the reviewers' queue (section 9.8). A **reviewer reviews, lightly, and usually accepts**: they check what a program cannot (the seed is what its owner
+   says, it is not a lookalike of another listed seed, the name fits it). It is **not a code audit** and a short name never says a seed is safe. The guidance is in `POLICY.md`.
+5. **Accept**: the service writes a `[[name]]` into `names.toml` and the next head carries it. **Decline**: the account gets the reason by email and on the website; a
+   decline is not a blacklist.
 
 #### 18.9.2 The name rules
 
-- **One seed per name, one name per seed.** The short name of a seed **is its own name** (`json5`), compared by the rules of
-  section 1.2 (`-` and `_` are one), so the short name, the module name and the seed's name stay in step. When two seeds
-  ask for the same name (`acme.example/json5` and `dave.example/json5`), **no rule picks one**: the maintainer decides,
-  guided by `POLICY.md` (the original over a fork, a maintained seed over an abandoned one; never the first request, and not
-  by score alone). The other stays listed and usable as `owner/name`.
-- **Checked automatically, and binding the maintainers too:** the name is not reserved (a std module name, `std_*`,
-  `builtin*`; section 1.2); no other short name is equal to it after the rules of 1.2 or has the same skeleton
-  (section 1.8); it is not **held** (below); the owner has at most the number of short names `config.toml` allows (**proposed, not decided** (D117a): 5). Refusing a lookalike here is not the first-come squat that section 1.8 avoids for owners: a person is
-  deciding and the refusal costs nobody's use.
-- **Release.** A short name is released when its owner asks (a signed `[[request]]`, `ask = "release"`), or when a
-  maintainer releases it (`[[unname]]` with a reason). A seed that is **not listed** (demoted, 18.3) keeps its name but the name
-  **does not resolve** while it is unlisted (`add json5` shows the candidates list instead). A **released name is held**, **proposed, not decided** (D117a): 90 days (a setting, by the acceptor's clock), before it can go to a **different owner's** seed, so a name cannot
-  be re-pointed under users' fingers and a mistake can be undone. Giving it back to the same seed, or to the seed named by
-  its `[moved]` notice (section 1.4), is not held.
-- **Renames.** A seed that changes its own name is a new seed (`[moved]`, section 1.6): the short name stays with the old
-  seed until a maintainer moves it by a pull request (`[[unname]]`, then `[[name]]`) to the successor, with no hold.
-- **A short name changes nothing in a lock.** `tomato.toml` and `tomato.lock` hold the full name (section 1.7), so a moved or
-  released short name affects only what a later `tomato seed add json5` means, and the summary line of `add` says which
-  seed it chose.
+- **One seed per name, one name per seed.** The short name of a seed **is its own name** (`json5`), compared by the rules of section 1.2 (`-` and `_` are one). When two
+  seeds ask for the same name, **no rule picks one**: a reviewer decides, guided by `POLICY.md` (the original over a fork, a maintained seed over an abandoned one; never
+  the first request, and not by score alone). The other stays listed and usable as `owner/name`.
+- **Checked automatically, and binding the reviewers too:** the name is not reserved (a std module name, `std_*`, `builtin*`; section 1.2); no other short name is equal
+  to it after the rules of 1.2 or has the same skeleton; it is not **held** (below); the account has at most the number of short names the service allows
+  (**proposed, not decided**: 5).
+- **Release.** A short name is released when its owner asks or when a reviewer releases it, with a reason. A seed that is **not listed** keeps its name, but the name
+  does not resolve while it is unlisted. A **released name is held** for 90 days (**proposed, not decided**) before it can go to a different owner's seed. Giving it back
+  to the same seed, or to the seed named by its `[moved]` notice, is not held.
+- **A short name changes nothing in a lock.** `tomato.toml` and `tomato.lock` hold the full name.
 
-#### 18.9.3 Maintainers: who, and what they can and cannot do
+#### 18.9.3 Reviewers: who, and what they can and cannot do
 
-The default index has **maintainers**: a small, named set of people, **at first Davis alone**. Each is an ed25519 key (the same
-kind as an owner's, section 1.3), listed in the index's `config.toml`. **A client takes the maintainer keys from its own
-configuration for that registry, never from the index it is reading**: the default registry's keys ship with the release,
-another registry's are given at `tomato seed registry add NAME URL --maintainer KEY`. A maintainer-signed statement that
-does not verify against them is ignored, so a mirror that lies about short names changes only what a bare name means; use,
-listing and the owners' own signatures are unaffected. Maintainers are added or removed by a signed change to `config.toml`
-by an existing one. One maintainer is a single point of failure for short names (a lost key needs a new release; use never
-depends on it), so the recommendation is a second maintainer as soon as there is a second person.
+The registry has **reviewers**: a small, named set of people, **at first Davis alone**, signed in through Cloudflare Access (section 9.8). A reviewer's decisions are public
+where they change the index (`names.toml`, `yanks.toml`, a `similar` mark, a `recovered` date) and every action is in the audit log. **Unlike the git design there is no
+reviewer key a client trusts**: the registry's single key signs the whole index, so a reviewer's act is the registry's.
 
-| A maintainer **can** | A maintainer **cannot** |
+| A reviewer **can** | A reviewer **cannot** |
 | --- | --- |
-| accept or decline a request for a short name or a handle, and give a short name to the seed an owner asked for | decide whether a seed may be **used**, accepted into the index or built: the open path of section 1.5 |
-| release or move a short name or a handle (`[[unname]]`, `[[unhandle]]`), in public, with a reason; show a **notice** | list, delist, rank or score **one named seed**: listing is the policy's, for everyone alike (18.3) |
-| change `policy.toml` and add or remove a maintainer, by a signed pull request with the notice rule of 18.3 | delete or edit **any** statement: the index is append only and the program refuses a change that does |
-| | touch a **lock**, an existing version, an owner's keys or a yank |
-| | give a short name or a handle to a seed or an owner that **did not ask** (the request carries the owner's signature) |
-| hide a version with an **emergency yank, listing-only** (`yanks.toml`, 18.9.4), in public, with a reason | stop a build, touch a lock, or **delete or edit** a version: the yank hides it from the index and never stops an existing lock |
-| | add **anything else** to someone's seed or version: no edit, no key change, no new version, no `[[source]]` |
-
-This answers open question 1: the registry has a human power, **maintainers**, over short names, handles, the policy's numbers
-and (D117a) an **emergency yank that is listing-only**; every use of it is a signed, public, append-only statement, and none can remove a seed or
-stop its use or a locked build.
+| accept or decline a short name; release or move one, with a reason | decide whether a seed may be **used** or built, or list or delist **one named seed**: listing is the policy's, for everyone alike |
+| hide a version with an **emergency yank, listing-only** (18.9.4), in public, with a reason | stop a build, touch a lock, or **delete or edit** a version or a source |
+| suspend an account, reserve or release a username, start a recovery (section 1.6) | publish for an account, or see its tokens and passkeys |
+| flag a lookalike; add reserved words; ask a question of an owner | give a short name to a seed that **did not ask** |
+| (an admin) change the policy with its notice rule, and the reviewer list | change the policy without the notice rule |
 
 #### 18.9.4 The emergency yank (decided, D117a; the details are proposed)
 
-**What Davis decided (2026-11-27, question 1):** a maintainer may yank a published version in an emergency; the index hides it
-(`add`, `update` and `search` skip it); **existing locks still build**; the yank is a signed, public statement in the index with a
-reason; nothing is deleted or edited. The first design's recommendation, a signed `malware` or `legal` yank by security keys that
-**may stop builds**, was **not** taken.
+**What Davis decided (2026-11-27):** a maintainer (now a reviewer) may yank a published version in an emergency; the index hides it (`add`, `update` and `search`
+skip it); **existing locks still build**; the yank is public in the index with a reason; nothing is deleted or edited.
 
-**Proposed shape** (the details, to be settled when stage 5 is built):
+**Shape:** a reviewer enters a version, a `kind` of `security` or `malware` (an emergency, not an ordinary bug, which is the owner's call) and a `reason` on the reviewers'
+page; it appears in `yanks.toml` at once and the owner is told. A mistake is undone by **unyank**, which removes the entry (the history is the audit log and the chain of
+heads). **The client:** the same as for an owner's yank (section 4): `add`, `update` and `search` skip the version, a lock that names it **still builds**, and
+`install`, `verify`, `outdated` and `tree` print `1.1.0 is yanked by a reviewer of the registry (malware): reason`; `run` and `build` read no index. A reviewer's yank has **no `--allow-yanked`
+rule**. **Open (not decided, D117a):** whether a client may decline reviewers' yanks; *proposed* and built: `[registries.NAME] honor_reviewer_yanks` (user file only, default
+true; a project cannot set it).
 
-- **Who and what.** A maintainer key (18.9.3) signs a `[[yank]]` in **`yanks.toml`** (section 9), naming `seed`, `version`, a `kind` of
-  `security` or `malware` (an emergency, not an ordinary bug, which is the owner's call) and a `reason`. It is a statement of the
-  reviewed path and cannot touch a statement of the open path: `seeds/OWNER/NAME.toml` is never edited. `index-check` accepts it
-  only when the signature is a maintainer's, the version exists, and nothing existing is edited or removed. A maintainer's
-  mistake is undone by a new `[[unyank]]` signed by a maintainer, never by an edit, and the owner's own yank (section 1.4) is not
-  affected by either.
-- **What a client does.** The same as for an owner's yank (section 4): `add`, `update` and `search` skip the version, and a lock that
-  names it **still builds** (`install --locked`, `run`, `build`). A warning (`1.1.0 is yanked by a maintainer (malware): reason`)
-  is printed by `install`, `verify`, `outdated` and `tree`; `run` and `build` read no index, so they never warn and are never
-  stopped. A maintainer's yank has **no `--allow-yanked` rule**: unlike the owner's `malware` yank (section 4) it never refuses
-  an `install`, because the maintainers' yank must not stop a build and installing a locked seed is how a build is made.
-- **Review and public log.** There is no pull-request review (it is an emergency), but the statement is public at once, carries a
-  reason, and `SECURITY.md` says who may use it and for what (a report of malware, a leaked secret, or a legal demand), so it is
-  not a mood. A second maintainer, when there is one, may `[[unyank]]`.
-- **Open (not decided, D117a):** **whether a client may decline maintainers' yanks.** *Proposed:* a setting
-  `[registries.NAME] honor_maintainer_yanks` (user file only, default true; a project cannot set it); false makes `add` and `update`
-  treat a maintainer's yank as absent, and the warning remains. Because a maintainer's yank is only a listing change, declining
-  it costs the user nothing they cannot already do by naming the version, which `add NAME@VERSION` does anyway; the setting
-  matters mainly to someone who runs their own registry and does not trust another's maintainers.
-- **What it cannot do:** delete a seed or a version, edit or add a statement of the open path, stop a locked build, change a key or
-  a source, or act on a seed's *owner* (an owner whose seed is yanked stays an owner and may publish a fixed version).
+**What it cannot do:** delete a seed or a version, edit a source, stop a locked build, or act on a seed's *owner* (an owner whose seed is yanked stays an owner and may publish a
+fixed version).
 
-A released or declined short name, an unlisted seed, a seed with no short name and a maintainer-yanked version all **stay usable**: `tomato.lock` does not
-record any of it (section 3), `install --locked` and `verify` do not look at it, and an `owner/name` requirement still
-resolves to every version entry.
-
-### 18.10 What changes in the other sections
-
-- Section 1.5's acceptor is exactly the level-0 admission and now has **two paths**: the open one (use, endorsements,
-  results, host signals) is accepted by the program; `requests/`, `names.toml` and `policy.toml` and `config.toml` need a
-  maintainer's signature (18.9). Section 11's last paragraph is kept: the acceptor never runs seed code, and the runner of
-  18.4 is the only thing that does.
-- `index-check` additionally checks `policy.toml` changes (the notice rule), a request's owner signature, a maintainer's
-  signature on `names.toml` and `yanks.toml`, the name rules of 18.9, the emergency-yank rules of 18.9.4, and accepts `[[endorse]]`, `[[unendorse]]` and the runner's
-  `[[result]]` and `[[host]]` statements under the same signed, append-only rules.
-- New files in the index: `policy.toml`, `endorsements/<owner>.toml`, `results/<owner>/<name>.toml`, `requests/<owner>.toml`,
-  `names.toml` (the maintainers' signed short names and handles, 18.9), `yanks.toml` (the maintainers' emergency yanks, 18.9.4) and the **generated** `listing.toml` (status,
-  score, `listed_under`, notices; rebuilt by the program, never edited by hand, and verifiable with
-  `tomato seed listing-verify`).
-- New commands: `tomato seed endorse|unendorse`, `score`, `admit-check`, `listing-verify`, `registry add`,
-  `request-name`, `request-handle`, `maintain ...` (a maintainer's, including `maintain yank|unyank`); `add` shows the status line and resolves short names;
-  `search` shows the listing and the numbers behind it (`--all` includes unlisted seeds).
-- New settings in the user's configuration: `[registry] only_listed = false`, and `maintainers = [...]` on a registry. They are a
-  user's preference or trust only: a project's `tomato.toml` cannot set them, so a seed cannot make a user's tool stricter
-  or looser.
-
+A released or declined short name, an unlisted seed, a seed with no short name and a reviewer-yanked version all **stay usable**: `tomato.lock` does not record any of it (section 3).
 
 ## 19. Open questions for Davis
 
-**Answered on 2026-11-27 (D117a):** 1, 2, 4, 5 and 8, and the `.tom`-file half of 3; 11 is moot (no key owners). **Partly answered:** 1 (whether
-a client may decline maintainers' yanks, and the setting of section 18.9.4, are open), 7 (the three proposals
-below are still open). **Still open:** the rest of 3 (new syntax), 9 and 10. Each answered question keeps the original text
-and starts with its answer.
+**Answered (D117a, 2026-11-27):** 1 (a narrow emergency yank, listing-only), 4, 5, 8 and 11 (moot), and the `.tom`-file half of 3. **Decided (D157a, 2026-11-29):** the registry is a
+service with its own accounts (question 2, again), listing is automatic for an account holder, short names go through a queue, unlisted seeds need `--unlisted` and a full URL.
+**Still open:** the rest of 3, 7, 9, 10 and the new ones below. Numbers 12 to 18 are new.
 
-1. **ANSWERED (Davis, 2026-11-27, D117a): yes, one narrow power. Maintainers may yank a published seed version in an emergency, and the yank is listing-only: the index hides the version (`add`, `update` and `search` skip it), but existing locks still build with a warning, and the yank is a signed, public statement in the index, with a reason. Nothing is deleted or edited.** *Designed in sections 4, 17 and 18.9.4 (a maintainer's yank never stops a build or an install; an owner's `malware` yank refuses an `install` of that version, a proposal). Not decided: whether a client may decline maintainers' yanks (proposed: a user-only setting `honor_maintainer_yanks`).* Original question: **Does the registry keep any human power at all, even yank-only?** Everything routine is automatic, but nobody
-   could remove a seed that is malware, illegal or leaking secrets from a registry I host, except by the owner's own
-   yank. *Recommended: automatic for every routine step, plus a narrow emergency power held by a small set of named
-   security keys listed in `config.toml`: they can add a `malware` or `legal` yank to any version (never delete, edit,
-   or approve), the yank is public and signed, and a client can decline them with a setting.* It needs no approval of
-   anything a publisher does. **Partly answered by D100a (2026-11-27):** the registry now has **maintainers** (at first Davis;
-   section 18.9.3), but only for **short names**, handles and the numbers of `policy.toml`, never for use, listing of one seed,
-   or deleting anything. **Still open:** whether the same keys may also add the narrow `malware` or `legal` yank above.
-2. **ANSWERED (Davis, 2026-11-27, D117a): no key-only owners. Owners are git-host owners (a domain or a host account that proves control); signing keys may come later as an addition, not as an identity.** The `k-...` key owners of the first design are **not adopted** and the sections that described them were rewritten on 2026-11-27 (sections 1.1 to 1.3, 1.5, 1.6, 1.8, 17, 18.6 and 18.7). Original question: **Are key-only owners (`k-...`) accepted into the shared registry**, or only domain owners, with key owners limited to
-   direct `--git` adds? Domains cost money, which is a natural brake on flooding; keys are free and need a
-   proof-of-work and a daily cap. *Recommended: accept both: some authors have no domain and the cost of the rules
-   is small, and show every key owner as unverified.*
-3. **How do `.tom` files name a seed?** **Partly decided (D115a, 2026-11-27):** `import ... as` and `from ... import a as b` are in
-   the language, and std's module names are reserved (`std/reserved.txt`); a file still imports the seed's module by its own
-   name (`from json5 import parse`), made unique by the rule "a seed provides only `name` and `name_*`", with a clear error when
-   two owners' same-named seeds meet, and may rename it with `as`. **Still open:** new syntax with the owner
-   (`from acme.example/json5 import parse`) and per-importer module renaming, which would allow two majors of a seed in one
-   program. *Recommended: no more language change for now; choose those two together later, not in this design.*
-   **Built (D124a):** the header is read by `run`, `build` and `compile` and checked against the project's lock; the choices made for the grammar and for a program with no project are in D124a and need Davis's yes.
-   **Answered for the header (Davis, 2026-11-27, D117a):** a single `.tom` file names the seeds it needs in a **header comment line**, for example
-   `# seeds: dave/thing>=1.2`, which `tomato run` and `tomato build` read (details of the line, the multi-seed form and how it meets
-   `tomato.toml`, are the implementer's to propose). New import syntax and per-importer renaming are still open.
-4. **ANSWERED (Davis, 2026-11-27, D117a): `tomato seed` is usable from `sys.run` with nothing special**, that is, a program runs `tomato seed add ...` like any other command (no extra API). Original question: **Does `std` get a way to run a program** (**built as `sys.run`, D98a, 2026-11-27**; the question that is left is whether `tomato seed` moves onto it) (`os.run(args) -> (status, output)`, no shell), or does `tomato seed` stay a
-   shell front end plus a Tomato helper? *Recommended: keep the split for the first stages (no runtime or WebAssembly
-   change, ships soonest), and decide `os.run` on its own merits; it would make a version of the helper in pure Tomato
-   possible later.*
-5. **ANSWERED (Davis, 2026-11-27, D117a): no. `tomato run` and `tomato build` never fetch from the network; only `tomato seed add` and `tomato seed install` do. A missing seed is an error that says to run `tomato seed install`.** Original question: **May `tomato run` ever fetch?** This design says no: `run` and `build` use only the lock and the store, and say
-   `tomato seed install` when something is missing. *Recommended: keep it, because it keeps "download" and "run code" as
-   two decisions; a `[seed-store] auto_install = true` setting can be added for people who want the other way.*
-6. **Is the split "usable (`owner/name`, always, no approval) versus listed (automatic, with a bar that rises over time) versus
-   short-named (a reviewed pull request)" what you meant?** **Decided (D89a, D100a):** yes: use is open and listing is
-   automatic under the ramp of section 18.3, as before; the only human step is a **short name**, a pull request a maintainer
-   reviews lightly and usually accepts (section 18.9). Raising the bar or releasing a name only ever changes discovery
-   and typing, never whether a seed can be used or a lock builds (section 18.1). **Remains:** confirm that "named
-   packages ... invite only" meant short names and not all listing (I read it so, from the correction of the same day).
-7. **Should a listed seed get a bare name** (`tomato seed add json5`, like `brew install wget`)? **Decided (D100a):** yes, but
-   **not first come and not by popularity**: a maintainer grants it on a reviewed pull request, **one seed per name**,
-   after automatic name and lookalike checks (section 18.9); without one, `add json5` shows the candidates
-   with listed seeds first (section 1.7); releasing a name never touches use or a lock. **Remains open (not decided, D117a leaves them proposed):** the details that are
-   my proposals: the seed's short name is its own name; a limit of 5 names per owner; a 90-day hold after a release; whether a
-   seed must be listed before it can ask (I wrote yes); and what `POLICY.md` tells a maintainer when two seeds want one name.
-8. **ANSWERED (Davis, 2026-11-27, D117a): both are in for 1.0. Handles (`dave/thing`) as proposed in section 1.10, and the host shortcuts `gh:`, `gitlab:`, `codeberg:` and `srht:` (section 6).** Handles stay optional and, with question 2 answered, are how an author without a domain gets a short owner; the 5-names limit, the 90-day hold and listed-first below are still open. Original question: **Is "username" a domain or key owner, or do you want short handles** (`dave/thing`)? A handle table needs someone to hand
-   them out (section 1.1). **Proposed:** *handles granted by a reviewed pull
-   request* (a maintainer decides, one owner per handle, lookalikes refused), with the index entry holding the git URL
-   on any host, pinned by commit and content hash; **domain owners still work without a pull request** (key owners were dropped, question 2), and a
-   handle is never required. (Had he said no, the earlier recommendation would have stood: keep domain owners and the alias
-   layer.) Host shortcuts (`gh:dave/thing`, section 6) are a separate small proposal, expanded at `add` time and never
-   stored.
-9. **Who may edit `policy.toml`?** It sets the rules for everyone and can never touch one named seed (section 18.3).
-   **Decided (D100a):** the **maintainers** (at first Davis alone), who are the same people who review short names: each change
-   is a signed pull request, a public commit, with the checker's notice rule (60 days to tighten, none to loosen), so even
-   they cannot surprise anyone. **Remains:** whether the keys that edit the policy and the keys that grant short names
-   must be the same set (I wrote yes), and how a second maintainer is added.
-10. **The ramp: what is level 1, and when is it raised?** And does "@74" still matter, as a score or a count of stars?
-    **Decided in part (D89a, D100a):** listing stays automatic under the ramp of section 18.3 with **no number set now**;
-    a minimum of stars (from the seed's own host, a signed signal checked only when a seed is evaluated, never part of use or
-    a locked build) or of endorsements **may be added later** by Davis, for listing or for a short name, as `min_stars` or
-    `min_endorsements` in `policy.toml` with the notice rule, and raising the bar never unlists a seed without a notice period.
-    **Remains:** *level 0 until the signals of section 18.4 have been collected for about six months and at least 80% of
-    listed seeds would pass level 1; level 1 is "a license and passing tests"; stars enter as points at level 2, never as a
-    condition, unless Davis chooses a `min_stars`; demotion last. Pick the first non-zero number only when the shadow score
-    shows what it would do.* The meaning of "@74" is still his to say.
-11. **MOOT (D117a: no key owners).** Original question: **Do key owners' endorsements count** (weight 0.25 in section 18.6), or only domain owners'? Endorsers are now domain and handle owners (section 18.6; a handle's weight of 1 is a proposal). Keys are free and
-    make Sybil attacks cheaper; domains exclude ordinary users from recommending. **Unchanged in kind, a little smaller in
-    stakes** (D100a): endorsements are score points and a possible `min_endorsements`, and a maintainer who reviews a short name
-    reads them as a hint. *Recommended: count keys at 0.25 with the 25-endorsement cap, and revisit when the data shows
-    abuse.*
+1. **ANSWERED (D117a):** the registry keeps one narrow human power: a reviewer's emergency yank, listing-only (section 18.9.4). *Open:* whether a client may decline it (the setting
+   `honor_reviewer_yanks` is built, default true).
+2. **ANSWERED (D117a, restated by D157a):** no key-only owners. The owner is now a **registry account's username**; a signing key is never an identity.
+3. **How do `.tom` files name a seed?** *Partly decided:* `import ... as` is in the language (D115a); the `# seeds:` header names listed seeds by `owner/name>=VERSION` (D117a, D124a, D148a, D158a).
+   *Still open:* new syntax with the owner (`from acme/json5 import parse`) and per-importer renaming (two majors in one program), and **the grammar of an unlisted entry in a header**
+   (section 1.7: none in this version). *Recommended: no more language change for now.*
+4. **ANSWERED (D117a):** `tomato seed` is usable from `sys.run` with nothing special.
+5. **ANSWERED (D117a):** `run` and `build` never fetch; only `add` and `install` do.
+6. **DECIDED (D89a, D100a, D157a):** use is open, listing is automatic under the ramp, a short name is a person's decision (a reviewer, probably accepting). Confirm that "named packages ... invite only" meant short names and not all listing.
+7. **Short names, the details still proposed:** the seed's short name is its own name; 5 names per account; a 90-day hold after a release; whether a seed must be listed before it can ask (I wrote yes); what `POLICY.md` tells a reviewer when two seeds want one name.
+8. **ANSWERED (D117a):** handles and host shortcuts are in for 1.0. *Superseded by D157a:* handles are now usernames; the shortcuts are for listed seeds only (section 1.7).
+9. **Who may edit `policy.toml`?** *Decided:* the admins (at first Davis), with the service enforcing the notice rule. *Open:* whether the people who edit the policy and the people who grant short names must be the same set (I wrote no: admin and reviewer are two roles), and how a second one is added.
+10. **The ramp: what is level 1, and when is it raised?** And does "@74" still matter, as a score or a count of stars? *Decided in part:* listing stays automatic, no number is set now, a star minimum may be added later. *Remains:* level 0 until about six months of signals and 80% of listed seeds would pass level 1; the meaning of "@74" is Davis's to say.
+11. **MOOT (D117a).**
+12. **Sign-in methods (D157a).** Email link plus passkey, no GitHub (section 1.3). *Open:* whether a second way in (an OIDC login, a hardware key only account) is wanted later; whether publishing should always need a passkey-approved token. *Recommended: start with email and passkeys; tokens with scopes.*
+13. **Username rules (D157a).** `[a-z][a-z0-9-]{1,31}`, immutable, never reissued, the skeleton rule refuses and edit distance one flags (section 1.2). *Open:* whether to allow renaming once (with a redirect of `[moved]`), the reserved words, and the abandoned-name rule (two years, 90-day hold).
+14. **The signing key (D157a).** One online key (a Worker secret) at launch, an offline key later (section 9.4). *Open:* who holds the offline key, and whether the client's default key list ships empty until launch (it does: the default registry does nothing before the service exists).
+15. **Unlisted seeds in a header (D157a).** A bare unlisted name is refused (section 1.7). *Open:* an explicit form for an unlisted seed in `# seeds:` (for instance `dave/thing=URL#COMMIT`), or none for ever (a project is then required). *Recommended: none for now.*
+16. **Verifier and the hosts (D157a).** The verifier fetches by commit id over https (section 9.6). *Open:* what to do for a host that does not allow it (a tag, a bundle, the author uploads a tarball); whether the service ever stores a copy of the source by hash (archives, stage 6).
+17. **Where the index is served.** Through the Worker at `/index/` (section 9.1) or from a bucket's own domain. *Not frozen;* the client takes any URL.
+18. **Email provider and costs.** Not chosen (section 9.9); needs an account and a sending domain, which this task did not create.

@@ -1,7 +1,7 @@
 # The questions `tomato seed` answers about seeds and registries without changing anything (docs/package-registry-design.md section 12; stage 4,
 # decision D144a): `tree` and `why` read the project's lock, `outdated` compares the lock with the registry's local index, `search` and `info` read
 # that index. None of them fetches anything: a registry's index is refreshed only by `tomato seed registry update`. Yank warnings (a locked version
-# that its owner or a maintainer yanked) come from the local copy of the index when there is one, and are only warnings.
+# that its owner or a reviewer yanked) come from the local copy of the index when there is one, and are only warnings.
 from config import ConfigError
 from manifest import Manifest, read_manifest, check_tomato, seeds_for, compare_versions, same_line
 from index import VersionRec, close_index, load_seed, load_owner, load_names, list_seed_names, newest_listed, newest_on_line, version_named
@@ -47,8 +47,6 @@ def source_tag(e: Locked) -> str:
         return ' (git)'
     if e.source == 'path':
         return ' (path)'
-    if e.source == 'owner':
-        return ' (owner)'
     return ''
 
 # the names a locked seed needs (a registry seed lists them in the lock; git and path seeds need none)
@@ -145,18 +143,15 @@ export def why(manifest_path: str, have: str, word: str) -> list[str]:
 def date_of(v: VersionRec) -> str:
     if v.published != '':
         return v.published[:10]
-    if v.accepted != '':
-        return v.accepted[:10]
+    if v.listed != '':
+        return v.listed[:10]
     return 'unknown date'
 
 # `tomato seed outdated`: for each registry seed of the lock, whether the registry (its local copy) has a newer version on the same line, or a newer line, whether
-# the locked version is yanked, and when the seed was last published. Yanked versions and pre-releases are not candidates; the dates are the owner's own
+# the locked version is yanked, and when the seed was last published. Yanked versions and pre-releases are not candidates; the dates are the registry's
 export def outdated(manifest_path: str, have: str) -> list[str]:
     v = view_of(manifest_path, have)
     mine: list[Locked] = [e for e in v.lock if e.source == 'registry']
-    direct = len([e for e in v.lock if e.source == 'owner'])
-    if len(mine) == 0 and direct > 0:
-        return [f'tomato.lock holds no registry seeds; {direct} seed' + ('' if direct == 1 else 's') + ' come from their owners\' own servers, which outdated does not read']
     if len(mine) == 0:
         return ['tomato.lock holds no registry seeds: nothing to compare with an index']
     cfg = read_user_config()
@@ -191,8 +186,6 @@ export def outdated(manifest_path: str, have: str) -> list[str]:
     finally:
         close_index(idx)
     lines.append(f'{stale} of {len(mine)} registry seed' + ('' if len(mine) == 1 else 's') + ' can be updated')
-    if direct > 0:
-        lines.append(f'{direct} seed' + ('' if direct == 1 else 's') + ' from their owners\' own servers not compared')
     return lines
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -248,7 +241,7 @@ export def search(words: list[str]) -> list[str]:
             rec = load_seed(idx, full)
             count = len(rec.versions) if rec is not None else 0
             best = newest_listed(rec) if rec is not None else None
-            shown = best.version if best is not None else 'no version this registry vouches for'
+            shown = best.version if best is not None else 'no version this registry lists'
             line = f'{full}  {shown}  ({count} version' + ('' if count == 1 else 's') + ')'
             if short != '':
                 line += f'  short name: {short}'
@@ -268,8 +261,8 @@ export def search(words: list[str]) -> list[str]:
         close_index(idx)
     return lines
 
-# `tomato seed info NAME[@VERSION] [--registry NAME]`: the owner and its keys, the source, the short name, the versions with their yanks, and with @VERSION
-# that version's commit, hash, key and requirements. NAME is a full name, an alias or a short name, as for `add`
+# `tomato seed info NAME[@VERSION] [--registry NAME]`: the owner, the repository, the short name, the versions with their yanks, and with @VERSION
+# that version's commit, hash and requirements. NAME is a full name, an alias or a short name, as for `add`
 export def info(words: list[str]) -> list[str]:
     w = read_words(words, 'usage: tomato seed info NAME[@VERSION] [--registry NAME]')
     cfg = read_user_config()
@@ -287,20 +280,11 @@ export def info(words: list[str]) -> list[str]:
             return lines
         owner = load_owner(idx, rec.owner)
         lines.append(full)
-        first = owner.first_seen[:10] if owner.first_seen != '' else 'unknown'
-        if owner.kind == 'handle':
-            granted = f', granted {owner.granted} by the registry {reg.name}' if owner.granted != '' else ''
-            lines.append(f'owner: handle {owner.name}{granted}, first seen {first}')
-        else:
-            lines.append(f'owner: domain {owner.name}, first seen {first}')
-        if owner.grant_problem != '':
-            lines.append(f'  warning: {owner.grant_problem}')
-        for k in owner.keys:
-            state = 'current' if k.ended == '' else f'{k.ended}' + (f' {k.ended_at[:10]}' if k.ended_at != '' else '')
-            lines.append(f'  key {k.fingerprint} ({k.kind}, {state})')
+        made = owner.created[:10] if owner.created != '' else 'unknown'
+        lines.append(f'owner: {owner.name}, account made {made}' + (f', recovered by a reviewer {owner.recovered}' if owner.recovered != '' else ''))
         if owner.similar != '':
-            lines.append(f'similar to: {owner.similar} (the index marks this owner as looking like it)')
-        lines.append(f'source: {rec.git if rec.git != "" else "none"}' + (f' (folder {rec.path})' if rec.path != '' else ''))
+            lines.append(f'similar to: {owner.similar} (the registry marks this owner as looking like it)')
+        lines.append(f'repository: {rec.git if rec.git != "" else "none"}' + (f' (folder {rec.path})' if rec.path != '' else '') + ('; first listed ' + rec.first_listed[:10] if rec.first_listed != '' else ''))
         names = load_names(idx)
         for s in names.names.keys():
             if names.names[s] == full:
@@ -317,17 +301,17 @@ export def info(words: list[str]) -> list[str]:
             sorted_versions.insert(at, x)
         lines.append(f'versions ({len(rec.versions)}, newest first):')
         for x in sorted_versions:
-            who = 'its owner' if x.yanked == 'owner' else 'a maintainer'
+            who = 'its owner' if x.yanked == 'owner' else 'a reviewer'
             mark = f'  [yanked by {who} ({x.yank_kind}): {x.yank_reason}]' if x.yanked != '' else ''
             lines.append(f'  {x.version}  published {date_of(x)}{mark}')
         if len(rec.versions) > 0:
             ign = ignored_lines(idx, full)
             if ign != '':
-                lines.append('ignored statements of this seed (they do not count; the index may have been edited):')
+                lines.append('ignored statements of this seed (they do not count):')
                 for l in ign.split('\n')[2:]:
                     lines.append(l)
         if len(rec.versions) == 0:
-            lines.append('  none: this registry vouches for no version of it' + ignored_lines(idx, full))
+            lines.append('  none: this registry lists no version of it' + ignored_lines(idx, full))
         if pick.version != '':
             chosen = version_named(rec, pick.version)
             if chosen is None:
@@ -336,7 +320,7 @@ export def info(words: list[str]) -> list[str]:
                 lines.append(f'version {chosen.version}:')
                 lines.append(f'  commit {chosen.commit}')
                 lines.append(f'  hash {chosen.hash}')
-                lines.append(f'  signed by {chosen.key}')
+                lines.append(f'  listed {chosen.listed if chosen.listed != "" else "unknown"}')
                 lines.append(f'  modules {", ".join(chosen.modules)}')
                 needs = ', '.join([f'{dn} {chosen.seeds[dn]}' for dn in sorted(chosen.seeds.keys())])
                 lines.append(f'  needs {needs if needs != "" else "no seeds"}')

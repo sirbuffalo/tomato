@@ -1,0 +1,4 @@
+[seed]
+name = "other/strutil"
+version = "0.3.0"
+tomato = "0.51"

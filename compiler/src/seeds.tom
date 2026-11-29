@@ -8,13 +8,13 @@
 from toml import dumps, dumps_value
 from value import Value, Dict, List, Str, Int, Bool
 from config import ConfigError, read_toml, is_table, is_array
-from manifest import Manifest, SeedReq, Wanted, entry_markers_of, read_manifest, check_tomato, seeds_for, same_line, compare_versions, module_stem, name_problem, version_problem, handle_problem
+from manifest import Manifest, SeedReq, Wanted, entry_markers_of, read_manifest, check_tomato, seeds_for, same_line, compare_versions, module_stem, name_problem, version_problem
 from modnames import std_modules, reserved_modules
 from parser import parse
 from manedit import add_entry, remove_entries
 from seedstore import store_dir, make_scratch, remove_tree, fetch_tree, resolve_ref, git_url_problem, is_commit_id, ref_problem, subdir_problem
-from index import Index, SeedRec, VersionRec, close_index, load_seed, newest_listed, newest_on_line, version_named, seed_name_problem, owner_problem, load_owner, key_descends
-from regclient import Registry, local_commit, domain_proof, open_owner_direct, yank_word, yank_warnings, Root, select, read_user_config, pick_registry, open_registry, pick_seed, need_seed, summary_lines, ignored_lines
+from index import Index, SeedRec, VersionRec, close_index, newest_listed, newest_on_line, version_named, seed_name_problem, owner_problem, seeds_with_source
+from regclient import Pick, yank_word, yank_warnings, Root, select, read_user_config, pick_registry, open_registry, pick_seed, need_seed, summary_lines, ignored_lines
 from hashlib import sha256_hex
 from utf8 import encode
 from os import listdir, stat, read_bytes, write_bytes, read_text, write_text, getcwd, makedirs, rename
@@ -25,21 +25,21 @@ from sys import run, flush, write_stdout
 export class Locked:
     name: str = ''
     version: str = ''
-    source: str = ''           # 'path', 'git', 'registry' (a seed an index vouches for, signed by an owner's key) or 'owner' (signed by the owner's key, from the owner's own server)
+    source: str = ''           # 'path', 'git' (an unlisted seed, added with --unlisted) or 'registry' (a seed the registry's index lists)
     path: str = ''             # source 'path': as written in tomato.toml; source 'git': the folder of the repository that holds the seed ('' for the root)
-    git: str = ''              # source 'git', 'registry' and 'owner': the URL (as written in tomato.toml, or in the owner's source statement)
-    commit: str = ''           # source 'git', 'registry' and 'owner': the commit, 40 hex digits (the manifest's rev)
+    git: str = ''              # source 'git' and 'registry': the URL (as written in tomato.toml, or in the registry's source entry)
+    commit: str = ''           # source 'git' and 'registry': the commit, 40 hex digits (the manifest's rev)
     hash: str = ''             # 'sha256:' and the hex of the seed hash v1
     modules: list[str] = []
     symbols: list[str] = []    # the foreign `!name(...)` symbols the seed's modules declare, as the user accepted them (D94b item 9)
     sites: list[str] = []      # not in the lock: `name TAB where` for each declaration, to show when asking
     test_only: bool = False    # only [test-seeds] lists it: a plain build does not use it (design section 3, D94b)
-    key: str = ''              # source 'registry' and 'owner': the fingerprint of the owner key that signed this version (the lock's pin)
-    requires: list[str] = []   # source 'registry' and 'owner': the seeds it needs, `name minimum`, as its version entry says (so the lock alone can be resolved)
+    pin: str = ''              # source 'registry': the owner's pin in the index when this was locked (design section 1.5; the lock's pin of who the owner was)
+    requires: list[str] = []   # source 'registry': the seeds it needs, `name minimum`, as its version entry says (so the lock alone can be resolved)
 
-# a seed whose files are checked against a statement that an owner's key signed: from a registry's index or from the owner's own server (lock sources 'registry' and 'owner')
-def is_signed(source: str) -> bool:
-    return source == 'registry' or source == 'owner'
+# a seed whose files are checked against the entry a registry's index holds (lock source 'registry')
+def is_registry(source: str) -> bool:
+    return source == 'registry'
 
 # what the command line asked for (cli_seed.tom passes the words)
 export class Opts:
@@ -51,8 +51,7 @@ export class Opts:
     dry_run: bool = False      # update: show what would change, write nothing
     allow_yanked: bool = False # add, install: fetch a version its owner yanked as malware
     registry: str = ''         # add: the registry to use (--registry NAME); '' for the lock's, else the default
-    from_owner: bool = False   # add: use the owner's own server and not the index (--from-owner)
-    index_only: bool = False   # add: never fall back to the owner's own server (--index-only)
+    unlisted: bool = False     # add --git: the seed is not in the registry, and the user says so (--unlisted)
     accept_owner: str = ''     # update: an owner whose key changed that the user accepts (--accept-owner-change OWNER)
 
 export def opts_from(words: list[str]) -> Opts:
@@ -64,8 +63,7 @@ export def opts_from(words: list[str]) -> Opts:
     o.test = 'test' in words
     o.dry_run = 'dry-run' in words
     o.allow_yanked = 'allow-yanked' in words
-    o.from_owner = 'from-owner' in words
-    o.index_only = 'index-only' in words
+    o.unlisted = 'unlisted' in words
     return o
 
 def fail(code: int, path: str, text: str):
@@ -347,7 +345,7 @@ def str_array(items: list[str]) -> Value:
 # older Tomato reads version 1 only and stops on a 2 with "not version 1" instead of building another tree from the same URL and commit
 export def lock_version(seeds: list[Locked]) -> int:
     for s in seeds:
-        if (s.source == 'git' or is_signed(s.source)) and s.path != '':
+        if (s.source == 'git' or is_registry(s.source)) and s.path != '':
             return 2
     return 1
 
@@ -364,13 +362,13 @@ export def lock_text(seeds: list[Locked], index: str = '') -> str:
         fields['source'] = Str(s.source)
         if s.source == 'path':
             fields['path'] = Str(s.path)
-        if s.source == 'git' or is_signed(s.source):
+        if s.source == 'git' or is_registry(s.source):
             fields['git'] = Str(s.git)
             fields['commit'] = Str(s.commit)
             if s.path != '':
                 fields['path'] = Str(s.path)
-        if is_signed(s.source):
-            fields['key'] = Str(s.key)
+        if is_registry(s.source):
+            fields['pin'] = Str(s.pin)
         fields['hash'] = Str(s.hash)
         fields['modules'] = str_array(s.modules)
         if len(s.symbols) > 0:
@@ -431,11 +429,11 @@ export def read_lock(path: str) -> list[Locked]:
             s.source = must_string(path, t, 'source')
             if s.source == 'path':
                 s.path = must_string(path, t, 'path')
-            if s.source == 'git' or is_signed(s.source):
+            if s.source == 'git' or is_registry(s.source):
                 s.git = must_string(path, t, 'git')
                 s.commit = must_string(path, t, 'commit')
-                if is_signed(s.source):
-                    s.key = must_string(path, t, 'key')
+                if is_registry(s.source):
+                    s.pin = must_string(path, t, 'pin')
                     s.requires = string_list(path, t, 'seeds')
                 if t.has('path'):
                     if version < 2:
@@ -471,7 +469,7 @@ export def lock_path(m: Manifest) -> str:
 # fetched. Returns the seeds and the lines to print.
 
 # ---------------------------------------------------------------------------------------------------------------------
-# registry seeds (design sections 3, 4 and 9; stage 4): a seed that an index vouches for. Its version entry, signed by the owner's key, says the
+# registry seeds (design sections 3, 4 and 9; stage 4): a seed that an index vouches for. Its version entry, in the index the registry signed, says the
 # git URL, the commit, the content hash and the seeds it needs; the files are fetched as a git seed's are and must hash to what the entry says,
 # and the seed's own tomato.toml at that commit must say what the entry says. The lock keeps all of it, so a build, `install --locked` and `verify`
 # need no index; only choosing versions (`add`, `install` of a manifest the lock does not cover) reads one.
@@ -490,13 +488,15 @@ def requires_dict(items: list[str]) -> dict[str, str]:
             out[parts[0]] = parts[1]
     return out
 
-# what the seed's own tomato.toml says must be what the signed entry says (name, version, the seeds it needs, its modules): else the owner signed
-# one thing and published another
+# what the seed's own tomato.toml says must be what the entry says (name, version, the seeds it needs, its modules): else the owner listed
+# one thing and published another. The name is the repository's half of the two-way link of design section 1.4
 def check_entry_match(m: Manifest, e: Locked, s: Locked, folder: str):
     sm = read_manifest(folder + '/tomato.toml')
     where = f'the seed {e.name} {e.version} (commit {e.commit[:12]})'
+    if sm.name != e.name:
+        fail(684, m.path, f'{where} names itself {sm.name} in its tomato.toml, not {e.name}: a repository agrees with the registry only when its own tomato.toml names the seed (design section 1.4)')
     if sm.version != e.version:
-        fail(684, m.path, f'{where} says its version is {sm.version} in its tomato.toml, but its signed entry in the index says {e.version}')
+        fail(684, m.path, f'{where} says its version is {sm.version} in its tomato.toml, but its entry in the index says {e.version}')
     mine: dict[str, str] = {}
     for r in sm.reqs:
         if r.table != '':
@@ -506,9 +506,9 @@ def check_entry_match(m: Manifest, e: Locked, s: Locked, folder: str):
         mine[r.name] = r.version
     want = requires_dict(e.requires)
     if requires_text(mine) != requires_text(want):
-        fail(684, m.path, f'{where} needs {", ".join(requires_text(mine)) if len(mine) > 0 else "no seeds"} by its tomato.toml, but its signed entry in the index says {", ".join(requires_text(want)) if len(want) > 0 else "none"}')
+        fail(684, m.path, f'{where} needs {", ".join(requires_text(mine)) if len(mine) > 0 else "no seeds"} by its tomato.toml, but its entry in the index says {", ".join(requires_text(want)) if len(want) > 0 else "none"}')
     if sorted(s.modules) != sorted(e.modules):
-        fail(684, m.path, f'{where} has the modules {", ".join(s.modules)}, but its signed entry in the index says {", ".join(e.modules)}')
+        fail(684, m.path, f'{where} has the modules {", ".join(s.modules)}, but its entry in the index says {", ".join(e.modules)}')
 
 # the seed as `e` (a lock entry, or one made from an index entry) describes it, from the store, the vendor folder or git
 def locked_registry_seed(m: Manifest, e: Locked, have: str, opts: Opts) -> Locked:
@@ -519,7 +519,7 @@ def locked_registry_seed(m: Manifest, e: Locked, have: str, opts: Opts) -> Locke
         if folder != '' and isdir(folder):
             there = read_manifest(folder + '/tomato.toml') if isfile(folder + '/tomato.toml') else Manifest()
             if there.kind == 'seed' and there.name != e.name and seed_hash(folder) == e.hash:
-                fail(684, m.path, f'the signed entry of {e.name} {e.version} says its content hash is {e.hash}, which is the hash of the seed {there.name}, not of {e.name}')
+                fail(684, m.path, f'the entry of {e.name} {e.version} says its content hash is {e.hash}, which is the hash of the seed {there.name}, not of {e.name}')
             s = describe_folder(m, e.name, folder, have, True)
             if s.hash != e.hash:
                 if folder == vendor_folder(m, e.name):
@@ -538,7 +538,7 @@ def locked_registry_seed(m: Manifest, e: Locked, have: str, opts: Opts) -> Locke
         fetch_tree(e.git, e.commit, tree, scratch, e.path)
         s = describe_folder(m, e.name, tree, have, True)
         if s.hash != e.hash:
-            fail(601, m.path, f'the seed {e.name} fetched from {e.git} at {e.commit[:12]} has the content hash {s.hash}, but its signed entry (tomato.lock) says {e.hash}: either the repository does not hold what the owner published, or the hash in tomato.lock was changed (nothing was stored)\n  = help: if tomato.lock was edited, restore it from version control; or delete the entry of {e.name} from it and run tomato seed install, which takes the entry from the registry again')
+            fail(601, m.path, f'the seed {e.name} fetched from {e.git} at {e.commit[:12]} has the content hash {s.hash}, but its entry (tomato.lock) says {e.hash}: either the repository does not hold what the owner published, or the hash in tomato.lock was changed (nothing was stored)\n  = help: if tomato.lock was edited, restore it from version control; or delete the entry of {e.name} from it and run tomato seed install, which takes the entry from the registry again')
         check_entry_match(m, e, s, tree)
         place = store_dir(s.hash)
         if isdir(place) and seed_hash(place) != s.hash:
@@ -559,7 +559,7 @@ def with_entry_fields(s: Locked, e: Locked) -> Locked:
     s.git = e.git
     s.commit = e.commit
     s.path = e.path
-    s.key = e.key
+    s.pin = e.pin
     s.requires = e.requires
     return s
 
@@ -573,7 +573,7 @@ def entry_locked(rec: SeedRec, v: VersionRec) -> Locked:
     e.commit = v.commit
     e.path = rec.path
     e.hash = v.hash
-    e.key = v.key
+    e.pin = rec.pin
     e.modules = v.modules
     e.requires = requires_text(v.seeds)
     return e
@@ -581,7 +581,6 @@ def entry_locked(rec: SeedRec, v: VersionRec) -> Locked:
 # every registry seed of the build, with the seeds they need: chosen by minimal version selection from the lock alone when the lock covers the
 # manifest (no index, no network but a missing store copy), else from the registry's index. Returns the lock entries (with their files in the store).
 def registry_seeds(m: Manifest, have: str, opts: Opts, old: list[Locked], wanted: Wanted, out: Relocked) -> list[Locked]:
-    # (`old` holds the lock's entries, and the seeds that `add --from-owner` has just read from their owners' servers: a seed from an owner is known by the lock alone)
     roots: list[Root] = []
     for i in range(len(wanted.reqs)):
         r = wanted.reqs[i]
@@ -598,7 +597,7 @@ def registry_seeds(m: Manifest, have: str, opts: Opts, old: list[Locked], wanted
     known: dict[str, dict[str, dict[str, str]]] = {}
     byname: dict[str, Locked] = {}
     for e in old:
-        if is_signed(e.source):
+        if is_registry(e.source):
             byname[e.name] = e
             if e.name not in known:
                 known[e.name] = {}
@@ -631,21 +630,9 @@ def registry_seeds(m: Manifest, have: str, opts: Opts, old: list[Locked], wanted
     if lock_index != '' and reg.name != lock_index:
         fail(679, m.path, f'tomato.lock holds seeds from the registry {lock_index}, and {reg.name} would mix registries in one lock')
     idx = open_registry(reg)
-    owner_known: dict[str, dict[str, dict[str, str]]] = {}
-    for n in byname.keys():
-        if byname[n].source == 'owner':
-            owner_known[n] = {byname[n].version: requires_dict(byname[n].requires)}
     try:
-        fresh = select(roots, owner_known, idx)
+        fresh = select(roots, {}, idx)
         for c in fresh.chosen:
-            if c.name in byname and byname[c.name].source == 'owner':
-                # from the owner's own server: only the lock (or `add --from-owner` just now) knows it
-                if byname[c.name].version != c.version:
-                    fail(682, m.path, f'{c.name} comes from its owner\'s own server, and the lock holds {byname[c.name].version}, not {c.version}: raise it with tomato seed add --from-owner {c.name}@{c.version}')
-                s0 = locked_registry_seed(m, byname[c.name], have, opts)
-                s0.test_only = c.test_only
-                made.append(s0)
-                continue
             rec = need_seed(idx, reg, c.name)
             v = version_named(rec, c.version)
             if v is None:
@@ -656,8 +643,8 @@ def registry_seeds(m: Manifest, have: str, opts: Opts, old: list[Locked], wanted
             e = entry_locked(rec, v)
             if c.name in byname:
                 was = byname[c.name]
-                if was.version == e.version and (was.commit != e.commit or was.hash != e.hash or was.key != e.key or was.git != e.git or was.path != e.path):
-                    fail(684, m.path, f'tomato.lock has {c.name} {c.version} at commit {was.commit[:12]} ({short_hash(was.hash)}, key {was.key}), but the registry now says commit {e.commit[:12]} ({short_hash(e.hash)}, key {e.key}): a published version never changes, so one of them was altered (the lock is what builds)')
+                if was.version == e.version and (was.commit != e.commit or was.hash != e.hash or was.git != e.git or was.path != e.path):
+                    fail(684, m.path, f'tomato.lock has {c.name} {c.version} at commit {was.commit[:12]} ({short_hash(was.hash)}), but the registry now says commit {e.commit[:12]} ({short_hash(e.hash)}): a published version never changes, so one of them was altered (the lock is what builds)')
             if v.yanked != '':
                 print(f'warning: {c.name} {yank_word(v)}')
             if '-' in v.version:
@@ -719,8 +706,8 @@ def change_lines(before: list[Locked], s: Locked, fresh: list[str], opts: Opts) 
                 out.append(f'  commit  {was.commit[:12]} -> {s.commit[:12]}')
             if was.hash != s.hash:
                 out.append(f'  hash    {short_hash(was.hash)} -> {short_hash(s.hash)}')
-            if is_signed(s.source) and was.key != s.key and was.key != '':
-                out.append(f'  key     {was.key} -> {s.key} (the owner\'s key changed)')
+            if is_registry(s.source) and was.pin != s.pin and was.pin != '':
+                out.append(f'  pin     {was.pin} -> {s.pin} (the owner\'s pin changed: control of the account moved)')
             if was.version != s.version:
                 c = compare_versions(s.version, was.version)
                 if c < 0:
@@ -795,7 +782,7 @@ def relock_manifest(m: Manifest, have: str, opts: Opts, known: list[Locked], app
             s = locked_path_seed(m, r, have)
         s.test_only = '' not in wanted.tables[i]
         made.append(s)
-    made += registry_seeds(m, have, opts, old + [k for k in known if k.source == 'owner'], wanted, out)
+    made += registry_seeds(m, have, opts, old, wanted, out)
     for s in made:
         accepted: list[str] = []
         if s.name in approved:
@@ -816,8 +803,6 @@ def relock_manifest(m: Manifest, have: str, opts: Opts, known: list[Locked], app
             out.said.append(f'{s.name} {s.version}  {s.hash}  ({where})')
         elif s.source == 'registry':
             out.said.append(f'{s.name} {s.version}  {s.hash}  (registry {out.index}, git {s.git} {s.commit[:12]})')
-        elif s.source == 'owner':
-            out.said.append(f'{s.name} {s.version}  {s.hash}  (from its owner, git {s.git} {s.commit[:12]})')
         else:
             out.said.append(f'{s.name} {s.version}  {s.hash}  (path {s.path})')
     # two seeds that both provide a module cannot be in one program (section 5)
@@ -861,7 +846,7 @@ def source_folder(m: Manifest, s: Locked) -> str:
     v = vendor_folder(m, s.name)
     if v != '':
         return v
-    if s.source == 'git' or is_signed(s.source):
+    if s.source == 'git' or is_registry(s.source):
         return store_dir(s.hash)
     return seed_folder(m, s.path)
 
@@ -905,13 +890,13 @@ export def module_map(m: Manifest, tests: bool) -> list[str]:
                 if found.source != 'git' or found.git != r.url or found.commit != r.rev or found.path != r.subdir:
                     fail(569, m.path, f'tomato.lock has the seed {r.name} from another source than the git URL and rev in tomato.toml{help}')
             elif r.kind == 'version':
-                if not is_signed(found.source) or compare_versions(found.version, r.version) < 0 or not same_line(found.version, r.version):
+                if not is_registry(found.source) or compare_versions(found.version, r.version) < 0 or not same_line(found.version, r.version):
                     fail(569, m.path, f'tomato.lock has the seed {r.name} {found.version}, which does not meet the {r.version} in tomato.toml{help}')
-        elif not is_signed(found.source):
+        elif not is_registry(found.source):
             fail(569, m.path, f'tomato.lock lists the seed {name} from a {found.source} source as needed by another seed, which only a registry seed does{help}')
-        if found.source != 'path' and found.source != 'git' and not is_signed(found.source):
+        if found.source != 'path' and found.source != 'git' and not is_registry(found.source):
             fail(571, m.path, f'the seed {name} comes from a {found.source}, which this version cannot build')
-        if is_signed(found.source):
+        if is_registry(found.source):
             for item in found.requires:
                 parts = item.split(' ')
                 dep = Locked()
@@ -925,7 +910,7 @@ export def module_map(m: Manifest, tests: bool) -> list[str]:
                 if parts[0] not in names:
                     names.append(parts[0])
         folder = source_folder(m, found)
-        if found.source == 'git' or is_signed(found.source) or vendor_folder(m, found.name) != '':
+        if found.source == 'git' or is_registry(found.source) or vendor_folder(m, found.name) != '':
             # a copy in the store or the vendor folder is checked against the lock on every build (a path seed is a working folder and is not)
             if not isdir(folder):
                 where = 'the vendor folder' if vendor_folder(m, found.name) != '' else 'the seed store'
@@ -973,13 +958,13 @@ export class AddSpec:
     subdir: str = ''           # git: the folder of the repository that holds the seed (--subdir)
     name: str = ''             # kind 'registry': what was typed, an alias, a short name or owner/name, without the @VERSION
     version: str = ''          # kind 'registry': the version after @, '' for the newest listed one
+    word: str = ''             # kind 'registry' from a host shortcut: the word typed (gh:USER/REPO); `url` is then its expansion, and the listed seed with that source is added
 
 # ---------------------------------------------------------------------------------------------------------------------
-# host shortcuts and handles (design sections 1.10 and 6; D117a: both are in for 1.0). `tomato seed add gh:USER/REPO --rev COMMIT` is
-# `--git https://github.com/USER/REPO.git --rev COMMIT`: the word is expanded here, before anything else, and only the full URL ever reaches
-# tomato.toml and tomato.lock (a shortcut that later changed meaning would change nothing already locked). A shortcut has no owner and no
-# signature and is an unregistered source, like --git. A handle (`dave/thing`) is a registry name whose owner a maintainer granted: with no
-# registry (stage 4) it can be recognised and checked, not looked up, so `add` says where to get the seed instead.
+# host shortcuts (design sections 1.7 and 6; D117a, changed by D157a). `tomato seed add gh:USER/REPO` expands to the URL `https://github.com/USER/REPO.git`
+# here, before anything else, and then names the LISTED seed whose source is that repository (the registry is asked, add_registry): a shortcut is a typing
+# aid for a listed seed and never makes an unlisted one (that is `--unlisted --git URL`). What reaches tomato.toml and tomato.lock is the seed's owner/name
+# and its hash, never the shortcut.
 
 def host_base(host: str) -> str:
     if host == 'gh':
@@ -1024,8 +1009,9 @@ export def expand_shortcut(path: str, word: str) -> str:
         return host_base(host) + '~' + user + '/' + repo
     return host_base(host) + user + '/' + repo + '.git'
 
-# the AddSpec of the word given to `tomato seed add` (neither --path nor --git): a host shortcut becomes a git source, a seed name
-# (`dave/thing`, `acme.example/json5`, with `@VERSION` allowed) is a registry seed, which cannot be added until there is a registry (E571)
+# the AddSpec of the word given to `tomato seed add` (neither --path nor --git): a host shortcut becomes a registry seed found by its source URL, a seed name
+# (`dave/thing`, with `@VERSION` allowed), an alias or a short name is a registry seed. A shortcut takes no --rev, --tag, --branch or --subdir: the
+# version comes from the registry
 export def add_spec_from_word(path: str, word: str, rev: str, tag: str, branch: str, subdir: str) -> AddSpec:
     if ':' in word:
         host = word[:word.find(':')]
@@ -1033,18 +1019,11 @@ export def add_spec_from_word(path: str, word: str, rev: str, tag: str, branch: 
             more = f' (a git URL goes after --git: tomato seed add --git {word} --rev COMMIT)' if '://' in word else ''
             fail_word(621, f'"{word}" is not a seed: a word with a colon is a host shortcut, and the shortcuts are gh:USER/REPO, gitlab:USER/REPO, codeberg:USER/REPO and srht:~USER/REPO{more}')
         spec = AddSpec()
-        spec.kind = 'git'
+        spec.kind = 'registry'
         spec.url = expand_shortcut(path, word)
-        spec.rev = rev
-        spec.tag = tag
-        spec.branch = branch
-        spec.subdir = subdir
-        n = 0
-        for x in [rev, tag, branch]:
-            if x != '':
-                n += 1
-        if n != 1:
-            fail_word(621, f'a git seed needs one of --rev COMMIT (the full commit id), --tag TAG or --branch BRANCH: {word} is {spec.url}')
+        spec.word = word
+        if rev + tag + branch + subdir != '':
+            fail_word(621, f'{word} names a listed seed ({spec.url}), whose version comes from the registry: leave out --rev, --tag, --branch and --subdir (add OWNER/NAME@VERSION for a version); an unlisted seed is: tomato seed add --unlisted --git {spec.url} --rev COMMIT')
         return spec
     name = word
     version = ''
@@ -1064,14 +1043,9 @@ export def add_spec_from_word(path: str, word: str, rev: str, tag: str, branch: 
         if problem != '':
             fail_word(621, f'"{word}" is not a seed name or a host shortcut: {problem} (a folder is --path DIR, a git URL is --git URL)')
         owner = name.split('/')[0]
-        if '.' in owner:
-            problem = owner_problem(owner)
-            if problem != '':
-                fail_word(621, f'"{word}" is not a seed name or a host shortcut: the owner {owner}: {problem} (a folder is --path DIR, a git URL is --git URL)')
-        if '.' not in owner:
-            problem = handle_problem(owner)
-            if problem != '':
-                fail_word(621, f'"{word}" is not a seed name: the owner {owner} has no dot, so it would be a handle, and it is not one ({problem}); a domain owner has a dot (acme.example)')
+        problem = owner_problem(owner)
+        if problem != '':
+            fail_word(621, f'"{word}" is not a seed name: the owner {owner} is not a registry username ({problem}); a folder is --path DIR, an unlisted git seed is --unlisted --git URL')
     spec = AddSpec()
     spec.kind = 'registry'
     spec.name = name
@@ -1190,7 +1164,8 @@ export def lone_manifest(file: str, want: list[HeaderReq]) -> Manifest:
 
 # the messages of the seed code speak of tomato.toml and tomato.lock; for a program outside a project the manifest is the line and the lock is its own file
 def lone_text(m: Manifest, text: str) -> str:
-    out = text.replace('`tomato seed install`', f'`tomato seed install {m.path}`').replace('run: tomato seed install', f'run: tomato seed install {m.path}')
+    out = text.replace('to use an unlisted seed: tomato seed add --unlisted --git URL --rev COMMIT', 'a "# seeds:" line names listed seeds only, and an unlisted seed goes in a project: tomato init, then tomato seed add --unlisted --git URL --rev COMMIT')
+    out = out.replace('`tomato seed install`', f'`tomato seed install {m.path}`').replace('run: tomato seed install', f'run: tomato seed install {m.path}')
     out = out.replace('tomato.lock', m.lock.split('/')[-1]).replace('tomato.toml', 'the "# seeds:" line').replace('this manifest', 'this line')
     return out
 
@@ -1237,7 +1212,7 @@ export def check_header(m: Manifest, file: str, want: list[HeaderReq], tests: bo
             for r in m.reqs:
                 if r.name == h.name:
                     more = ' (it is in [test-seeds], which only tomato test reads)'
-            fail(622, f'{file}:{h.line}', f'the "# seeds:" line names the seed {header_shown(h)}, but tomato.toml does not list it in [seeds]{more}\n  = help: tomato seed add NAME adds a seed of a registry by its name (owner/name, an alias or a short name; tomato seed registry add sets a registry up), and tomato seed add gh:USER/REPO --rev COMMIT (or --git URL, or --path DIR) one from where it lives')
+            fail(622, f'{file}:{h.line}', f'the "# seeds:" line names the seed {header_shown(h)}, but tomato.toml does not list it in [seeds]{more}\n  = help: tomato seed add NAME adds a listed seed of a registry by its name (owner/name, an alias or a short name; tomato seed registry add sets a registry up), and tomato seed add --unlisted --git URL --rev COMMIT (or --path DIR) one the registry does not list')
         if h.version == '':
             continue
         for s in lock:
@@ -1294,10 +1269,11 @@ def check_edit(path: str, before: Manifest, name: str, table: str, added: str, b
 def req_key(r: SeedReq) -> str:
     return f'{r.table}|{r.name}|{r.kind}|{r.version}|{r.url}|{r.rev}|{r.path}|{r.tag}|{r.branch}|{r.subdir}'
 
-# `tomato seed add NAME[@VERSION]` for a seed that is not a path or a git source (section 12): the word is an alias, a short name or a full name. The seed comes from the
-# registry's index (its newest listed version, or the one named) or, for a domain owner, from the owner's own server (section 18.2): `--from-owner` asks for that,
-# `--index-only` never does, and with neither the owner's server answers only when the registry has no entry for the seed (or there is no registry set up, or its index
-# has not been fetched). The version is written as the minimum in tomato.toml and the lock is made from it. The summary is printed before anything is written.
+# `tomato seed add NAME[@VERSION]` for a seed that is not a path or a git source (section 12): the word is an alias, a short name, a full name or a host shortcut
+# (design section 1.7). The seed must be LISTED: the registry's index (its newest listed version, or the one named) is the only place it comes from; a seed
+# the index does not have is refused with one line that says how to add it unlisted (`--unlisted --git URL`), and a host shortcut names a listed seed whose
+# source is that repository, never an unlisted one. The version is written as the minimum in tomato.toml and the lock is made from it. The summary is printed
+# before anything is written.
 
 # the version `add` takes of a seed record: the one named (a yanked one is added with a warning by the lock step, an owner's malware yank refused) or the newest listed
 def choose_version(m: Manifest, opts: Opts, rec: SeedRec, full: str, named: str, where: str, idx_for_notes: Index) -> VersionRec:
@@ -1313,131 +1289,48 @@ def choose_version(m: Manifest, opts: Opts, rec: SeedRec, full: str, named: str,
         return got
     got = newest_listed(rec)
     if got is None:
-        fail_word(682, f'{full} has no version that is listed in {where}: every version is yanked or a pre-release, or none verifies; name one with {full}@VERSION' + ignored_lines(idx_for_notes, full))
+        fail_word(682, f'{full} has no version that is listed in {where}: every version is yanked or a pre-release; name one with {full}@VERSION' + ignored_lines(idx_for_notes, full))
         return VersionRec()
     return got
 
-def has_owner_entry(old: list[Locked], owner: str) -> bool:
-    for e in old:
-        if is_signed(e.source) and e.name.startswith(owner + '/'):
-            return True
-    return False
-
-# the seed from the owner's own server: the lines to print, the version, and the lock entry for it
-class FromOwner:
-    lines: list[str] = []
-    version: str = ''
-    entry: Locked = Locked()
-
-def read_from_owner(m: Manifest, opts: Opts, full: str, named: str, why: str) -> FromOwner:
-    out = FromOwner()
-    idx = open_owner_direct(full)
-    try:
-        rec = load_seed(idx, full)
-        if rec is None or len(rec.versions) == 0:
-            fail_word(682, f'the owner\'s own server gives no version of {full} that verifies against the keys the domain lists' + ignored_lines(idx, full))
-            return out
-        v = choose_version(m, opts, rec, full, named, 'the owner\'s own server', idx)
-        parts = full.split('/')
-        if why != '':
-            out.lines.append(why)
-        out.lines.append(f'{full} {v.version}  signed by domain {rec.owner} (key {v.key}), from the owner\'s own server (https://{rec.owner}/.well-known/tomato-seeds/{parts[1]}.toml), not from a registry')
-        out.lines.append('note: the signatures and the content hash are checked; the owner\'s server gives no history, no acceptance stamps, no revocations and no maintainer yanks (design section 1.5): the lock pins the key and the hash')
-        out.lines.append(f'imported as: from {rec.name.replace("-", "_")} import ...')
-        if v.yanked != '':
-            out.lines.append(f'warning: {full} {yank_word(v)}')
-        out.version = v.version
-        if rec.git == '':
-            fail_word(682, f'the owner\'s statements for {full} have no source statement: nothing says where to fetch it')
-        out.entry = entry_locked(rec, v)
-        out.entry.source = 'owner'
-    finally:
-        close_index(idx)
-    return out
-
 def add_registry(manifest_path: str, m: Manifest, have: str, spec: AddSpec, opts: Opts) -> list[str]:
     cfg = read_user_config()
-    old = old_lock(m)
     lock_index = read_lock_index(lock_path(m))
-    if opts.from_owner and opts.index_only:
-        fail_word(679, '--from-owner and --index-only contradict each other: the first uses only the owner\'s own server, the second never does')
     if opts.registry != '' and lock_index != '' and opts.registry != lock_index:
         fail_word(679, f'tomato.lock holds seeds from the registry {lock_index}, and --registry {opts.registry} would mix registries in one lock')
-    # a registry that can be used: set up, and its index fetched
-    reg: Registry | None = None
-    try:
-        reg = pick_registry(cfg, opts.registry, lock_index)
-    catch ConfigError as e:
-        if e.code != 571:
-            raise e
-    target = spec.name
-    if '/' not in target and target in cfg.aliases:
-        target = cfg.aliases[target]
-    owner_ok = '/' in target and '.' in target.split('/')[0]        # only a domain owner has a server of its own
+    reg = pick_registry(cfg, opts.registry, lock_index)
+    opts.registry = reg.name
     full = ''
     version = ''
     lines: list[str] = []
-    known: list[Locked] = []
-    from_owner = opts.from_owner
-    why = ''
-    if from_owner and not owner_ok:
-        fail_word(682, f'--from-owner needs the full name of a seed of a domain owner (acme.example/json5), or an alias for one: "{spec.name}" is not one')
-    if not from_owner:
-        if reg is None:
-            if not owner_ok or opts.index_only:
-                pick_registry(cfg, opts.registry, lock_index)           # (says there is no registry set up)
-            from_owner = True
-            why = 'no registry is set up: using the owner\'s own server'
-        elif local_commit(reg.name) == '':
-            if not owner_ok or opts.index_only:
-                open_registry(reg)                                       # (says there is no local copy of the index)
-            from_owner = True
-            why = f'the registry {reg.name} has no local copy of its index: using the owner\'s own server'
-    if not from_owner:
-        if reg is None:
-            return lines
-        opts.registry = reg.name
-        idx = open_registry(reg)
-        try:
+    idx = open_registry(reg)
+    try:
+        pick = Pick()
+        if spec.url != '':
+            # a host shortcut: the listed seed whose source is this repository, and no other (an unlisted seed is added with its full URL and --unlisted)
+            found = seeds_with_source(idx, spec.url)
+            if len(found) == 0:
+                fail_word(682, f'no seed listed in the registry {reg.name} has the source {spec.url}, so "{spec.word}" names none: a host shortcut names a listed seed only; to use an unlisted seed: tomato seed add --unlisted --git {spec.url} --rev COMMIT')
+            if len(found) > 1:
+                fail_word(682, f'more than one seed listed in the registry {reg.name} has the source {spec.url} ({", ".join(found)}): add one by its full name')
+            pick.full = found[0]
+            pick.how = 'shortcut'
+            pick.said = f'{spec.word} is the source of the listed seed {found[0]} in the registry {reg.name}'
+        else:
             pick = pick_seed(cfg, idx, reg, spec.name)
-            full = pick.full
-            rec0 = load_seed(idx, full)
-            if rec0 is None and not opts.index_only and '.' in full.split('/')[0]:
-                from_owner = True
-                why = f'the registry {reg.name} has no entry for {full}: using the owner\'s own server'
-            else:
-                rec = need_seed(idx, reg, full)
-                got = choose_version(m, opts, rec, full, spec.version, f'the registry {reg.name}', idx)
-                version = got.version
-                lines = summary_lines(idx, rec, got, pick, reg)
-                if pick.said != '':
-                    lines.insert(0, pick.said)
-                owner = load_owner(idx, rec.owner)
-                if owner.kind == 'domain' and not has_owner_entry(old, rec.owner):
-                    # the first seed of this owner in the project: the domain itself must say the index has the right owner
-                    if opts.offline:
-                        fail_word(605, f'--offline does not fetch https://{rec.owner}/.well-known/tomato-seeds.toml, which the first seed of an owner is checked against')
-                    lines.append(domain_proof(owner))
-        finally:
-            close_index(idx)
-    if from_owner:
-        if opts.offline:
-            fail_word(605, '--offline does not fetch from the owner\'s own server')
-        full = target
-        got_owner = FromOwner()
-        try:
-            got_owner = read_from_owner(m, opts, full, spec.version, why)
-        catch ConfigError as e:
-            if why == '':
-                raise e
-            raise ConfigError(e.code, e.message + f'\n  = note: {why}; it answered with the error above')
-        lines = got_owner.lines
-        version = got_owner.version
-        known.append(got_owner.entry)
+        full = pick.full
+        rec = need_seed(idx, reg, full)
+        got = choose_version(m, opts, rec, full, spec.version, f'the registry {reg.name}', idx)
+        version = got.version
+        lines = summary_lines(idx, rec, got, pick, reg)
+        if pick.said != '':
+            lines.insert(0, pick.said)
+    finally:
+        close_index(idx)
     for line in lines:
         print(line)
     try:
-        return finish_add(manifest_path, m, have, opts, full, version, known)
+        return finish_add(manifest_path, m, have, opts, full, version, [])
     catch ConfigError as e:
         if len(lines) == 0:
             raise e
@@ -1637,8 +1530,8 @@ def check_moved(path: str, expected: list[str], by_hand: str):
 
 # the version a registry requirement of the manifest should be raised to by `tomato seed update`: the newest listed version on the compatible line of
 # the version now locked (a yanked version and a pre-release are not listed), when that is higher than what the manifest asks; '' when it is up to
-# date. The lock pins the owner's key: a new version signed by a key that does not descend from the pinned one (the owner's own rotation) is E686 unless the
-# user gave --accept-owner-change for that owner
+# date. The lock pins the owner's pin (design section 1.5): a seed whose owner now has another pin (control of the account moved by a reviewer's act) is E686
+# unless the user gave --accept-owner-change for that owner
 def registry_raise(m: Manifest, r: SeedReq, old: list[Locked], opts: Opts) -> str:
     cfg = read_user_config()
     reg = pick_registry(cfg, opts.registry, read_lock_index(lock_path(m)))
@@ -1650,17 +1543,17 @@ def registry_raise(m: Manifest, r: SeedReq, old: list[Locked], opts: Opts) -> st
         pin = ''
         e = entry_named(old, r.name)
         if e is not None and e.source == 'registry':
-            pin = e.key
+            pin = e.pin
             if same_line(e.version, cur) and compare_versions(e.version, cur) > 0:
                 cur = e.version
         best = newest_on_line(rec, cur)
         if best is None or compare_versions(best.version, cur) <= 0:
             print(f'{r.name}: {cur} is the newest listed version on its line')
         else:
-            if pin != '' and best.key != pin and not key_descends(load_owner(idx, rec.owner), pin, best.key):
+            if pin != '' and rec.pin != pin:
                 if opts.accept_owner != rec.owner:
-                    fail(686, m.path, f'the owner {rec.owner} signed {r.name} {best.version} with the key {best.key}, which is not the key {pin} that tomato.lock pins or a rotation of it: the owner\'s key changed\n  = help: if you expect this, run: tomato seed update {r.name} --accept-owner-change {rec.owner}')
-                print(f'{r.name}: accepting the change of the key of {rec.owner} ({pin} -> {best.key})')
+                    fail(686, m.path, f'the owner {rec.owner} of {r.name} has a new pin ({rec.pin}), and tomato.lock holds {pin}: control of the account moved (a reviewer recovered it, or it was handed over), so a new version may not be by the same person\n  = help: if you expect this, run: tomato seed update {r.name} --accept-owner-change {rec.owner}')
+                print(f'{r.name}: accepting the change of the pin of {rec.owner} ({pin} -> {rec.pin})')
             to = best.version
     finally:
         close_index(idx)
@@ -1684,10 +1577,6 @@ export def update(manifest_path: str, have: str, names: list[str], opts: Opts) -
             continue
         selected.append(r.name)
         if r.kind == 'version':
-            here = entry_named(old_lock(m), r.name)
-            if here is not None and here.source == 'owner':
-                print(f'{r.name}: comes from its owner\'s own server, which is not read again by update: raise it with tomato seed add --from-owner {r.name}@VERSION')
-                continue
             if opts.offline:
                 fail(605, m.path, f'--offline does not read an index, and the newest version of {r.name} has to be looked up in it')
             to = registry_raise(m, r, old_lock(m), opts)
@@ -1771,7 +1660,7 @@ export def vendor(manifest_path: str, have: str, opts: Opts) -> list[str]:
     got = relock(manifest_path, have, opts, [], {}, [])
     said: list[str] = []
     for s in got.seeds:
-        source = store_dir(s.hash) if s.source == 'git' or is_signed(s.source) else seed_folder(m, s.path)
+        source = store_dir(s.hash) if s.source == 'git' or is_registry(s.source) else seed_folder(m, s.path)
         dest = root + '/' + s.name
         tmp = dest + '.new'
         remove_tree(tmp)
@@ -1828,13 +1717,13 @@ export def verify(manifest_path: str, have: str) -> list[str]:
     copies = 0
     for s in lock:
         label = f'{s.name} {s.version}'
-        if s.source != 'git' and s.source != 'path' and not is_signed(s.source):
+        if s.source != 'git' and s.source != 'path' and not is_registry(s.source):
             print(f'PROBLEM  {label}: it comes from a {s.source}, which this version cannot check')
             problems += 1
             continue
         vfolder = vendor_folder(m, s.name)
         places: list[str] = []         # `kind TAB folder`
-        if s.source == 'git' or is_signed(s.source):
+        if s.source == 'git' or is_registry(s.source):
             try:
                 places.append('store\t' + store_dir(s.hash))
             catch ConfigError as e:
@@ -1883,13 +1772,10 @@ export def verify(manifest_path: str, have: str) -> list[str]:
 # ---------------------------------------------------------------------------------------------------------------------
 # tomato seed check and tomato seed hash
 
-# is the owner of a seed name one a registry would accept: a domain name (a dot in it), a handle (a short name with no dot, D117a: the
-# registry grants it, so only its shape is checked here)? There is no key-only owner (D117a), and a handle never starts with k-.
+# is the owner of a seed name one the registry would accept: a username (a short name with no dot, design section 1.2; only its shape is checked here, the
+# registry decides whether the account exists)? There is no domain owner and no key-only owner.
 def publishable_owner(name: str) -> bool:
-    owner = name.split('/')[0]
-    if '.' in owner:
-        return True
-    return handle_problem(owner) == ''
+    return owner_problem(name.split('/')[0]) == ''
 
 # the entry markers (`x.y` of `@x.y`) written in the .tom files of a seed's src/ and tests/ folders
 def folder_markers(folder: str) -> list[str]:
@@ -1935,11 +1821,9 @@ export def check_seed(manifest_path: str, have: str) -> list[str]:
     said: list[str] = []
     owner = m.name.split('/')[0]
     if not publishable_owner(m.name):
-        why = f' ({handle_problem(owner)})' if '.' not in owner else ''
-        fail(580, manifest_path, f'the owner "{owner}" is not one a registry accepts: it is a domain name with a dot (acme.example) or a handle (a short name with no dot, 2 to 32 characters){why}')
+        fail(580, manifest_path, f'the owner "{owner}" is not one the registry accepts: it is a registry username (2 to 32 characters, lowercase letters, digits and hyphens, no dot; {owner_problem(owner)})')
     said.append(f'{m.name} {m.version}: ok')
-    if '.' not in owner:
-        said.append(f'note: the owner {owner} is a handle: a registry has to grant it (tomato seed request-handle {owner}, a reviewed pull request), and until it does, the seed is used from its git URL')
+    said.append(f'note: {owner} has to be an account of the registry that publishes the seed (sign up at its website); until it is listed, the seed is used with --unlisted and its git URL')
     said.append(f"modules: {', '.join(mods)}")
     if m.description == '':
         said.append('note: seed.description is not set')
@@ -1949,8 +1833,8 @@ export def check_seed(manifest_path: str, have: str) -> list[str]:
         said.append('warning: seed.description is still the placeholder `tomato init --seed` wrote: say what the seed is for')
     if m.license.startswith('TODO:'):
         said.append('warning: seed.license is still the placeholder `tomato init --seed` wrote: name a license such as MIT')
-    if m.name.split('/')[0] == 'yourdomain.example':
-        said.append('warning: the owner yourdomain.example is the placeholder `tomato init --seed` wrote: use a domain you own')
+    if m.name.split('/')[0] == 'yourname':
+        said.append('warning: the owner yourname is the placeholder `tomato init --seed` wrote: use your registry username')
     for w in build_table_warnings(m, folder):
         said.append(w)
     said.append(seed_hash(folder))

@@ -119,10 +119,10 @@ async def cli_reserved_seeds(r: Run, t: Test):
     t.check('reserved names: tomato seed check refuses a seed named like a planned std module', 'error[E561]: ' + here + '/q/tomato.toml:2: seed.name "acme.example/queue" is not a seed name' + tail, (await tom(r, t, ['seed', 'check'], env, '', w + '/q')).text)
     os.write_text(w + '/app/tomato.toml', '[project]\nname = "app"\nversion = "0.1.0"\ntomato = "0.51"\n[seeds]\n"acme.example/queue" = { path = "../q" }\n')
     t.check('reserved names: a project that lists one is refused when its manifest is read', 'error[E561]: ' + here + '/app/tomato.toml:6: "acme.example/queue" in [seeds] is not a seed name' + tail, (await tom(r, t, ['seed', 'install'], env, '', w + '/app')).text)
-    os.write_text(w + '/q/tomato.toml', '[seed]\nname = "acme.example/queue-x"\nversion = "1.0.0"\ntomato = "0.51"\n')
+    os.write_text(w + '/q/tomato.toml', '[seed]\nname = "acme/queue-x"\nversion = "1.0.0"\ntomato = "0.51"\n')
     os.rename(w + '/q/src/queue.tom', w + '/q/src/queue_x.tom')
     said = (await tom(r, t, ['seed', 'check'], env, '', w + '/q')).text.rstrip('\n')
-    if said.startswith('acme.example/queue-x 1.0.0: ok'):
+    if said.startswith('acme/queue-x 1.0.0: ok'):
         t.ok('reserved names: queue_x is a fine name for a seed')
     else:
         t.bad('reserved names: queue_x is a fine name for a seed', said)
@@ -208,7 +208,7 @@ async def registry_logic(r: Run, t: Test):
             t.text += 'skip: ssh-keygen is not installed, so the registry logic tests did not run\n'
         return
     d = t.work + '/rl'
-    host.copy_files(['compiler/src/index.tom', 'compiler/src/manifest.tom', 'compiler/src/config.tom', 'compiler/src/diag.tom', 'compiler/src/modnames.tom', 'compiler/src/seedstore.tom', 'compiler/src/handles.tom', 'tests/registry_logic.tom'], d)
+    host.copy_files(['compiler/src/index.tom', 'compiler/src/manifest.tom', 'compiler/src/config.tom', 'compiler/src/diag.tom', 'compiler/src/modnames.tom', 'compiler/src/seedstore.tom', 'tests/registry_logic.tom'], d)
     env: dict[str, str] = {}
     env['TOMATO_TEST_FIXTURE'] = r.root + '/tests/registry'
     await judge_test_file(r, t, 'registry_logic.tom', "registry: the index reader's rules", "registry: the index reader's rules", env, d)

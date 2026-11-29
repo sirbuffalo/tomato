@@ -1,0 +1,7 @@
+[seed]
+name = "acme/json5"
+version = "1.2.0"
+tomato = "0.51"
+
+[seeds]
+"other/strutil" = "0.4.1"

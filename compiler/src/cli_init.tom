@@ -92,9 +92,9 @@ export def init(s: Settings, words: list[str], version: str):
             cleaned = ''
             for c in lower_ascii(folder):
                 cleaned += c if in_set(c, lower_digits() + '_-') else '-'
-            name = 'yourdomain.example/' + cleaned
+            name = 'yourname/' + cleaned
         if not is_seed_name(name):
-            die(s, f"'{name}' is not a seed name: write tomato init --seed owner/name (an owner is lowercase letters, digits, dots and hyphens, a name starts with a letter)")
+            die(s, f"'{name}' is not a seed name: write tomato init --seed owner/name (an owner is a registry username: lowercase letters, digits and hyphens; a name starts with a letter)")
         stem = name[name.find('/') + 1:].replace('-', '_')
         mainfile = f'src/{stem}.tom'
     else:

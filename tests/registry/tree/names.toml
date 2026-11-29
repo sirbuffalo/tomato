@@ -1,0 +1,9 @@
+[[name]]
+name = "json5"
+seed = "acme/json5"
+granted = 2026-12-03
+
+[[name]]
+name = "evil"
+seed = "rogue/evil"
+granted = 2026-12-03

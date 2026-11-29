@@ -1,0 +1,12 @@
+[[source]]
+git = "https://github.com/dave/gs.git"
+
+[[version]]
+version = "1.0.0"
+commit = "f6aceaa47f35add2b1e77d4624e85333bf16d8a8"
+hash = "sha256:1553f89b59415444d634a3934de057fc190f19b84065a92cb198375d84732f87"
+tomato = "0.51"
+modules = ["gs"]
+published = 2026-11-27
+listed = 2026-11-27T10:00:00Z
+

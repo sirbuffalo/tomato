@@ -1,0 +1,9 @@
+format = 1
+name = "fixture"
+serial = 8
+generated = 2026-12-09T10:00:00Z
+
+[[piece]]
+path = "pieces/37dcbd3ffca70cfd09f898e190987dd5884f7cd07c638abbd54b1afbce5c87bd.tar"
+sha256 = "37dcbd3ffca70cfd09f898e190987dd5884f7cd07c638abbd54b1afbce5c87bd"
+size = 21504

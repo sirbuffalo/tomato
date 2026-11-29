@@ -1,0 +1,12 @@
+[[source]]
+git = "https://git.fixture.example/rogue/evil.git"
+
+[[version]]
+version = "1.0.0"
+commit = "3fcaa14506a785043e977b0308deaa8e88429b6c"
+hash = "sha256:407df06036cb8b7179b8ce1ab4d1d918ae529921add8578021eead1cfa476af5"
+tomato = "0.51"
+modules = ["evil"]
+published = 2026-11-26
+listed = 2026-11-26T10:00:00Z
+

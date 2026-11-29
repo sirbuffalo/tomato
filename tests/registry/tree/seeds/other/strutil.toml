@@ -1,0 +1,53 @@
+[[source]]
+git = "https://git.fixture.example/other/strutil.git"
+
+[[version]]
+version = "0.3.0"
+commit = "2820e0674d7eb3938fd27a49fefbc7a45ebe01ee"
+hash = "sha256:c764ea6c3aa4e06a85f7a5c96ee13912281a18693d531d15e1ae89520086d688"
+tomato = "0.51"
+modules = ["strutil"]
+published = 2026-10-01
+listed = 2026-10-01T10:00:00Z
+
+[[version]]
+version = "0.4.0"
+commit = "0000001"
+hash = "sha256:d12c0f8246bac8f9ce8e10d956acdce7d5f3d02ec2d322b3141aed0433107050"
+tomato = "0.51"
+modules = ["strutil"]
+listed = 2026-11-03T10:00:00Z
+
+[[version]]
+version = "0.4.1"
+commit = "67055fe5d42db2513cb2c6ae22478e827898d270"
+hash = "sha256:5b1067cfec90ea4dea81c2c77d0f1cb1a992f9d0ea74d94cc39dd6cfddffb9b7"
+tomato = "0.51"
+modules = ["strutil"]
+published = 2026-11-08
+listed = 2026-11-08T10:00:00Z
+
+[[version]]
+version = "0.4.1"
+commit = "123d2e9fefc5f7c933f3148f7664d7cc4c3162f4"
+hash = "sha256:5b1067cfec90ea4dea81c2c77d0f1cb1a992f9d0ea74d94cc39dd6cfddffb9b7"
+tomato = "0.51"
+modules = ["strutil"]
+published = 2026-11-09
+listed = 2026-11-09T10:00:00Z
+
+[[version]]
+version = "0.5.0"
+commit = "123d2e9fefc5f7c933f3148f7664d7cc4c3162f4"
+hash = "sha256:354aa06a97d7cf647675135df308205f522b6239c4cb351346f28217e5d6b1b6"
+tomato = "0.51"
+modules = ["strutil"]
+seeds = { "acme/json5" = "2.0.0-rc.1" }
+published = 2026-12-01
+listed = 2026-12-01T10:00:00Z
+
+[[yank]]
+version = "0.3.0"
+kind = "malware"
+reason = "steals tokens"
+

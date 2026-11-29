@@ -115,7 +115,7 @@ async def seed_update(r: Run, t: Test):
     manifest_before = w + '/manifest.before'
     lock_before = w + '/lock.before'
     # ---- seed add --tag: the tag is looked up once; the manifest holds the commit and the tag
-    r1 = await say(c, ['seed', 'add', '--git', w + '/gs.git', '--tag', 'v1'])
+    r1 = await say(c, ['seed', 'add', '--unlisted', '--git', w + '/gs.git', '--tag', 'v1'])
     checkn(c, 'seed add --tag: says which commit the tag is at', 'added g.example/gs 1.0.0 to [seeds] of tomato.toml (tag v1 is at ' + gc1[:12] + ')\ng.example/gs 1.0.0  ' + gh1 + '  (git HERE/gs.git ' + gc1[:12] + ')\nwrote tomato.lock (1 seed)', r1)
     after_header = '\n'.join(lines_of(host.read_text_lossy(a + '/tomato.toml')))
     seeds_lines = range_of(after_header, '[seeds]', '')
@@ -174,8 +174,8 @@ async def seed_update(r: Run, t: Test):
             symbols += line[12:len(line) - 2] + '\n'
     checkn(c, 'seed update --yes: the lock has the symbol and the new commit', 'getpid ' + gc3, symbols.rstrip('\n') + ' ' + lockfield(c, 'g.example/gs', 'commit'))
     # ---- only the named seeds move; one that is pinned is said to be; a branch is followed
-    checkn(c, 'seed add --branch: the branch is looked up and its commit written', 'added b.example/br 0.1.0 to [seeds] of tomato.toml (branch main is at ' + bc1[:12] + ')', first_line(await say(c, ['seed', 'add', '--git', w + '/br.git', '--branch', 'main'])))
-    checkn(c, 'seed add --rev: a pinned seed (no tag, no branch)', 'added p.example/pin 2.0.0 to [seeds] of tomato.toml', first_line(await say(c, ['seed', 'add', '--git', w + '/pin.git', '--rev', pc1])))
+    checkn(c, 'seed add --branch: the branch is looked up and its commit written', 'added b.example/br 0.1.0 to [seeds] of tomato.toml (branch main is at ' + bc1[:12] + ')', first_line(await say(c, ['seed', 'add', '--unlisted', '--git', w + '/br.git', '--branch', 'main'])))
+    checkn(c, 'seed add --rev: a pinned seed (no tag, no branch)', 'added p.example/pin 2.0.0 to [seeds] of tomato.toml', first_line(await say(c, ['seed', 'add', '--unlisted', '--git', w + '/pin.git', '--rev', pc1])))
     os.write_text(w + '/br/src/br.tom', 'export def f() -> int:\n    return 2\n')
     os.write_text(w + '/br/tomato.toml', seed_toml('b.example/br', '0.2.0'))
     bc2 = await commit(c, w + '/br', 'two')
@@ -194,7 +194,7 @@ async def seed_update(r: Run, t: Test):
     checkn(c, 'seed update: a name that is not in the manifest is an error', 'error[E604]: nope.example/x is not in [seeds] or [test-seeds] of tomato.toml (the seeds there: g.example/gs, b.example/br, p.example/pin)', await say(c, ['seed', 'update', 'nope.example/x']))
     host.make_dir(w + '/reg')
     os.write_text(w + '/reg/tomato.toml', HEAD + '[seeds]\n"x.example/y" = "1.0.0"\n')
-    checkn(c, 'seed update: a registry seed with no registry set up says how to set one up', 'error[E571]: there is no registry set up, so a seed cannot be looked up by name\n  = help: tomato seed registry add NAME URL [--maintainer KEY] sets one up; or add the seed from where it lives: tomato seed add gh:USER/REPO --rev COMMIT, tomato seed add --git URL --rev COMMIT, or --path DIR', await say(c, ['seed', 'update'], w + '/reg'))
+    checkn(c, 'seed update: a registry seed with no copy of an index says how to get one', 'error[E679]: the registry tomato has no local copy of its index yet\n  = help: run: tomato seed registry update', await say(c, ['seed', 'update'], w + '/reg'))
     checkn(c, "seed update: a seed's own manifest is refused", 'error[E604]: HERE/gs/tomato.toml: seeds are updated in a [project], and this file is a seed (a package can use only registered seeds)', await say(c, ['seed', 'update'], w + '/gs'))
     host.make_dir(w + '/empty')
     os.write_text(w + '/empty/tomato.toml', HEAD)
@@ -225,13 +225,13 @@ async def seed_update(r: Run, t: Test):
         t.ok('seed update: a tag that the repository no longer has is an error from git (nothing is changed)')
     else:
         t.bad('seed update: a missing tag', got)
-    got = cut(await say(c, ['seed', 'add', '--git', w + '/gs.git', '--tag=-x']), 120)
+    got = cut(await say(c, ['seed', 'add', '--unlisted', '--git', w + '/gs.git', '--tag=-x']), 120)
     if 'unknown option' in got:
         t.ok('seed add: --tag=x is not a form (the option takes the next word)')
     else:
         t.bad('seed add: --tag=x is not a form', got)
-    checkn(c, 'seed add --tag: a name that starts with a hyphen is refused before git is started', 'error[E598]: HERE/app/tomato.toml: the tag "-x" of the seed at ' + w + '/gs.git cannot be used: a name cannot start with a hyphen (it would be read as an option of git)', await say(c, ['seed', 'add', '--git', w + '/gs.git', '--tag', '-x']))
-    got = cut(await say(c, ['seed', 'add', '--git', w + '/gs.git', '--tag', 'v1', '--rev', gc1]), 140)
+    checkn(c, 'seed add --tag: a name that starts with a hyphen is refused before git is started', 'error[E598]: HERE/app/tomato.toml: the tag "-x" of the seed at ' + w + '/gs.git cannot be used: a name cannot start with a hyphen (it would be read as an option of git)', await say(c, ['seed', 'add', '--unlisted', '--git', w + '/gs.git', '--tag', '-x']))
+    got = cut(await say(c, ['seed', 'add', '--unlisted', '--git', w + '/gs.git', '--tag', 'v1', '--rev', gc1]), 140)
     if got.startswith('error: a git seed needs one of --rev COMMIT'):
         t.ok('seed add: --rev and --tag together are refused')
     else:
@@ -241,23 +241,23 @@ async def seed_update(r: Run, t: Test):
     rm_f(a + '/tomato.lock')
     mah = indep_hash(w + '/mono/seeds/a')
     mono = w + '/mono.git'
-    checkn(c, 'seed add --subdir: the seed is the folder of the repository', 'added m.example/a 1.0.0 to [seeds] of tomato.toml\nm.example/a 1.0.0  ' + mah + '  (git HERE/mono.git ' + mc1[:12] + ' path seeds/a)\nwrote tomato.lock (1 seed)', await say(c, ['seed', 'add', '--git', mono, '--rev', mc1, '--subdir', 'seeds/a']))
+    checkn(c, 'seed add --subdir: the seed is the folder of the repository', 'added m.example/a 1.0.0 to [seeds] of tomato.toml\nm.example/a 1.0.0  ' + mah + '  (git HERE/mono.git ' + mc1[:12] + ' path seeds/a)\nwrote tomato.lock (1 seed)', await say(c, ['seed', 'add', '--unlisted', '--git', mono, '--rev', mc1, '--subdir', 'seeds/a']))
     seeds_lines = range_of(host.read_text_lossy(a + '/tomato.toml'), '[seeds]', '')
     checkn(c, 'seed add --subdir: tomato.toml has path', '"m.example/a" = { git = "' + w + '/mono.git", rev = "' + mc1 + '", path = "seeds/a" }', norm('\n'.join(seeds_lines[1:]), c.here))
     checkn(c, 'seed add --subdir: the lock has path and is version 2 (version 1 cannot say it)', 'version = 2 seeds/a', line_range(host.read_text_lossy(a + '/tomato.lock'), 2, 2) + ' ' + lockfield(c, 'm.example/a', 'path'))
     tool_mode = octal(os.stat(store_of(c, mah) + '/tool.sh').mode & 511)
     checkn(c, 'seed add --subdir: the hash is that of the folder alone (find, sort, sha256), the mode of the tool kept', mah + ' 755', lockfield(c, 'm.example/a', 'hash') + ' ' + tool_mode)
-    _x = await say(c, ['seed', 'add', '--git', mono, '--rev', mc1, '--subdir', 'seeds/b'])
+    _x = await say(c, ['seed', 'add', '--unlisted', '--git', mono, '--rev', mc1, '--subdir', 'seeds/b'])
     os.write_text(a + '/src/main.tom', 'from a import a\nfrom b import b\n\n@main\ndef main():\n    print(a())\n    print(b())\n')
     checkn(c, 'seed add --subdir: two seeds of one repository, both used', 'a from mono\nb from mono', await say_raw(c, ['run']))
     checkn(c, 'seed add --subdir: install --locked agrees', 'tomato.lock is up to date', last_lines(await say_raw(c, ['seed', 'install', '--locked']), 1))
     checkn(c, 'seed update: a seed with a path and no tag is pinned (the path stays)', 'm.example/a: pinned to the commit ' + mc1[:12] + ', with no tag or branch to follow (add tag = "..." or branch = "..." to its line in tomato.toml, or: tomato seed add --git ' + w + '/mono.git --rev NEWCOMMIT)', first_line(await say(c, ['seed', 'update', 'm.example/a'])))
     checkn(c, 'seed verify: seeds of one repository are two copies', 'verified 2 copies of 2 locked seeds: all match tomato.lock', last_lines(await say(c, ['seed', 'verify']), 1))
-    checkn(c, 'seed add --subdir: a folder with nothing in it', 'error[E600]: the seed at ' + w + '/mono.git (' + mc1[:12] + ') cannot be used: it has no files in the folder seeds/c (is that path right?)', await say(c, ['seed', 'add', '--git', mono, '--rev', mc1, '--subdir', 'seeds/c']))
-    checkn(c, 'seed add --subdir: a symbolic link inside the folder is refused (the one outside it, in another folder, is not looked at)', 'error[E600]: the seed at ' + w + '/mono.git (' + mc1[:12] + ') cannot be used: link is a symbolic link, which a seed cannot contain (it could point outside the seed)', await say(c, ['seed', 'add', '--git', mono, '--rev', mc1, '--subdir', 'other']))
-    checkn(c, 'seed add --subdir: a path that is a file, not a folder', 'error[E600]: the seed at ' + w + '/mono.git (' + mc1[:12] + ') cannot be used: README is a file (or a link or a submodule), not a folder', await say(c, ['seed', 'add', '--git', mono, '--rev', mc1, '--subdir', 'README']))
+    checkn(c, 'seed add --subdir: a folder with nothing in it', 'error[E600]: the seed at ' + w + '/mono.git (' + mc1[:12] + ') cannot be used: it has no files in the folder seeds/c (is that path right?)', await say(c, ['seed', 'add', '--unlisted', '--git', mono, '--rev', mc1, '--subdir', 'seeds/c']))
+    checkn(c, 'seed add --subdir: a symbolic link inside the folder is refused (the one outside it, in another folder, is not looked at)', 'error[E600]: the seed at ' + w + '/mono.git (' + mc1[:12] + ') cannot be used: link is a symbolic link, which a seed cannot contain (it could point outside the seed)', await say(c, ['seed', 'add', '--unlisted', '--git', mono, '--rev', mc1, '--subdir', 'other']))
+    checkn(c, 'seed add --subdir: a path that is a file, not a folder', 'error[E600]: the seed at ' + w + '/mono.git (' + mc1[:12] + ') cannot be used: README is a file (or a link or a submodule), not a folder', await say(c, ['seed', 'add', '--unlisted', '--git', mono, '--rev', mc1, '--subdir', 'README']))
     for bad_sub in ['../x', '/abs', 'seeds//a', 'seeds/a/', 'seeds/./a']:
-        got = cut(await say(c, ['seed', 'add', '--git', mono, '--rev', mc1, '--subdir', bad_sub]), 70)
+        got = cut(await say(c, ['seed', 'add', '--unlisted', '--git', mono, '--rev', mc1, '--subdir', bad_sub]), 70)
         if got.startswith('error[E598]: HERE/app/tomato.toml: the path "' + bad_sub + '" of the seed at') or got.startswith('error[E598]: the path "' + bad_sub + '" of the seed at'):
             t.ok("seed add --subdir: '" + bad_sub + "' is refused before git is started")
         else:
@@ -342,8 +342,8 @@ async def seed_update(r: Run, t: Test):
     await bare(c, w + '/two', w + '/two.git')
     host.make_dir(w + '/app2')
     os.write_text(w + '/app2/tomato.toml', HEAD)
-    _x = await say(c, ['seed', 'add', '--git', w + '/two.git', '--tag', 'v1'], w + '/app2')
-    _x = await say(c, ['seed', 'add', '--git', w + '/two.git', '--tag', 'v1', '--test'], w + '/app2')
+    _x = await say(c, ['seed', 'add', '--unlisted', '--git', w + '/two.git', '--tag', 'v1'], w + '/app2')
+    _x = await say(c, ['seed', 'add', '--unlisted', '--git', w + '/two.git', '--tag', 'v1', '--test'], w + '/app2')
     os.write_text(w + '/two/src/two.tom', 'export def two() -> int:\n    return 2\n')
     os.write_text(w + '/two/tomato.toml', seed_toml('t.example/two', '1.0.1'))
     tc2 = await commit(c, w + '/two', 'two')

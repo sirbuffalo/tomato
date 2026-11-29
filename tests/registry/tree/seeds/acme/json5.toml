@@ -1,0 +1,54 @@
+[[source]]
+git = "https://git.fixture.example/acme/json5.git"
+
+[[version]]
+version = "1.0.0"
+commit = "6137eae0db1d842e6381f46c20befebc5c2baf26"
+hash = "sha256:ed7250322c878d7845318713cea0a908a3aa0a59bd35bdcbf590bd7364b58740"
+tomato = "0.51"
+modules = ["json5"]
+published = 2026-11-02
+listed = 2026-11-02T10:00:00Z
+
+[[version]]
+version = "1.1.0"
+commit = "8a78c582fae63925f36fed6fc7c585752e05499a"
+hash = "sha256:e3a67b00f7b270236a404159314dac3378139001f6f0cc0c8c8c774adeb325fa"
+tomato = "0.51"
+modules = ["json5"]
+published = 2026-11-10
+listed = 2026-11-10T10:00:00Z
+
+[[version]]
+version = "1.2.0"
+commit = "1300012cbaf251bdf0fa189f917f7c612a80233a"
+hash = "sha256:c612aee3b0f267e8f61767f70c56e88ace16e422b48cf599b47577c958316323"
+tomato = "0.51"
+modules = ["json5"]
+seeds = { "other/strutil" = "0.4.1" }
+published = 2026-12-02
+listed = 2026-12-02T10:00:00Z
+
+[[version]]
+version = "1.3.0"
+commit = "d6a8489fdf1c93e46bd4a5d4fb7314b3ba3f8630"
+hash = "sha256:45d6f2ef55cc4849d29fb2cc6e0264564ba9462bb5f6872cba5914299316b030"
+tomato = "0.51"
+modules = ["json5"]
+published = 2026-12-05
+listed = 2026-12-05T10:00:00Z
+
+[[version]]
+version = "2.0.0-rc.1"
+commit = "1bbfb46fde6236b710e7803f4f9a643c63b51b24"
+hash = "sha256:2dedd9830deca81c76fc0333fc837fa6a7acbd912cca46046dca0cb1d49f6b96"
+tomato = "0.51"
+modules = ["json5"]
+published = 2026-12-06
+listed = 2026-12-06T10:00:00Z
+
+[[yank]]
+version = "1.1.0"
+kind = "bug"
+reason = "returns wrong numbers for 1e400"
+

@@ -147,7 +147,7 @@ async def no_sh_path(r: Run, t: Test):
     c = await host.run([r.shared + '/home/bin/tomato', 'run', '--no-warnings', 'tests/cli_contract/run.tom', 'main', '-j', '3', 'version', 'help', 'args'], r.root, {'PATH': bin, 'TOMATO': r.shared + '/home/bin/tomato'})
     verdict(t, c.status == 0 and ' 0 failed' in c.stdout and 'FAIL' not in c.stdout, 'no sh: the CLI contract runs (version, help, args)', c.stdout[-1500:] + c.stderr[-500:])
     g = await host.run([r.shared + '/home/bin/tomato', 'run', '--no-warnings', 'tests/registry/gen.tom', 'main', w + '/regen'], r.root, {'PATH': bin})
-    same = g.status == 0 and (await host.run(['diff', '-r', w + '/regen', 'tests/registry/index'], r.root)).status == 0
+    same = g.status == 0 and (await host.run(['diff', '-r', w + '/regen', 'tests/registry', '-x', 'seeds-src', '-x', 'keys', '-x', 'gen.tom', '-x', 'commits.txt', '-x', 'fingerprints.txt'], r.root)).status == 0
     verdict(t, same, 'no sh: the registry fixture is made again, the same', g.stderr[-800:])
 
 def write_which(w: str) -> bool:

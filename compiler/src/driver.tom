@@ -9,7 +9,6 @@ from diag import Diagnostic
 from manifest import entry_markers_of, read_manifest, check_tomato, build_for, describe_manifest, user_build_mode
 from regclient import registry_command, alias_command
 from regquery import tree, why, outdated, search, info
-from regauthor import author_command
 from seeds import module_map, install, check_seed, seed_hash, add, remove, vendor, update, verify, opts_from, AddSpec, add_spec_from_word, header_seeds, lone_module_map, install_program, check_header, build_table_warnings
 from ospath import isdir
 from sys import platform
@@ -17,7 +16,7 @@ from sys import platform
 # `tomato seed ...`: the subcommand (install, check, hash, add, remove, vendor, update or verify), `arg` the word it takes (the folder to hash,
 # a seed's name, the --path folder or the --git URL, or the names of `update`, separated by spaces, or the word of `add` with `word` among the
 # flags: a host shortcut or a seed name), `rev` what `add --git` takes besides the URL, four texts joined by tabs: the --rev (a commit id),
-# --tag and --branch (a name each, one of the three) and --subdir; the flags are words (locked, offline, yes, tty, test, git, word, dry-run).
+# --tag and --branch (a name each, one of the three) and --subdir; the flags are words (locked, offline, yes, tty, test, git, unlisted, word, dry-run).
 # `have` is the version of this Tomato, for the manifest's `tomato` key. Gives the lines to print.
 export def seed_command(command: str, arg: str, project: str, rev: str, words: list[str], have: str) -> list[str]:
     opts = opts_from(words)
@@ -28,9 +27,6 @@ export def seed_command(command: str, arg: str, project: str, rev: str, words: l
             if command == 'registry':
                 return registry_command(given)
             return alias_command(command, given)
-        if command == 'request-handle' or command == 'maintain':
-            # the author's and the maintainers' side of a handle, on a folder of an index (design section 1.10): no project, no network
-            return author_command(command, [w for w in arg.split('\t') if w != ''])
         if command == 'search' or command == 'info':
             # the words after the command, joined by tabs: these read a registry's index and need no project
             given = [w for w in arg.split('\t') if w != '']
@@ -54,6 +50,8 @@ export def seed_command(command: str, arg: str, project: str, rev: str, words: l
                 spec.kind = 'path'
                 spec.path = arg
             else:
+                if not opts.unlisted:
+                    raise ConfigError(621, f'--git adds a seed the registry does not list, and says so only with --unlisted: tomato seed add --unlisted --git {arg} ...\n  = help: a listed seed is added by its name (tomato seed add OWNER/NAME), and a host shortcut (gh:USER/REPO) names a listed seed by its repository')
                 parts = (rev + '\t\t\t').split('\t')
                 spec.kind = 'git'
                 spec.url = arg
