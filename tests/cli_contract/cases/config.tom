@@ -1,0 +1,69 @@
+# tier: any
+# `tomato config [FILE]` and the two files it reads: the project's tomato.toml (the nearest one, from FILE's folder or the current folder
+# upward) and the user's config.toml in $TOMATO_HOME (default ~/.tomato). The text shows each setting and where it came from.
+import os
+from contract import Case
+
+# mistakes in the files are errors with an id, naming the file, status 1, on standard error (config reports them as run and build do)
+# NAME FILE-TEXT WHERE(project|user) MESSAGE-OR-~PREFIX
+def bad_file(c: Case, p: str, name: str, text: str, where: str, message: str):
+    f = c.home + '/config.toml' if where == 'user' else p + '/tomato.toml'
+    c.write(f, text)
+    c.run_check(f'config: {name}', '1', '', message, ['config'], cwd=p)
+    c.remove(f)
+
+@main
+def main():
+    c = Case('config')
+    p = c.w + '/proj'
+    c.mkdir(p + '/sub/deep')
+    c.mkdir(c.home)
+    here = os.realpath(p)                                        # allow: unstable
+    c.run_check('config: no files, the built-in defaults', '0', '@config_defaults.txt', '', ['config'])
+    c.run_check('config in a folder with no file: the same', '0', '@config_defaults.txt', '', ['config'], cwd=p)
+    c.run_check('config FILE with no file near it: the same', '0', '@config_defaults.txt', '', ['config', 'sub/deep/x.tom'], cwd=p)
+    c.run_check('config: a FILE in a folder that does not exist is looked up as far as it can', '0', '@config_defaults.txt', '', ['config', 'nosuchfolder/x.tom'])
+    c.run_check('config: --color=never is accepted', '0', '@config_defaults.txt', '', ['config', '--color=never'])
+    c.run_check('config: two words are a usage error', '2', '', '@help.txt', ['config', 'a.tom', 'b.tom'])
+
+    # a project file: the nearest one upward, found from the folder of FILE or the current folder
+    c.write(p + '/tomato.toml', f'[project]\nname = "demo"\nversion = "0.3.0"\ntomato = "{c.minv}"\n\n[limits]\nexp_bits = 2048\nformat_digits = 1_000\n')
+    c.run_check('config: a project file: its settings, and name, version and the Tomato it needs', '0', '@config_project.txt', '', ['config'], cwd=p)
+    c.run_check('config FILE: the nearest tomato.toml is found from a parent folder', '0', '@config_project.txt', '', ['config', 'sub/deep/x.tom'], cwd=p)
+    c.run_check('config: found from a subfolder of the project', '0', '@config_project.txt', '', ['config'], cwd=p + '/sub/deep')
+    c.run_check('config FILE given as a path from elsewhere', '0', '@config_project.txt', '', ['config', p + '/sub/deep/x.tom'])
+    c.write(p + '/tomato.toml', f'[project]\nname = "demo"\nversion = "0.3.0"\ntomato = "{c.minv}"\n\n[build]\nmode = "release"\noutput = "out/app"\n[build.crash]\nmode = "debug"\n')
+    c.run_check('config shows the [build] table and the [build.ENTRY] tables', '0', '@config_build.txt', '', ['config'], cwd=p)
+
+    # the user's file, and the project's file over it, setting by setting
+    c.write(c.home + '/config.toml', '[limits]\nexp_bits = 4096\nformat_digits = 7000\n')
+    c.remove(p + '/tomato.toml')
+    c.run_check("config: the user's file alone", '0', '@config_user.txt', '', ['config'], cwd=p)
+    c.write(p + '/sub/tomato.toml', f'# a seed manifest\n[seed]\nname = "a.example/x"\nversion = "1.0.0"\ntomato = "{c.minv}"\n\n[limits]\nformat_digits = 9000\n\n[build]\nmode = "release"\n')
+    c.run_check("config: the project's setting wins over the user's, the others stay; a seed is named, its [build] is ignored", '0', '@config_seed.txt', '', ['config', 'sub/deep/x.tom'], cwd=p)
+    c.remove(p + '/sub/tomato.toml')
+    c.remove(c.home + '/config.toml')
+
+    # mistakes in the files are errors with an id, naming the file, status 1, on standard error (config reports them as run and build do)
+    bad_file(c, p, 'a limit below what a double reaches', '[limits]\nexp_bits = 100\n', 'project', f'error[E543]: {here}/tomato.toml: limits.exp_bits must be a whole number from 2048 to 2147483647, not 100')
+    bad_file(c, p, 'a limit above what the runtime can build', '[limits]\nformat_digits = 2147483648\n', 'project', f'error[E543]: {here}/tomato.toml: limits.format_digits must be a whole number from 1000 to 2147483647, not 2147483648')
+    bad_file(c, p, 'a limit that is not a number', '[limits]\nformat_digits = "many"\n', 'project', f'error[E543]: {here}/tomato.toml: limits.format_digits must be a whole number from 1000 to 2147483647, not "many"')
+    bad_file(c, p, 'an unknown limit', '[limits]\nexp_bit = 5000\n', 'project', f'error[E542]: {here}/tomato.toml: unknown setting limits.exp_bit (the settings are exp_bits and format_digits)')
+    bad_file(c, p, 'limits that is not a table', 'limits = 5\n', 'project', f'error[E541]: {here}/tomato.toml: limits must be a table ([limits]), not an integer')
+    bad_file(c, p, 'text that is not TOML names the file', '[limits\n', 'project', f'~error[E540]: the configuration file {here}/tomato.toml is not valid TOML: ')
+    bad_file(c, p, "a bad limit in the user's file names that file", '[limits]\nexp_bits = 5\n', 'user', f'error[E543]: {c.home}/config.toml: limits.exp_bits must be a whole number from 2048 to 2147483647, not 5')
+    # a manifest that needs a newer Tomato: config shows what it needs and is not an error; running a program of the project is (E562)
+    c.write(p + '/tomato.toml', '[project]\nname = "x"\nversion = "0.1.0"\ntomato = "99.0"\n')
+    c.write(p + '/sub/p.tom', '@main\ndef main():\n    print(1)\n')
+    c.run_check('config shows the Tomato a project needs, even a newer one', '0', '~project: x 0.1.0 (needs Tomato 99.0 or newer)', '', ['config'], cwd=p)
+    c.run_check('run refuses a project that needs a newer Tomato, and says how to get it', '1', '', f'error[E562]: {here}/tomato.toml:4: this needs Tomato 99.0 or newer, and this is Tomato {c.version}\n  = help: install a newer release with `tomato update`', ['run', 'sub/p.tom'], cwd=p)
+
+    # a wrong settings file: only the error is printed (standard output is empty, and not the report up to the error)
+    c.write(c.home + '/config.toml', '[build]\noutput = "x"\n')
+    c.run_check("config: [build] output in the user's file is an error and nothing else", '1', '', f"error[E558]: {c.home}/config.toml:2: unknown setting build.output (the user file may set only build.mode: output and [build.ENTRY] belong in a project's tomato.toml)", ['config'], cwd=p)
+    c.remove(c.home + '/config.toml')
+
+    # the user's [build] mode is shown, and says it is only a default
+    c.write(c.home + '/config.toml', '[build]\nmode = "release"\n')
+    c.run_check("config shows the user's [build] mode and where it ranks", '0', '@config_user_build.txt', '', ['config'], cwd=p)
+    c.remove(c.home + '/config.toml')

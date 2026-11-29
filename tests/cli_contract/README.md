@@ -8,30 +8,37 @@ files left behind) and must not assume how the command is made: no sourcing of i
 functions, no shell-specific wording (the `Terminated` line a shell prints about a dead child is not part of the contract).
 
 ```
-sh tests/cli_contract/run.sh                  every case, against $TOMATO or the tomato on PATH
-sh tests/cli_contract/run.sh init config      only these cases (files of cases/)
-sh tests/cli_contract/run.sh --fast           skip the cases that link many programs
-sh tests/cli_contract/run.sh -j 8             cases at a time (default 4)
-sh tests/cli_contract/run.sh --update CASE    rewrite the golden files of a case from what the command prints now
-TOMATO=/path/to/tomato sh tests/cli_contract/startup_times.sh   the startup numbers of plan section 2 (reports only)
+tomato run tests/cli_contract/run.tom main                  every case, against $TOMATO or the tomato on PATH
+tomato run tests/cli_contract/run.tom main init config      only these cases (programs of cases/)
+tomato run tests/cli_contract/run.tom main --fast           skip the cases that link many programs
+tomato run tests/cli_contract/run.tom main -j 8             cases at a time (default 4)
+tomato run tests/cli_contract/run.tom main --update CASE    rewrite the golden files of a case from what the command prints now
+TOMATO=/path/to/tomato tomato run tests/cli_contract/startup_times.tom main   the startup numbers of plan section 2 (reports only)
 ```
 
+Run it from the root of the repository. The cases are compiled and run by the `tomato` that runs `run.tom`; the command they check is
+`$TOMATO`. Nothing in it starts a shell: until stage 6 of the plan the runner and the cases were `sh` files (`run.sh`, `lib.sh`,
+`cases/*.sh`), and the Tomato port gave the same checks, name for name, on the same command.
+
 `tests/run.sh` runs it as its own section ("CLI contract") against the installed command, one job per case; its fast tier skips the cases
-whose second line is `# tier: full` (they build and run a program per check). The cases that look only at what `tomato` prints before it
-compiles anything (`help`, `version`, `explain`, `config`, `init`, `args`, `update`) are in both tiers.
+whose first line is `# tier: full` (they build and run a program per check; until stage 6 both runners looked at the second line, so the
+fast tier ran every case). The cases that look only at what `tomato` prints before it compiles anything (`help`, `version`, `explain`,
+`config`, `init`, `args`, `update`) are in both tiers.
 
 ## How a case is written
 
-`cases/NAME.sh` is a plain `sh` file: `. "$CONTRACT_DIR/lib.sh"` and then checks. It runs in a folder of its own (`$W`, also its current
-folder), with `TOMATO_HOME` set to a folder inside it (so the user's own `~/.tomato/config.toml` is never read) and the colour, warning,
-cache and update variables cleared. The helpers:
+`cases/NAME.tom` is a Tomato program whose `main` makes a `Case` (`from contract import Case`, `cases/contract.tom`) and calls its checks. It
+runs in a folder of its own (`c.w`, also its current folder), with `TOMATO_HOME` set to a folder inside it (so the user's own
+`~/.tomato/config.toml` is never read) and the colour, warning, cache and update variables removed from its environment. The helpers:
 
-* `try NAME STATUS OUT ERR ARGS...` starts the command (standard input empty) and checks the exit status (a number, `-` for any, `!` for not
-  0), the standard output and the standard error. OUT and ERR are the exact text (empty: nothing at all), `@FILE` (the golden file
-  `golden/FILE`), `~TEXT` (the output contains this one line) or `-` (not checked). A path of the case's folder is written `$W` in the text
-  and `@W` in a golden file; the version is `@VERSION@` and the manifest's `tomato = "..."` line `@MINV@`.
-* `check NAME EXPECTED ACTUAL`, `within DIR COMMAND...`, `files_in DIR`, `fast` and `skip` do what they say.
-* `$version` and `$minv` are this command's version and the MAJOR.MINOR that `init` writes.
+* `c.run_check(NAME, STATUS, OUT, ERR, WORDS, cwd='', env=None, stdin_file='')` starts the command (standard input empty) and checks the
+  exit status (`'0'` and so on, `'-'` for any, `'!'` for not 0), the standard output and the standard error. OUT and ERR are the exact
+  text without its last newline (empty: nothing at all), `'@FILE'` (the golden file `golden/FILE`), `'~TEXT'` (the output has a line that
+  contains this) or `'-'` (not checked). A path of the case's folder is written `@W` in the text and in a golden file; the version is
+  `@VERSION@` and the manifest's `tomato = "..."` line `@MINV@`.
+* `c.check(NAME, EXPECTED, ACTUAL)`, `c.verdict(GOOD, NAME, DETAIL)`, `c.ok`, `c.bad`, `c.skip`, `c.run(ARGV)` and `c.out(WORDS)` (any
+  program, or the command's output), `c.write`, `c.read`, `c.mkdir`, `c.remove`, `c.files_in(DIR)` and `c.fast` do what they say.
+* `c.version` and `c.minv` are this command's version and the MAJOR.MINOR that `init` writes.
 
 A change to a golden file is a change to the contract: review its diff, and in a 1.0.x patch there is none (plan, section 6).
 

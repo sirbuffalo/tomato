@@ -90,12 +90,12 @@ def sections_system(work: str):
     t = sys.run(['gzip', '-t', work + '/mine.gz'])
     print('gzip -t reads ours', t.status, len(t.stderr))
     os.write_bytes(work + '/plain', data)
-    sys.run(['sh', '-c', 'gzip -dc "$1" > "$2"', 'sh', work + '/mine.gz', work + '/back'], check=True)
+    sys.run(['gzip', '-dc', work + '/mine.gz'], stdout_file=work + '/back', check=True)
     print('gzip -dc gives the data back', os.read_bytes(work + '/back') == data)
     for level in ['-1', '-6', '-9']:
-        sys.run(['sh', '-c', 'gzip ' + level + ' -c "$1" > "$2"', 'sh', work + '/plain', work + '/theirs.gz'], check=True)
+        sys.run(['gzip', level, '-c', work + '/plain'], stdout_file=work + '/theirs.gz', check=True)
         print('we read gzip', level, gzip.decompress(os.read_bytes(work + '/theirs.gz')) == data)
-    sys.run(['sh', '-c', 'cat "$1" "$1" > "$2"', 'sh', work + '/mine.gz', work + '/twice.gz'], check=True)
+    sys.run(['cat', work + '/mine.gz', work + '/mine.gz'], stdout_file=work + '/twice.gz', check=True)
     print('two members from files', gzip.decompress(os.read_bytes(work + '/twice.gz')) == data + data)
     t = sys.run(['gzip', '-t', work + '/twice.gz'])
     print('gzip -t reads two', t.status)
@@ -103,7 +103,7 @@ def sections_system(work: str):
     for i, name in enumerate(names):
         d = noise(100000, 5) if i == 0 else (bytes(1000000) if i == 1 else b'')
         os.write_bytes(work + '/' + name, d)
-        sys.run(['sh', '-c', 'gzip -c "$1" > "$2"', 'sh', work + '/' + name, work + '/' + name + '.gz'], check=True)
+        sys.run(['gzip', '-c', work + '/' + name], stdout_file=work + '/' + name + '.gz', check=True)
         print('we read gzip of', name, gzip.decompress(os.read_bytes(work + '/' + name + '.gz')) == d)
 
 @main

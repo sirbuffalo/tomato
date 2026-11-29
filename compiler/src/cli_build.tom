@@ -377,8 +377,8 @@ async def compile_and_link(s: Settings, r: Request, flags: str, home: str, versi
         print('wrote ' + (exe[len(here):] if exe.startswith(here) else exe))     # a path below the current folder is shown without it
         return 0
     # ^C reaches the program too: its own exit status is the answer (130 when it died of the signal). The program is told which tomato
-    # started it (TOMATO, as cargo tells its programs CARGO): a tool of the repository (dev/refresh.tom) builds with the same one.
-    return run_in_foreground([exe] + r.inputs, {'TOMATO': exe_path()})
+    # started it (TOMATO_EXE, as cargo tells its programs CARGO): a tool of the repository (dev/refresh.tom) builds with the same one.
+    return run_in_foreground([exe] + r.inputs, {'TOMATO_EXE': exe_path()})
 
 # The link. Debug links at -O1 and keeps readable errors and the leak report; release links at -O2 (and prints each error on one line, with
 # no call trace, without the leak report). Release links with link-time optimisation, which inlines the runtime's small-number and

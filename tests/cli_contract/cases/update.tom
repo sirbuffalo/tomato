@@ -1,0 +1,48 @@
+# tier: any
+# `tomato update`, only the paths that end before anything is downloaded or installed: the flags, a manifest that cannot be read or is not
+# understood, a version that is not newer, a manifest with no checksum, a download that is not an official release URL. The manifest comes
+# from a file: (TOMATO_UPDATE_URL, with TOMATO_UPDATE_ALLOW_ANY_URL, the test override of the https-only rule). Nothing is installed, nothing
+# touches the network. When the command under test is a checkout (not an install) the command refuses, and the case says so and skips.
+from contract import Case
+
+const OFFICIAL = 'https://github.com/sirbuffalo/tomato/releases/download/v9.9.9/t.tar.gz'
+const ZEROS = '0000000000000000000000000000000000000000000000000000000000000000'
+
+def mk(c: Case, path: str, version: str, url: str, sha: str):
+    c.write(path, f'{{"version":"{version}","url":"{url}","sha256":"{sha}"}}')
+
+# the environment that points update at a manifest file of the case (the fallback manifest is a file that is not there)
+def manifest_env(c: Case, file: str) -> dict[str, str]:
+    return {'TOMATO_UPDATE_URL': f'file://{c.w}/{file}', 'TOMATO_UPDATE_FALLBACK': f'file://{c.w}/nosuch.json', 'TOMATO_UPDATE_ALLOW_ANY_URL': '1'}
+
+# NAME STATUS OUT ERR MANIFEST-FILE ARGS...: run update against that manifest
+def upd(c: Case, what: str, status: str, out: str, err: str, file: str, words: list[str]):
+    c.run_check(what, status, out, err, ['update'] + words, env=manifest_env(c, file))
+
+@main
+def main():
+    c = Case('update')
+    version = c.version
+    mk(c, 'old.json', '0.0.1', OFFICIAL, ZEROS)
+    probe = c.run([c.tomato, 'update'], env=manifest_env(c, 'old.json'))
+    if 'is not one' in probe.stderr:
+        c.skip('tomato is a checkout here, not an install: update refuses (checked: the text says so)')
+        c.run_check('update in a checkout refuses to replace it', '1', '', '~tomato update replaces an install, and ', ['update'])
+        return
+    # (every run of update here has TOMATO_UPDATE_URL set to a file: nothing ever reaches the network)
+    c.run_check('update: an unknown flag', '1', '', 'error: tomato update takes --minor, --pre and --rollback, not --bogus', ['update', '--bogus'])
+    upd(c, 'update: an older manifest version is left alone', '0', f'tomato v{version} is the latest', '', 'old.json', [])
+    upd(c, 'update: --minor and --pre are accepted', '0', f'tomato v{version} is the latest', '', 'old.json', ['--minor', '--pre'])
+    mk(c, 'same.json', version, OFFICIAL, ZEROS)
+    upd(c, 'update: the same version is the latest', '0', f'tomato v{version} is the latest', '', 'same.json', [])
+    c.write('nosum.json', f'{{"version":"9.9.9","url":"{OFFICIAL}"}}')
+    upd(c, 'update: a manifest with no checksum is refused, after saying what it would do', '1', f'updating v{version} -> v9.9.9', 'error: the manifest has no valid sha256: not updating', 'nosum.json', [])
+    mk(c, 'badsum.json', '9.9.9', OFFICIAL, 'zz')
+    upd(c, 'update: a checksum that is not 64 hex digits is refused', '1', f'updating v{version} -> v9.9.9', 'error: the manifest has no valid sha256: not updating', 'badsum.json', [])
+    c.write('junk.json', '{"foo":1}')
+    upd(c, 'update: a manifest that is not understood (named by its address)', '1', '', '~is not understood', 'junk.json', [])
+    upd(c, 'update: a manifest that is not there', '1', '', '~error: cannot read file://@W/nosuch2.json', 'nosuch2.json', [])
+    mk(c, 'evil.json', '9.9.9', 'http://example.invalid/x.tar.gz', ZEROS)
+    c.run_check('update: a download that is not an official release URL is refused before anything is downloaded', '1', f'updating v{version} -> v9.9.9', 'error: the download is not an official release URL: not updating', ['update'], env={'TOMATO_UPDATE_URL': f'file://{c.w}/evil.json', 'TOMATO_UPDATE_FALLBACK': f'file://{c.w}/nosuch.json', 'TOMATO_UPDATE_ALLOW_FILE': '1'})
+    # (TOMATO_UPDATE_ALLOW_ANY_URL is not set: run.tom clears it from a case's environment)
+    c.run_check('update: file: manifests are refused without the test override (https only)', '1', '', '~error: cannot read ', ['update'], env={'TOMATO_UPDATE_URL': f'file://{c.w}/old.json', 'TOMATO_UPDATE_FALLBACK': f'file://{c.w}/old.json'})

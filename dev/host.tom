@@ -1,11 +1,10 @@
 # The test runner's calls into the system, all in this one file (docs/shell-to-tomato-plan.md, stage 4). Stage 1's std is used where it
 # answers (os.cpu_count, loadavg, mkdtemp, rmtree, which, copy, walk, hashlib.sha256_file: marked `allow: unstable`, the std functions are
-# new); what std cannot do yet is done with the system's own programs through sys.run (never a shell script of this repository): the
-# shell's `> file 2>&1`, `times` and `cmp`, `grep` over files of megabytes.
+# new); what std cannot do yet is done with the system's own programs through sys.run (never a shell, and never a shell script of this
+# repository): `cmp`, `grep` over files of megabytes. The redirections (`> file 2>&1`) and the CPU times are std's (stage 6).
 import sys
 import os
 import ospath
-import time
 import hashlib
 import signal
 
@@ -114,74 +113,36 @@ def _marked(marker: str) -> list[int]:
     return out
 
 # The CPU time, in milliseconds, in the text `times` of the shell prints for the children it waited for ("0m0.05s 0m0.01s").
-def _cpu_from_times(text: str) -> int:
-    lines = text.strip().split('\n')
-    if len(lines) < 2:
-        return 0
-    total = 0.0
-    for word in lines[1].strip().split(' '):
-        parts = word.partition('m')
-        if parts[2] == '':
-            continue
-        total += float(parts[0]) * 60.0 + float(parts[2].rstrip('s'))
-    return int(total * 1000.0)
-
-# Runs a program (without stopping the other tasks) with its output as text. `cpu` (when it is given, for --times) gets the CPU time the program and what it ran used, in
-# milliseconds, added to its first item; that needs the shell's `times`, which is why the program is then run through `sh -c`.
+# Runs a program (without stopping the other tasks) with its output as text. `cpu` (when it is given, for --times) gets the CPU time the
+# program and what it ran used, in milliseconds, added to its first item (std's RunResult.cpu, from the kernel's account of the program).
 export async def run(args: list[str], cwd: str | None = None, env: dict[str, str] | None = None, cpu: list[int] | None = None, timeout: float | None = None) -> sys.RunResult:
-    if cpu is None:
-        return await sys.run_async(args, True, cwd, env, '', False, timeout)
-    words = ['/bin/sh', '-c', '"$@"; r=$?; times > "$TOMATO_TEST_CPU_FILE"; exit $r', 'sh'] + args
-    extra: dict[str, str] = {}
-    if env is not None:
-        for k, v in env.items():
-            extra[k] = v
-    path = _cpu_path()
-    extra['TOMATO_TEST_CPU_FILE'] = path
-    r = await sys.run_async(words, True, cwd, extra, '', False, timeout)
-    _add_cpu(path, cpu)
+    r = await sys.run_async(args, True, cwd, env, '', False, timeout)
+    if cpu is not None:
+        cpu[0] += int(r.cpu * 1000.0)        # allow: unstable
     return r
-
-# A file name for what `times` writes: in the system's temp folder, unique to this process and this call.
-def _cpu_path() -> str:
-    folder = os.getenv('TMPDIR')
-    if folder is None:
-        folder = '/tmp'
-    return folder + '/tomato-test-cpu.' + str(os.getpid()) + '.' + str(time.monotonic_ns())
-
-def _add_cpu(path: str, cpu: list[int]):
-    if ospath.exists(path):
-        try:
-            cpu[0] += _cpu_from_times(os.read_text(path))
-        catch Error:
-            pass
-        os.remove(path)
 
 # Runs a program with standard output and standard error both written, in the order they come, to the file `out` (as `> out 2>&1`),
 # and its standard input read from the file `stdin_path` (`< /dev/null` when it is ''); gives the status, 128 plus the signal when it was
 # ended by one. With `err` not '' standard error goes to that file instead (`> out 2> err`). The programs of the suite print bytes that
-# are not always text, and the expected files hold both streams as one, so the shell's redirection is the exact thing; std has no way to
-# join two streams or to send one to a file (stage 1 may add one: then this is a call of it).
+# are not always text, and the expected files hold both streams as one, so the files get the bytes as they are (std's stdout_file and
+# stderr_to_stdout). A program that cannot be started gives 127 with the reason in `out`, as the shell did.
 export async def redirect(args: list[str], out: str, cwd: str | None = None, env: dict[str, str] | None = None, cpu: list[int] | None = None, timeout: float | None = None, stdin_path: str = '', err: str = '') -> int:
-    script = '"$@" > "$TOMATO_TEST_OUT" 2>&1 < "$TOMATO_TEST_IN"'
-    if err != '':
-        script = '"$@" > "$TOMATO_TEST_OUT" 2> "$TOMATO_TEST_ERR" < "$TOMATO_TEST_IN"'
-    extra: dict[str, str] = {}
-    if env is not None:
-        for k, v in env.items():
-            extra[k] = v
-    extra['TOMATO_TEST_OUT'] = out
-    extra['TOMATO_TEST_ERR'] = err
-    extra['TOMATO_TEST_IN'] = '/dev/null' if stdin_path == '' else stdin_path
-    path = ''
-    if cpu is not None:
-        path = _cpu_path()
-        extra['TOMATO_TEST_CPU_FILE'] = path
-        script = script + '; r=$?; times > "$TOMATO_TEST_CPU_FILE"; exit $r'
-    r = await sys.run_async(['/bin/sh', '-c', script, 'sh'] + args, True, cwd, extra, '', False, timeout)
-    if cpu is not None:
-        _add_cpu(path, cpu)
-    return r.status
+    given_in = '/dev/null' if stdin_path == '' else stdin_path
+    try:
+        r = sys.RunResult(0, 0, '', '')
+        if err != '':
+            r = await sys.run_async(args, True, cwd, env, '', False, timeout, stdin_file=given_in, stdout_file=out, stderr_file=err)            # allow: unstable
+        else:
+            r = await sys.run_async(args, True, cwd, env, '', False, timeout, stdin_file=given_in, stdout_file=out, stderr_to_stdout=True)     # allow: unstable
+        if cpu is not None:
+            cpu[0] += int(r.cpu * 1000.0)    # allow: unstable
+        return r.status
+    catch FileNotFoundError as e:
+        os.write_text(err if err != '' else out, e.message + '\n')
+        return 127
+    catch PermissionError as e:
+        os.write_text(err if err != '' else out, e.message + '\n')
+        return 126
 
 # The bytes of a file ('' bytes when it is not there).
 export def read_bytes_or_empty(path: str) -> bytes:
@@ -271,8 +232,10 @@ export async def rtcache_object(root: str, fallback: str, ext: str, source: str,
 
 # The sha256 of the files one after the other, as one text (cat A B | sha256).
 export def sha256_concat(paths: list[str]) -> str:
-    r = sys.run(['/bin/sh', '-c', 'cat "$@" | { shasum -a 256 2>/dev/null || sha256sum; }', 'sh'] + paths, True, None, None, '', True)
-    return r.stdout.strip().partition(' ')[0]
+    h = hashlib.sha256(b'')
+    for p in paths:
+        h.update(os.read_bytes(p))
+    return h.hexdigest()
 
 # The lines of a file of IR that the compiler marked as messages, those that start with ";! " (grep '^;! ').
 export def marked_lines(path: str) -> list[str]:
@@ -322,10 +285,20 @@ export def copy_files(paths: list[str], dest: str):
     for p in paths:
         os.copy(p, dest + '/' + ospath.basename(p))  # allow: unstable
 
-# What a program prints when started by the shell with this redirection text, as a string: the one place where the redirections that std
-# cannot express yet (a closed descriptor, /dev/full, a pipe into `head`) are left to `sh -c`. `args` are $1, $2 ... of the script.
-export async def shell_out(script: str, args: list[str], cwd: str | None = None, env: dict[str, str] | None = None) -> sys.RunResult:
-    return await sys.run_async(['/bin/sh', '-c', script, 'sh'] + args, True, cwd, env)
+# Runs a program with its standard output written to the file `out` (the shell's `> out`, bytes as they are) and its standard error kept in the
+# result; standard input empty.
+export async def run_to(args: list[str], out: str, cwd: str | None = None, env: dict[str, str] | None = None) -> sys.RunResult:
+    return await sys.run_async(args, True, cwd, env, stdin_file='/dev/null', stdout_file=out)    # allow: unstable
+
+# Can this process open the file for writing (the shell's `[ -w FILE ]`)?
+export def writable(path: str) -> bool:
+    if not ospath.exists(path):
+        return False
+    try:
+        os.write_text(path, '', append=True)
+        return True
+    catch IOError:
+        return False
 
 # The sha256 of a file by the system's own tool (shasum, or sha256sum), for a test of hashlib.sha256_file that must not use it to say what it should give.
 export def sha256_tool(path: str) -> str:

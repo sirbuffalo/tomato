@@ -1,5 +1,5 @@
 name: Linux tests (LeakSanitizer)
-# macOS cannot run LeakSanitizer, so leaks on error paths went unnoticed there. This runs the same tests/run.sh on Linux x86-64, where
+# macOS cannot run LeakSanitizer, so leaks on error paths went unnoticed there. This runs the same suite (dev/test.tom) on Linux x86-64, where
 # every `-fsanitize=address` build in the "memory" section of the suite also reports leaks (ASAN_OPTIONS detect_leaks=1).
 # The tests.yml workflow keeps the macOS run (jsc); pages.yml is the website deploy; this one only reports.
 on:
@@ -25,12 +25,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"   # tests/run.sh runs the wasm checks through native/jsc-on-node.js (macOS has jsc instead)
+          node-version: "22"   # dev/test.tom runs the wasm checks through native/jsc-on-node.js (macOS has jsc instead)
       - name: Install clang, llvm-symbolizer and expect
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq "clang-$LLVM_VERSION" "llvm-$LLVM_VERSION" expect
-          # tests/run.sh calls plain `clang`
+          # the suite calls plain `clang`
           mkdir -p "$HOME/llvm-bin"
           ln -sf "/usr/bin/clang-$LLVM_VERSION" "$HOME/llvm-bin/clang"
           echo "$HOME/llvm-bin" >> "$GITHUB_PATH"
@@ -41,9 +41,14 @@ jobs:
         run: sudo sysctl -w vm.mmap_rnd_bits=28
       - name: Versions
         run: clang --version | head -1 && "$ASAN_SYMBOLIZER_PATH" --version | head -1 && node --version
-      - name: tests/run.sh
+      - name: Build tomato (the one clang command of compiler/bootstrap/README.md) and install it
+        run: |
+          clang -O1 -Wno-override-module -o tomato compiler/bootstrap/tomato.ll runtime/tomato_rt.c -pthread -lm -ldl
+          ./tomato install && rm tomato   # (installed in ~/.tomato; the checkout stays as git has it)
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: The test suite (dev/test.tom)
         shell: bash   # with -o pipefail, so a failing run is a failing step even though its output is copied to a file
-        run: tests/run.sh --times 2>&1 | tee "$RUNNER_TEMP/tests.log"
+        run: tomato run dev/test.tom main --times 2>&1 | tee "$RUNNER_TEMP/tests.log"
       - name: Show what failed (the job log is visible only to repository admins; annotations and the summary are visible to everyone)
         if: failure()
-        run: tests/ci_report.sh "$RUNNER_TEMP/tests.log"
+        run: tomato run dev/test.tom ci_report "$RUNNER_TEMP/tests.log"

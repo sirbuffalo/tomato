@@ -1,0 +1,104 @@
+# tier: full
+# The [build] and [build.ENTRY] tables of tomato.toml (docs/manifest.md, D92c): the mode and the output they give, and that the flags win.
+# What this pins is what the command does today (the TODO item "Confirm how tomato run, test and build use the build tables" may refine it).
+# The mode of a program shows in its errors: debug prints "error: ValueError: boom (raised on line N)", release "error[E11]: ValueError: boom (line N)".
+import os
+import re
+from contract import Case
+
+# what a program printed, standard output and standard error together (the shell's "$(... 2>&1)")
+def both(c: Case, argv: list[str]) -> str:
+    r = c.run(argv, 'p')
+    return (r.stdout + r.stderr).rstrip('\n')
+
+def tmode_of(c: Case, argv: list[str]) -> str:
+    r = both(c, argv)
+    if 'raised on line' in r:
+        return 'debug'
+    if 'assertion failed' in r:
+        return 'release'
+    return 'other: ' + r
+
+def mode_of(c: Case, argv: list[str]) -> str:
+    r = both(c, argv)
+    if 'raised on line' in r or '  at ' in r:
+        return 'debug'
+    if re.search('error\\[E[0-9].*\\]: .* \\(line [0-9].*\\)', r, re.DOTALL) is not None:
+        return 'release'
+    return 'other: ' + r
+
+@main
+def main():
+    c = Case('build_tables')
+    t = c.tomato
+    c.mkdir('p/sub')
+    c.write('p/sub/tests_fail.tom', '@test.fails\ndef fails():\n    assert 1 == 2\n')
+    c.write('p/sub/prog.tom', '@main\ndef main():\n    print(1)\n\n@crash\ndef crash():\n    raise ValueError("boom")\n\n@other\ndef other():\n    raise ValueError("boom")\n')
+    c.write('p/sub/mainfails.tom', '@main\ndef main():\n    assert 1 == 2\n')
+    head = f'[project]\nname = "demo"\nversion = "0.3.0"\ntomato = "{c.minv}"\n'
+    toml = 'p/tomato.toml'
+    c.write(toml, head)
+    c.check('no [build]: debug', 'debug', mode_of(c, [t, 'run', 'sub/prog.tom', 'crash']))
+    c.write(toml, head + '[build]\nmode = "release"\n')
+    c.check('[build] mode release applies to run', 'release', mode_of(c, [t, 'run', 'sub/prog.tom', 'crash']))
+    c.check('--mode debug wins over the file', 'debug', mode_of(c, [t, 'run', '--mode', 'debug', 'sub/prog.tom', 'crash']))
+    c.write(toml, head + '[build]\nmode = "debug"\n')
+    c.check('--mode release wins over a debug file', 'release', mode_of(c, [t, 'run', '--mode', 'release', 'sub/prog.tom', 'crash']))
+    c.write(toml, head + '[build]\nmode = "release"\n\n[build.crash]\nmode = "debug"\n')
+    c.check('[build.ENTRY] overrides [build] for run of that entry, not for the others', 'debug release', mode_of(c, [t, 'run', 'sub/prog.tom', 'crash']) + ' ' + mode_of(c, [t, 'run', 'sub/prog.tom', 'other']))
+    c.run([t, 'build', 'sub/prog.tom', '-o', 'all'], 'p')
+    c.check('build with no --entry holds every entry in the mode of [build] ([build.ENTRY] does not apply)', 'release release', mode_of(c, [c.path('p/all'), 'crash']) + ' ' + mode_of(c, [c.path('p/all'), 'other']))
+    c.run([t, 'build', 'sub/prog.tom', '--entry', 'crash', '-o', 'one'], 'p')
+    c.check('build --entry: [build.ENTRY] of that entry', 'debug', mode_of(c, [c.path('p/one')]))
+    # tomato test: a file with @test functions is built for the entry test, so [build.test] applies; a file with @main is built for main
+    c.write(toml, head + '[build]\nmode = "debug"\n\n[build.test]\nmode = "release"\n')
+    c.check('test: a file with @test functions uses [build.test]', 'release', tmode_of(c, [t, 'test', '-v', 'sub/tests_fail.tom']))
+    c.check('test: a file with @main only does not (its entry is main)', 'debug', mode_of(c, [t, 'test', 'sub/mainfails.tom']))
+    c.check('test --mode release wins', 'release', mode_of(c, [t, 'test', '--mode', 'release', 'sub/mainfails.tom']))
+    # output: relative to the folder of the manifest, made when missing; -o wins; run ignores it; build with the file but no -o uses it
+    c.write(toml, head + '[build]\noutput = "out/app"\n')
+    c.run_check("build: [build] output is the program's place, relative to the manifest's folder (the folder is made)", '0', 'wrote out/app', '', ['build', 'sub/prog.tom'], cwd='p')
+    c.verdict(os.which(c.path('p/out/app')) is not None, 'build: the program is at out/app')     # allow: unstable
+    c.remove('p/out')
+    c.run_check("build from a subfolder: the same place, the manifest's folder", '0', f'wrote {c.w}/p/out/app', '', ['build', 'prog.tom'], cwd='p/sub')
+    c.remove('p/out')
+    c.run_check('build -o wins over output, and leaves the output folder alone', '0', 'wrote other_app', '', ['build', 'sub/prog.tom', '-o', 'other_app'], cwd='p')
+    c.verdict(not c.exists('p/out'), 'build -o: the output folder was not made')
+    c.run_check('run ignores output', '0', '1', '', ['run', 'sub/prog.tom'], cwd='p')
+    # a seed's [build] is read and ignored; `tomato config` says so
+    c.write(toml, f'[seed]\nname = "acme.example/demo"\nversion = "1.0.0"\ntomato = "{c.minv}"\n[build]\nmode = "release"\noutput = "out/app"\n')
+    c.check('[build] of a seed is ignored by run', 'debug', mode_of(c, [t, 'run', 'sub/prog.tom', 'crash']))
+    c.check('[build] of a seed is ignored by build (the default place is builds/NAME)', 'wrote builds/prog', both(c, [t, 'build', 'sub/prog.tom']))
+    c.check('config says the [build] of a seed is not read', 'build: ignored, the [build] of a seed is not read', c.run([t, 'config', 'sub/prog.tom'], 'p').stdout.rstrip('\n').split('\n')[-1])
+    c.write(toml, head + '[build]\nmode = "fast"\n')
+    c.run_check('a bad [build] mode is an error with an id, naming the file', '1', '', f'error[E565]: {c.w}/p/tomato.toml:6: build.mode must be "debug" or "release", not "fast"', ['run', 'sub/prog.tom'], cwd='p')
+    c.write(toml, head + '[build]\ntarget = "x"\n')
+    c.run_check('[build] target is reserved', '1', '', f'~error[E566]: {c.w}/p/tomato.toml:6: build.target is reserved', ['run', 'sub/prog.tom'], cwd='p')
+
+    # the user's ~/.tomato/config.toml ($TOMATO_HOME/config.toml) may hold [build] mode: the default of every build on the machine, under the
+    # project's [build] and [build.ENTRY] and the flags (D99a); it may hold nothing else of [build]
+    user = c.home + '/config.toml'
+    c.write(user, '[build]\nmode = "release"\n')
+    c.write(toml, head)
+    c.check('user [build] mode applies when the project says nothing', 'release', mode_of(c, [t, 'run', 'sub/prog.tom', 'crash']))
+    c.remove(toml)
+    c.check('user [build] mode applies with no project at all', 'release', mode_of(c, [t, 'run', 'sub/prog.tom', 'crash']))
+    c.write(toml, head + '[build]\nmode = "debug"\n')
+    c.check("the project's [build] wins over the user's", 'debug', mode_of(c, [t, 'run', 'sub/prog.tom', 'crash']))
+    c.write(toml, head + '[build.crash]\nmode = "debug"\n')
+    c.check("the project's [build.ENTRY] wins over the user's, other entries keep it", 'debug release', mode_of(c, [t, 'run', 'sub/prog.tom', 'crash']) + ' ' + mode_of(c, [t, 'run', 'sub/prog.tom', 'other']))
+    c.write(toml, head)
+    c.write(user, '[build]\nmode = "debug"\n')
+    c.check("--mode release wins over the user's debug", 'release', mode_of(c, [t, 'run', '--mode', 'release', 'sub/prog.tom', 'crash']))
+    c.write(user, '[build]\noutput = "x"\n')
+    c.run_check("the user's file may not set [build] output (it belongs to a project)", '1', '', f"~error[E558]: {c.home}/config.toml:2: unknown setting build.output (the user file may set only build.mode: output and [build.ENTRY] belong in a project's tomato.toml)", ['run', 'sub/prog.tom'], cwd='p')
+    c.write(user, '[build]\nmode = "fast"\n')
+    c.run_check("a bad mode in the user's file is E565", '1', '', f'~error[E565]: {c.home}/config.toml:2: build.mode must be "debug" or "release", not "fast"', ['run', 'sub/prog.tom'], cwd='p')
+    c.remove(user)
+
+    # a mistake in the user's file is reported even when --mode or the project's [build] decides the mode (not only when nothing overrides it)
+    c.write(user, '[build]\nmode = "fast"\n')
+    c.run_check("a bad mode in the user's file is E565 even with --mode", '1', '', f'~error[E565]: {c.home}/config.toml:2: build.mode must be "debug" or "release", not "fast"', ['run', '--mode', 'release', 'sub/prog.tom'], cwd='p')
+    c.write(toml, head + '[build]\nmode = "release"\n')
+    c.run_check("a bad mode in the user's file is E565 even when the project's [build] sets one", '1', '', f'~error[E565]: {c.home}/config.toml:2: build.mode must be "debug" or "release", not "fast"', ['run', 'sub/prog.tom'], cwd='p')
+    c.remove(user)

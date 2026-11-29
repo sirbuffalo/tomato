@@ -9512,6 +9512,7 @@ int64_t tomato_proc_spawn(void *argv, void *extra_env, void *cwd, int64_t has_cw
     push_int(info, 0);
     return os_fail(ENOSYS);
 }
+int64_t tomato_proc_redirect(int64_t which, void *path, int64_t append) { (void)which; (void)path; (void)append; return os_fail(ENOSYS); }
 int64_t tomato_proc_text_size(void *text) { return ((Str *)text)->bytes; }
 int64_t tomato_proc_write(int64_t fd, void *text, int64_t off) { (void)fd; (void)text; (void)off; return -3; }
 void tomato_proc_close(int64_t fd) { (void)fd; }
@@ -9657,6 +9658,40 @@ static void run_close_others(const int *list, int n, int keep) {
     syscall(SYS_close_range, (unsigned)(keep >= 3 ? keep + 1 : 3), ~0u, 0u);
 #endif
 }
+/* The files the next program started gets as its standard streams (std/sys.tom: stdin_file, stdout_file, stderr_file, stderr_to_stdout):
+ * tomato_proc_redirect opens them in this process just before run(), run_async() or spawn() starts the program, so a file that cannot be
+ * opened is an error that names it, and run_spawn hands them to the child and closes them here, whether the program started or not. which:
+ * 0 standard input (read), 1 standard output and 2 standard error (made, or truncated; appended with append 1), 3 standard error to wherever
+ * standard output goes (path unused), -1 forget every one given so far. Returns 0, or the kind of tomato_os_error. The calls and the start
+ * happen in one stretch of code with no wait in between, so no other task can start a program with them. */
+static int redirect_fd[3] = { -1, -1, -1 };
+static int redirect_join = 0;
+static void redirect_clear(void) {
+    for (int k = 0; k < 3; k++) if (redirect_fd[k] >= 0) { close(redirect_fd[k]); redirect_fd[k] = -1; }
+    redirect_join = 0;
+}
+int64_t tomato_proc_redirect(int64_t which, void *path, int64_t append) {
+    if (which < 0) { redirect_clear(); return 0; }
+    if (which == 3) { redirect_join = 1; return 0; }
+    if (which > 2) return os_fail(EINVAL);
+    int mode = which == 0 ? O_RDONLY : (O_WRONLY | O_CREAT | (append ? O_APPEND : O_TRUNC));
+    int fd = open(((Str *)path)->data, mode | O_CLOEXEC, 0666);
+    if (fd < 0) return os_fail(errno);
+    if (fd <= 2) {                      /* above 2, so that the child's dup2 onto 0, 1 and 2 cannot close one of them first */
+        int up = fcntl(fd, F_DUPFD_CLOEXEC, 3);
+        int e = errno;
+        close(fd);
+        if (up < 0) return os_fail(e);
+        fd = up;
+    }
+    if (redirect_fd[which] >= 0) close(redirect_fd[which]);
+    redirect_fd[which] = fd;
+    return 0;
+}
+/* the CPU time (user and system, in microseconds) of a program that has ended and the programs it waited for, from wait4's rusage */
+static int64_t run_cpu_us(const struct rusage *ru) {
+    return (int64_t)ru->ru_utime.tv_sec * 1000000 + ru->ru_utime.tv_usec + (int64_t)ru->ru_stime.tv_sec * 1000000 + ru->ru_stime.tv_usec;
+}
 /* what the parent holds of a started program: its pid and its ends of the pipes (-1 for a stream that is not a pipe) */
 typedef struct { pid_t pid; int in_w, out_r, err_r; } RunProc;
 enum { RS_IN = 1, RS_OUT = 2, RS_ERR = 4, RS_NULL_IN = 8 };     /* pipes for standard input, output and error; standard input from /dev/null */
@@ -9670,6 +9705,12 @@ static int run_spawn(char **cargv, List *extra, const char *dir, int flags, RunP
     int ep[2] = { -1, -1 }, in_fd[2] = { -1, -1 }, out_fd[2] = { -1, -1 }, err_fd[2] = { -1, -1 }, devnull = -1;
     int *open_fds = NULL, n_open = 0;
     pid_t pid = -1;
+    int rin = redirect_fd[0], rout = redirect_fd[1], rerr = redirect_fd[2], join = redirect_join;
+    redirect_fd[0] = redirect_fd[1] = redirect_fd[2] = -1;      /* this start takes them: they are closed here at the end */
+    redirect_join = 0;
+    if (rin >= 0) flags &= ~(RS_IN | RS_NULL_IN);
+    if (rout >= 0) flags &= ~RS_OUT;
+    if (rerr >= 0 || join) flags &= ~RS_ERR;
     *stage = 0;
     p->pid = -1; p->in_w = p->out_r = p->err_r = -1;
     if (!exe) { fail = errno; goto done; }
@@ -9694,9 +9735,9 @@ static int run_spawn(char **cargv, List *extra, const char *dir, int flags, RunP
         sigset_t none;
         sigemptyset(&none);
         sigprocmask(SIG_SETMASK, &none, NULL);
-        if (flags & RS_IN) dup2(in_fd[0], 0); else if (devnull >= 0) dup2(devnull, 0);
-        if (flags & RS_OUT) dup2(out_fd[1], 1);
-        if (flags & RS_ERR) dup2(err_fd[1], 2);
+        if (rin >= 0) dup2(rin, 0); else if (flags & RS_IN) dup2(in_fd[0], 0); else if (devnull >= 0) dup2(devnull, 0);
+        if (rout >= 0) dup2(rout, 1); else if (flags & RS_OUT) dup2(out_fd[1], 1);
+        if (rerr >= 0) dup2(rerr, 2); else if (join) dup2(1, 2); else if (flags & RS_ERR) dup2(err_fd[1], 2);
         int rec[2];
         if (dir && chdir(dir) != 0) { rec[0] = 1; rec[1] = errno; if (write(ep[1], rec, sizeof rec) < 0) { /* nothing more to do */ } _exit(127); }
         run_close_others(open_fds, n_open, ep[1]);     /* the program gets only its standard streams, not this program's files and sockets */
@@ -9726,6 +9767,7 @@ done:
     if (pid > 0) { kill(pid, SIGKILL); while (waitpid(pid, NULL, 0) < 0 && errno == EINTR) { } }
     run_close(&ep[0]); run_close(&ep[1]); run_close(&in_fd[0]); run_close(&in_fd[1]); run_close(&out_fd[0]); run_close(&out_fd[1]);
     run_close(&err_fd[0]); run_close(&err_fd[1]); run_close(&devnull);
+    run_close(&rin); run_close(&rout); run_close(&rerr);
     free(open_fds); free(env); free(exe);
     return fail;
 }
@@ -9753,6 +9795,7 @@ int64_t tomato_run(void *argv, void *extra_env, void *cwd, int64_t has_cwd, void
     int in_fd = -1, out_fd = -1, err_fd = -1;
     RunBuf ob = { NULL, 0, 0 }, eb = { NULL, 0, 0 };
     int status = 0, sig = 0, timed_out = 0;
+    int64_t cpu_us = 0;
     pid_t pid = -1;
     struct sigaction ign, old_pipe;
     int pipe_saved = 0;
@@ -9813,10 +9856,12 @@ int64_t tomato_run(void *argv, void *extra_env, void *cwd, int64_t has_cwd, void
             }
         }
         int ws = 0, reaped = 0;
+        struct rusage ru;
+        memset(&ru, 0, sizeof ru);
         if (!timed_out && (deadline >= 0 || sg_watching)) {      /* the pipes are done: wait for the program, but not past the deadline, and looking for a signal */
             long nap_ns = 1000000;
             for (;;) {
-                pid_t w = waitpid(pid, &ws, WNOHANG);
+                pid_t w = wait4(pid, &ws, WNOHANG, &ru);
                 if (w == pid) { reaped = 1; break; }
                 if (w < 0 && errno != EINTR) break;
                 if (deadline >= 0 && run_now_ms() >= deadline) { timed_out = 1; break; }
@@ -9829,10 +9874,11 @@ int64_t tomato_run(void *argv, void *extra_env, void *cwd, int64_t has_cwd, void
         if (timed_out) kill(pid, SIGKILL);
         if (!reaped) {
             pid_t w;
-            while ((w = waitpid(pid, &ws, 0)) < 0 && errno == EINTR) { }
+            while ((w = wait4(pid, &ws, 0, &ru)) < 0 && errno == EINTR) { }
             if (w < 0) { fail = errno; pid = -1; goto done; }
         }
         pid = -1;
+        cpu_us = run_cpu_us(&ru);
         if (WIFSIGNALED(ws)) { sig = WTERMSIG(ws); status = 128 + sig; } else status = WEXITSTATUS(ws);
         for (int k = 1; k <= 2; k++) {          /* what the program wrote before it ended and was not read yet (not past a grandchild that holds the pipe) */
             int *fd = k == 1 ? &out_fd : &err_fd;
@@ -9856,6 +9902,7 @@ done:
     push_int(info, sig);
     push_int(info, timed_out);
     push_int(info, intr);
+    push_int(info, cpu_us);
     return 0;
 }
 
@@ -9979,23 +10026,29 @@ int64_t tomato_pstream_take(int64_t h, void *out) {
 int64_t tomato_proc_poll(int64_t pid, void *info) {
     int ws = 0;
     pid_t w;
-    do w = waitpid((pid_t)pid, &ws, WNOHANG); while (w < 0 && errno == EINTR);
+    struct rusage ru;
+    memset(&ru, 0, sizeof ru);
+    do w = wait4((pid_t)pid, &ws, WNOHANG, &ru); while (w < 0 && errno == EINTR);
     if (w == 0) return 0;
     if (w < 0) return -1;
     int sig = WIFSIGNALED(ws) ? WTERMSIG(ws) : 0;
     push_int(info, sig ? 128 + sig : WEXITSTATUS(ws));
     push_int(info, sig);
+    push_int(info, run_cpu_us(&ru));
     return 1;
 }
 /* waits for the program to end (after it was killed, in clean-up code that cannot wait in a task) */
 int64_t tomato_proc_reap(int64_t pid, void *info) {
     int ws = 0;
     pid_t w;
-    while ((w = waitpid((pid_t)pid, &ws, 0)) < 0 && errno == EINTR) { }
+    struct rusage ru;
+    memset(&ru, 0, sizeof ru);
+    while ((w = wait4((pid_t)pid, &ws, 0, &ru)) < 0 && errno == EINTR) { }
     if (w < 0) return -1;
     int sig = WIFSIGNALED(ws) ? WTERMSIG(ws) : 0;
     push_int(info, sig ? 128 + sig : WEXITSTATUS(ws));
     push_int(info, sig);
+    push_int(info, run_cpu_us(&ru));
     return 1;
 }
 int64_t tomato_proc_kill(int64_t pid, int64_t sig) { return kill((pid_t)pid, (int)sig) == 0 ? 0 : -1; }

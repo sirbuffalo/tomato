@@ -482,6 +482,13 @@ get the std additions and the binary early; stages 4 to 6 are for the project it
   source by such a program builds itself again byte for byte (`t_cli_reproduces`). Still to do for the acceptance: the other `.sh` files
   (`tests/run.sh` and its bridge, `tests/cli_contract/`, `tests/registry/`, the three small checks), the workflows on `dev/test.tom`, and the
   run with no `sh` on PATH (the runner's `dev/host.tom` and the seed store still start `sh -c`).
+- *Second slice (2026-11-28, D147a): no shell in the tools.* std sends a program's streams to files (`stdout_file`, `stderr_to_stdout`, ...), so
+  `dev/host.tom` and the seed store start no `sh`; the CLI contract (`tests/cli_contract/run.tom`, `cases/*.tom`: 536 checks, the same names as
+  the shell runner gave), the registry fixtures (`tests/registry/gen.tom`, the same bytes) and `startup_times` are Tomato; the five small
+  checks of `tests/` are gone; the workflows run `dev/test.tom`. The one `.sh` file left is `tests/run.sh`, the bridge of stage 4: the list of
+  tests and the tests not ported yet are in it, so a full run still starts `sh tests/run.sh`. `t_no_shell` fails for any other shell file, and
+  `t_no_sh_path` builds, runs the contract and makes the registry fixture with a PATH that has no shell. When stage 4 ports the rest,
+  `tests/run.sh` is deleted, `_shell_files_allowed()` in `dev/checks.tom` becomes empty, and the acceptance is met.
 
 ## 13. Davis's decisions
 

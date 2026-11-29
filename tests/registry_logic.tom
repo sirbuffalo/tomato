@@ -1,5 +1,5 @@
 # The index client's rules in compiler/src/index.tom as @test functions, run against the fixture index of tests/registry/ (signed with the
-# test keys by tests/registry/gen.sh): the formats, the signature checks through ssh-keygen, owner key chains (a rotation and a retired key), a
+# test keys by tests/registry/gen.tom): the formats, the signature checks through ssh-keygen, owner key chains (a rotation and a retired key), a
 # tampered statement, a statement of another owner's key, a handle's grant, short names and releases, owner and maintainer yanks. The
 # fixture's folder comes in the environment variable TOMATO_TEST_FIXTURE (tests/run.sh sets it; the fingerprints are in fingerprints.txt).
 from os import getenv, read_text, write_text

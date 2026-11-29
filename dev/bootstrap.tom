@@ -6,9 +6,9 @@ import sys
 import os
 import ospath
 
-# The tomato that runs this program: `tomato run` says which in TOMATO; else the one on the PATH; '' when there is none.
+# The tomato that runs this program: `tomato run` says which in TOMATO_EXE; else the one on the PATH; '' when there is none.
 export def running_tomato() -> str:
-    given = os.getenv('TOMATO')
+    given = os.getenv('TOMATO_EXE')
     if given is not None and given != '' and ospath.isfile(given):
         return given
     found = os.which('tomato')                                   # allow: unstable

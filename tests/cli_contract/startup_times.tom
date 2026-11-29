@@ -1,0 +1,78 @@
+# The startup numbers of docs/shell-to-tomato-plan.md section 2, measured through the command line only (any `tomato`: TOMATO or PATH; the
+# port of startup_times.sh, stage 6 of the plan).
+#   tomato run tests/cli_contract/startup_times.tom main [RUNS]     (RUNS: runs of each cheap row, default 20; the rows that compile and link use half)
+# It prints a table: the median, with the minimum and maximum in brackets, in milliseconds, and the load average it ran at. It only reports
+# (the suite's timing check fails only above twice the budget); the numbers of a loaded host are labelled as such when they go into
+# docs/performance.md. The first run with an empty runtime cache is one run each (it compiles the C runtime). The floor row is `true`, the
+# cost of starting any program (the shell script it once compared with is gone).
+import sys
+import os
+import time
+
+def ms_of(argv: list[str], cwd: str, env: dict[str, str] | None = None) -> int:
+    t0 = time.monotonic()
+    try:
+        _r = sys.run(argv, cwd=cwd, env=env)
+    catch IOError:
+        pass
+    return int((time.monotonic() - t0) * 1000.0)
+
+# | LABEL | median ms (min / max) |, of n runs, output discarded
+def row(label: str, n: int, argv: list[str], cwd: str):
+    times: list[int] = []
+    for _ in range(n):
+        times.append(ms_of(argv, cwd))
+    times = sorted(times)
+    k = len(times)
+    median = times[(k - 1) // 2] if k % 2 == 1 else (times[k // 2 - 1] + times[k // 2]) // 2
+    print(f'| {label} | {median} ms ({times[0]} / {times[k - 1]}) |')
+
+def load() -> str:
+    a = os.loadavg()                                                     # allow: unstable
+    return f'{a[0]:.2f} {a[1]:.2f} {a[2]:.2f}'
+
+@main
+def main(*args: tuple[str]):
+    runs = 20
+    for a in args:
+        if a.isdigit() and int(a) > 0:
+            runs = int(a)
+    half = max(3, runs // 2)
+    given = os.getenv('TOMATO')
+    tomato = ''
+    if given is not None and given != '':
+        tomato = given
+    else:
+        found = os.which('tomato')                                       # allow: unstable
+        if found is None:
+            sys.write_stderr('no tomato: set TOMATO\n')
+            sys.exit(2)
+        tomato = found
+    work = os.mkdtemp('tomato-startup-')                                 # allow: unstable
+    try:
+        os.write_text(work + '/hello.tom', '@main\ndef main():\n    print("hello, world")\n')
+        print(f"tomato: {tomato} ({sys.run([tomato, 'version']).stdout.strip()})")
+        print('load average at the start: ' + load())
+        print()
+        print('| What | Time |')
+        print('| --- | --- |')
+        row('true (the floor for starting any program)', runs, ['true'], work)
+        row('tomato version', runs, [tomato, 'version'], work)
+        row('tomato help', runs, [tomato, 'help'], work)
+        row('tomato explain E01', runs, [tomato, 'explain', 'E01'], work)
+        row('tomato config', runs, [tomato, 'config'], work)
+        _b = sys.run([tomato, 'build', 'hello.tom', '-o', 'hello_bin'], cwd=work)
+        row('a built hello-world program, run (the binary alone)', runs, [work + '/hello_bin'], work)
+        row('tomato compile hello.tom (IR out)', half, [tomato, 'compile', 'hello.tom'], work)
+        row('tomato build hello.tom, debug, runtime cached', half, [tomato, 'build', 'hello.tom', '-o', 'hello_bin'], work)
+        row('tomato run hello.tom, debug, runtime cached', half, [tomato, 'run', 'hello.tom'], work)
+        row('tomato run hello.tom --mode release, runtime cached', half, [tomato, 'run', 'hello.tom', '--mode', 'release'], work)
+        row('clang --version', runs, ['clang', '--version'], work)
+        # the first run with the runtime cache empty (a folder of its own): debug, then release
+        for m in ['debug', 'release']:
+            took = ms_of([tomato, 'run', 'hello.tom', '--mode', m], work, {'TOMATO_CACHE_DIR': work + '/cold-' + m})
+            print(f'| first tomato run, runtime cache empty ({m}, one run) | {took} ms |')
+        print()
+        print('load average at the end: ' + load())
+    finally:
+        os.rmtree(work, missing_ok=True)                                 # allow: unstable

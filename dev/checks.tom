@@ -572,11 +572,11 @@ export def deprecated_list() -> list[Outcome]:
 #   Socket, Server, DatagramSocket: fd, ...   a descriptor number: the runtime calls only pass it to the system, which refuses a wrong one
 #   PipeReader: name, piped     the runtime's handle (`h`) is private
 #   tarfile _Reader, _Writer: h, path, fixed_mtime   module-private classes (not exported, so no program can make or reach one); the runtime checks every handle it is given
-#   Process: pid, ...           a process number, passed to the system (`h`, `fd_in` are private)
+#   Process: pid, ...           a process number, passed to the system (`h`, `fd_in` are private); cpu is only written and read by Tomato code
 #   Terminal: fd, colors        a descriptor number, as for a socket
 #   value.Str, value.Dict: v, fields   the runtime call quotes a text
 def _public_fields_allowed() -> list[str]:
-    return ['std/builtin/bitarray.tom:bitarray: words n', 'std/itertools.tom:progress_bar: items total count label width', 'std/socket.tom:Socket: fd peer_host peer_port', 'std/socket.tom:Server: fd host port', 'std/socket.tom:DatagramSocket: fd host port', 'std/sys.tom:PipeReader: name piped', 'std/sys.tom:Process: pid stdout stderr status signal', 'std/tarfile.tom:_Reader: h path', 'std/tarfile.tom:_Writer: h path fixed_mtime', 'std/terminal.tom:Terminal: fd colors', 'std/value.tom:Str: v', 'std/value.tom:Dict: fields']
+    return ['std/builtin/bitarray.tom:bitarray: words n', 'std/itertools.tom:progress_bar: items total count label width', 'std/socket.tom:Socket: fd peer_host peer_port', 'std/socket.tom:Server: fd host port', 'std/socket.tom:DatagramSocket: fd host port', 'std/sys.tom:PipeReader: name piped', 'std/sys.tom:Process: pid stdout stderr status signal cpu', 'std/tarfile.tom:_Reader: h path', 'std/tarfile.tom:_Writer: h path fixed_mtime', 'std/terminal.tom:Terminal: fd colors', 'std/value.tom:Str: v', 'std/value.tom:Dict: fields']
 
 def _ident_char(c: str) -> bool:
     return (c >= 'A' and c <= 'Z') or (c >= 'a' and c <= 'z') or (c >= '0' and c <= '9') or c == '_'
@@ -637,3 +637,57 @@ export def std_public_fields() -> list[Outcome]:
         for e in want:
             detail += '  ' + e + '\n'
     return [_verdict(found == want, 'no std class that calls the runtime has an unlisted public field', detail.rstrip('\n'))]
+
+# The shell files the repository may still hold: none, but for tests/run.sh, the bridge that dev/test.tom runs the tests it has not ported yet
+# through (stage 4 of docs/shell-to-tomato-plan.md). When the last test is ported it goes, and this list is empty (stage 6: no `.sh` file).
+def _shell_files_allowed() -> list[str]:
+    return ['tests/run.sh']
+
+# the files git has (tracked) whose name ends in .sh, or that start with a #! line naming a shell
+def _shell_files() -> list[str]:
+    r = sys.run(['git', 'ls-files'])
+    found: list[str] = []
+    for f in r.stdout.split('\n'):
+        if f == '' or not ospath.isfile(f):
+            continue
+        if f.endswith('.sh'):
+            found.append(f)
+            continue
+        head = os.read_bytes(f)[:32]
+        if head.startswith(b'#!/bin/sh') or head.startswith(b'#!/bin/bash') or head.startswith(b'#!/usr/bin/env sh') or head.startswith(b'#!/usr/bin/env bash'):
+            found.append(f)
+    return sorted(found)
+
+# Stage 6 of the plan: the repository holds no shell script (by name or by its #! line), beside the ones still allowed above.
+export def no_shell_files() -> list[Outcome]:
+    found = _shell_files()
+    extra: list[str] = []
+    for f in found:
+        if f not in _shell_files_allowed():
+            extra.append(f)
+    gone: list[str] = []
+    for f in _shell_files_allowed():
+        if f not in found:
+            gone.append(f)
+    out = [_verdict(len(extra) == 0, 'the repository holds no shell script (git ls-files: no .sh file, no #!/bin/sh)', 'shell scripts: ' + ' '.join(extra))]
+    out.append(_verdict(len(gone) == 0, 'the list of shell files still allowed is current (dev/checks.tom)', 'allowed but gone, take them off the list: ' + ' '.join(gone)))
+    return out
+
+# No shell file of the repository has a case command inside a command substitution (dollar, open paren, case ... esac, close paren): bash
+# 3.2 (macOS /bin/sh) mis-parses the ) of a case pattern in there when it is inside double quotes, and runs words of the text as commands.
+# (The port of tests/shell_portability.sh; it matters while a shell file is left.)
+export def shell_portability() -> list[Outcome]:
+    bad = ''
+    for f in _shell_files():
+        text = os.read_text(f).replace('\n', ' ')
+        for opener in ['$(', '`']:
+            at = text.find(opener)
+            while at >= 0:
+                j = at + len(opener)
+                while j < len(text) and (text[j] == ' ' or text[j] == '\t'):
+                    j += 1
+                if text[j:].startswith('case') and j + 4 < len(text) and (text[j + 4] == ' ' or text[j + 4] == '\t'):
+                    if (' ' + f) not in bad:
+                        bad += ' ' + f
+                at = text.find(opener, at + 1)
+    return [_verdict(bad == '', 'no shipped shell script has a case inside a command substitution (bash 3.2)', 'case inside a command substitution (bash 3.2 mis-parses it; build the text in a variable first) in:' + bad)]

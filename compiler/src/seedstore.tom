@@ -339,10 +339,9 @@ export def fetch_tree(url: str, rev: str, dest: str, scratch: str, subdir: str, 
     for i in range(len(names)):
         out = dest + '/' + names[i]
         makedirs(dirname(out), True)
-        # the blob's raw bytes go straight from git to the file (sys.run gives text, which would change other bytes)
-        script = 'exec git -c core.hooksPath=/dev/null cat-file blob "$1" > "$2"'
+        # the blob's raw bytes go straight from git to the file (the text of a result would change bytes that are not UTF-8), with no shell
         try:
-            _r = run(['sh', '-c', script, 'sh', blobs[i], out], env={'GIT_DIR': repo}, check=True)
+            _r = run(['git', '-c', 'core.hooksPath=/dev/null', 'cat-file', 'blob', blobs[i]], env={'GIT_DIR': repo}, check=True, stdout_file=out)   # allow: unstable
         catch ProcessError as e:
             fail(599, f'git could not read {names[i]}: {e.message}')
         catch IOError as e:

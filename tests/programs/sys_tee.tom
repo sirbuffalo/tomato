@@ -1,5 +1,6 @@
 # PipeReader.tee (stage 1 of docs/shell-to-tomato-plan.md): the lines of a program's streams are written to a file as they come, and echoed.
-# The first input is a folder for this test's files.
+# And the streams of run, run_async and spawn sent to files (stdin_file, stdout_file, stderr_file, stderr_to_stdout, append; stage 6), and
+# the CPU time of a program that ended (RunResult.cpu, Process.cpu). The first input is a folder for this test's files.
 import os
 import sys
 
@@ -8,7 +9,7 @@ def show(text: str) -> str:
 
 @main
 async def main(work: str):
-    p = sys.spawn(['sh', '-c', 'echo one; echo two >&2; printf three; echo four'])
+    p = sys.spawn(['/bin/sh', '-c', 'echo one; echo two >&2; printf three; echo four'])
     a = start p.stdout.tee(work + '/out.log')
     b = start p.stderr.tee(work + '/err.log', echo=False)
     n1 = await a
@@ -36,7 +37,64 @@ async def main(work: str):
     print('rest', await s.stdout.read())
     await s.wait()
     # a long output with no newline at the end, and output over a pipe's size
-    t = sys.spawn(['sh', '-c', 'head -c 300000 /dev/zero | tr "\\0" x; echo; echo tail'])
+    t = sys.spawn(['/bin/sh', '-c', 'head -c 300000 /dev/zero | tr "\\0" x; echo; echo tail'])
     n4 = await t.stdout.tee(work + '/long.log', echo=False)
     await t.wait()
     print('long', n4, os.stat(work + '/long.log').size)
+    await redirections(work)
+
+async def redirections(work: str):
+    both = ['/bin/sh', '-c', 'echo out1; echo err1 >&2; echo out2; echo err2 >&2']
+    # to files, byte for byte (bytes that are not UTF-8 too), and nothing in the result
+    r = sys.run(both, stdout_file=work + '/o', stderr_file=work + '/e')
+    print('files', r.status, show(r.stdout), show(r.stderr), show(os.read_text(work + '/o')), show(os.read_text(work + '/e')))
+    sys.run(['printf', 'a\\377b'], stdout_file=work + '/raw')
+    print('raw bytes', os.read_bytes(work + '/raw') == b'a\xffb')
+    # both streams joined in the order they were written: into the result, and into one file
+    j = sys.run(both, stderr_to_stdout=True)
+    print('joined', show(j.stdout), show(j.stderr))
+    sys.run(both, stdout_file=work + '/j', stderr_to_stdout=True)
+    print('joined file', show(os.read_text(work + '/j')))
+    # standard input from a file; append
+    os.write_text(work + '/in', 'from the file\n')
+    c = sys.run(['cat'], stdin_file=work + '/in')
+    print('stdin file', show(c.stdout))
+    sys.run(['echo', 'again'], stdout_file=work + '/o', append=True)
+    print('appended', show(os.read_text(work + '/o')))
+    # the same in run_async and spawn
+    a = await sys.run_async(both, stdout_file=work + '/ao', stderr_to_stdout=True)
+    print('async', a.status, show(a.stdout), show(os.read_text(work + '/ao')))
+    a2 = await sys.run_async(['cat'], stdin_file=work + '/in')
+    print('async stdin file', show(a2.stdout))
+    p = sys.spawn(both, stderr_to_stdout=True)
+    text = await p.stdout.read()
+    await p.wait()
+    print('spawn joined', show(text), p.stderr.piped)
+    q = sys.spawn(['echo', 'spawned'], stdout_file=work + '/so')
+    await q.wait()
+    print('spawn file', q.stdout.piped, show(os.read_text(work + '/so')))
+    # a file that cannot be opened is an error that names it, and nothing runs; the arguments that cannot go together
+    try:
+        sys.run(['echo', 'x'], stdout_file=work + '/no/such/o')
+    catch FileNotFoundError as e:
+        print('bad out file', e.id, e.message.replace(work, 'WORK'))
+    try:
+        sys.run(['cat'], stdin_file=work + '/missing')
+    catch FileNotFoundError as e:
+        print('bad in file', e.id, e.message.replace(work, 'WORK'))
+    try:
+        sys.run(['cat'], stdin='x', stdin_file=work + '/in')
+    catch ValueError as e:
+        print('both inputs', e.id)
+    try:
+        sys.run(['cat'], stderr_file=work + '/e', stderr_to_stdout=True)
+    catch ValueError as e:
+        print('both errors', e.id)
+    after = sys.run(['echo', 'after'])
+    print('a failed open leaves nothing behind', show(after.stdout), show(after.stderr))
+    # the CPU time of a program that ended: a program that spins for a while used some, `true` almost none
+    busy = sys.run(['/bin/sh', '-c', 'i=0; while [ $i -lt 200000 ]; do i=$((i + 1)); done'])
+    idle = sys.run(['true'])
+    print('cpu', busy.cpu > 0.01, idle.cpu < busy.cpu, idle.cpu >= 0.0)
+    ab = await sys.run_async(['/bin/sh', '-c', 'i=0; while [ $i -lt 200000 ]; do i=$((i + 1)); done'])
+    print('cpu async', ab.cpu > 0.01)

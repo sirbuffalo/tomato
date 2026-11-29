@@ -51,6 +51,8 @@ async def load_plan(r: Run):
     res = await host.run(['sh', r.script] + r.flags(), r.root, r.bridge('plan'))
     if res.status != 0:
         sys.write_stderr('dev/test.tom: tests/run.sh could not list the tests:\n' + res.stderr + res.stdout)
+        if host.which('sh') is None:
+            sys.write_stderr('(there is no sh on PATH: the list of tests and the tests not ported yet are still in tests/run.sh, the bridge of stage 4 of docs/shell-to-tomato-plan.md; what runs with no shell: tests/cli_contract/run.tom, tests/registry/gen.tom, dev/refresh.tom)\n')
         sys.exit(1)
     for line in res.stdout.split('\n'):
         if line == '':

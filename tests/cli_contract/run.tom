@@ -1,0 +1,164 @@
+# The CLI contract tests: a black-box suite of the `tomato` command, run against any `tomato`: the one in TOMATO, or the one on PATH.
+#   tomato run tests/cli_contract/run.tom main [-j N] [--fast] [--update] [--list] [CASE ...]
+# A CASE is a program of tests/cli_contract/cases (cases/init.tom is the case `init`; contract.tom is what they share); with none, every case
+# runs. A case starts the command and checks what a user sees (standard output, standard error, exit status, files written): it knows nothing
+# of how the command is made, so the same suite passed the shell script `native/tomato` (0.51) and passes the compiled Tomato program that
+# replaced it (docs/shell-to-tomato-plan.md, sections 6 and 12). The cases were shell files until stage 6 of the plan; this is their port, and
+# runs with no shell at all. The text it expects is in tests/cli_contract/golden/ and in the cases themselves.
+#   -j N      cases at a time (CONTRACT_JOBS, default 4); a case has a folder of its own and shares nothing with the others
+#   --fast    the fast tier: skips the cases whose first line says `# tier: full` (the ones that build many programs or wait)
+#   --update  writes the golden files from what the command prints now (review the diff: a change to them is a change to the contract)
+#   --list    prints the names of the cases
+# The output is `ok`, `FAIL` and `skip` lines in the order of the cases, then the count; the status is 1 when anything failed.
+# Environment: TOMATO (the command under test; else tomato on PATH), CONTRACT_JOBS, CONTRACT_TIMEOUT (seconds a case may take, default 900).
+# The cases are compiled and run by the tomato that runs this program (TOMATO_EXE, which `tomato run` sets), so a command under test that
+# cannot build a program still gets a report.
+import sys
+import os
+import ospath
+import asyncio
+import signal
+
+# what a case must not see of the caller's environment: everything that changes what the command does
+const CLEARED = 'TOMATO_COLOR NO_COLOR TOMATO_WARNINGS TOMATO_CACHE TOMATO_CACHE_DIR TOMATO_UPDATE_URL TOMATO_UPDATE_PRE_URL TOMATO_UPDATE_FALLBACK TOMATO_UPDATE_ALLOW_ANY_URL TOMATO_UPDATE_ALLOW_FILE TOMATO_HOME TOMATO_BIN'
+
+def fail_usage(text: str):
+    sys.write_stderr('tests/cli_contract/run.tom: ' + text + '\n')
+    sys.exit(2)
+
+def getenv_or(name: str, default: str) -> str:
+    v = os.getenv(name)
+    return v if v is not None and v != '' else default
+
+class Plan:
+    here: str = ''
+    tomato: str = ''        # the command under test
+    runner: str = ''        # the tomato that compiles and runs the cases
+    work: str = ''
+    fast: bool = False
+    update: bool = False
+    timeout: float = 900.0
+
+# the case's own folder, its program run there with the clean environment; gives its output and status
+async def run_case(p: Plan, name: str) -> tuple[str, int]:
+    src = p.here + '/cases/' + name + '.tom'
+    if p.fast and os.read_text(src).split('\n')[0] == '# tier: full':      # (the shell runner looked at line 2, so its --fast skipped nothing)
+        return (f'skip cli contract: {name}: not in the fast tier\n', 0)
+    w = os.realpath(p.work) + '/w.' + name                       # allow: unstable
+    os.makedirs(w + '/.tomato-home', True)
+    argv = ['env']
+    for v in CLEARED.split(' '):
+        argv += ['-u', v]
+    argv += ['TOMATO=' + p.tomato, 'CONTRACT_DIR=' + p.here, 'W=' + w, 'CONTRACT_FAST=' + ('1' if p.fast else ''), 'CONTRACT_UPDATE=' + ('1' if p.update else ''), 'TOMATO_HOME=' + w + '/.tomato-home', 'TOMATO_BIN=' + w + '/.tomato-bin']
+    argv += [p.runner, 'run', '--no-warnings', src, 'main']
+    out = p.work + '/out.' + name
+    try:
+        r = await sys.run_async(argv, True, w, None, '', False, p.timeout, stdin_file='/dev/null', stdout_file=out, stderr_to_stdout=True)   # allow: unstable
+        text = os.read_text(out)
+        if r.status != 0:
+            text += f'FAIL cli contract: {name}: the case ended with status {r.status}\n'
+        return (text, r.status)
+    catch sys.ProcessTimeout:
+        return (os.read_text(out) + f'FAIL cli contract: {name}: the case did not finish in {int(p.timeout)} seconds\n', 1)
+
+async def limited(p: Plan, name: str, gate: asyncio.Semaphore) -> tuple[str, int]:
+    await gate.acquire()
+    try:
+        return await run_case(p, name)
+    finally:
+        gate.release()
+
+@main
+async def main(*args: tuple[str]):
+    p = Plan()
+    p.here = os.realpath('tests/cli_contract')                     # allow: unstable
+    if not ospath.isfile(p.here + '/cases/contract.tom'):
+        fail_usage('run it from the root of the repository: tomato run tests/cli_contract/run.tom main')
+    jobs_text = getenv_or('CONTRACT_JOBS', '4')
+    p.fast = getenv_or('CONTRACT_FAST', '') != ''
+    listing = False
+    names: list[str] = []
+    words: list[str] = []
+    for a in args:
+        words.append(a)
+    i = 0
+    while i < len(words):
+        a = words[i]
+        if a == '-j':
+            if i + 1 >= len(words):
+                fail_usage('-j needs a number')
+            jobs_text = words[i + 1]
+            i += 2
+            continue
+        if a.startswith('-j'):
+            jobs_text = a[2:]
+        elif a == '--fast':
+            p.fast = True
+        elif a == '--full':
+            p.fast = False
+        elif a == '--update':
+            p.update = True
+        elif a == '--list':
+            listing = True
+        elif a.startswith('-'):
+            fail_usage('usage: tomato run tests/cli_contract/run.tom main [-j N] [--fast] [--update] [--list] [CASE ...]')
+        else:
+            names.append(a[:len(a) - 4] if a.endswith('.tom') else a)
+        i += 1
+    if not jobs_text.isdigit() or int(jobs_text) < 1:
+        fail_usage(f"the number of jobs must be a number above 0, not '{jobs_text}'")
+    jobs = int(jobs_text)
+    every: list[str] = []
+    for f in sorted(os.listdir(p.here + '/cases')):
+        if f.endswith('.tom') and f != 'contract.tom':
+            every.append(f[:len(f) - 4])
+    if len(names) == 0:
+        names = every
+    if listing:
+        for n in names:
+            print(n)
+        return
+    for n in names:
+        if n not in every:
+            fail_usage(f"no case {n} (the cases: {' '.join(every)})")
+    # the command under test, as an absolute path (a case changes folders)
+    given = getenv_or('TOMATO', 'tomato')
+    found = os.which(given) if '/' not in given else given          # allow: unstable
+    if found is None or not ospath.isfile(found):
+        fail_usage(f'no {given} on PATH (set TOMATO=/path/to/tomato)' if given == 'tomato' else f'{given} is not an executable file')
+    p.tomato = os.realpath(found)                                   # allow: unstable
+    try:
+        if sys.run([p.tomato, 'version']).status != 0:
+            fail_usage(f"'{p.tomato} version' fails: not a working tomato")
+    catch IOError:
+        fail_usage(f'{p.tomato} cannot be started: not a working tomato')
+    p.runner = getenv_or('TOMATO_EXE', p.tomato)
+    p.timeout = float(getenv_or('CONTRACT_TIMEOUT', '900'))
+    if p.update:
+        jobs = 1
+    signal.watch()                                                  # allow: unstable
+    p.work = os.mkdtemp('tomato-contract-')                         # allow: unstable
+    status = 0
+    try:
+        print(f"tomato under test: {p.tomato} ({sys.run([p.tomato, 'version']).stdout.strip()})")
+        gate = asyncio.Semaphore(jobs)
+        running: list[task[tuple[str, int]]] = []
+        for n in names:
+            running.append(start limited(p, n, gate))                # allow: unstable
+        passed = 0
+        failed = 0
+        for t in running:
+            got = await t
+            sys.write_stdout(got[0])
+            sys.flush()
+            for line in got[0].split('\n'):
+                if line.startswith('ok   '):
+                    passed += 1
+                elif line.startswith('FAIL '):
+                    failed += 1
+        print()
+        print(f'cli contract: {passed} passed, {failed} failed')
+        status = 1 if failed > 0 else 0
+    finally:
+        os.rmtree(p.work, missing_ok=True)                          # allow: unstable
+    sys.exit(status)

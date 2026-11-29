@@ -9,3 +9,20 @@ bad file E25
 rest y
 
 long 2 300006
+files 0   out1|out2| err1|err2|
+raw bytes True
+joined out1|err1|out2|err2| 
+joined file out1|err1|out2|err2|
+stdin file from the file|
+appended out1|out2|again|
+async 0  out1|err1|out2|err2|
+async stdin file from the file|
+spawn joined out1|err1|out2|err2| False
+spawn file False spawned|
+bad out file E505 could not open 'WORK/no/such/o' to write it: No such file or directory
+bad in file E505 could not open 'WORK/missing' to read it: No such file or directory
+both inputs E586
+both errors E586
+a failed open leaves nothing behind after| 
+cpu True True True
+cpu async True

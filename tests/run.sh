@@ -1,5 +1,5 @@
 #!/bin/sh
-# The test suite, in shell: it needs only clang. Usage: tests/run.sh [-j N] [--fast] [--times]
+# The bridge of the test suite (dev/test.tom, stage 4 of docs/shell-to-tomato-plan.md): it registers the tests and runs, one process each, the ones dev/test.tom has not ported yet. It is no longer run alone (it says so and stops); what follows describes the suite it was.
 #   1. builds the compiler from compiler/bootstrap/tomato.ll and checks that it reproduces itself and that the
 #      checked-in IR is current (the fixed point)
 #   2. compiles and runs every example with the expected output in tests/expected
@@ -72,6 +72,9 @@ t_start="$(date +%s)"
 # TOMATO_TEST_JOB, whose registered arguments are TOMATO_TEST_CMD) and the folder it shares with them in TOMATO_TEST_SHARED. A normal run
 # of this script sets none of them.
 bridge="${TOMATO_TEST_BRIDGE:-}"
+# Run alone, it is no longer the suite: dev/test.tom is (stage 6 of the plan: the workflows run it, and the tests it has ported, such as the
+# bootstrap's, are only there).
+[ -n "$bridge" ] || { echo "tests/run.sh: the suite is dev/test.tom now: tomato run dev/test.tom main [-j N] [--fast] [--times] (this file is its bridge for the tests not ported yet)" >&2; exit 2; }
 if [ -n "$bridge" ]; then work="${TOMATO_TEST_SHARED:?TOMATO_TEST_BRIDGE needs TOMATO_TEST_SHARED}"; shared="$work"; else work="$(mktemp -d)"; shared="$work"; fi
 sha256() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$@"; else sha256sum "$@"; fi; }   # macOS has shasum, some Linux systems only sha256sum
 
@@ -355,6 +358,8 @@ spawn_first t_fixed_point
 # registers them through this list; run alone, this runner does not have them
 if [ "$bridge" = plan ]; then
   spawn_cli t_build_jobs
+  spawn_free t_no_shell
+  spawn_cli t_no_sh_path
   if [ -n "$fast" ]; then skip "the tomato program builds itself twice and gets the same file"; else spawn_first t_cli_reproduces; fi
 fi
 
@@ -808,8 +813,8 @@ t_wasm_unstable() { # the website's compiler (WebAssembly) gives the same unstab
   done
 }
 t_wasm_site_errors() { r="$(jsc tests/site_errors.js 2>&1)"; [ "$r" = ok ] && ok "website: tomatoErrors keeps the words, escapes them, styles with classes" || bad "website: tomatoErrors" "$r"; }
-t_highlighter_lists() { r="$(sh tests/highlighter_lists.sh 2>&1)"; [ "$r" = ok ] && ok "highlighters know every lexer keyword and built-in" || bad "highlighters" "$r"; }
-t_std_public_fields() { r="$(sh tests/std_public_fields.sh 2>&1)"; [ "$r" = ok ] && ok "no std class that calls the runtime has an unlisted public field" || bad "std public fields" "$r"; }
+t_highlighter_lists() { :; }   # ported (dev/tests_misc.tom): dev/test.tom runs it, never this bridge
+t_std_public_fields() { :; }   # ported (dev/tests_misc.tom): dev/test.tom runs it, never this bridge
 t_wasm_site_editor() { r="$(jsc tests/site_editor.js 2>&1)"; [ "$r" = ok ] && ok "website: editor auto-indent after a colon, backspace and tab" || bad "website: editor auto-indent" "$r"; }
 t_wasm_missing() { [ -n "$CI" ] && bad "wasm path" "jsc (macOS) or node is required in CI" || echo "skip: neither jsc nor node is available on this system"; }
 if [ -n "$have_js" ]; then
@@ -897,7 +902,7 @@ if [ -n "$have_js" ]; then
   spawn_free t_wasm_site_editor
 else spawn_free t_wasm_missing; fi
 
-t_shell_portability() { r="$(sh tests/shell_portability.sh 2>&1)"; [ "$r" = ok ] && ok "no shipped shell script has a case inside a command substitution (bash 3.2)" || bad "shell portability" "$r"; }
+t_shell_portability() { :; }   # ported (dev/tests_misc.tom): dev/test.tom runs it, never this bridge
 spawn_free t_highlighter_lists
 spawn_free t_std_public_fields
 spawn_free t_shell_portability
@@ -2049,7 +2054,7 @@ got: $3";; esac; }
   fp() { awk -v k="$1" '$1 == k { print $2 }' "$RG/fingerprints.txt"; }
   commit_of() { awk -v n="$1" -v v="$2" '$1 == n && $2 == v { print $3 }' "$RG/commits.txt"; }
   # the seeds' repositories (deterministic commits: the ids in the checked-in index are the ones made here), and the index as a git repository
-  sh "$RG/build-sources.sh" "$W/src" >/dev/null
+  (cd "$root" && "$t" run --no-warnings tests/registry/gen.tom sources "$W/src") >/dev/null
   cp -R "$RG/index" "$W/idx"; git init -q -b main "$W/idx"; git -C "$W/idx" add -A >/dev/null; git -C "$W/idx" commit -q -m index
   real_git="$(command -v git)"; mkdir -p "$W/shim"
   cat > "$W/shim/git" <<EOS
@@ -2090,9 +2095,9 @@ tomato = "0.51"
   lock_field() { sed -n "\#^name = \"$2\"#,/^seeds/p" "$W/app/tomato.lock" | sed -n "s/^$1 = \"\(.*\)\"/\1/p"; }
   short() { echo "$1" | cut -c1-12; }
   if step 1; then
-  # ---- the fixture itself: the commits are deterministic, and index/ is what gen.sh writes
+  # ---- the fixture itself: the commits are deterministic, and index/ is what tests/registry/gen.tom writes
   check "fixture: the commits of the seed repositories are the ones the checked-in index names" "$(cat "$RG/commits.txt")" "$(cat "$W/src/commits.txt")"
-  sh "$RG/gen.sh" "$W/regen" >/dev/null 2>&1; diff -r "$W/regen" "$RG/index" >/dev/null 2>&1 && diff -r "$W/regen-wellknown" "$RG/wellknown" >/dev/null 2>&1 && ok "fixture: tests/registry/index and wellknown are exactly what gen.sh writes (signed with the test keys)" || bad "fixture: tests/registry/index and wellknown are exactly what gen.sh writes" "$(diff -r "$W/regen" "$RG/index" | head -5; diff -r "$W/regen-wellknown" "$RG/wellknown" | head -5)"
+  (cd "$root" && "$t" run --no-warnings tests/registry/gen.tom main "$W/regen") >/dev/null 2>&1; diff -r "$W/regen" "$RG/index" >/dev/null 2>&1 && diff -r "$W/regen-wellknown" "$RG/wellknown" >/dev/null 2>&1 && ok "fixture: tests/registry/index and wellknown are exactly what gen.sh writes (signed with the test keys)" || bad "fixture: tests/registry/index and wellknown are exactly what gen.sh writes" "$(diff -r "$W/regen" "$RG/index" | head -5; diff -r "$W/regen-wellknown" "$RG/wellknown" | head -5)"
   # ---- no registry set up, aliases, and a settings file that already has other content
   fresh
   check "registry: with none set up, list says how to set one up" "no registry is set up (tomato seed registry add NAME URL [--maintainer KEY])" "$(tm $t seed registry list 2>&1)"
@@ -4307,11 +4312,11 @@ spawn t_std_sheets
 # ---- the CLI contract ---------------------------------------------------------------------------------------------------
 # tests/cli_contract: a black-box suite of the `tomato` command (docs/shell-to-tomato-plan.md, sections 6 and 12), written to pass any
 # `tomato` (today the script, later the compiled Tomato program that replaces it) and to know nothing of how it is made. Here it runs against
-# the installed command ($t). One test per case file (tests/cli_contract/cases/NAME.sh); the fast tier skips the cases that link many
-# programs (the ones that say `# tier: full` on their second line) and runs the others. `sh tests/cli_contract/run.sh --help` runs it alone.
+# the installed command ($t). One test per case file (tests/cli_contract/cases/NAME.tom); the fast tier skips the cases that link many
+# programs (the ones that say `# tier: full` on their first line) and runs the others. `tomato run tests/cli_contract/run.tom main` runs it alone.
 t_cli_contract() { # NAME: the lines of the case become the suite's ok and FAIL lines
   cli_setup
-  TOMATO="$t" CONTRACT_FAST="$fast" CONTRACT_JOBS=1 sh tests/cli_contract/run.sh "$1" > "$work/contract.out" 2>&1 < /dev/null; contract_rc=$?
+  TOMATO="$t" CONTRACT_FAST="$fast" CONTRACT_JOBS=1 "$t" run --no-warnings tests/cli_contract/run.tom main "$1" > "$work/contract.out" 2>&1 < /dev/null; contract_rc=$?
   detail=""; failing=""
   while IFS= read -r line; do
     case "$line" in
@@ -4328,9 +4333,10 @@ t_cli_contract() { # NAME: the lines of the case become the suite's ok and FAIL 
   [ "$contract_rc" -le 1 ] || bad "cli contract $1: the runner failed (status $contract_rc)" "$(cat "$work/contract.out")"
 }
 section "== CLI contract (tests/cli_contract: what a user sees of the tomato command, whatever it is made of) =="
-for cf in tests/cli_contract/cases/*.sh; do
-  cn="$(basename "$cf" .sh)"
-  if [ -n "$fast" ] && sed -n '2p' "$cf" | grep -q '^# tier: full'; then skip "cli contract $cn"; else spawn_cli t_cli_contract "$cn"; fi
+for cf in tests/cli_contract/cases/*.tom; do   # (Tomato programs since stage 6; contract.tom is what they share; the tier is the first line)
+  cn="$(basename "$cf" .tom)"
+  [ "$cn" = contract ] && continue
+  if [ -n "$fast" ] && sed -n '1p' "$cf" | grep -q '^# tier: full'; then skip "cli contract $cn"; else spawn_cli t_cli_contract "$cn"; fi
 done
 
 # ---- the tomato command as a program ------------------------------------------------------------------------------------
@@ -4363,7 +4369,7 @@ t_cli_program() {
   PATH="$work/nopath" "$t" build "$work/one.tom" -o "$work/x" > /dev/null 2>&1; check "tomato: with no clang, build fails with status 1 too" 1 "$?"
   PATH="$work/nopath" "$t" compile "$work/one.tom" > "$work/o" 2>&1; rc=$?; check "tomato: with no clang, compile still works" "0 yes" "$rc $(grep -q '^define i32 @main' "$work/o" && echo yes)"
   # the startup budget of the plan (section 2): a command that builds nothing at most 33 ms; the check fails only above twice that, so a
-  # loaded machine does not fail the suite (the numbers: tests/cli_contract/startup_times.sh)
+  # loaded machine does not fail the suite (the numbers: tests/cli_contract/startup_times.tom)
   if command -v perl > /dev/null 2>&1; then
     : > "$work/times"; i=0
     while [ "$i" -lt 11 ]; do perl -MTime::HiRes=time -e '$t = time; system(@ARGV); printf STDERR "%d\n", (time - $t) * 1000' "$t" version 2>> "$work/times" > /dev/null; i=$((i + 1)); done
@@ -4724,13 +4730,7 @@ ready? rc=75" "$out"
 spawn t_input_ask
 
 # ---- error ids ----------------------------------------------------------------------------------------------------------
-t_error_templates() {
-  tests/error_templates.sh | awk '{ l=$0; gsub(/\{\}/,"",l); if (length(l) >= 12) print }' > "$work/templates"
-  missing=""
-  while IFS= read -r tpl; do grep -qxF "CompileError $tpl" std/errors.txt || missing="$missing
-  $tpl"; done < "$work/templates"
-  [ -z "$missing" ] && ok "every extracted compile error template has an id in std/errors.txt" || bad "every extracted compile error template has an id in std/errors.txt" "add these lines (CompileError TEMPLATE):$missing"
-}
+t_error_templates() { :; }   # ported (dev/tests_misc.tom): dev/test.tom runs it, never this bridge
 # sys.version() is a literal in std/sys.tom (and its copy for the website) that the release script's bump step rewrites: it must say what VERSION says
 t_sys_version() {
   v="$(cat VERSION)"

@@ -36,7 +36,7 @@ def blocked(what: str):
         elif what == 'copytree':
             os.copytree('/x', '/y')
         elif what == 'which':
-            os.which('sh')
+            os.which('cat')
         elif what == 'exchange':
             os.exchange('a', 'b')
         elif what == 'loadavg':

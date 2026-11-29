@@ -1,0 +1,116 @@
+# tier: any
+# `tomato init [NAME] [--seed]`: the files it writes (the golden files hold their text), what it prints, when it refuses, and that it writes nothing then.
+import os
+import ospath
+from contract import Case
+
+# the lines of a file that start with the prefix (`grep '^PREFIX' FILE`, without the last newline)
+def grep_start(c: Case, path: str, prefix: str) -> str:
+    found: list[str] = []
+    for line in c.read(path).split('\n'):
+        if line.startswith(prefix):
+            found.append(line)
+    return '\n'.join(found)
+
+# `diff -u GOLD GOT | sed '1,2d' | head -20` (the program diff does it; there is no shell)
+def diff_lines(c: Case, gold: str, got: str) -> str:
+    out = c.run(['diff', '-u', gold, got]).stdout.split('\n')
+    return '\n'.join(out[2:22])
+
+# the text against a golden file: the same as the shell's cmp (CONTRACT_UPDATE=1 writes the golden file first)
+def golden_check(c: Case, what: str, text: str, gold: str):
+    got = c.w + '/got.txt'
+    os.write_text(got, text)
+    if c.update:
+        os.write_text(gold, text)
+    if ospath.isfile(gold) and os.read_text(gold) == text:
+        c.ok(what)
+    else:
+        c.bad(what, diff_lines(c, gold, got))
+
+def names_here(c: Case, folder: str) -> str:
+    return ' '.join(sorted(os.listdir(c.path(folder))))
+
+def bad_seed(c: Case, n: str, name: str):
+    c.run_check(f'init --seed {name} is not a seed name', '1', '', f"error: '{name}' is not a seed name: write tomato init --seed owner/name (an owner is lowercase letters, digits, dots and hyphens, a name starts with a letter)", ['init', '--seed', name], cwd=f'badseed_{n}')
+    c.check(f'init --seed {name} writes nothing', '', c.files_in(f'badseed_{n}'))
+
+@main
+def main():
+    c = Case('init')
+    # a project in a folder with a plain name
+    c.run_check('init: the message names the four files and the next commands', '0', 'created tomato.toml, src/main.tom, tests/example.tom and .gitignore\nnext: tomato run, tomato build, tomato test', '', ['init'], cwd='app')
+    files = c.files_in('app')
+    c.check('init: exactly these files, nothing else', '.gitignore\nsrc\nsrc/main.tom\ntests\ntests/example.tom\ntomato.toml', files)
+    # the golden files: tomato.toml says `tomato = "@MINV@"`: the major and minor of the command (the whole version for a pre-release)
+    for f in ['tomato.toml', 'src/main.tom', 'tests/example.tom', '.gitignore']:
+        g = f.replace('/', '_')
+        golden_check(c, f'init: {f} is the golden text', c.norm(c.read('app/' + f)), f'{c.golden}/init_{g}')
+    c.check("init: the manifest's tomato key is this command's MAJOR.MINOR", f'tomato = "{c.minv}"', grep_start(c, 'app/tomato.toml', 'tomato'))
+    c.check('init: the project is named after its folder', 'name = "app"', grep_start(c, 'app/tomato.toml', 'name'))
+    c.run_check('init again: it will not overwrite, and names every file in the way', '1', '', 'error: tomato init will not overwrite: tomato.toml, src/main.tom, tests/example.tom, .gitignore (nothing was written; move them away, or use another folder); an existing .gitignore needs the line builds/ added by hand', ['init'], cwd='app')
+    c.check('init again: the files are as they were', files, c.files_in('app'))
+
+    # NAME
+    c.run_check('init NAME', '0', '~created tomato.toml', '', ['init', 'demo'], cwd='named')
+    c.check('init NAME: the name in the manifest', 'name = "demo"', grep_start(c, 'named/tomato.toml', 'name'))
+    c.run_check('init NAME with a quote', '0', '~created tomato.toml', '', ['init', 'a"b'], cwd='quoted')
+    c.check('init: a quote is escaped in the manifest', 'name = "a\\"b"', grep_start(c, 'quoted/tomato.toml', 'name'))
+    c.run_check('init NAME with a backslash', '0', '~created tomato.toml', '', ['init', 'a\\b'], cwd='bslash')
+    c.check('init: a backslash is escaped in the manifest', 'name = "a\\\\b"', grep_start(c, 'bslash/tomato.toml', 'name'))
+    c.run_check('config: the project is named as given (a backslash and its letter, no control character)', '0', f'~project: a\\b 0.1.0 (needs Tomato {c.minv} or newer)', '', ['config'], cwd='bslash')
+    c.run_check('init NAME with a slash', '0', '~created', '', ['init', 'a/b'], cwd='slash')
+    c.run_check('init with two names', '1', '', "error: tomato init takes one NAME, not 'a' and 'b'", ['init', 'a', 'b'], cwd='two')
+    c.check('init with two names writes nothing', '', c.files_in('two'))
+    c.run_check('init with an unknown option', '1', '', "error: unknown option '--frob' for 'tomato init' (usage: tomato init [NAME] [--seed])", ['init', '--frob'], cwd='opt')
+    c.check('init with an unknown option writes nothing', '', c.files_in('opt'))
+    c.run_check('init -x is an unknown option, not a name', '1', '', "error: unknown option '-x' for 'tomato init' (usage: tomato init [NAME] [--seed])", ['init', '-x'], cwd='dash')
+    c.run_check('init ../x is not a name (it would be a path)', '1', '', "error: '../x' is not a project name: it has a . or .. part, as a path does (tomato init NAME starts the project in this folder; to start it in another folder, go there first)", ['init', '../x'], cwd='updir')
+    c.check('init ../x writes nothing', '', c.files_in('updir'))
+    c.run_check('init -- -x: after -- a word is a name, not an option', '0', '~created tomato.toml', '', ['init', '--', '-x'], cwd='dd')
+    c.check('init -- -x names the project -x', 'name = "-x"', grep_start(c, 'dd/tomato.toml', 'name'))
+    c.run_check('init -- a b: still one name', '1', '', "error: tomato init takes one NAME, not 'a' and 'b'", ['init', '--', 'a', 'b'], cwd='dd2')
+    c.run_check('init NAME must be plain printable text', '1', '', 'error: the name must be plain printable text', ['init', 'a\tb'], cwd='tab')
+    c.run_check('init / is no name', '1', '', 'error: give the project a name: tomato init NAME', ['init', '/'], cwd='slashname')
+
+    # nothing is overwritten: each file alone is enough to refuse, and the others are not written
+    for f in ['tomato.toml', 'src/main.tom', 'tests/example.tom', '.gitignore']:
+        d = 'exists_' + f.replace('/', '_')
+        c.write(d + '/' + f, 'mine\n')
+        hint = '; an existing .gitignore needs the line builds/ added by hand' if f == '.gitignore' else ''
+        c.run_check(f'init refuses when {f} exists', '1', '', f'error: tomato init will not overwrite: {f} (nothing was written; move them away, or use another folder){hint}', ['init'], cwd=d)
+        c.check(f'init: {f} is untouched', 'mine', c.read(d + '/' + f).rstrip('\n'))
+        c.check(f'init: nothing else was written beside {f}', f.split('/')[0], names_here(c, d))
+    c.mkdir('linked')
+    os.symlink('nowhere', c.path('linked/tomato.toml'))
+    c.run_check('init refuses a dangling symlink where a file would go', '1', '', 'error: tomato init will not overwrite: tomato.toml (nothing was written; move them away, or use another folder)', ['init'], cwd='linked')
+    c.write('srcfile/src', 'x')
+    c.run_check('init refuses when src is a file', '1', '', 'error: src exists and is not a folder (nothing was written)', ['init'], cwd='srcfile')
+    c.check('init: nothing was written when src is a file', 'src', c.files_in('srcfile'))
+    c.write('testsfile/tests', 'x')
+    c.run_check('init refuses when tests is a file', '1', '', 'error: tests exists and is not a folder (nothing was written)', ['init'], cwd='testsfile')
+    c.mkdir('partial/src')
+    c.mkdir('partial/tests')
+    c.run_check('init uses the src and tests folders that are already there', '0', '~created tomato.toml', '', ['init'], cwd='partial')
+
+    # a seed
+    c.run_check('init --seed OWNER/NAME: the files and the next step', '0', 'created tomato.toml, src/lib_name.tom, tests/example.tom and .gitignore\nnext: edit tomato.toml (the owner, description and license), then tomato seed check', '', ['init', '--seed', 'acme.example/lib-name'], cwd='lib')
+    c.check('init --seed: exactly these files', '.gitignore\nsrc\nsrc/lib_name.tom\ntests\ntests/example.tom\ntomato.toml', c.files_in('lib'))
+    for f in ['tomato.toml', 'src/lib_name.tom', 'tests/example.tom', '.gitignore']:
+        g = 'seed_' + f.replace('/', '_')
+        text = c.norm(c.read('lib/' + f)).replace('lib_name', '@STEM@').replace('lib-name', '@NAME@')
+        golden_check(c, f'init --seed: {f} is the golden text', text, f"{c.golden}/init_{g.replace('lib_name', 'stem')}")
+    c.run_check("init --seed with no name takes the folder's name, lowercased, under a placeholder owner", '0', '~created tomato.toml, src/some_folder.tom,', '', ['init', '--seed'], cwd='Some Folder')
+    c.check('init --seed: the placeholder name', 'name = "yourdomain.example/some-folder"', grep_start(c, 'Some Folder/tomato.toml', 'name'))
+    c.run_check('init --seed works with the flag first or last', '0', '~created', '', ['init', '--seed', 'other.example/x'], cwd='seedflag')
+    c.run_check('init NAME --seed', '0', '~created tomato.toml, src/y.tom,', '', ['init', 'other.example/y', '--seed'], cwd='seedflag2')
+    bad_seed(c, '1', 'acme')
+    bad_seed(c, '2', 'Acme/x')
+    bad_seed(c, '3', 'acme/X')
+    bad_seed(c, '4', 'acme/1x')
+    bad_seed(c, '5', '/x')
+    bad_seed(c, '6', 'acme.example/')
+    c.run_check('init --seed refuses to overwrite too', '0', '~created', '', ['init', '--seed', 'a.example/b'], cwd='seedexists')
+    c.run_check('init --seed again', '1', '', 'error: tomato init will not overwrite: tomato.toml, src/b.tom, tests/example.tom, .gitignore (nothing was written; move them away, or use another folder); an existing .gitignore needs the line builds/ added by hand', ['init', '--seed', 'a.example/b'], cwd='seedexists')
+    # the folder where init is run is not a project yet: a project's folder is found upward, so init inside a project's subfolder makes a second one
+    c.run_check("init inside a project's subfolder makes a project there", '0', '~created', '', ['init'], cwd='app/sub')

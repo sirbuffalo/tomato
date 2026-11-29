@@ -56,7 +56,7 @@ async def cli_contract(r: Run, t: Test):
     env['CONTRACT_FAST'] = '1' if r.fast else ''
     env['CONTRACT_JOBS'] = '1'
     out = t.work + '/contract.out'
-    rc = await host.redirect(['sh', 'tests/cli_contract/run.sh', name], out, r.root, env, r.cpu_of(t))
+    rc = await host.redirect([r.shared + '/home/bin/tomato', 'run', '--no-warnings', 'tests/cli_contract/run.tom', 'main', name], out, r.root, env, r.cpu_of(t))
     text = host.read_text_lossy(out)
     detail = ''
     failing = ''
@@ -170,8 +170,7 @@ async def foreign_reserved(r: Run, t: Test):
 # standard output that cannot be written (/dev/full): the end of the program says so and the status is 1, where it was 0 and silent;
 # sys.flush() and write_stdout raise an IOError (D134a)
 async def stdout_full(r: Run, t: Test, rt_o: str):
-    writable = await host.shell_out('[ -w /dev/full ]', [])
-    if writable.status != 0:
+    if not host.writable('/dev/full'):
         t.ok('stdout full: the end of the program reports it (no /dev/full here)')
         t.ok('stdout full: sys.flush and write_stdout raise IOError (no /dev/full here)')
         return
@@ -182,10 +181,11 @@ async def stdout_full(r: Run, t: Test, rt_o: str):
         if res.status != 0 or c.status != 0:
             t.bad('stdout full ' + n, 'did not build')
             return
-    full = await host.shell_out('"$1" 2>&1 > /dev/full', [t.work + '/stdout_full'])
-    t.check('stdout full: the end of the program reports it', 'error[E382]: could not write to standard output: No space left on device\nstatus 1', full.stdout.rstrip('\n') + '\nstatus ' + str(full.status))
-    caught = await host.shell_out('"$1" 2>&1 > /dev/full', [t.work + '/stdout_full_caught'])
-    t.check('stdout full: sys.flush and write_stdout raise IOError', 'caught E382: could not write to standard output: No space left on device\ncaught E382: could not write to standard output: No space left on device\ndone\nstatus 0', caught.stdout.rstrip('\n') + '\nstatus ' + str(caught.status))
+    # (standard output to /dev/full, standard error kept: the shell's `2>&1 > /dev/full`)
+    full = await host.run_to([t.work + '/stdout_full'], '/dev/full')
+    t.check('stdout full: the end of the program reports it', 'error[E382]: could not write to standard output: No space left on device\nstatus 1', full.stderr.rstrip('\n') + '\nstatus ' + str(full.status))
+    caught = await host.run_to([t.work + '/stdout_full_caught'], '/dev/full')
+    t.check('stdout full: sys.flush and write_stdout raise IOError', 'caught E382: could not write to standard output: No space left on device\ncaught E382: could not write to standard output: No space left on device\ndone\nstatus 0', caught.stderr.rstrip('\n') + '\nstatus ' + str(caught.status))
 
 # runs the @test functions of a file (`tomato run FILE test`) and judges the last line
 async def judge_test_file(r: Run, t: Test, file: str, ok_name: str, bad_name: str, env: dict[str, str] | None, cwd: str):
@@ -224,7 +224,7 @@ async def toolchain_logic(r: Run, t: Test):
 # hashlib.sha256_file of a 100 MB file: the right sum, in under 2 s (measured by the program itself; a loaded machine gets up to three tries)
 async def sha256_file_speed(r: Run, t: Test, rt_o: str):
     big = t.work + '/big.bin'
-    made = await host.shell_out('head -c 104857600 /dev/urandom > "$1" 2>/dev/null', [big])
+    made = await host.run_to(['head', '-c', '104857600', '/dev/urandom'], big)
     if made.status != 0:
         t.bad('hashlib.sha256_file of 100 MB', 'could not make the file')
         return
@@ -325,7 +325,7 @@ async def cli_program(r: Run, t: Test):
         for m in ['debug', 'release']:
             old = w + '/old.ll'
             _rc = await host.redirect([c1, 'examples/' + f, 'main', 'std/', m], w + '/old.raw', r.root, None, r.cpu_of(t))
-            _x = await host.shell_out("grep -a -v -e '^;! ' -e '^;% ' \"$1\" > \"$2\"", [w + '/old.raw', old])
+            _x = await host.run_to(['grep', '-a', '-v', '-e', '^;! ', '-e', '^;% ', w + '/old.raw'], old)
             new = await tom(r, t, ['compile', 'examples/' + f, '--mode', m], None, '', '', False)
             if not host.same_file(old, new.out):
                 differ += ' examples/' + f + '(' + m + ')'
@@ -334,14 +334,14 @@ async def cli_program(r: Run, t: Test):
     if ospath.islink(tc):
         link_to = os.readlink(tc)  # allow: unstable
     t.check('tomato: bin/tomatoc is a link to the program', 'tomato', link_to)
-    _a = await host.shell_out('"$1" examples/compiled.tom main std/ > "$2" 2> "$3"', [tc, w + '/a.ll', w + '/e'], r.root)
-    _b = await host.shell_out('"$1" examples/compiled.tom main std/ > "$2" 2>&1', [c1, w + '/b.ll'], r.root)
+    _a = await host.redirect([tc, 'examples/compiled.tom', 'main', 'std/'], w + '/a.ll', r.root, None, None, None, '', w + '/e')
+    _b = await host.redirect([c1, 'examples/compiled.tom', 'main', 'std/'], w + '/b.ll', r.root)
     if host.same_file(w + '/a.ll', w + '/b.ll'):
         t.ok('tomato: started as tomatoc it is the compiler command')
     else:
         t.bad('tomato: started as tomatoc it is the compiler command', head_of(host.read_text_lossy(w + '/e'), 5))
-    typo = await host.shell_out('"$1" "$2" main std/ > /dev/null 2> "$3"', [tc, w + '/typo.tom', w + '/e'], r.root)
-    t.check('tomato: as tomatoc, a compile error is the error text, status 1', "1 error[E227]: name 'tets' is not defined", str(typo.status) + ' ' + head_of(host.read_text_lossy(w + '/e'), 1))
+    typo = await host.redirect([tc, w + '/typo.tom', 'main', 'std/'], '/dev/null', r.root, None, None, None, '', w + '/e')
+    t.check('tomato: as tomatoc, a compile error is the error text, status 1', "1 error[E227]: name 'tets' is not defined", str(typo) + ' ' + head_of(host.read_text_lossy(w + '/e'), 1))
     # no clang on PATH: the fix text, not a raw error (compile needs no clang)
     os.write_text(w + '/one.tom', '@main\ndef main():\n    print(1)\n')
     empty: dict[str, str] = {}

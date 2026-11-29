@@ -6,7 +6,7 @@
 # The checked-in IR builds a tomato (c0), which compiles the current sources; when that is exactly the checked-in file, the file is current
 # and nothing is written. Otherwise the new IR builds the next tomato, which compiles the sources again, until two IRs in a row agree (the
 # first pass may still print text of the old sources, such as a renamed path in a comment); that IR is written. Each tomato is built with
-# `tomato build IR --jobs N` (the IR in N parts at once; the runtime is this checkout's) by the tomato that runs this (TOMATO, which
+# `tomato build IR --jobs N` (the IR in N parts at once; the runtime is this checkout's) by the tomato that runs this (TOMATO_EXE, which
 # `tomato run` sets, else the one on the PATH), and with the one clang command of compiler/bootstrap/README.md when there is none or it
 # cannot do that (an older one). Started under the name `tomatoc` (a link), the
 # program is the compiler command: tomatoc FILE ENTRY STD prints the IR of FILE.

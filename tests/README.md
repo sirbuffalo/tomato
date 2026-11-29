@@ -1,14 +1,18 @@
 # The test suite
 
-`tests/run.sh` is the whole suite, in shell; it needs only clang (node or macOS's jsc for the WebAssembly checks, `expect` for the
-repl history and terminal checks, and `perl` for one of the latter). `tests/run.sh --help` prints the usage.
+`dev/test.tom` is the whole suite, in Tomato; it needs a `tomato` (on `PATH`, or run it with one) and clang (node or macOS's jsc for the
+WebAssembly checks, `expect` for the repl history and terminal checks). It starts no shell of its own: what is left of `tests/run.sh` is
+the bridge through which it runs the tests not ported yet (below), and `tests/run.sh` run alone only says so.
 
 ```
-tests/run.sh                 the full suite: what CI and a release run
-tests/run.sh --fast          a representative subset, for the edit-and-test loop and for an agent's check before a merge
-tests/run.sh -j N            N tests at a time (TOMATO_TEST_JOBS=N)
-tests/run.sh --times         after the summary: the 20 slowest tests and the time per section
+tomato run dev/test.tom main                 the full suite: what CI and a release run
+tomato run dev/test.tom main --fast          a representative subset, for the edit-and-test loop and for an agent's check before a merge
+tomato run dev/test.tom main -j N            N tests at a time (TOMATO_TEST_JOBS=N)
+tomato run dev/test.tom main --times         after the summary: the 20 slowest tests and the time per section
 ```
+
+A fresh checkout with only clang: `clang -O1 -Wno-override-module -o tomato compiler/bootstrap/tomato.ll runtime/tomato_rt.c -pthread -lm`
+(`-ldl` on Linux), `./tomato install`, then the commands above (the workflows do exactly that).
 
 ## The runner in Tomato (`dev/test.tom`)
 
@@ -18,9 +22,9 @@ The suite is moving from shell to Tomato (`docs/shell-to-tomato-plan.md`, stage 
 ```
 tomato run dev/test.tom main                   the full suite (what CI and a release run)
 tomato run dev/test.tom main --fast -j 8 --times
-tomato run dev/test.tom ci_report LOGFILE      turn the FAIL lines of a log into GitHub annotations (tests/ci_report.sh)
-tomato run dev/test.tom error_templates        print every compiler error template (tests/error_templates.sh)
-tomato run dev/test.tom highlighter_lists      check the highlighters against the lexer (tests/highlighter_lists.sh); "ok" or what is missing
+tomato run dev/test.tom ci_report LOGFILE      turn the FAIL lines of a log into GitHub annotations
+tomato run dev/test.tom error_templates        print every compiler error template
+tomato run dev/test.tom highlighter_lists      check the highlighters against the lexer; "ok" or what is missing
 ```
 
 (Options go after the entry word `main`: `tomato run FILE ENTRY INPUTS...` reads everything after the entry as input. `--only WORDS`, a
@@ -40,8 +44,8 @@ AddressSanitizer tests, most of the WebAssembly checks, and the checks that only
 `tests/cli_contract/` is a black-box suite of the `tomato` command (help, errors, exit statuses, `init`'s files, build tables, `config`,
 `explain`, `update` paths that need no network, `run`/`build`/`test` argument rules). It runs against any `tomato` (`$TOMATO` or the one on
 `PATH`), so the compiled Tomato `tomato` that replaces the shell script must pass it unchanged (`docs/shell-to-tomato-plan.md`, stage 0).
-`tests/run.sh` has it as its own section, one job per case; `--fast` skips the cases that link many programs. Run it alone with
-`sh tests/cli_contract/run.sh` (see `tests/cli_contract/README.md`).
+The suite has it as its own section, one job per case; `--fast` skips the cases that link many programs. Run it alone with
+`tomato run tests/cli_contract/run.tom main` (see `tests/cli_contract/README.md`); its runner and cases are Tomato programs and start no shell.
 
 The repl's pty checks (`tests/repl_*.exp`) need `expect`; `tests/repl_interrupt.exp` sends Ctrl-C to an endless piece. The website repl's session logic (`site/play.html`) runs under node through `tests/play_repl.js`, with a stub page and the page's own toolchain.
 

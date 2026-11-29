@@ -218,7 +218,7 @@ NAME=VALUE LF        for each field the statement has, in the order of the table
 the maintainers' yanks. A text value is the string itself, with no control character; a list is its items joined by `,`; a table (`seeds`) is its `key:value` pairs
 sorted and joined by `,`; a field the statement does not have is left out. The signature is made with `ssh-keygen -Y sign -n tomato-seeds-v1` and the client
 checks it with `ssh-keygen -Y verify` against **one** key, the one `signed_by` names, written into a one-line allowed-signers file by the client from the key
-alone. Only `ssh-ed25519` keys are used. `tests/registry/gen.sh` builds these texts in shell, independently of the Tomato code.
+alone. Only `ssh-ed25519` keys are used. `tests/registry/gen.tom` builds these texts field by field, independently of the compiler's code (it imports nothing of `compiler/src`; it was `gen.sh`, in shell, until stage 6 of `docs/shell-to-tomato-plan.md`, and writes the same bytes).
 
 | Kind (table) | Fields, in signing order |
 | --- | --- |
@@ -267,8 +267,8 @@ owner's malware yank without `--allow-yanked`; E686 the owner's key changed (`up
 
 ## The fixture and the tests
 
-`tests/registry/` is a signed index checked in as data: `index/` (made by `gen.sh` with the test-only keys of `keys/`, which are public test data), `seeds-src/` (the seeds' files),
-`build-sources.sh` (one bare git repository for each seed, with deterministic commits, so the ids in the index are the ones the script makes on any machine) and `commits.txt`
+`tests/registry/` is a signed index checked in as data: `index/` (made by `tomato run tests/registry/gen.tom main` with the test-only keys of `keys/`, which are public test data), `seeds-src/` (the seeds' files),
+`tomato run tests/registry/gen.tom sources DEST` (one bare git repository for each seed, with deterministic commits, so the ids in the index are the ones the script makes on any machine) and `commits.txt`
 and `fingerprints.txt`. The fixture holds a domain owner that rotated its key, a handle granted by a maintainer, versions yanked by an owner and by a maintainer, a statement signed after its key
 was retired, one changed after it was signed, one signed by another owner's key, a short name that was granted and released, one granted by a key that is not a maintainer's, and seeds whose signed
 entries do not match what is at their commit. `tests/run.sh` has `t_registry_logic` (`tests/registry_logic.tom`, the reader's rules and the handle checks) and `t_cli_registry` (six parts, the last two the handles and a program outside every project; the first four: setup, names and yanks and

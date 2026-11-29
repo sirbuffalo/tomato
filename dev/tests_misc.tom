@@ -15,15 +15,6 @@ async def native_js_script(r: Run, t: Test, script: str, ok_name: str, bad_name:
     else:
         t.bad(bad_name, out)
 
-# a shell script of tests/ that prints ok, or what is wrong
-async def native_sh_script(r: Run, t: Test, script: str, ok_name: str, bad_name: str):
-    res = await host.run(['sh', script], r.root, None, r.cpu_of(t))
-    out = (res.stdout + res.stderr).rstrip('\n')
-    if out == 'ok':
-        t.ok(ok_name)
-    else:
-        t.bad(bad_name, out)
-
 def native_error_templates(t: Test):
     missing = ''
     table = os.read_text('std/errors.txt').split('\n')
@@ -74,7 +65,7 @@ export async def run(r: Run, t: Test, rt_o: str) -> bool:
     elif t.func == 't_wasm_site_editor':
         await native_js_script(r, t, 'tests/site_editor.js', 'website: editor auto-indent after a colon, backspace and tab', 'website: editor auto-indent')
     elif t.func == 't_shell_portability':
-        await native_sh_script(r, t, 'tests/shell_portability.sh', 'no shipped shell script has a case inside a command substitution (bash 3.2)', 'shell portability')
+        t.outcomes(checks.shell_portability())
     elif t.func == 't_std_public_fields':
         t.outcomes(checks.std_public_fields())
     elif t.func == 't_error_templates':

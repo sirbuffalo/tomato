@@ -1,0 +1,227 @@
+# What every case of tests/cli_contract/cases/ imports (`from contract import Case`): the port of lib.sh, in Tomato (stage 6 of
+# docs/shell-to-tomato-plan.md: no shell is needed to check the command).
+#
+# A case is a black-box check of the `tomato` command: it starts the command under test (TOMATO, an absolute path that run.tom gives it) the way
+# a user would, and looks only at what a user sees: the standard output, the standard error, the exit status and the files left behind.
+# Nothing here may assume how the command is made: no reading of its files or its install folder. A case that needs a program to run goes
+# through `tomato run` or `tomato build` of the command under test.
+#
+# What run.tom gives a case (in the environment): TOMATO (the command), CONTRACT_DIR (tests/cli_contract), W (the case's own empty folder,
+# which is also its current folder), CONTRACT_FAST (1 in the fast tier), CONTRACT_UPDATE (1 to rewrite the golden files), and an environment
+# with none of the variables that change what the command does (TOMATO_COLOR, NO_COLOR, TOMATO_WARNINGS, TOMATO_CACHE, TOMATO_CACHE_DIR,
+# TOMATO_UPDATE_*), with TOMATO_HOME and TOMATO_BIN inside W, so the user's own ~/.tomato/config.toml is never read.
+#
+# A case is a program whose `main` makes a Case and calls its checks:
+#     c = Case('version')
+#     c.run_check('--version is the same', '0', '@version.txt', '', ['--version'])
+# The expected texts (OUT and ERR of run_check, and expect) are: '-' (not checked), '@NAME' (the golden file golden/NAME, after the text
+# is made the same on every machine), '~TEXT' (the output has a line that contains TEXT), or the exact text without its last newline ('' is
+# no output at all; a leading '=' is dropped). In the texts a path of the case's folder is written @W, the version Tomato v@VERSION@ and
+# the `tomato = "..."` line of a manifest @MINV@ (norm).
+import os
+import ospath
+import sys
+
+export class Case:
+    name: str = ''
+    tomato: str = ''        # the command under test
+    dir: str = ''           # tests/cli_contract
+    golden: str = ''
+    w: str = ''             # the case's own folder (physical path), also the current folder
+    home: str = ''          # TOMATO_HOME, inside w
+    fast: bool = False
+    update: bool = False
+    version: str = ''       # the version the command says, and the MAJOR.MINOR that init writes into a manifest (the whole version for a pre-release)
+    minv: str = ''
+    counter: int = 0
+
+    @init
+    def make(self, name: str):
+        self.name = name
+        self.tomato = env_or('TOMATO', '')
+        self.dir = env_or('CONTRACT_DIR', '')
+        self.w = env_or('W', '')
+        if self.tomato == '' or self.dir == '' or self.w == '':
+            sys.write_stderr('tests/cli_contract/cases/contract.tom: run a case through tests/cli_contract/run.tom\n')
+            sys.exit(2)
+        self.golden = self.dir + '/golden'
+        self.home = env_or('TOMATO_HOME', self.w + '/.tomato-home')
+        os.makedirs(self.home, True)
+        self.fast = env_or('CONTRACT_FAST', '') != ''
+        self.update = env_or('CONTRACT_UPDATE', '') != ''
+        v = self.run([self.tomato, 'version']).stdout
+        if v.startswith('Tomato v') and ' ' in v[8:]:
+            self.version = v[8:].split(' ')[0]
+        if '-' in self.version:
+            self.minv = self.version
+        else:
+            parts = self.version.split('.')
+            self.minv = parts[0] + '.' + (parts[1] if len(parts) > 1 else '')
+
+    def ok(self, what: str):
+        print(f'ok   cli contract: {self.name}: {what}')
+
+    def bad(self, what: str, detail: str = ''):
+        print(f'FAIL cli contract: {self.name}: {what}')
+        if detail != '':
+            for line in detail.rstrip('\n').split('\n'):
+                print('     ' + line)
+
+    def skip(self, what: str):
+        print(f'skip cli contract: {self.name}: {what}')
+
+    # the text made the same on every machine: the case's folder becomes @W, the version of the command @VERSION@ (at the start of a line,
+    # `Tomato vX `) and the `tomato = "MAJOR.MINOR"` line of a manifest @MINV@
+    def norm(self, text: str) -> str:
+        t = text.replace(self.w, '@W')
+        out: list[str] = []
+        for line in t.split('\n'):
+            if line.startswith('Tomato v') and ' ' in line[8:]:
+                line = 'Tomato v@VERSION@ ' + line[8 + line[8:].find(' ') + 1:]
+            elif line.startswith('tomato = "') and line.find('"', 10) > 0:
+                line = 'tomato = "@MINV@"' + line[line.find('"', 10) + 1:]
+            out.append(line)
+        return '\n'.join(out)
+
+    # Does `got` (the output of a run) match `spec` (see the top of the file)? Says what differs (bad) when not.
+    def expect(self, what: str, got: str, spec: str) -> bool:
+        if spec == '-':
+            return True
+        n = self.norm(got)
+        if spec.startswith('@'):
+            gold = self.golden + '/' + spec[1:]
+            if self.update:
+                os.write_text(gold, n)
+                print('updated ' + gold)
+                return True
+            if not ospath.isfile(gold):
+                self.bad(what, f'the golden file {gold} is missing (CONTRACT_UPDATE=1 writes it)')
+                return False
+            want = os.read_text(gold)
+            if want == n:
+                return True
+            self.bad(what, f'differs from golden/{spec[1:]} (- expected, + got):\n' + diff_text(want, n, self.w, 30))
+            return False
+        if spec.startswith('~'):
+            needle = self.norm(spec[1:])
+            for line in n.split('\n'):
+                if needle in line:
+                    return True
+            self.bad(what, f'does not contain: {spec[1:]}\ngot: {n[:600]}')
+            return False
+        text = spec[1:] if spec.startswith('=') else spec
+        want = self.norm(text + '\n') if text != '' else ''
+        if n == want:
+            return True
+        self.bad(what, f'expected: {text}\ngot:      {n[:600]}')
+        return False
+
+    # Runs the command with the words (standard input empty, or the file stdin_file; in cwd or the case's folder; env added to the case's)
+    # and checks the exit status ('0' and so on; '-' not checked; '!' any but 0), the standard output and the standard error against out
+    # and err (as for expect). Gives True when it passed.
+    def run_check(self, what: str, status: str, out: str, err: str, words: list[str], cwd: str = '', env: dict[str, str] | None = None, stdin_file: str = '') -> bool:
+        r = self.run([self.tomato] + words, cwd, env, stdin_file)
+        good = True
+        if status == '!':
+            if r.status == 0:
+                self.bad(what, 'expected a status other than 0, got 0')
+                good = False
+        elif status != '-' and str(r.status) != status:
+            self.bad(what, f'expected exit status {status}, got {r.status}\nstdout: {r.stdout[:300]}\nstderr: {r.stderr[:300]}')
+            good = False
+        if good:
+            good = self.expect(what + ' (standard output)', r.stdout, out)
+        if good:
+            good = self.expect(what + ' (standard error)', r.stderr, err)
+        if good:
+            self.ok(what)
+        return good
+
+    # plain equality
+    def check(self, what: str, expected: str, got: str):
+        if expected == got:
+            self.ok(what)
+        else:
+            self.bad(what, f'expected: {expected}\ngot:      {got}')
+
+    # a check that the case decides itself
+    def verdict(self, good: bool, what: str, detail: str = ''):
+        if good:
+            self.ok(what)
+        else:
+            self.bad(what, detail)
+
+    # Runs a program (the command under test or another) with its output kept: in cwd (made when missing) or the case's folder, env added,
+    # standard input from stdin_file or empty. A program that cannot be started gives status 127 and the reason on standard error.
+    def run(self, argv: list[str], cwd: str = '', env: dict[str, str] | None = None, stdin_file: str = '') -> sys.RunResult:
+        where = self.w
+        if cwd != '':
+            where = cwd if cwd.startswith('/') else self.w + '/' + cwd
+            os.makedirs(where, True)
+        try:
+            return sys.run(argv, cwd=where, env=env, stdin_file=stdin_file if stdin_file != '' else '/dev/null')   # allow: unstable
+        catch IOError as e:
+            return sys.RunResult(127, 0, '', e.message + '\n')
+
+    # The command's standard output alone (the shell's "$($TOMATO ARGS 2>/dev/null)", without the last newlines)
+    def out(self, words: list[str], cwd: str = '', env: dict[str, str] | None = None) -> str:
+        return self.run([self.tomato] + words, cwd, env).stdout.rstrip('\n')
+
+    # writes a file of the case (a path inside w unless it starts with /), making its folder
+    def write(self, path: str, text: str):
+        p = self.path(path)
+        d = ospath.dirname(p)
+        if d != '':
+            os.makedirs(d, True)
+        os.write_text(p, text)
+
+    def read(self, path: str) -> str:
+        p = self.path(path)
+        if not ospath.isfile(p):
+            return ''
+        return os.read_text(p)
+
+    def path(self, path: str) -> str:
+        return path if path.startswith('/') else self.w + '/' + path
+
+    def exists(self, path: str) -> bool:
+        return ospath.exists(self.path(path)) or ospath.islink(self.path(path))
+
+    def mkdir(self, path: str):
+        os.makedirs(self.path(path), True)
+
+    def remove(self, path: str):
+        p = self.path(path)
+        if ospath.isdir(p) and not ospath.islink(p):
+            os.rmtree(p)                                         # allow: unstable
+        elif ospath.exists(p) or ospath.islink(p):
+            os.remove(p)
+
+    # The names of the files and folders below a folder, sorted (byte order), one per line: to show that a command wrote nothing, or exactly
+    # these (`find . ! -name . | sort`)
+    def files_in(self, folder: str) -> str:
+        top = self.path(folder)
+        names: list[str] = []
+        for entry in os.walk(top):                               # allow: unstable
+            rel = entry[0][len(top):].lstrip('/')
+            for d in entry[1]:
+                names.append(d if rel == '' else rel + '/' + d)
+            for f in entry[2]:
+                names.append(f if rel == '' else rel + '/' + f)
+        return '\n'.join(sorted(names))
+
+def env_or(name: str, default: str) -> str:
+    v = os.getenv(name)
+    return v if v is not None else default
+
+# `diff -u` of two texts, without its two header lines, at most `lines` lines (the program `diff` does it; there is no shell)
+def diff_text(want: str, got: str, folder: str, lines: int) -> str:
+    a = folder + '/.contract.want'
+    b = folder + '/.contract.got'
+    os.write_text(a, want)
+    os.write_text(b, got)
+    r = sys.run(['diff', '-u', a, b])
+    os.remove(a)
+    os.remove(b)
+    out = r.stdout.split('\n')
+    return '\n'.join(out[2:2 + lines])

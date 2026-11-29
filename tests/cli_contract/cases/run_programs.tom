@@ -1,0 +1,104 @@
+# tier: full
+# `tomato run` with a program, part two: File inputs, the program's own exit status and error text in both modes, standard input, the environment
+# the program sees, warnings, and a FILE with a slash. (links a program per check; run_forms.tom is part one)
+from contract import Case
+
+# the program with the entries the checks run (ent.tom)
+def ent_text() -> str:
+    lines = [
+        'import sys',
+        '',
+        '@main',
+        'def main(a: str = "x", b: int = 3):',
+        '    print("[" + a + "]", b)',
+        '',
+        '@echo',
+        'def echo(*words: tuple[str]):',
+        '    print(len(words), words)',
+        '',
+        '@greet.loud',
+        'def loud():',
+        '    print("LOUD")',
+        '',
+        '@greet.quiet',
+        'def quiet():',
+        '    print("quiet")',
+        '',
+        '@num',
+        'def num(n: int, flag: bool = False):',
+        '    print(n, flag)',
+        '',
+        '@exit3',
+        'def exit3():',
+        '    sys.exit(3)',
+        '',
+        '@boom',
+        'def boom():',
+        '    raise ValueError("boom")',
+        '',
+        '@cat',
+        'def cat(data: File):',
+        '    print(data.read())',
+        '',
+        '@stdin_lines',
+        'async def stdin_lines():',
+        '    print(len(await input()))',
+    ]
+    return '\n'.join(lines) + '\n'
+
+@main
+def main():
+    c = Case('run_programs')
+    c.write('ent.tom', ent_text())
+    c.write('hi.tom', '@main\ndef main():\n    print("hi")\n')
+    c.write('data.txt', 'line1\nline2\n')
+
+    # File inputs: the word is a file the runner opens before the entry runs; - is standard input
+    c.run_check('run: a File input is opened and read', '0', 'line1\nline2\n', '', ['run', 'ent.tom', 'cat', 'data.txt'])
+    c.write('.stdin', 'from stdin\n')
+    r = c.run([c.tomato, 'run', 'ent.tom', 'cat', '-'], stdin_file=c.path('.stdin'))
+    c.check('run: a File input of - is standard input', '0 from stdin', f"{r.status} {r.stdout.rstrip('\n')}")
+    c.run_check('run: a File input that cannot be opened is E592 naming the input', '1', '', "error[E592]: input 1 must be a file that can be read, but 'nosuch.txt' cannot be opened: No such file or directory", ['run', 'ent.tom', 'cat', 'nosuch.txt'])
+    # the program's own end: its exit status, its error text, in both modes
+    c.run_check('run: sys.exit(3) is the exit status of tomato run', '3', '', '', ['run', 'ent.tom', 'exit3'])
+    c.run_check('run: an uncaught error: text and the call, status 1', '1', '', 'error: ValueError: boom (raised on line 29)\n  at boom (line 29)', ['run', 'ent.tom', 'boom'])
+    c.run_check('run: after the entry, --mode release is two inputs, not options', '1', '', 'error[E352]: boom takes no inputs, but got 2\nusage: boom', ['run', 'ent.tom', 'boom', '--mode', 'release'])
+    c.run_check('run: --mode release before the entry', '1', '', 'error[E11]: ValueError: boom (line 29)', ['run', '--mode', 'release', 'ent.tom', 'boom'])
+    c.write('dz.tom', '@main\ndef main():\n    x = 0\n    print(5 // x)\n')
+    c.run_check('run: a runtime error in debug mode: id, message and the function with its line', '1', '', 'error[E01]: division by zero\n  at main (line 4)', ['run', 'dz.tom'])
+    c.run_check('run: the same in release mode', '1', '', 'error[E01]: division by zero (line 4)', ['run', 'dz.tom', '--mode', 'release'])
+    c.run_check('run: --mode debug is the default', '1', '', 'error[E01]: division by zero\n  at main (line 4)', ['run', 'dz.tom', '--mode', 'debug'])
+    c.write('partial.tom', '@main\ndef main():\n    x = 0\n    print(1)\n    print(1 // x)\n')
+    c.run_check('run: output before the error is kept, on standard output', '1', '1', 'error[E01]: division by zero\n  at main (line 5)', ['run', 'partial.tom'])
+    c.write('top.tom', 'print(1)\n')
+    c.run_check('run: code outside a function gets a hint', '1', '', '~put it inside a function marked @main', ['run', 'top.tom'])
+    # standard input and the environment reach the program unchanged
+    c.write('.stdin', 'abc\n')
+    r = c.run([c.tomato, 'run', 'ent.tom', 'stdin_lines'], stdin_file=c.path('.stdin'))
+    c.check("run: the program reads tomato's standard input", '3', r.stdout.rstrip('\n'))
+    c.write('env.tom', 'import os\n\n@main\ndef main():\n    print(os.getenv("CONTRACT_PROBE"))\n    print(os.getenv("TOMATO_COLOR"))\n')
+    r = c.run([c.tomato, 'run', 'env.tom'], env={'CONTRACT_PROBE': 'seen'})
+    c.check("run: the program sees the caller's environment", 'seen\nNone', r.stdout.rstrip('\n'))
+    r = c.run([c.tomato, 'run', '--color=always', 'env.tom'])
+    c.check('run --color=always: the program is told, through TOMATO_COLOR', 'None\nalways', r.stdout.rstrip('\n'))
+    r = c.run([c.tomato, 'run', 'env.tom'], env={'TOMATO_COLOR': 'never'})
+    c.check('run: TOMATO_COLOR is passed on as it is', 'None\nnever', r.stdout.rstrip('\n'))
+    # a path with a slash is a FILE even when it does not end in .tom
+    c.write('sub/hi', c.read('hi.tom'))
+    c.run_check('run: a word with a slash is the file, whatever its ending', '0', 'hi', '', ['run', 'sub/hi'])
+    c.run_check('run: a path from another folder', '0', '[x] 3', '', ['run', c.w + '/ent.tom'])
+    # the warnings of the compiler come first, on standard error, and the program still runs
+    c.write('warn.tom', '@main\ndef main():\n    unused = 1\n    print(2)\n')
+    c.run_check('run: a warning is shown on standard error, then the program runs', '0', '2', '@warning.txt', ['run', 'warn.tom'])
+    c.run_check('run --no-warnings hides it', '0', '2', '', ['run', 'warn.tom', '--no-warnings'])
+    c.run_check('run: TOMATO_WARNINGS=off hides it too', '0', '2', '', ['run', 'warn.tom'], env={'TOMATO_WARNINGS': 'off'})
+    # a feature on the unstable list (docs/provisional.md, D121a) warns too, once, and the program still runs; the allow comment and the switches hide it
+    c.write('unstable.tom', 'from random import Random, choice, sample\n\n@main\ndef main():\n    rng = Random(1)\n    print(len(sample(rng, [1, 2, 3], 2)), choice(rng, [7]))\n')
+    c.run_check('run: a feature of the unstable list warns on standard error, then the program runs', '0', '2 7', '@unstable_warning.txt', ['run', 'unstable.tom'])
+    c.run_check('run --no-warnings hides the unstable-feature warning', '0', '2 7', '', ['run', 'unstable.tom', '--no-warnings'])
+    # (sed 's/^from random import .*/&  # allow: unstable/')
+    marked: list[str] = []
+    for line in c.read('unstable.tom').split('\n'):
+        marked.append(line + '  # allow: unstable' if line.startswith('from random import ') else line)
+    c.write('unstable_ok.tom', '\n'.join(marked))
+    c.run_check('run: # allow: unstable on the import line hides it', '0', '2 7', '', ['run', 'unstable_ok.tom'])

@@ -1,0 +1,135 @@
+# tier: full
+# `tomato seed install|check|hash` and the local seeds of docs/manifest.md (D95a): what each prints, the lock file, the content hash (it
+# changes with the content and not with builds/), and the errors. Nothing is fetched. (the last checks run a program that imports a seed)
+import os
+import re
+import sys
+from contract import Case
+
+def thing_manifest(c: Case) -> str:
+    return f'[seed]\nname = "acme.example/thing"\nversion = "0.3.0"\ntomato = "{c.minv}"\ndescription = "a thing"\nlicense = "MIT"\n'
+
+def app_manifest(c: Case) -> str:
+    return f'[project]\nname = "app"\nversion = "0.1.0"\ntomato = "{c.minv}"\n\n[seeds]\n' + '"acme.example/thing" = { path = "../thing" }\n'
+
+# the shell's "$($TOMATO WORDS 2>&1)": both outputs in one, without the last newlines
+def out_and_err(c: Case, words: list[str]) -> str:
+    try:
+        r = sys.run([c.tomato] + words, cwd=c.w, stdin_file='/dev/null', stderr_to_stdout=True)   # allow: unstable
+        return r.stdout.rstrip('\n')
+    catch IOError as e:
+        return e.message
+
+@main
+def main():
+    c = Case('seed')
+    no_registry = 'error[E571]: there is no registry set up, so a seed cannot be looked up by name\n  = help: tomato seed registry add NAME URL [--maintainer KEY] sets one up; or add the seed from where it lives: tomato seed add gh:USER/REPO --rev COMMIT, tomato seed add --git URL --rev COMMIT, or --path DIR'
+    hello = 'export def greet(n: str) -> str:\n    return "hello " + n\n'
+    bye = 'export def greet(n: str) -> str:\n    return "bye " + n\n'
+    c.mkdir('app')
+    c.mkdir('thing/src')
+    c.write('thing/tomato.toml', thing_manifest(c))
+    c.write('thing/src/thing.tom', hello)
+    h1 = out_and_err(c, ['seed', 'hash', 'thing'])
+    good = False
+    for line in h1.split('\n'):
+        if re.fullmatch('sha256:[0-9a-f]{64}', line) is not None:
+            good = True
+    c.verdict(good, 'seed hash FOLDER: sha256: and 64 hex digits', h1)
+    c.check('seed hash: the same folder gives the same hash', h1, c.out(['seed', 'hash', 'thing']))
+    c.check('seed hash: with no FOLDER it is the current folder', h1, c.out(['seed', 'hash'], cwd='thing'))
+    c.write('thing/builds/x', 'junk')
+    c.check('seed hash: builds/ is left out', h1, c.out(['seed', 'hash', 'thing']))
+    c.write('thing/src/thing.tom', bye)
+    h2 = c.out(['seed', 'hash', 'thing'])
+    c.verdict(h1 != h2, 'seed hash: a change in a file changes the hash')
+    c.write('thing/src/thing.tom', hello)
+    c.check('seed hash: changed back, the same hash', h1, c.out(['seed', 'hash', 'thing']))
+    c.run_check('seed hash of a folder that is not there', '1', '', 'error[E572]: nosuch is not a folder', ['seed', 'hash', 'nosuch'])
+    c.run_check('seed hash of two folders', '2', '', '@help.txt', ['seed', 'hash', 'a', 'b'])
+    c.run_check('seed with no subcommand', '2', '', '@help.txt', ['seed'])
+    c.run_check('seed with an unknown subcommand', '1', '', "error: unknown seed command 'bogus' (run 'tomato help'; the commands here are install, add, remove, update, verify, vendor, check, hash, outdated, tree, why, search, info, registry, alias, unalias, request-handle and maintain)", ['seed', 'bogus'])
+    c.run_check('seed install with an unknown option', '1', '', "error: unknown option '--bogus' for 'tomato seed install' (run 'tomato help')", ['seed', 'install', '--bogus'])
+    c.run_check('seed install with a word that is no option', '1', '', "error: unknown option 'now' for 'tomato seed install' (run 'tomato help')", ['seed', 'install', '--locked', 'now'])
+    c.run_check('seed check with a word', '2', '', '@help.txt', ['seed', 'check', 'now'])
+    # the registry commands (D133a): they need no project and no network; with none set up they say how to set one up
+    c.run_check('seed search with no text', '1', '', 'error[E679]: usage: tomato seed search TEXT [--registry NAME]', ['seed', 'search'])
+    c.run_check('seed search with no registry set up', '1', '', no_registry, ['seed', 'search', 'json'])
+    c.run_check('seed info with no registry set up', '1', '', no_registry, ['seed', 'info', 'json5'])
+    c.run_check('seed tree with a word', '1', '', 'error: tomato seed tree takes no words (usage: tomato seed tree)', ['seed', 'tree', 'now'])
+    c.run_check('seed outdated with a word', '1', '', 'error: tomato seed outdated takes no words (usage: tomato seed outdated)', ['seed', 'outdated', 'now'])
+    c.run_check('seed why with no name', '2', '', 'error: tomato seed why needs the name of a seed (usage: tomato seed why NAME)', ['seed', 'why'])
+    c.run_check('seed registry with no word', '1', '', 'error[E679]: usage: tomato seed registry add NAME URL [--maintainer KEY] | update [NAME] | list', ['seed', 'registry'])
+    c.run_check('seed registry list with none set up', '0', 'no registry is set up (tomato seed registry add NAME URL [--maintainer KEY])', '', ['seed', 'registry', 'list'])
+    c.run_check('seed registry update with none set up', '1', '', 'error[E679]: there is no registry set up\n  = help: tomato seed registry add NAME URL [--maintainer KEY]', ['seed', 'registry', 'update'])
+    c.run_check('seed alias lists none', '0', 'no aliases are set (tomato seed alias NAME OWNER/NAME)', '', ['seed', 'alias'])
+    c.run_check('seed alias needs a full name', '1', '', 'error[E679]: "json5" is not a seed name: a seed name is owner/name with exactly one slash (an alias stands for a full owner/name)', ['seed', 'alias', 'j', 'json5'])
+    c.run_check('seed unalias of a name that is not an alias', '1', '', f'error[E679]: there is no alias "j" in {c.w}/.tomato-home/config.toml', ['seed', 'unalias', 'j'])
+    # the author's half of a handle and a program outside every project (D148a): no network, and the words are checked first
+    c.run_check('seed request-handle with no words', '1', '', 'error[E688]: usage: tomato seed request-handle HANDLE --key KEY --index DIR [--registry NAME] [--max-per-key N]', ['seed', 'request-handle'])
+    c.run_check('seed request-handle with an option it has not', '1', '', 'error[E688]: unknown option "--force" (usage: tomato seed request-handle HANDLE --key KEY --index DIR [--registry NAME] [--max-per-key N])', ['seed', 'request-handle', 'mira', '--force'])
+    c.run_check('seed request-handle with no registry set up', '1', '', no_registry, ['seed', 'request-handle', 'mira', '--key', 'k', '--index', 'i'])
+    c.run_check('seed maintain with nothing built but handle', '1', '', "error[E688]: usage: tomato seed maintain handle HANDLE --key MAINTAINER_KEY --index DIR (`handle` is the only maintainers' command built so far; name, unname and unhandle are not)", ['seed', 'maintain', 'name', 'json5'])
+    c.run_check('seed install of a program that is not there', '1', '', 'error[E572]: nope.tom is not a file', ['seed', 'install', 'nope.tom'])
+    c.mkdir('noreg')
+    c.write('noreg/tomato.toml', f'[project]\nname = "noreg"\nversion = "0.1.0"\ntomato = "{c.minv}"\n')
+    c.run_check('seed add NAME with no registry set up', '1', '', no_registry, ['seed', 'add', 'json5'], cwd='noreg')
+    c.run_check('seed add --registry names one that is not set up', '1', '', f'error[E679]: --registry nope names the registry "nope", but {c.w}/.tomato-home/config.toml has no [registries.nope] (it has: none)\n  = help: tomato seed registry add nope URL', ['seed', 'add', 'acme.example/json5@1.0.0', '--registry', 'nope'], cwd='noreg')
+    # no manifest
+    c.run_check('seed check: no tomato.toml', '1', '', 'error: there is no tomato.toml in this folder or a parent folder', ['seed', 'check'], cwd='app')
+    c.run_check('seed install: no tomato.toml', '1', '', 'error: there is no tomato.toml in this folder or a parent folder', ['seed', 'install'], cwd='app')
+    c.run_check('seed install --locked: no tomato.toml', '1', '', 'error: there is no tomato.toml in this folder or a parent folder', ['seed', 'install', '--locked'], cwd='app')
+    # check: the seed in this folder
+    c.run_check('seed check: the name and version, the modules, the content hash', '0', f'acme.example/thing 0.3.0: ok\nmodules: thing\n{h1}', '', ['seed', 'check'], cwd='thing')
+    c.write('thing/src/thing_extra.tom', 'export def two() -> int:\n    return 2\n')
+    c.run_check('seed check: the modules are src/STEM.tom and src/STEM_*.tom', '0', '~modules: thing, thing_extra', '', ['seed', 'check'], cwd='thing')
+    c.remove('thing/src/thing_extra.tom')
+    os.write_text(c.path('thing/tomato.toml'), '\n[build.mian]\nmode = "debug"\n', True)
+    c.run_check('seed check: a [build.ENTRY] that names no entry is a warning (a typo?), not an error', '0', '~warning: [build.mian] names no entry: no function in src/ or tests/ is marked @mian (or @mian.something), so the table is never used (a typo?)', '', ['seed', 'check'], cwd='thing')
+    c.write('thing/tomato.toml', thing_manifest(c))
+    c.write('app/tomato.toml', app_manifest(c))
+    c.run_check('seed check in a project: it is not a seed', '1', '', f'error[E572]: {c.w}/app/tomato.toml: this is not a seed: it has no [seed] table (a [project] is a program that uses seeds)', ['seed', 'check'], cwd='app')
+    # install: lock the path seeds
+    c.write('app/m.tom', 'from thing import greet\n\n@main\ndef main():\n    print(greet("x"))\n')
+    c.run_check('run before the lock: it says to run tomato seed install', '1', '', f'error[E569]: {c.w}/app/tomato.toml: this uses the seed acme.example/thing, but there is no tomato.lock beside it\n  = help: run: tomato seed install', ['run', 'm.tom'], cwd='app')
+    c.run_check('seed install: the seed, its version and hash and where it is from, then the file it wrote', '0', f'acme.example/thing 0.3.0  {h1}  (path ../thing)\nwrote tomato.lock (1 seed)', '', ['seed', 'install'], cwd='app')
+    c.check('seed install: the lock file', f'# tomato.lock: generated by `tomato seed install`, do not edit\nversion = 1\n\n[[seed]]\nname = "acme.example/thing"\nversion = "0.3.0"\nsource = "path"\npath = "../thing"\nhash = "{h1}"\nmodules = ["thing"]\nseeds = []', c.read('app/tomato.lock').rstrip('\n'))
+    c.run_check('seed install --locked: checks without writing', '0', f'acme.example/thing 0.3.0  {h1}  (path ../thing)\ntomato.lock is up to date', '', ['seed', 'install', '--locked'], cwd='app')
+    c.run_check('run: the program imports the seed', '0', 'hello x', '', ['run', 'm.tom'], cwd='app')
+    c.run_check('run from another folder: the manifest is found from the file', '0', 'hello x', '', ['run', 'app/m.tom'], cwd='app/..')
+    # a path seed that changed after the lock was written: --locked says which seed and why (a build still uses the changed files: a path seed is a working folder)
+    c.write('thing/src/thing.tom', bye)
+    h2 = c.out(['seed', 'hash', 'thing'])
+    c.run_check('seed install --locked: a path seed whose files changed says so, with both hashes', '1', '', f'error[E578]: {c.w}/app/tomato.toml: tomato.lock does not match this manifest: the files of the path seed acme.example/thing (../thing) changed since the lock was written (hash {h1[:19]}... in tomato.lock, {h2[:19]}... now): run `tomato seed install` and commit the new lock', ['seed', 'install', '--locked'], cwd='app')
+    c.run_check('run: a path seed that changed still builds', '0', 'bye x', '', ['run', 'm.tom'], cwd='app')
+    c.write('thing/src/thing.tom', hello)
+    # a `!name(...)` symbol added to a path seed after it was locked is asked about by a build, as `seed install` asks (not linked silently)
+    os.write_text(c.path('thing/src/thing.tom'), '!getpid() -> int\n', True)
+    c.run_check('run: a foreign symbol added to a locked path seed is refused until it is accepted', '1', '', '~  = help: tomato.lock does not hold these symbols: run `tomato seed install` and answer, or add --yes', ['run', 'm.tom'], cwd='app')
+    c.run_check('seed install --yes accepts it, and the build runs again', '0', '~wrote tomato.lock (1 seed)', '', ['seed', 'install', '--yes'], cwd='app')
+    c.run_check('run: with the symbol in the lock the build goes on', '0', 'hello x', '', ['run', 'm.tom'], cwd='app')
+    c.write('thing/src/thing.tom', hello)
+    c.run_check('seed install --yes: the lock without the symbol again', '0', '~wrote tomato.lock (1 seed)', '', ['seed', 'install', '--yes'], cwd='app')
+    # a module of the project with the name of a module of a seed is ambiguous (as a seed module with a standard module's name is, E581)
+    os.copy(c.path('thing/src/thing.tom'), c.path('app/thing.tom'))
+    c.run_check("run: a module next to the program with the name of a seed's module is an error naming both", '1', '', "~the module 'thing' is in thing.tom and in the seed acme.example/thing 0.3.0, so the import is ambiguous", ['run', 'm.tom'], cwd='app')
+    c.remove('app/thing.tom')
+    # seed check: the placeholders of `tomato init --seed`, and seed remove with no name
+    c.run([c.tomato, 'init', '--seed', 'acme.example/ph'], cwd='ph')
+    c.run_check('seed check: the TODO placeholders of init --seed are warnings', '0', '~warning: seed.description is still the placeholder `tomato init --seed` wrote: say what the seed is for', '', ['seed', 'check'], cwd='ph')
+    c.run_check('seed check: and the license one too', '0', '~warning: seed.license is still the placeholder `tomato init --seed` wrote: name a license such as MIT', '', ['seed', 'check'], cwd='ph')
+    c.run_check('seed remove with no name is one line, status 2', '2', '', 'error: tomato seed remove needs the name of a seed (usage: tomato seed remove NAME)', ['seed', 'remove'], cwd='app')
+    # [seed-store] vendor: a folder of its own below the project's
+    for v in ['.', 'src', '', './tests']:
+        c.write('app/tomato.toml', app_manifest(c) + f'\n[seed-store]\nvendor = "{v}"\n')
+        c.run_check(f'vendor = "{v}" is refused, naming the line', '1', '', f'~error[E604]: {c.w}/app/tomato.toml:10: seed-store.vendor is "{v}", which cannot be the vendor folder: ', ['seed', 'vendor'], cwd='app')
+    c.write('app/tomato.toml', app_manifest(c) + '\n[seed-store]\nvendor = "m.tom"\n')
+    c.run_check('vendor naming a file is refused with a message, not a trace', '1', '', f'~error[E604]: {c.w}/app/tomato.toml: the vendor folder {c.w}/app/m.tom is a file, not a folder', ['seed', 'vendor'], cwd='app')
+    c.write('app/tomato.toml', app_manifest(c))
+    # a manifest that lists no seeds
+    c.write('noseeds/tomato.toml', f'[project]\nname = "n"\nversion = "0.1.0"\ntomato = "{c.minv}"\n')
+    c.run_check('seed install with no seeds listed', '0', 'the manifest lists no seeds: nothing to lock', '', ['seed', 'install'], cwd='noseeds')
+    c.verdict(not c.exists('noseeds/tomato.lock'), 'seed install with no seeds writes no lock')
+    # the lock must match the manifest
+    c.write('app/tomato.toml', f'[project]\nname = "app"\nversion = "0.1.0"\ntomato = "{c.minv}"\n')
+    c.run_check('seed install --locked with a lock the manifest no longer needs', '!', '', '~E578', ['seed', 'install', '--locked'], cwd='app')

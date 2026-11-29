@@ -1,0 +1,25 @@
+# tier: any
+# `tomato version`: the line, its spellings, and that it needs nothing from the folder it is run in.
+import re
+from contract import Case
+
+@main
+def main():
+    c = Case('version')
+    c.run_check('version: one line, the version and what the compiler is written in', '0', '@version.txt', '', ['version'])
+    c.run_check('--version is the same', '0', '@version.txt', '', ['--version'])
+    c.run_check('-V is the same', '0', '@version.txt', '', ['-V'])
+    c.run_check('version ignores the words after it', '0', '@version.txt', '', ['version', 'now', 'please'])
+    if re.search('^[0-9][^.]*\\.[0-9]', c.version) is not None:
+        c.ok(f'the version is MAJOR.MINOR or longer: {c.version}')
+    else:
+        c.bad('the version is MAJOR.MINOR or longer', c.version)
+    # a version is MAJOR.MINOR[.PATCH][-PRERELEASE][+BUILD], what `tomato update` and a manifest's `tomato` key compare (SemVer 2.0)
+    c.verdict(re.search('^[0-9]+\\.[0-9]+(\\.[0-9]+)?(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$', c.version) is not None, 'the version is a SemVer text', c.version)
+    # a broken manifest in the folder, a missing tests folder, no write permission: version reads none of it
+    c.write('broken/tomato.toml', '[project\nname = \n')
+    c.run_check("version does not read the folder's tomato.toml", '0', '@version.txt', '', ['version'], cwd='broken')
+    # the options every command takes are checked first, wherever the command word is
+    c.run_check('version: a bad --color value is refused first', '1', '', "error: --color takes auto, always or never, not 'blue'", ['version', '--color=blue'])
+    c.run_check('version: --color=never is accepted', '0', '@version.txt', '', ['version', '--color=never'])
+    c.run_check('version: --no-warnings is accepted', '0', '@version.txt', '', ['version', '--no-warnings'])

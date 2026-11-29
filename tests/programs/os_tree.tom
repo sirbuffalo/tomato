@@ -237,7 +237,7 @@ def sections_copytree(work: str):
     os.chmod(dst + '/a', 493)
 
 def sections_which(work: str):
-    print('which sh', os.which('sh') is not None, os.which('definitely-no-such-program'), os.which(''))
+    print('which sh', os.which('cat') is not None, os.which('definitely-no-such-program'), os.which(''))
     script = work + '/runme'
     os.write_text(script, '#!/bin/sh\nexit 0\n')
     print('not executable yet', os.which('runme', work), os.which(script))

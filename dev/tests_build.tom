@@ -22,7 +22,7 @@ async def native_compiler_build(r: Run, t: Test) -> int:
     os.symlink('tomato', r.shared + '/c0/tomatoc')                       # allow: unstable
     os.symlink('tomato', r.shared + '/c1/tomatoc')                       # allow: unstable
     found = running_tomato()
-    errors = 'no tomato to build with (TOMATO is not set and there is no tomato on the PATH)'
+    errors = 'no tomato to build with (TOMATO_EXE is not set and there is no tomato on the PATH)'
     if found != '':
         made = checkout_tomato(found, r.root, r.shared + '/boot')
         b = await host.run(parts_build(made, IR, c0, 8), r.root, None, r.cpu_of(t))

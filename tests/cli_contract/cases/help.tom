@@ -1,0 +1,39 @@
+# tier: any
+# `tomato help`, the usage that wrong arguments print, and an unknown command: the text, the stream it goes to and the exit status.
+# (help goes to standard output with status 0; the usage of a command used wrongly goes to standard error with status 2: a script can rely on both.)
+from contract import Case
+
+@main
+def main():
+    c = Case('help')
+    c.run_check('help prints the commands on standard output, status 0', '0', '@help.txt', '', ['help'])
+    c.run_check('--help is the same', '0', '@help.txt', '', ['--help'])
+    c.run_check('-h is the same', '0', '@help.txt', '', ['-h'])
+    c.run_check('help ignores the words after it', '0', '@help.txt', '', ['help', 'frobnicate'])
+    c.run_check('no word prints the same text on standard error, status 2', '2', '', '@help.txt', [])
+    c.run_check('an unknown command is named, with the way to the help, status 2', '2', '', '@unknown_command.txt', ['frobnicate'])
+    c.run_check('a word that looks like an option is an unknown command too', '2', '', "error: unknown command '--frobnicate'\nrun 'tomato help' for the commands", ['--frobnicate'])
+    # a command used wrongly prints the whole usage on standard error and ends with status 2 (not the 1 of an error with a message)
+    c.run_check('explain with no code', '2', '', '@help.txt', ['explain'])
+    c.run_check('explain with three words', '2', '', '@help.txt', ['explain', 'E01', 'a.tom', 'b.tom'])
+    c.run_check('config with two files', '2', '', '@help.txt', ['config', 'a.tom', 'b.tom'])
+    c.run_check('run: --mode needs a value', '2', '', 'error: --mode needs a value', ['run', '--mode'])
+    c.run_check('run: --entry needs a value', '2', '', 'error: --entry needs a value', ['run', '--entry'])
+    c.run_check('run: --llvm needs a value', '2', '', 'error: --llvm needs a value', ['run', '--llvm'])
+    c.run_check('run: -o is not an option of run', '2', '', '@help.txt', ['run', '-o', 'out', 'hello.tom'])
+    c.run_check('build: -o needs a value', '2', '', 'error: -o needs a value', ['build', '-o'])
+    c.run_check('build: --entry needs a value', '2', '', 'error: --entry needs a value', ['build', '--entry'])
+    c.run_check('build: --mode needs a value', '2', '', 'error: --mode needs a value', ['build', '--mode'])
+    c.run_check('compile: two files', '2', '', '@help.txt', ['compile', 'a.tom', 'b.tom'])
+    c.run_check('test: --filter needs a value', '2', '', 'error: --filter needs a value', ['test', '--filter'])
+    c.run_check('test: --timeout needs a value', '2', '', 'error: --timeout needs a value', ['test', '--timeout'])
+    c.run_check('test: --mode needs a value', '2', '', 'error: --mode needs a value', ['test', '--mode'])
+    c.run_check('seed with no subcommand', '2', '', '@help.txt', ['seed'])
+    c.run_check('seed install with a word that is no option', '1', '', "error: unknown option 'more' for 'tomato seed install' (run 'tomato help')", ['seed', 'install', '--locked', 'more'])
+    c.run_check('seed check takes no word', '2', '', '@help.txt', ['seed', 'check', 'now'])
+    c.run_check('seed hash takes one folder', '2', '', '@help.txt', ['seed', 'hash', 'a', 'b'])
+    c.run_check('--color needs a value (the option every command takes)', '2', '', 'error: --color needs a value (auto, always or never)', ['help', '--color'])
+    # structure: the text names every command and every option the plan lists (so a rewrite cannot drop one unnoticed)
+    text = c.out(['help'])
+    for w in ['tomato init', 'tomato run', 'tomato build', 'tomato compile', 'tomato test', 'tomato explain', 'tomato config', 'tomato seed install', 'tomato seed check', 'tomato seed hash', 'tomato repl', 'tomato update', 'tomato version', '--test-seeds', '--llvm', '--entry', '--mode', '--filter', '--timeout', '--color=auto|always|never', '--no-warnings', 'TOMATO_COLOR', 'NO_COLOR', 'TOMATO_WARNINGS', '--minor', '--pre']:
+        c.verdict(w in text, f'the help names {w}')

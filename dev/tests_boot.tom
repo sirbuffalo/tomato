@@ -1,20 +1,25 @@
 # The tests of stage 6 of docs/shell-to-tomato-plan.md (the bootstrap), which only this runner has: `tomato build --jobs N` (the program in
 # parts, compiler/src/cli_parts.tom), a FILE.ll linked as it is, and the `tomato` program built from its source by itself giving the very same
-# program again. `run` does the test named by t.func and says whether it was one of these.
+# program again, and the repository holding no shell script. `run` does the test named by t.func and says whether it was one of these.
 import os
 import sys
 import ospath
 import host
 from suite import Test, Run
+import checks
 
 export def names() -> list[str]:
-    return ['t_build_jobs', 't_cli_reproduces']
+    return ['t_build_jobs', 't_cli_reproduces', 't_no_shell', 't_no_sh_path']
 
 export async def run(r: Run, t: Test) -> bool:
     if t.func == 't_build_jobs':
         await build_jobs(r, t)
     elif t.func == 't_cli_reproduces':
         await cli_reproduces(r, t)
+    elif t.func == 't_no_shell':
+        t.outcomes(checks.no_shell_files())
+    elif t.func == 't_no_sh_path':
+        await no_sh_path(r, t)
     else:
         return False
     return True
@@ -70,9 +75,9 @@ async def build_jobs(r: Run, t: Test):
     rr = await host.run([tom, 'run', 'p.ll'], w, env_of(r))
     t.check('run p.ll: runs the IR', WANT, rr.stdout)
     # the program `tomato run` starts is told which tomato started it
-    os.write_text(w + '/who.tom', 'import os\n@main\ndef main():\n    print(os.getenv("TOMATO"))\n')
+    os.write_text(w + '/who.tom', 'import os\n@main\ndef main():\n    print(os.getenv("TOMATO_EXE"))\n')
     who = await host.run([tom, 'run', 'who.tom'], w, env_of(r))
-    t.check('run: the program gets TOMATO, the tomato that started it', os.realpath(tom) + '\n', who.stdout)    # allow: unstable
+    t.check('run: the program gets TOMATO_EXE, the tomato that started it', os.realpath(tom) + '\n', who.stdout)    # allow: unstable
     bad = await host.run([tom, 'build', 'p.tom', '--jobs', '0'], w, env_of(r))
     t.check('build --jobs 0 is a usage error', "2 error: --jobs needs a whole number from 1 to 256, not '0'", str(bad.status) + ' ' + bad.stderr.split('\n')[0])
     cl = await host.run([tom, 'compile', 'p.ll'], w, env_of(r))
@@ -101,3 +106,56 @@ async def cli_reproduces(r: Run, t: Test):
         t.bad('the tomato it built builds the same program again (byte for byte)', again.stderr)
     v = await run_built(w + '/c/tomato', r.root, ['version'])
     t.check('the program it built runs', 'Tomato v' + os.read_text('VERSION').strip() + ' (compiler written in Tomato)\n', v.stdout)
+
+# the names of the shells, which the PATH of no_sh_path leaves out
+def shells() -> list[str]:
+    return ['sh', 'bash', 'dash', 'zsh', 'ksh', 'mksh', 'csh', 'tcsh', 'fish', 'ash', 'busybox']
+
+# A folder of links to every program on this PATH but the shells (the first of each name, as the PATH finds it)
+def path_without_shells(folder: str) -> str:
+    os.makedirs(folder, True)
+    given = os.getenv('PATH')
+    for d in (given if given is not None else '').split(':'):
+        if d == '' or not ospath.isdir(d):
+            continue
+        for n in os.listdir(d):
+            if n in shells() or ospath.exists(folder + '/' + n) or ospath.islink(folder + '/' + n):
+                continue
+            p = d + '/' + n
+            if ospath.isfile(p):
+                os.symlink(p, folder + '/' + n)                          # allow: unstable
+    return folder
+
+# Stage 6's acceptance: a checkout with no `sh` on PATH builds and tests. With a PATH that has every program of this one but the shells, the
+# installed tomato builds and runs a program in parts, the CLI contract runs (its runner and cases start no shell), the registry fixture
+# is made again the same, and std's processes run with their output in files. (The tests that dev/test.tom has not ported yet still go
+# through tests/run.sh, which needs sh: they are the ones left, see docs/shell-to-tomato-plan.md, stage 6.)
+async def no_sh_path(r: Run, t: Test):
+    if not await wait_install(r, t):
+        return
+    w = t.work
+    bin = path_without_shells(w + '/bin')
+    env = env_of(r)
+    env['PATH'] = bin
+    write_which(w)
+    found = await host.run([r.shared + '/home/bin/tomato', 'run', '--no-warnings', w + '/which.tom'], w, env)
+    t.check('no sh: the PATH of these checks has no shell', 'None\n', found.stdout)
+    os.write_text(w + '/p.tom', PROGRAM)
+    b = await host.run([r.shared + '/home/bin/tomato', 'build', 'p.tom', '--jobs', '3', '-o', 'p'], w, env)
+    ran = await run_built(w + '/p', w)
+    t.check('no sh: tomato builds a program in parts and it runs', 'wrote p\n' + WANT, b.stdout + ran.stdout)
+    c = await host.run([r.shared + '/home/bin/tomato', 'run', '--no-warnings', 'tests/cli_contract/run.tom', 'main', '-j', '3', 'version', 'help', 'args'], r.root, {'PATH': bin, 'TOMATO': r.shared + '/home/bin/tomato'})
+    verdict(t, c.status == 0 and ' 0 failed' in c.stdout and 'FAIL' not in c.stdout, 'no sh: the CLI contract runs (version, help, args)', c.stdout[-1500:] + c.stderr[-500:])
+    g = await host.run([r.shared + '/home/bin/tomato', 'run', '--no-warnings', 'tests/registry/gen.tom', 'main', w + '/regen'], r.root, {'PATH': bin})
+    same = g.status == 0 and (await host.run(['diff', '-r', w + '/regen', 'tests/registry/index'], r.root)).status == 0
+    verdict(t, same, 'no sh: the registry fixture is made again, the same', g.stderr[-800:])
+
+def write_which(w: str) -> bool:
+    os.write_text(w + '/which.tom', 'import os\n@main\ndef main():\n    print(os.which("sh"))  # allow: unstable\n')
+    return True
+
+def verdict(t: Test, good: bool, name: str, detail: str):
+    if good:
+        t.ok(name)
+    else:
+        t.bad(name, detail)

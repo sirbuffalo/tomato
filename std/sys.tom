@@ -27,6 +27,7 @@
 !tomato_signal_watching() -> int
 !tomato_os_arch() -> str
 !tomato_proc_exe(out: list[str]) -> int
+!tomato_proc_redirect(which: int, path: str, append: int) -> int
 
 # All the words of the command line: argv()[0] is the program as it was started, then the inputs. An entry point that takes
 # `*args: tuple[str]` receives the inputs after its fixed ones.
@@ -71,14 +72,16 @@ export class RunResult:
     stdout: str = ''
     stderr: str = ''
     interrupted: int = 0        # with run(forward=False): the watched signal that came while the program ran, else 0
+    cpu: float = 0.0            # the CPU time (user and system, seconds) the program and the programs it waited for used; 0.0 when it was not waited for
 
     @init
-    def make(self, status: int, signal: int, stdout: str, stderr: str, interrupted: int = 0):
+    def make(self, status: int, signal: int, stdout: str, stderr: str, interrupted: int = 0, cpu: float = 0.0):
         self.status = status
         self.signal = signal
         self.stdout = stdout
         self.stderr = stderr
         self.interrupted = interrupted
+        self.cpu = cpu
 
 # Raised where a signal that signal.watch() recorded is taken: signal.check(), run(), run_async() and Process.wait(). `number` is the
 # signal, `name` its name ('INT'). A direct subclass of Error (as AssertionError is), so `catch RuntimeError` and `catch IOError` do not hide
@@ -205,6 +208,31 @@ def _prepare(args: list[str], cwd: str | None, env: dict[str, str] | None, stdin
             limit = 1
     return (extra, where, limit)
 
+# Opens the files that the next program started gets as its standard streams (the stdin_file, stdout_file, stderr_file and stderr_to_stdout
+# arguments of run, run_async and spawn), just before it is started; a file that cannot be opened raises the IOError of os, naming it. Gives
+# True when the program's standard input is a file.
+def _redirect(stdin: str, stdin_file: str | None, stdout_file: str | None, stderr_file: str | None, stderr_to_stdout: bool, append: bool) -> bool:
+    files = [stdin_file, stdout_file, stderr_file]
+    if stdin_file is not None and stdin != '':
+        raise ValueError('give the program its standard input as stdin or as stdin_file, not both', 'E586')
+    if stderr_file is not None and stderr_to_stdout:
+        raise ValueError('standard error goes to stderr_file or, with stderr_to_stdout, where standard output goes: not both', 'E586')
+    for k in range(3):
+        f = files[k]
+        if f is not None:
+            _no_nul(f)
+            if f == '':
+                raise ValueError('a file for a standard stream cannot be empty (leave it out for none)', 'E586')
+            kind = !tomato_proc_redirect(k, f, 1 if append and k > 0 else 0)
+            if kind != 0:
+                what = ['read', 'write', 'write'][k]
+                message = !tomato_os_error(f"open '{f}' to {what} it")
+                _r = !tomato_proc_redirect(-1, '', 0)
+                _raise(kind, message)
+    if stderr_to_stdout:
+        _r = !tomato_proc_redirect(3, '', 0)
+    return stdin_file is not None
+
 # Runs the program args[0] with the arguments args[1:] and waits for it. There is no shell: every word is passed as it is, so no
 # quoting is needed and nothing in a word is special. A program without a '/' is looked for in the PATH (of the environment the
 # program gets, see env). The result has the exit status and what the program wrote to standard output and error.
@@ -219,6 +247,11 @@ def _prepare(args: list[str], cwd: str | None, env: dict[str, str] | None, stdin
 #   check      True: a program that does not succeed (status other than 0) raises ProcessError
 #   timeout    seconds; a program that has not ended by then is killed (SIGKILL) and run() raises ProcessTimeout. The program's own
 #              children are not killed. Without a timeout run() waits as long as it takes.
+#   stdin_file, stdout_file, stderr_file   files for the program's standard streams, as the shell's < FILE, > FILE and 2> FILE: the
+#              input is read from the file, the output goes into the file (made, or replaced; with append=True added at its end) byte for
+#              byte, and is then not in the result. A file that cannot be opened raises the IOError of os, naming it, and nothing is run.
+#   stderr_to_stdout   standard error goes where standard output goes (2>&1): with capture=True both are in result.stdout in the order
+#              they were written, with stdout_file both are in the file. New (unstable, U7): stage 6 of docs/shell-to-tomato-plan.md.
 #   forward    what a signal that signal.watch() recorded while the program runs does: True (the default) passes it to the program (which
 #              is killed if it is still there 5 seconds later) and raises Interrupted when it has ended; False leaves the program alone
 #              (it gets the signal from the terminal on its own, as a program in the foreground does, and decides itself), takes the
@@ -230,7 +263,7 @@ def _prepare(args: list[str], cwd: str | None, env: dict[str, str] | None, stdin
 # run() blocks the whole program, as the functions of os do: other tasks do not run until the program ends (run_async does not
 # block them). In the browser playground there are no processes: run() raises RuntimeError.
 # timeout is seconds as a float, or a whole number (timeout=5 is 5.0, D149a).
-export def run(args: list[str], capture: bool = True, cwd: str | None = None, env: dict[str, str] | None = None, stdin: str = '', check: bool = False, timeout: float | None = None, forward: bool = True) -> RunResult:
+export def run(args: list[str], capture: bool = True, cwd: str | None = None, env: dict[str, str] | None = None, stdin: str = '', check: bool = False, timeout: float | None = None, forward: bool = True, stdin_file: str | None = None, stdout_file: str | None = None, stderr_file: str | None = None, stderr_to_stdout: bool = False, append: bool = False) -> RunResult:
     if platform() == 'wasi':
         raise RuntimeError('run is not available in the browser playground (it cannot start a process)', 'E514')
     prepared = _prepare(args, cwd, env, stdin, timeout)
@@ -239,12 +272,13 @@ export def run(args: list[str], capture: bool = True, cwd: str | None = None, en
     limit = prepared[2]
     out: list[str] = []
     info: list[int] = []
+    _x = _redirect(stdin, stdin_file, stdout_file, stderr_file, stderr_to_stdout, append)
     kind = !tomato_run(args, extra, where, 1 if cwd is not None else 0, stdin, 1 if capture else 0, limit, 1 if forward else 0, out, info)
     if kind != 0:
         if info[0] == 1:
             _raise(kind, !tomato_os_error(f"change to the directory '{where}' to run '{args[0]}'"))
         _raise_start(kind, args[0], where, cwd is not None, !tomato_os_error(f"run '{args[0]}'"))
-    result = RunResult(info[0], info[1], out[0], out[1], 0 if forward else info[3])
+    result = RunResult(info[0], info[1], out[0], out[1], 0 if forward else info[3], float(info[4]) / 1000000.0)
     if info[3] != 0 and forward:
         # a watched signal came while it ran: it got the signal too (and was killed after 5 seconds if it stayed)
         raise Interrupted(info[3], 'E661')
@@ -398,6 +432,7 @@ export class Process:
     stderr: PipeReader = PipeReader('standard error', 0)
     status: int = 0
     signal: int = 0
+    cpu: float = 0.0             # once it has ended: the CPU time (seconds) it and the programs it waited for used
     private fd_in: int = -1      # the write end of its standard input; -1 once closed or when it is not a pipe
     private pipe_in: bool = False
     private ended: bool = False
@@ -448,6 +483,7 @@ export class Process:
         if r == 1:
             self.status = info[0]
             self.signal = info[1]
+            self.cpu = float(info[2]) / 1000000.0
             self.ended = True
         elif r < 0:
             self.status = 255          # it was waited for by something else: its status is not known
@@ -493,6 +529,7 @@ export class Process:
             if !tomato_proc_reap(self.pid, info) == 1:
                 self.status = info[0]
                 self.signal = info[1]
+                self.cpu = float(info[2]) / 1000000.0
             self.ended = True
         self.close()
 
@@ -510,13 +547,16 @@ export class Process:
 #   capture    True (the default): stdout and stderr are pipes to read; False: the program uses this program's own standard streams
 #   stdin      True: the program's standard input is a pipe that is written with p.write(text) and ended with p.close_stdin();
 #              False (the default): as in run, this program's own standard input with capture=False and empty with capture=True
-# The program gets only its standard streams: every other file and socket this program has open is closed in it. Not available in the
-# browser playground (RuntimeError).
-export def spawn(args: list[str], capture: bool = True, cwd: str | None = None, env: dict[str, str] | None = None, stdin: bool = False) -> Process:
+# stdin_file, stdout_file, stderr_file, stderr_to_stdout and append are those of run: a stream sent to a file is not a pipe (its PipeReader
+# has nothing to read). The program gets only its standard streams: every other file and socket this program has open is closed in it.
+# Not available in the browser playground (RuntimeError).
+export def spawn(args: list[str], capture: bool = True, cwd: str | None = None, env: dict[str, str] | None = None, stdin: bool = False, stdin_file: str | None = None, stdout_file: str | None = None, stderr_file: str | None = None, stderr_to_stdout: bool = False, append: bool = False) -> Process:
     if platform() == 'wasi':
         raise RuntimeError('spawn is not available in the browser playground (it cannot start a process)', 'E514')
     prepared = _prepare(args, cwd, env, '', None)
     where = prepared[1]
+    if stdin and stdin_file is not None:
+        raise ValueError('give the program its standard input as a pipe (stdin=True) or as stdin_file, not both', 'E586')
     flags = 0
     if stdin:
         flags = 1
@@ -525,6 +565,7 @@ export def spawn(args: list[str], capture: bool = True, cwd: str | None = None, 
     if capture:
         flags += 6
     info: list[int] = []
+    _x = _redirect('', stdin_file, stdout_file, stderr_file, stderr_to_stdout, append)
     kind = !tomato_proc_spawn(args, prepared[0], where, 1 if cwd is not None else 0, flags, info)
     if kind != 0:
         if info[0] == 1:
@@ -534,6 +575,8 @@ export def spawn(args: list[str], capture: bool = True, cwd: str | None = None, 
 
 # collects what a stream writes, for run_async
 async def _collect(r: PipeReader) -> str:
+    if not r.piped:                # (a stream sent to a file)
+        return ''
     return await r.read()
 
 async def _feed(p: Process, text: str) -> str:
@@ -577,7 +620,7 @@ async def _text(t: task[str], r: PipeReader) -> str:
     try:
         return await t
     catch CancelledError:
-        return r.read_available()
+        return r.read_available() if r.piped else ''
 
 # run() that does not block the other tasks while the program runs: the same arguments, the same RunResult and the same errors
 # (ProcessError for check=True, ProcessTimeout after the timeout, the os classes for a program that cannot be started), as
@@ -586,7 +629,7 @@ async def _text(t: task[str], r: PipeReader) -> str:
 # way to be told that a program ended without looking: the wait looks every few milliseconds, more rarely the longer it waits (up to
 # every 20), and costs nothing in between.
 # timeout is seconds as a float, or a whole number (timeout=5 is 5.0, D149a).
-export async def run_async(args: list[str], capture: bool = True, cwd: str | None = None, env: dict[str, str] | None = None, stdin: str = '', check: bool = False, timeout: float | None = None) -> RunResult:
+export async def run_async(args: list[str], capture: bool = True, cwd: str | None = None, env: dict[str, str] | None = None, stdin: str = '', check: bool = False, timeout: float | None = None, stdin_file: str | None = None, stdout_file: str | None = None, stderr_file: str | None = None, stderr_to_stdout: bool = False, append: bool = False) -> RunResult:
     if platform() == 'wasi':
         raise RuntimeError('run_async is not available in the browser playground (it cannot start a process)', 'E514')
     prepared = _prepare(args, cwd, env, stdin, timeout)
@@ -599,6 +642,7 @@ export async def run_async(args: list[str], capture: bool = True, cwd: str | Non
     if capture:
         flags += 6
     info: list[int] = []
+    _x = _redirect(stdin, stdin_file, stdout_file, stderr_file, stderr_to_stdout, append)
     kind = !tomato_proc_spawn(args, prepared[0], where, 1 if cwd is not None else 0, flags, info)
     if kind != 0:
         if info[0] == 1:
@@ -635,7 +679,7 @@ export async def run_async(args: list[str], capture: bool = True, cwd: str | Non
             raise ProcessTimeout(_failure_text(f"'{args[0]}' did not finish within {timeout} seconds and was killed", err), args[0], status, p.signal, out, err, 'E589')
         if check and status != 0:
             raise ProcessError(_failure_text(_how_it_ended(args[0], status, p.signal), err), args[0], status, p.signal, out, err, 'E588')
-        return RunResult(status, p.signal, out, err)
+        return RunResult(status, p.signal, out, err, 0, p.cpu)
     finally:
         everything: list[task[str]] = readers + feeders + timers
         for t in everything:

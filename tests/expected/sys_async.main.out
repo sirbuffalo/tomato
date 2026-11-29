@@ -3,10 +3,10 @@ words [a b][it's][$HOME][*][][x"y]
 exit 3 3 0 out= err=
 both streams 0 0 out=out|out2| err=err|
 check ok 0 0 out= err=
-check fails ProcessError 4 0 'sh' exited with status 4: oops
+check fails ProcessError 4 0 '/bin/sh' exited with status 4: oops
 signal 143 15 out= err=
-signal check ProcessError 143 15 'sh' was ended by signal 15
-fields sh 9 0 to-stdout| to-stderr| E588
+signal check ProcessError 143 15 '/bin/sh' was ended by signal 15
+fields /bin/sh 9 0 to-stdout| to-stderr| E588
 bad utf-8 3 65533 ab
 inherit 2 0 out= err=
 stderr first 300000 300000 xxx yyy
@@ -31,7 +31,7 @@ in time 0 in time|
 whole timeout 0 whole|
 whole zero timeout E587
 timeout 137 9 started| warning| E589
-'sh' did not finish within 3.0 seconds and was killed: warning
+'/bin/sh' did not finish within 3.0 seconds and was killed: warning
 closed streams 137 9 E589
 inherit timeout 137
 input timeout 137
