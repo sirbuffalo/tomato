@@ -4,6 +4,7 @@
 # terminal; the seed code is told with `tty` that standard input is one.
 import sys
 from terminal import is_tty
+from ospath import dirname
 from diag import Diagnostic
 from driver import seed_command
 from cli_term import Settings, CliExit, die, die_usage, show_error
@@ -26,7 +27,7 @@ export def seed_cmd(s: Settings, words: list[str], home: str, version: str) -> i
     arg = ''
     rev = ''
     flags: list[str] = []
-    if sub == 'registry' or sub == 'alias' or sub == 'unalias' or sub == 'search' or sub == 'info':
+    if sub == 'registry' or sub == 'alias' or sub == 'unalias' or sub == 'search' or sub == 'info' or sub == 'request-handle' or sub == 'maintain':
         # the registry, aliases and the user's settings need no project: the seed code gets the words, joined by tabs
         lines0: list[str] = []
         try:
@@ -36,6 +37,7 @@ export def seed_cmd(s: Settings, words: list[str], home: str, version: str) -> i
             raise CliExit(1)
         sys.write_stdout(as_output(lines0))
         return 0
+    program = ''
     if sub == 'install':
         i = 0
         while i < len(rest):
@@ -53,9 +55,19 @@ export def seed_cmd(s: Settings, words: list[str], home: str, version: str) -> i
                     die(s, '--registry needs the name of a registry')
                 rev = rest[i + 1]
                 i += 1
+            elif w.endswith('.tom') and program == '':
+                program = w
             else:
                 die(s, f"unknown option '{w}' for 'tomato seed install' (run 'tomato help')")
             i += 1
+        if program != '':
+            # a program outside every project (D148a): its `# seeds:` line is its manifest and PROGRAM.lock its lock; inside a project the project's own manifest governs
+            at = dirname(program)
+            there = find_config(at if at != '' else '.')
+            if there.project != '':
+                die(s, f'{program} is in the project of {there.project}: a project locks its seeds from its tomato.toml (tomato seed add, tomato seed install with no program); only a program outside every project has its own lock')
+            arg = program
+            add_flag(flags, 'program')
     elif sub == 'add':
         mode_set = 0
         arev = ''
@@ -209,9 +221,9 @@ export def seed_cmd(s: Settings, words: list[str], home: str, version: str) -> i
             usage()
         arg = rest[0] if len(rest) == 1 else '.'
     else:
-        die(s, f"unknown seed command '{sub}' (run 'tomato help'; the commands here are install, add, remove, update, verify, vendor, check, hash, outdated, tree, why, search, info, registry, alias and unalias)")
+        die(s, f"unknown seed command '{sub}' (run 'tomato help'; the commands here are install, add, remove, update, verify, vendor, check, hash, outdated, tree, why, search, info, registry, alias, unalias, request-handle and maintain)")
     found = find_config('.')
-    if sub != 'hash' and found.project == '':
+    if sub != 'hash' and found.project == '' and program == '':
         die(s, 'there is no tomato.toml in this folder or a parent folder')
     asks = sub in ['install', 'add', 'remove', 'vendor', 'update', 'verify']
     if asks and is_tty(0):

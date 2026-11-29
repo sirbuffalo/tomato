@@ -1,0 +1,97 @@
+# The automatic checks of a handle request (docs/package-registry-design.md sections 1.8, 1.10 and 18.9.2; D148a): the one function that
+# `tomato seed request-handle` runs before it writes a request and `tomato seed maintain handle` runs before it signs a grant, so a request that
+# the first lets through is one the second can accept. Pure reading of an index (index.tom) and no signing, so the logic tests can load it
+# with the index reader alone. They refuse; they never grant. A maintainer decides what the checks cannot (design section 18.9.1).
+from index import Index, load_names, key_line
+from manifest import handle_problem
+from os import listdir
+from ospath import isdir
+
+# ---------------------------------------------------------------------------------------------------------------------
+# the lookalike rule (design section 1.8): two names have the same skeleton when they are equal after lowercasing, 0 to o, 1 to l, rn to m, vv to w
+# and with a leading `www.` dropped; and a name within one edit (one letter added, left out or changed) of another is a lookalike too
+
+export def skeleton(text: str) -> str:
+    s = text.lower()
+    if s.startswith('www.'):
+        s = s[4:]
+    s = s.replace('0', 'o').replace('1', 'l').replace('rn', 'm').replace('vv', 'w')
+    return s
+
+# are the two texts equal or one edit apart (a letter changed, added or left out)?
+export def within_one_edit(a: str, b: str) -> bool:
+    if a == b:
+        return True
+    la = len(a)
+    lb = len(b)
+    if la - lb > 1 or lb - la > 1:
+        return False
+    if la == lb:
+        diffs = 0
+        for i in range(la):
+            if a[i] != b[i]:
+                diffs += 1
+        return diffs == 1
+    longer = a if la > lb else b
+    shorter = b if la > lb else a
+    i = 0
+    while i < len(shorter) and longer[i] == shorter[i]:
+        i += 1
+    return longer[:i] + longer[i + 1:] == shorter
+
+# does `handle` look like `other` (a handle, or the first label of a domain owner)?
+export def lookalike(handle: str, other: str) -> bool:
+    return skeleton(handle) == skeleton(other) or within_one_edit(handle, other) or within_one_edit(skeleton(handle), skeleton(other))
+
+# ---------------------------------------------------------------------------------------------------------------------
+# the checks
+
+# the owners of the index: the stems of owners/*.toml (a domain stands for its first label, a handle for itself)
+def owner_words(idx: Index) -> list[str]:
+    out: list[str] = []
+    base = idx.root + '/owners'
+    if not isdir(base):
+        return out
+    for f in sorted(listdir(base)):
+        if not f.endswith('.toml'):
+            continue
+        stem = f[:len(f) - 5]
+        if stem.startswith('www.'):
+            stem = stem[4:]
+        out.append(stem.split('.')[0])
+    return out
+
+# why this handle cannot be granted to this key, as lines ([] when every automatic check holds): the name rules, one owner per handle, a released handle
+# stays with its last key, at most `max_per_key` handles for one key, and the lookalike rule. The index must have been opened with the registry's
+# maintainer keys (without them no grant can be read, and nothing is checked)
+export def handle_problems(idx: Index, handle: str, key: str, max_per_key: int) -> list[str]:
+    out: list[str] = []
+    why = handle_problem(handle)
+    if why != '':
+        out.append(f'"{handle}" is not a handle: {why}')
+        return out
+    names = load_names(idx)
+    if handle in names.handles and names.handles[handle] != '':
+        if names.handles[handle] == key_line(key):
+            out.append(f'the handle {handle} is already granted to this key (granted {names.handle_dates[handle]}): there is nothing to request')
+        else:
+            out.append(f'the handle {handle} is already granted to another key (one owner per handle). A new key for a granted handle is a recovery (design section 1.10: re-granted by a maintainer with a delay and the old key\'s veto), which is not built yet')
+    elif handle in names.ever:
+        if names.ever[handle][len(names.ever[handle]) - 1] != key_line(key):
+            out.append(f'the handle {handle} was granted to another key and released. A released handle is held before it can go to a different key (design section 1.10; the length of the hold is not decided), so a request for it by another key is not accepted by this tool: a maintainer decides it by hand')
+    held = 0
+    for h in sorted(names.handles.keys()):
+        if names.handles[h] == key_line(key) and h != handle:
+            held += 1
+    if held >= max_per_key:
+        out.append(f'this key already holds {held} handle' + ('' if held == 1 else 's') + f' (the most for one key is {max_per_key}; design section 1.8 `max_handles_per_key`, a proposal of 1)')
+    for h in sorted(names.ever.keys()):
+        if h != handle and lookalike(handle, h):
+            out.append(f'"{handle}" looks like the handle {h}, which is taken (the lookalike rule of design section 1.8: the same skeleton, or one edit apart)')
+    for w in owner_words(idx):
+        if w != handle and w not in names.ever and lookalike(handle, w):
+            out.append(f'"{handle}" looks like the owner {w} of this index (the lookalike rule of design section 1.8: the same skeleton, or one edit apart, as the first label of a domain)')
+        elif w == handle and handle not in names.ever:
+            out.append(f'"{handle}" is the name of an owner of this index: the first label of a domain or a handle that is not granted (the lookalike rule of design section 1.8)')
+    return out
+

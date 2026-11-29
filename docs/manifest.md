@@ -111,7 +111,7 @@ mode = "debug"                         # tomato test uses debug
   optional pre-release. If `tomato version` is older, the build stops with E562 and "install a newer release with `tomato
   update`". `1.2.0-rc.1` is older than `1.2`, so a pre-release compiler does not satisfy a release.
 - A seed name is `owner/name` with one slash: the owner is lowercase letters, digits, dots and hyphens (a registry takes a
-  domain name or `k-` and a key hash, which `tomato seed check` asks for), the name is `[a-z][a-z0-9_-]{0,63}` (E561), and its module stem (the name with `-` as `_`) is not a name `std/reserved.txt` lists as `planned` (a module std may add, D115a): `acme.example/queue` is E561, `acme.example/queue-x` is fine.
+  domain name or a handle, never a key: there is no key-only owner, D117a; `tomato seed check` asks for that), the name is `[a-z][a-z0-9_-]{0,63}` (E561), and its module stem (the name with `-` as `_`) is not a name `std/reserved.txt` lists as `planned` (a module std may add, D115a): `acme.example/queue` is E561, `acme.example/queue-x` is fine.
 
 ### Which tables a build reads (D94b)
 
@@ -217,10 +217,10 @@ tomato seed hash [FOLDER]        print the content hash, sha256:..., of a folder
   `--rev`, `--tag`, `--branch`, `--subdir`, `--test`, `--yes` and `--offline`, and **needs one of `--rev`, `--tag` and `--branch`** (no default branch is guessed). It is exactly one user and one
   repository of letters, digits, dots, underscores and hyphens (not starting with a hyphen, not ending in `.git`); a repository in a deeper folder (a GitLab subgroup) is `--git URL` and
   `--subdir`. A bad shortcut, or a word with another colon (`sftp:x/y`, `https://...`, which belongs after `--git`), is E621. The user's `[git-hosts]` table of design section 13 is not built.
-- **Handles.** A handle is an owner with no dot, `[a-z][a-z0-9-]{1,31}` (2 to 32 characters), not starting with `k-` and not `local`, `std`, `tomato` or a name `std/reserved.txt`
+- **Handles.** A handle is an owner with no dot, `[a-z][a-z0-9-]{1,31}` (2 to 32 characters), not starting with `k-` (a key-like owner is no owner, D117a) and not `local`, `std`, `tomato` or a name `std/reserved.txt`
   lists. `dave/thing` is the seed `thing` of the handle `dave`. A **handle is granted by the registry** (a reviewed pull request, design section 1.10) and there is no registry yet, so what
   exists is the shape: `tomato seed add dave/thing` (or `acme.example/json5`, with `@VERSION` allowed) is a **registry seed** (D141a): the registry set up with `tomato seed registry add` is asked, the handle's grant is checked against the maintainer keys you gave for that registry, and with no registry set up the command stops with **E571** and the ways to add the seed from its git host (a shortcut, `--git`, `--path`); a word that is not a seed name or a shortcut is E621. `tomato seed check` accepts a handle-shaped owner and notes that a registry has to grant it
-  (`local` and other reserved names are still E580). Nothing in `tomato.toml` or the lock changes for a handle: a registry seed's line holds its full name (never an alias or a short name), and
+  (`local`, other reserved names and a `k-...` owner are E580). Nothing in `tomato.toml` or the lock changes for a handle: a registry seed's line holds its full name (never an alias or a short name), and
   a seed whose own manifest says `dave/thing` can also be listed under that name from a git URL or a path: a seed whose own manifest says `dave/thing` is listed under that name, from its git URL or a path.
 - **The `# seeds:` line.** A program (the file given to `tomato run`, `build` or `compile`) may name the seeds it needs in its **leading comment block**: the lines from the top that are
   blank or start with `#` (a first `#!` line is part of it); the first other line ends the block, and a `# seeds:` line below it is an ordinary comment. A line is `# seeds:` and one or more
@@ -229,9 +229,14 @@ tomato seed hash [FOLDER]        print the content hash, sha256:..., of a folder
 - **What it does.** `run`, `build` and `compile` **never fetch**: the line is **checked** against the project's `tomato.toml` and `tomato.lock` (the project found as for every build), after the
   ordinary check of the lock and the store. Every seed it names must be one the build uses (listed in `[seeds]`, or in `[test-seeds]` under `--test-seeds`/`tomato test`) and the locked version must meet the
   minimum by the rule of `[seeds]` (the same or a later version of the same compatible line); otherwise E622 names the file and the line of the `# seeds:` line (`src/h.tom:1`), the seed and the command to run (`tomato seed add ...`). A listed seed
-  that is not locked or not in the store is the error of every build, E569, `run: tomato seed install`. The line only names and bounds; where a seed comes from is the project's business, so **a program
-  outside every project** (no `tomato.toml` above it) **with a `# seeds:` line is E622** (it has no lock to take the seeds from). The line is a plain comment to the browser and to anything that is not
+  that is not locked or not in the store is the error of every build, E569, `run: tomato seed install`. The line only names and bounds; where a seed comes from is the project's business. The line is a plain comment to the browser and to anything that is not
   `tomato run`, `build` or `compile`.
+- **A program outside every project (D148a).** With no `tomato.toml` above the program, the line is its whole manifest: each entry is a **registry** seed (the line names no source, so a git or path seed needs a project) and **must have a
+  minimum** (`acme.example/json5>=1.2`; an entry with none is E622, because the lock file has to say what was asked for). `tomato seed install PROGRAM.tom` reads your registry's local copy (`tomato seed registry update` first, as for a project), chooses the
+  versions as for a project (minimal version selection, the seeds a seed needs included), fetches into the store and writes **`PROGRAM.tom.lock`** beside the program (same format as `tomato.lock`, with its `index` line; it belongs next to the file, so it can be
+  committed or moved with it). `--locked`, `--offline` and `--registry NAME` work as for a project. **`run`, `build` and `compile` only read that lock and the store and never fetch** (the suite checks that `git` is not started): with no lock file the error
+  is E622 and says `tomato seed install PROGRAM.tom`; a lock that does not meet the line (a higher minimum) or a seed missing from the store is E569 with the same command. A program inside a project (a `tomato.toml` above it) is governed by the project, as before, and
+  `tomato seed install PROGRAM.tom` for it is an error that says so. No lock is kept in your own folder: the store (`~/.tomato/seeds`) holds only files named by their hash, so nothing there depends on where a program lives.
 
 ### Git seeds and the store (D101a)
 
@@ -353,8 +358,9 @@ All are `ConfigError` (`tomato explain E555`); the message starts with the file'
 | E611 | (a compile error) a `!tomato_*` declaration or call in a module that is not part of `std/` (D112a) |
 | E612 | a seed declares a `!tomato_*` function (D112a); `seed add` and `install` refuse it |
 | E621 | `seed add`: a word that is no host shortcut or seed name, a bad shortcut, or a shortcut with none of `--rev`, `--tag`, `--branch` (D124a) |
-| E622 | the `# seeds:` line of a program cannot be used: not `NAME[>=VERSION]` entries, no project to lock the seeds, a seed the project does not list, or a locked version below the minimum (D124a) |
+| E622 | the `# seeds:` line of a program cannot be used: not `NAME[>=VERSION]` entries, no minimum for a program outside a project, no `PROGRAM.tom.lock` for it, a seed the project does not list, or a locked version below the minimum (D124a, D148a) |
 | E679 to E687 | the index client (D141a, D144a, D146a): the registry settings, an index this Tomato cannot read, `ssh-keygen` missing, a seed or version the registry does not have, requirements on two incompatible lines, a registry seed that is not what its signed entry says, an owner's malware yank (`docs/registry.md`, "Errors") |
+| E688, E689 | `tomato seed request-handle` and `maintain handle` (D148a): E688 the words, the key or the index folder cannot be used; E689 an automatic check refuses the handle (`docs/registry.md`) |
 
 ## Not built yet
 

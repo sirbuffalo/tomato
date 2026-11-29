@@ -21,7 +21,7 @@ check "seed hash: changed back, the same hash" "$h1" "$("$TOMATO" seed hash thin
 try "seed hash of a folder that is not there" 1 "" "error[E572]: nosuch is not a folder" seed hash nosuch
 try "seed hash of two folders" 2 "" @help.txt seed hash a b
 try "seed with no subcommand" 2 "" @help.txt seed
-try "seed with an unknown subcommand" 1 "" "error: unknown seed command 'bogus' (run 'tomato help'; the commands here are install, add, remove, update, verify, vendor, check, hash, outdated, tree, why, search, info, registry, alias and unalias)" seed bogus
+try "seed with an unknown subcommand" 1 "" "error: unknown seed command 'bogus' (run 'tomato help'; the commands here are install, add, remove, update, verify, vendor, check, hash, outdated, tree, why, search, info, registry, alias, unalias, request-handle and maintain)" seed bogus
 try "seed install with an unknown option" 1 "" "error: unknown option '--bogus' for 'tomato seed install' (run 'tomato help')" seed install --bogus
 try "seed install with a word that is no option" 1 "" "error: unknown option 'now' for 'tomato seed install' (run 'tomato help')" seed install --locked now
 try "seed check with a word" 2 "" @help.txt seed check now
@@ -41,6 +41,13 @@ try "seed registry update with none set up" 1 "" "error[E679]: there is no regis
 try "seed alias lists none" 0 "no aliases are set (tomato seed alias NAME OWNER/NAME)" "" seed alias
 try "seed alias needs a full name" 1 "" "error[E679]: \"json5\" is not a seed name: a seed name is owner/name with exactly one slash (an alias stands for a full owner/name)" seed alias j json5
 try "seed unalias of a name that is not an alias" 1 "" "error[E679]: there is no alias \"j\" in $W/.tomato-home/config.toml" seed unalias j
+# the author's half of a handle and a program outside every project (D148a): no network, and the words are checked first
+try "seed request-handle with no words" 1 "" "error[E688]: usage: tomato seed request-handle HANDLE --key KEY --index DIR [--registry NAME] [--max-per-key N]" seed request-handle
+try "seed request-handle with an option it has not" 1 "" "error[E688]: unknown option \"--force\" (usage: tomato seed request-handle HANDLE --key KEY --index DIR [--registry NAME] [--max-per-key N])" seed request-handle mira --force
+try "seed request-handle with no registry set up" 1 "" "error[E571]: there is no registry set up, so a seed cannot be looked up by name
+  = help: tomato seed registry add NAME URL [--maintainer KEY] sets one up; or add the seed from where it lives: tomato seed add gh:USER/REPO --rev COMMIT, tomato seed add --git URL --rev COMMIT, or --path DIR" seed request-handle mira --key k --index i
+try "seed maintain with nothing built but handle" 1 "" "error[E688]: usage: tomato seed maintain handle HANDLE --key MAINTAINER_KEY --index DIR (\`handle\` is the only maintainers' command built so far; name, unname and unhandle are not)" seed maintain name json5
+try "seed install of a program that is not there" 1 "" "error[E572]: nope.tom is not a file" seed install nope.tom
 mkdir -p noreg
 printf '[project]\nname = "noreg"\nversion = "0.1.0"\ntomato = "%s"\n' "$minv" > noreg/tomato.toml
 within noreg try "seed add NAME with no registry set up" 1 "" "error[E571]: there is no registry set up, so a seed cannot be looked up by name

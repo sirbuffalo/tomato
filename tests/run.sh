@@ -1296,7 +1296,7 @@ tomato = \"$(cat VERSION)\"
   check "manifest: the file is checked by every command, config included" "error[E555]: $here/tomato.toml:1: unknown table [x] (the tables are project, seed, seeds, test-seeds, seed-store, build, limits; every setting is in a table)" "$(printf '[x]\n' > "$P/tomato.toml"; noconf $t config "$P/sub/prog.tom" 2>&1)"
   check "manifest: so is compile" "error[E555]: $here/tomato.toml:1: unknown table [x] (the tables are project, seed, seeds, test-seeds, seed-store, build, limits; every setting is in a table)" "$(noconf $t compile "$P/sub/prog.tom" 2>&1)"
   check "explain knows the manifest errors" "error[E555]: ConfigError: {}: unknown {} {} (the tables are {}; every setting is in a table)" "$($t explain E555)"
-  check "tomato help lists the seed commands" "12" "$($t help | grep -c 'tomato seed ')"
+  check "tomato help lists the seed commands" "14" "$($t help | grep -c 'tomato seed ')"
 }
 t_cli_build_tables() { # [build] and [build.ENTRY] (D92c): mode and output, the flags win, a seed's [build] is ignored
   cli_setup
@@ -1581,7 +1581,12 @@ $(indep_hash "$W/other")" "$(cd "$W/other" && noconf $t seed check 2>&1)"
   check "seeds: check warns about a [build.ENTRY] that names no entry" "warning: [build.greet.quiet] names no entry: no function in src/ or tests/ is marked @greet.quiet (or @greet.quiet.something), so the table is never used (a typo?)
 warning: [build.mian] names no entry: no function in src/ or tests/ is marked @mian (or @mian.something), so the table is never used (a typo?)" "$(cd "$W/warn" && noconf $t seed check 2>&1 | grep '^warning:')"
   printf '[seed]\nname = "local/x"\nversion = "1.0.0"\ntomato = "0.51"\n' > "$W/bare/tomato.toml"; mkdir -p "$W/bare/src"; printf 'export def f() -> int:\n    return 1\n' > "$W/bare/src/x.tom"
-  case "$(cd "$W/bare" && noconf $t seed check 2>&1 | sed "s#$here#HERE#")" in 'error[E580]: HERE/bare/tomato.toml: the owner "local" is not one a registry accepts: '*) ok "seeds: check wants a domain or key owner";; *) bad "seeds: check wants a domain or key owner" "$(cd "$W/bare" && noconf $t seed check 2>&1)";; esac
+  case "$(cd "$W/bare" && noconf $t seed check 2>&1 | sed "s#$here#HERE#")" in 'error[E580]: HERE/bare/tomato.toml: the owner "local" is not one a registry accepts: '*) ok "seeds: check wants a domain or a handle owner";; *) bad "seeds: check wants a domain or a handle owner" "$(cd "$W/bare" && noconf $t seed check 2>&1)";; esac
+  # no key-only owner (D117a): a k- owner is no owner, whatever its length
+  printf '[seed]\nname = "k-abcdefghijklmnopqrstuvwxyz/x"\nversion = "1.0.0"\ntomato = "0.51"\n' > "$W/bare/tomato.toml"
+  check "seeds: check refuses a key owner (k-...), D117a" "error[E580]: $here/bare/tomato.toml: the owner \"k-abcdefghijklmnopqrstuvwxyz\" is not one a registry accepts: it is a domain name with a dot (acme.example) or a handle (a short name with no dot, 2 to 32 characters) (a handle does not start with k-, which is for keys)" "$(cd "$W/bare" && noconf $t seed check 2>&1)"
+  printf '[seed]\nname = "dave/x"\nversion = "1.0.0"\ntomato = "0.51"\n' > "$W/bare/tomato.toml"
+  check "seeds: check accepts a handle owner and notes the grant" "note: the owner dave is a handle: a registry has to grant it (a reviewed pull request), and there is no registry yet, so the seed is used from its git URL" "$(cd "$W/bare" && noconf $t seed check 2>&1 | grep '^note: the owner')"
   printf '[project]\nname = "x"\nversion = "1.0.0"\ntomato = "0.51"\n' > "$W/bare/tomato.toml"
   check "seeds: check of a project is refused" "error[E572]: $here/bare/tomato.toml: this is not a seed: it has no [seed] table (a [project] is a program that uses seeds)" "$(cd "$W/bare" && noconf $t seed check 2>&1)"
   # hash: modes, nested folders, .git left out, content order
@@ -1591,7 +1596,7 @@ warning: [build.mian] names no entry: no function in src/ or tests/ is marked @m
   check "seeds: the hash covers nested files, modes, byte order and leaves .git out" "$(indep_hash "$W/h")" "$(noconf $t seed hash "$W/h")"
   r="$(noconf $t seed hash 2>&1)"; case "$r" in "sha256:"*) ok "seeds: hash of no argument is the current folder's";; *) bad "seeds: hash of no argument is the current folder's" "$r";; esac
   check "seeds: hash of a missing folder" "error[E572]: $W/nope is not a folder" "$(noconf $t seed hash "$W/nope" 2>&1)"
-  check "seeds: an unknown seed command" "error: unknown seed command 'frob' (run 'tomato help'; the commands here are install, add, remove, update, verify, vendor, check, hash, outdated, tree, why, search, info, registry, alias and unalias)" "$(noconf $t seed frob 2>&1)"
+  check "seeds: an unknown seed command" "error: unknown seed command 'frob' (run 'tomato help'; the commands here are install, add, remove, update, verify, vendor, check, hash, outdated, tree, why, search, info, registry, alias, unalias, request-handle and maintain)" "$(noconf $t seed frob 2>&1)"
 }
 t_cli_seed_store() { # tomato seed add/remove/vendor, git seeds and the seed store, the foreign-symbol question (D100a); local bare git repos only, no network
   cli_setup
@@ -2015,11 +2020,12 @@ got:      $r" ;; esac
   case "$r" in "error[E569]: "*"run: tomato seed install"*) ok "seeds header: and build says the same" ;; *) bad "seeds header: and build says the same" "$r" ;; esac
   check "seeds header: the failed run and build did not fetch" "$lines_before" "$(wc -l < "$W/urls.log" | tr -d ' ')"
   check "seeds header: seed install brings it back (the only command that fetches)" "hi from gs" "$(cd "$W/app" && tm $t seed install >/dev/null 2>&1; tm $t run 2>&1)"
-  # ---- a program with no project has no lock to take its seeds from
+  # ---- a program with no project has no lock of the project's: with no registry it cannot be locked (the registry's half is t_cli_registry, step 6)
   mkdir -p "$W/lone"; printf '# seeds: dave/gs>=1.2\n@main\ndef main():\n    print(1)\n' > "$W/lone/x.tom"
-  check "seeds header: a program outside every project with a # seeds: line is an error" 'error[E622]: x.tom: the "# seeds:" line names dave/gs>=1.2.0, but there is no tomato.toml in this folder or a parent folder, so no seed is locked for it
-  = help: start a project (tomato init), then add the seeds there (tomato seed add gh:USER/REPO --rev COMMIT, or --git URL, or --path DIR); a name alone cannot be fetched until there is a registry' "$(cd "$W/lone" && tm $t run x.tom 2>&1 | norm)"
-  check "seeds header: and so is build" "error[E622]: x.tom: the \"# seeds:\" line names dave/gs>=1.2.0, but there is no tomato.toml" "$(cd "$W/lone" && tm $t build x.tom -o xb 2>&1 | norm | head -n 1 | sed 's/ but there is no tomato.toml.*/ but there is no tomato.toml/;s/, but there is no tomato.toml.*/, but there is no tomato.toml/')"
+  check "seeds header: a program outside every project with a # seeds: line and no lock is an error that says how to lock it" 'error[E622]: x.tom: the "# seeds:" line names dave/gs>=1.2.0, but there is no x.tom.lock beside the program, and a program outside every project has no tomato.toml to say where the seeds come from
+  = help: tomato seed install x.tom locks them from your registry (run and build never fetch); or start a project (tomato init)' "$(cd "$W/lone" && tm $t run x.tom 2>&1 | norm)"
+  check "seeds header: and so is build" "error[E622]: x.tom: the \"# seeds:\" line names dave/gs>=1.2.0, but there is no x.tom.lock beside the program" "$(cd "$W/lone" && tm $t build x.tom -o xb 2>&1 | norm | head -n 1 | sed 's/ beside the program, and a program.*/ beside the program/')"
+  check "seeds header: seed install of that program needs a registry (no git seed can be named in the line)" "error[E571]: there is no registry set up, so a seed cannot be looked up by name" "$(cd "$W/lone" && tm $t seed install x.tom 2>&1 | head -n 1)"
   printf '@main\ndef main():\n    print(1)\n' > "$W/lone/y.tom"
   check "seeds header: a program with no line runs as before" "1" "$(cd "$W/lone" && tm $t run y.tom 2>&1)"
   cd "$root" || return 1
@@ -2394,6 +2400,138 @@ versions (5, newest first):
   has "info: a seed with no version the registry vouches for lists the ignored statements" "none: this registry vouches for no version of it" "$(tm $t seed info rogue.example/evil 2>&1)"
   has "info: a version it does not have" "error[E682]: acme.example/json5 has no version 9.9.9 in the registry fixture" "$(tm $t seed info acme.example/json5@9.9.9 2>&1)"
   check "tree: takes no words" "error: tomato seed tree takes no words (usage: tomato seed tree)" "$(ap seed tree extra)"
+  fi; if step 6; then
+  # ---- handles, the author's half and the maintainers' (D148a): the request is signed into a clone of the index, the grant is signed by a maintainer; nothing is committed or sent
+  kd="$W/keys"; mkdir -p "$kd"; cp "$RG"/keys/* "$kd"/; chmod 600 "$kd"/*
+  pubof() { awk '{print $1 " " $2}' "$RG/keys/$1.pub"; }
+  # the signature of the last statement of FILE checked with ssh-keygen against the text built here by hand (not by the Tomato code)
+  verify_stmt() { # file kind subject key fields...: the fields as NAME=VALUE lines
+    vf="$1"; vk="$2"; vs="$3"; vkey="$4"; shift 4
+    { printf 'tomato-seeds-v1\n%s\n%s\n' "$vk" "$vs"; for f in "$@"; do printf '%s\n' "$f"; done; } > "$W/vmsg"
+    sed -n 's/^signature = "\(.*\)"$/\1/p' "$vf" | tail -n 1 | sed 's/\\n/\
+/g' > "$W/vsig"
+    printf 'tomato namespaces="tomato-seeds-v1" %s\n' "$(pubof "$vkey")" > "$W/vallowed"
+    ssh-keygen -Y verify -f "$W/vallowed" -I tomato -n tomato-seeds-v1 -s "$W/vsig" < "$W/vmsg" >/dev/null 2>&1 && echo valid || echo invalid
+  }
+  tm $t seed registry add fixture "$W/idx" --maintainer "$MAINT" >/dev/null 2>&1
+  rm -rf "${W:?}/clone"; git clone -q "$W/idx" "$W/clone"; commits0="$(git -C "$W/clone" rev-list --count HEAD)"
+  cl() { tm $t seed "$@" 2>&1 | sed "s#$W/clone#CLONE#g"; }
+  r="$(cl request-handle mira --key "$kd/other" --index "$W/clone")"
+  check "request-handle: what it wrote and what to do (it commits and sends nothing)" "wrote requests/mira.toml in CLONE: a request for the handle mira, signed by the key $(fp other)
+checked here (the maintainers check again): the handle's shape and reserved names, that it is free, at most 1 handle for this key, and that it looks like no other handle or owner
+nothing was committed, pushed or sent. To ask for it, from the clone:
+  cd CLONE
+  git checkout -b request-handle-mira
+  git add requests/mira.toml
+  git commit -m \"Request the handle mira\"
+  git push -u origin request-handle-mira        (to your fork of the index), then open a pull request on the index's host
+a maintainer reviews it, lightly, and usually accepts (design section 18.9); the handle is yours when the grant is merged into names.toml, and not before. Then \`tomato seed claim\`/\`publish\` (stage 5, not built yet) put your seeds under it." "$r"
+  check "request-handle: only that file is new, and no commit was made" "?? requests/mira.toml|$commits0" "$(git -C "$W/clone" status --short | tr '\n' '|')$(git -C "$W/clone" rev-list --count HEAD)"
+  check "request-handle: the file holds the request, in the layout of the index's other statements" "[[request]]
+ask = \"handle\"
+handle = \"mira\"
+key = \"$(pubof other)\"
+signed_by = \"$(fp other)\"
+signature = \"-----BEGIN SSH SIGNATURE-----\\n" "$(sed -n 1,5p "$W/clone/requests/mira.toml")
+$(sed -n 6p "$W/clone/requests/mira.toml" | cut -c1-44)"
+  check "request-handle: ssh-keygen (not the Tomato code) verifies the signature over the text the design defines" "valid" "$(verify_stmt "$W/clone/requests/mira.toml" request mira other ask=handle handle=mira "key=$(pubof other)" "signed_by=$(fp other)")"
+  check "request-handle: the same request twice is refused" "error[E689]: requests/mira.toml already holds a request of this key for the handle mira: it waits for a maintainer (or was declined: ask in the pull request)" "$(cl request-handle mira --key "$kd/other" --index "$W/clone")"
+  check "request-handle: a handle already granted to another key (one owner per handle)" "error[E689]: the handle dave cannot be requested from this index:
+  - the handle dave is already granted to another key (one owner per handle). A new key for a granted handle is a recovery (design section 1.10: re-granted by a maintainer with a delay and the old key's veto), which is not built yet" "$(cl request-handle dave --key "$kd/rogue" --index "$W/clone")"
+  check "request-handle: ... and to the same key there is nothing to request" "error[E689]: the handle dave cannot be requested from this index:
+  - the handle dave is already granted to this key (granted 2026-11-20): there is nothing to request" "$(cl request-handle dave --key "$kd/dave" --index "$W/clone")"
+  check "request-handle: a lookalike of a granted handle (one edit)" "error[E689]: the handle daye cannot be requested from this index:
+  - \"daye\" looks like the handle dave, which is taken (the lookalike rule of design section 1.8: the same skeleton, or one edit apart)" "$(cl request-handle daye --key "$kd/rogue" --index "$W/clone")"
+  check "request-handle: a lookalike by skeleton (rn for m)" "error[E689]: the handle acrne cannot be requested from this index:
+  - \"acrne\" looks like the owner acme of this index (the lookalike rule of design section 1.8: the same skeleton, or one edit apart, as the first label of a domain)" "$(cl request-handle acrne --key "$kd/rogue" --index "$W/clone")"
+  check "request-handle: the first label of a domain owner is not a handle" "error[E689]: the handle acme cannot be requested from this index:
+  - \"acme\" is the name of an owner of this index: the first label of a domain or a handle that is not granted (the lookalike rule of design section 1.8)" "$(cl request-handle acme --key "$kd/rogue" --index "$W/clone")"
+  check "request-handle: a reserved name" "error[E688]: \"local\" is not a handle: that name is reserved" "$(cl request-handle local --key "$kd/rogue" --index "$W/clone")"
+  check "request-handle: a name that is not a handle's shape" "error[E688]: \"Mira\" is not a handle: a handle starts with a lowercase letter" "$(cl request-handle Mira --key "$kd/rogue" --index "$W/clone")"
+  check "request-handle: both --key and --index are needed" "error[E688]: --key and --index are both needed (usage: tomato seed request-handle HANDLE --key KEY --index DIR [--registry NAME] [--max-per-key N])" "$(cl request-handle zeta --key "$kd/rogue")"
+  check "request-handle: an option it does not have" "error[E688]: unknown option \"--force\" (usage: tomato seed request-handle HANDLE --key KEY --index DIR [--registry NAME] [--max-per-key N])" "$(cl request-handle zeta --force)"
+  check "request-handle: a key file that is not there" "error[E688]: the key file $W/nokey does not exist (--key takes the private key of an ed25519 pair, such as ~/.ssh/id_ed25519)" "$(cl request-handle zeta --key "$W/nokey" --index "$W/clone")"
+  check "request-handle: an index that is not a folder" "error[E688]: --index $W/noclone is not a folder: give a clone of the index (git clone URL) or a checkout of the pull request" "$(cl request-handle zeta --key "$kd/rogue" --index "$W/noclone")"
+  check "request-handle: never into the local copy that registry update keeps" "error[E688]: --index $th/seeds/index/fixture/tree is the local copy that \`tomato seed registry update\` keeps for reading; make a clone of the index to write to (git clone URL FOLDER)" "$(cl request-handle zeta --key "$kd/rogue" --index "$th/seeds/index/fixture/tree")"
+  check "request-handle: a key with no .pub beside it is read with ssh-keygen -y, and still signs" "valid" "$(cp "$kd/rogue" "$W/rogue-only"; chmod 600 "$W/rogue-only"; rm -rf "${W:?}/clone2"; git clone -q "$W/idx" "$W/clone2"; tm $t seed request-handle zeta --key "$W/rogue-only" --index "$W/clone2" >/dev/null 2>&1; verify_stmt "$W/clone2/requests/zeta.toml" request zeta rogue ask=handle handle=zeta "key=$(pubof rogue)" "signed_by=$(fp rogue)")"
+  check "request-handle: with no registry set up there are no maintainer keys, so nothing can be checked" "error[E571]: there is no registry set up, so a seed cannot be looked up by name" "$(TOMATO_HOME="$W/nohome" "$t" seed request-handle zeta --key "$kd/rogue" --index "$W/clone2" 2>&1 | head -n 1)"
+  # ---- maintain handle
+  mkdir -p "$W/nomaint"; printf '[registry]\ndefault = "nm"\n\n[registries.nm]\nindex = "%s"\n' "$W/idx" > "$W/nomaint/config.toml"
+  check "a registry with no maintainer key in your settings cannot check a request" "error[E688]: the registry nm has no maintainer key in your settings, so no handle granted in names.toml can be read and no request can be checked
+  = help: tomato seed registry add ... --maintainer KEY (the registry's maintainers publish their keys)" "$(TOMATO_HOME="$W/nomaint" "$t" seed request-handle zeta --key "$kd/rogue" --index "$W/clone2" 2>&1)"
+  check "maintain: a key that is no maintainer's of this registry is refused" "error[E689]: $kd/other is not a maintainer key of the registry fixture in your settings ($(fp other)): a grant signed with it would be ignored by every client
+  = help: the maintainer keys are the ones given to \`tomato seed registry add --maintainer\`" "$(tm $t seed maintain handle mira --key "$kd/other" --index "$W/clone" 2>&1)"
+  check "maintain: there must be a request, the owner's own" "error[E689]: requests/nora.toml holds no valid request for the handle nora (the owner's signed ask is what a grant answers; nobody can be given a handle they did not ask for)" "$(cl maintain handle nora --key "$kd/maint" --index "$W/clone")"
+  sed 's/mira/nora/' "$W/clone/requests/mira.toml" > "$W/clone/requests/nora.toml"
+  check "maintain: a request changed after it was signed is not valid, and the reason is shown" "error[E689]: requests/nora.toml holds no valid request for the handle nora (the owner's signed ask is what a grant answers; nobody can be given a handle they did not ask for)
+  - request 1: the signature does not verify" "$(cl maintain handle nora --key "$kd/maint" --index "$W/clone")"
+  rm -f "$W/clone/requests/nora.toml"
+  check "maintain: a date that is not a date" "error[E688]: --date 12/05 is not a date: a date is written 2026-12-03" "$(cl maintain handle mira --key "$kd/maint" --index "$W/clone" --date 12/05)"
+  check "maintain: only handle is built" "error[E688]: usage: tomato seed maintain handle HANDLE --key MAINTAINER_KEY --index DIR (\`handle\` is the only maintainers' command built so far; name, unname and unhandle are not)" "$(cl maintain name json5 --key "$kd/maint" --index "$W/clone")"
+  check "maintain: a handle that is a path is refused before any file is read" "error[E688]: \"../x\" is not a handle: a handle starts with a lowercase letter" "$(cl maintain handle ../x --key "$kd/maint" --index "$W/clone")"
+  r="$(cl maintain handle mira --key "$kd/maint" --index "$W/clone" --date 2026-12-05)"
+  check "maintain handle: the grant, and the steps (it merges nothing)" "granted the handle mira to the key $(fp other) on 2026-12-05: a [[handle]] signed by the maintainer key $(fp maint) was added to names.toml in CLONE
+checked: the request is the owner's own (signed by the key it names), and the handle passed the shape, one-owner, at-most-1-per-key and lookalike rules
+nothing was committed, pushed or merged. Review it, then commit the change on the pull request's branch and merge:
+  cd CLONE
+  git diff names.toml
+  git add names.toml && git commit -m \"Grant the handle mira\"
+(the registry's acceptor adds its \`accepted\` stamp when it takes the change; this tool does not)" "$r"
+  check "maintain handle: only names.toml changed (the request stays as the history)" " M names.toml|?? requests/mira.toml|" "$(git -C "$W/clone" status --short | tr '\n' '|')"
+  check "maintain handle: ssh-keygen verifies the maintainer's signature over the text the design defines" "valid" "$(verify_stmt "$W/clone/names.toml" handle mira maint handle=mira "key=$(pubof other)" granted=2026-12-05 "signed_by=$(fp maint)")"
+  check "maintain handle: earlier statements of names.toml are untouched" "$(git -C "$W/clone" show HEAD:names.toml | cksum)" "$(head -c "$(git -C "$W/clone" show HEAD:names.toml | wc -c)" "$W/clone/names.toml" | cksum)"
+  check "request-handle: the client reads the grant: the handle is now this key's" "error[E689]: the handle mira cannot be requested from this index:
+  - the handle mira is already granted to this key (granted 2026-12-05): there is nothing to request" "$(cl request-handle mira --key "$kd/other" --index "$W/clone")"
+  check "maintain handle: a second grant of the same handle is refused" "error[E689]: the handle mira cannot be granted to the key $(fp other):
+  - the handle mira is already granted to this key (granted 2026-12-05): there is nothing to request" "$(cl maintain handle mira --key "$kd/maint" --index "$W/clone")"
+  check "the limit for one key (a proposal of 1: the key that holds mira asks for another)" "error[E689]: the handle zeta cannot be requested from this index:
+  - this key already holds 1 handle (the most for one key is 1; design section 1.8 \`max_handles_per_key\`, a proposal of 1)" "$(cl request-handle zeta --key "$kd/other" --index "$W/clone")"
+  check "... and --max-per-key 2 lets it through (the number is the tool's, not the format's)" "wrote requests/zeta.toml in CLONE: a request for the handle zeta, signed by the key $(fp other)" "$(cl request-handle zeta --key "$kd/other" --index "$W/clone" --max-per-key 2 | head -n 1)"
+  check "maintain handle: the limit binds the maintainer too" "error[E689]: the handle zeta cannot be granted to the key $(fp other):
+  - this key already holds 1 handle (the most for one key is 1; design section 1.8 \`max_handles_per_key\`, a proposal of 1)" "$(cl maintain handle zeta --key "$kd/maint" --index "$W/clone")"
+  check "a lookalike of the handle just granted (mirb is one edit from mira)" "error[E689]: the handle mirb cannot be requested from this index:
+  - \"mirb\" looks like the handle mira, which is taken (the lookalike rule of design section 1.8: the same skeleton, or one edit apart)" "$(cl request-handle mirb --key "$kd/rogue" --index "$W/clone")"
+  # a request made before mira was granted is refused by the maintainers' check even though request-handle let it through then
+  rm -rf "${W:?}/clone3"; git clone -q "$W/idx" "$W/clone3"; tm $t seed request-handle mirb --key "$kd/rogue" --index "$W/clone3" >/dev/null 2>&1; cp "$W/clone/names.toml" "$W/clone3/names.toml"
+  check "maintain handle: a lookalike that slipped in earlier is refused when the maintainer reviews it" "error[E689]: the handle mirb cannot be granted to the key $(fp rogue):
+  - \"mirb\" looks like the handle mira, which is taken (the lookalike rule of design section 1.8: the same skeleton, or one edit apart)" "$(tm $t seed maintain handle mirb --key "$kd/maint" --index "$W/clone3" 2>&1)"
+  check "handles: no git was started by any of it (the URL log has only what registry add fetched)" "0" "$(wc -l < "$W/urls.log" | tr -d ' ')"
+  fi; if step 7; then
+  # ---- a program outside every project, locked beside the file by `seed install PROGRAM` (D148a); run and build never fetch
+  tm $t seed registry add fixture "$W/idx" --maintainer "$MAINT" >/dev/null 2>&1
+  rm -rf "${W:?}/lone"; mkdir -p "$W/lone"; lo() { (cd "$W/lone" && tm $t "$@" 2>&1 | norm); }
+  printf '# seeds: acme.example/json5>=1.0\nfrom json5 import version\n@main\ndef main():\n    print(version())\n' > "$W/lone/x.tom"
+  check "lone: with no lock, run says how to lock it" 'error[E622]: x.tom: the "# seeds:" line names acme.example/json5>=1.0.0, but there is no x.tom.lock beside the program, and a program outside every project has no tomato.toml to say where the seeds come from
+  = help: tomato seed install x.tom locks them from your registry (run and build never fetch); or start a project (tomato init)' "$(lo run x.tom)"
+  check "lone: install locks the line's seeds from the registry into PROGRAM.lock" "acme.example/json5 1.0.0  $(indep_hash "$RG/seeds-src/acme.example/json5/1.0.0")  (registry fixture, git https://git.fixture.example/acme.example/json5.git $(short "$(commit_of acme.example/json5 1.0.0)"))
+wrote x.tom.lock (1 seed)" "$(lo seed install x.tom)"
+  check "lone: the lock is beside the program (no manifest was made), and says the registry" "x.tom x.tom.lock|index = \"fixture\" name = \"acme.example/json5\" version = \"1.0.0\" source = \"registry\"" "$(ls "$W/lone" | tr '\n' ' ' | sed 's/ $//')|$(grep -E '^(index|name|version|source) = "' "$W/lone/x.tom.lock" | tr '\n' ' ' | sed 's/ $//')"
+  urls1="$(wc -l < "$W/urls.log" | tr -d ' ')"
+  check "lone: run uses the seed" "json5 1.0.0" "$(lo run x.tom)"
+  check "lone: build does too" "json5 1.0.0" "$(lo build x.tom -o xb >/dev/null; "$W/lone/xb")"
+  check "lone: run and build started no git (the URL log did not grow after install)" "$urls1" "$(wc -l < "$W/urls.log" | tr -d ' ')"
+  check "lone: install --locked says it is up to date" "x.tom.lock is up to date" "$(lo seed install x.tom --locked | tail -n 1)"
+  check "lone: ... and install --offline --locked reads no index" "x.tom.lock is up to date" "$(lo seed install x.tom --offline --locked | tail -n 1)"
+  printf '# seeds: acme.example/json5>=1.2\nfrom json5 import version\n@main\ndef main():\n    print(version())\n' > "$W/lone/x.tom"
+  check "lone: a line that asks for more than the lock has is E569 and says to install again" "error[E569]: x.tom: x.tom.lock has the seed acme.example/json5 1.0.0, which does not meet the 1.2.0 in the \"# seeds:\" line
+  = help: run: tomato seed install x.tom" "$(lo run x.tom)"
+  check "lone: install --locked then refuses to change the lock" "error[E578]: x.tom: x.tom.lock does not match this line: run \`tomato seed install x.tom\` and commit the new lock" "$(lo seed install x.tom --locked)"
+  lo seed install x.tom >/dev/null
+  check "lone: install locks the new minimum (and the seed that json5 1.2.0 needs, from the lock alone)" "json5 1.2.0 with strutil 0.4.1" "$(lo run x.tom)"
+  h12="$(indep_hash "$RG/seeds-src/acme.example/json5/1.2.0")"; rm -rf "$th/seeds/store"
+  check "lone: a seed gone from the store is E569 (run never fetches it back)" "error[E569]: x.tom: the seed acme.example/json5 is not in the seed store (HERE/home/seeds/store/$(echo "$h12" | cut -c8-9)/$(echo "$h12" | cut -c8-))
+  = help: run: tomato seed install x.tom" "$(lo run x.tom)"
+  urls2="$(wc -l < "$W/urls.log" | tr -d ' ')"
+  lo build x.tom -o xb >/dev/null
+  check "lone: ... and neither run nor build started git for it" "$urls2" "$(wc -l < "$W/urls.log" | tr -d ' ')"
+  check "lone: install brings it back" "json5 1.2.0 with strutil 0.4.1" "$(lo seed install x.tom >/dev/null; lo run x.tom)"
+  printf '# seeds: acme.example/json5\n@main\ndef main():\n    print(1)\n' > "$W/lone/y.tom"
+  check "lone: an entry with no minimum is refused: the lock file records what was asked" 'error[E622]: y.tom:1: "acme.example/json5" in the "# seeds:" line has no minimum version: a program outside a project needs one, because its lock file records what the line asked for (write acme.example/json5>=1.2)' "$(lo seed install y.tom)"
+  printf '@main\ndef main():\n    print(1)\n' > "$W/lone/z.tom"
+  check "lone: a program with no line has nothing to lock" 'error[E622]: z.tom: the program has no "# seeds:" line, so there is nothing to lock (write # seeds: dave/thing>=1.2 at its top, before any code)' "$(lo seed install z.tom)"
+  check "lone: a file that is not there" "error[E572]: nope.tom is not a file" "$(lo seed install nope.tom)"
+  mkdir -p "$W/lone/proj"; printf '[project]\nname = "p"\nversion = "0.1.0"\ntomato = "0.51"\n' > "$W/lone/proj/tomato.toml"; cp "$W/lone/x.tom" "$W/lone/proj/x.tom"
+  has "lone: a program inside a project is the project's: install of it says so" "x.tom is in the project of $W/lone/proj/tomato.toml: a project locks its seeds from its tomato.toml" "$(cd "$W/lone/proj" && tm $t seed install x.tom 2>&1)"
   fi
   if step 5; then
   tm $t seed registry add fixture "$W/idx" --maintainer "$MAINT" >/dev/null 2>&1
@@ -2484,7 +2622,7 @@ t_registry_logic() { # the rules of compiler/src/index.tom as @test functions, a
     [ -n "$CI" ] && bad "registry logic: ssh-keygen is required in CI" || echo "skip: ssh-keygen is not installed, so the registry logic tests did not run"
     return
   fi
-  mkdir -p "$work/rl"; cp compiler/src/index.tom compiler/src/manifest.tom compiler/src/config.tom compiler/src/diag.tom compiler/src/modnames.tom compiler/src/seedstore.tom tests/registry_logic.tom "$work/rl/"
+  mkdir -p "$work/rl"; cp compiler/src/index.tom compiler/src/manifest.tom compiler/src/config.tom compiler/src/diag.tom compiler/src/modnames.tom compiler/src/seedstore.tom compiler/src/handles.tom tests/registry_logic.tom "$work/rl/"
   r="$(cd "$work/rl" && TOMATO_TEST_FIXTURE="$root/tests/registry" $t run registry_logic.tom test 2>&1 | tail -n 1)"
   case "$r" in *" passed, 0 failed, 0 skipped") ok "registry: the index reader's rules: $r";; *) bad "registry: the index reader's rules" "$(cd "$work/rl" && TOMATO_TEST_FIXTURE="$root/tests/registry" $t run registry_logic.tom test 2>&1 | grep -v '^ok ' | head -12)";; esac
 }
@@ -4111,6 +4249,8 @@ spawn_cli t_cli_registry 2
 spawn_cli t_cli_registry 3
 spawn_cli t_cli_registry 4
 spawn_cli t_cli_registry 5
+spawn_cli t_cli_registry 6
+spawn_cli t_cli_registry 7
 spawn_cli t_cli_project
 spawn_cli t_manifest_logic
 spawn_cli t_manedit_logic

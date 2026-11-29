@@ -452,6 +452,8 @@ export def read_lock_index(path: str) -> str:
     return ''
 
 export def lock_path(m: Manifest) -> str:
+    if m.lock != '':
+        return m.lock
     return m.dir + 'tomato.lock'
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -764,6 +766,9 @@ def consent(m: Manifest, s: Locked, fresh: list[str], opts: Opts):
 def relock(manifest_path: str, have: str, opts: Opts, known: list[Locked], approved: dict[str, list[str]], report: list[str]) -> Relocked:
     m = read_manifest(manifest_path)
     check_tomato(m, have)
+    return relock_manifest(m, have, opts, known, approved, report)
+
+def relock_manifest(m: Manifest, have: str, opts: Opts, known: list[Locked], approved: dict[str, list[str]], report: list[str]) -> Relocked:
     wanted = seeds_for(m, False, True)
     old = old_lock(m)
     out = Relocked()
@@ -1144,12 +1149,61 @@ def header_shown(h: HeaderReq) -> str:
         return h.name
     return f'{h.name}>={h.version}'
 
-# a program outside every project (no tomato.toml) with a header: there is no lock to take the seeds from
-export def header_without_project(file: str, want: list[HeaderReq]):
+# a program outside every project (no tomato.toml above it) with a `# seeds:` line (D148a, design section 5). The line names registry seeds and
+# minimum versions, so for such a program the line is its whole manifest: `lone_manifest` makes that manifest in memory (a [project] with the
+# line's seeds as [seeds]; it is never written) and its lock is the file `PROGRAM.lock` beside the program. Only `tomato seed install PROGRAM`
+# writes that lock (it reads the registry's local copy, fetches and checks, like `install` of a project); `run`, `build` and `compile` only read it
+# and the store, and never fetch. A program inside a project is governed by the project's manifest, whatever it says.
+export def lone_manifest(file: str, want: list[HeaderReq]) -> Manifest:
+    m = Manifest()
+    m.path = file
+    folder = dirname(file)
+    m.dir = folder + '/' if folder != '' and folder != '/' else folder
+    m.kind = 'project'
+    m.name = file.split('/')[-1]
+    m.version = '0.0.0'
+    m.lock = file + '.lock'
+    for h in want:
+        if h.version == '':
+            fail(622, f'{file}:{h.line}', f'"{h.name}" in the "# seeds:" line has no minimum version: a program outside a project needs one, because its lock file records what the line asked for (write {h.name}>=1.2)')
+        r = SeedReq()
+        r.name = h.name
+        r.kind = 'version'
+        r.version = h.version
+        m.reqs.append(r)
+    return m
+
+# the messages of the seed code speak of tomato.toml and tomato.lock; for a program outside a project the manifest is the line and the lock is its own file
+def lone_text(m: Manifest, text: str) -> str:
+    out = text.replace('`tomato seed install`', f'`tomato seed install {m.path}`').replace('run: tomato seed install', f'run: tomato seed install {m.path}')
+    out = out.replace('tomato.lock', m.lock.split('/')[-1]).replace('tomato.toml', 'the "# seeds:" line').replace('this manifest', 'this line')
+    return out
+
+# `tomato seed install PROGRAM`: lock the seeds of the program's `# seeds:` line into PROGRAM.lock
+export def install_program(file: str, have: str, opts: Opts) -> list[str]:
+    if not isfile(file):
+        fail_word(572, f'{file} is not a file')
+    want = header_seeds(file, read_text(file))
     if len(want) == 0:
-        return
-    names = ', '.join([header_shown(h) for h in want])
-    fail(622, file, f'the "# seeds:" line names {names}, but there is no tomato.toml in this folder or a parent folder, so no seed is locked for it\n  = help: start a project (tomato init), then add the seeds there (tomato seed add gh:USER/REPO --rev COMMIT, or --git URL, or --path DIR); a name alone cannot be fetched until there is a registry')
+        fail(622, file, 'the program has no "# seeds:" line, so there is nothing to lock (write # seeds: dave/thing>=1.2 at its top, before any code)')
+    m = lone_manifest(file, want)
+    try:
+        return [lone_text(m, line) for line in relock_manifest(m, have, opts, [], {}, []).said]
+    catch ConfigError as e:
+        raise ConfigError(e.code, lone_text(m, e.message))
+
+# the module map of a program outside every project: what the program's lock holds for the line's seeds (nothing is fetched)
+export def lone_module_map(file: str, want: list[HeaderReq]) -> list[str]:
+    if len(want) == 0:
+        return []
+    m = lone_manifest(file, want)
+    if not isfile(m.lock):
+        names = ', '.join([header_shown(h) for h in want])
+        fail(622, file, f'the "# seeds:" line names {names}, but there is no {m.lock.split("/")[-1]} beside the program, and a program outside every project has no tomato.toml to say where the seeds come from\n  = help: tomato seed install {file} locks them from your registry (run and build never fetch); or start a project (tomato init)')
+    try:
+        return module_map(m, False)
+    catch ConfigError as e:
+        raise ConfigError(e.code, lone_text(m, e.message))
 
 # the header of a program in a project, after the project's own seeds were checked (module_map): every seed it names must be one the build
 # uses, at the version it asks or a later one of the same line (the rule of a minimum in [seeds], design section 4)
@@ -1797,12 +1851,10 @@ export def verify(manifest_path: str, have: str) -> list[str]:
 # tomato seed check and tomato seed hash
 
 # is the owner of a seed name one a registry would accept: a domain name (a dot in it), a handle (a short name with no dot, D117a: the
-# registry grants it, so only its shape is checked here) or k- and a key hash?
+# registry grants it, so only its shape is checked here)? There is no key-only owner (D117a), and a handle never starts with k-.
 def publishable_owner(name: str) -> bool:
     owner = name.split('/')[0]
     if '.' in owner:
-        return True
-    if owner.startswith('k-') and len(owner) == 28:
         return True
     return handle_problem(owner) == ''
 
@@ -1851,9 +1903,9 @@ export def check_seed(manifest_path: str, have: str) -> list[str]:
     owner = m.name.split('/')[0]
     if not publishable_owner(m.name):
         why = f' ({handle_problem(owner)})' if '.' not in owner else ''
-        fail(580, manifest_path, f'the owner "{owner}" is not one a registry accepts: it is a domain name with a dot (acme.example), a handle (a short name with no dot, 2 to 32 characters) or k- and a key hash{why}')
+        fail(580, manifest_path, f'the owner "{owner}" is not one a registry accepts: it is a domain name with a dot (acme.example) or a handle (a short name with no dot, 2 to 32 characters){why}')
     said.append(f'{m.name} {m.version}: ok')
-    if '.' not in owner and not owner.startswith('k-'):
+    if '.' not in owner:
         said.append(f'note: the owner {owner} is a handle: a registry has to grant it (a reviewed pull request), and there is no registry yet, so the seed is used from its git URL')
     said.append(f"modules: {', '.join(mods)}")
     if m.description == '':

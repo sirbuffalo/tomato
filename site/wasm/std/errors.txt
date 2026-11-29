@@ -577,7 +577,7 @@ ConfigError {}: a seed cannot contain a symbolic link or another kind of file
 ConfigError {}: the seeds {} and {} both provide the module '{}': one program holds one copy of a module
 ConfigError {}: tomato.lock is damaged, out of date or not version 1
 ConfigError {}: the module '{}' has the name of a standard module, so imports of it would change meaning
-ConfigError {}: the owner "{}" is not one a registry accepts: it is a domain name with a dot (acme.example) or k- and a key hash
+ConfigError {}: the owner "{}" is not one a registry accepts: it is a domain name with a dot (acme.example) or a handle (a short name with no dot, 2 to 32 characters){}
 CompileError the module '{}' is in the seed {} and in the standard library, so the import is ambiguous
 CompileError cannot read the file {} of the seed {}
 CompileError '{}' and '{}' are both marked @{}
@@ -619,7 +619,7 @@ MsgpackError a date or time cannot be written as MessagePack
 MsgpackError the float {} cannot be written as MessagePack
 ValueError {} value cannot be written as TOML
 ConfigError {}: the word given to tomato seed add is not a host shortcut (gh:USER/REPO, gitlab:USER/REPO, codeberg:USER/REPO, srht:~USER/REPO) or a seed name, or a shortcut has none of --rev, --tag and --branch
-ConfigError {}: the "# seeds:" line of a program cannot be used: it is not NAME or NAME>=VERSION separated by commas, or there is no project that lists the seeds it names, or a locked seed is older than it asks
+ConfigError {}: the "# seeds:" line of a program cannot be used: it is not NAME or NAME>=VERSION separated by commas, or it has no lock (a project's tomato.lock, or PROGRAM.lock beside a program outside every project), or the project does not list the seeds it names, or a locked seed is older than it asks
 CompileError '{}' is the name of a built-in type, so a variable cannot have it
 ValueError bytes() needs a count that is not negative
 ValueError unknown encoding
@@ -685,3 +685,5 @@ ConfigError {}: a registry seed is not what its signed entry says: its tomato.to
 ConfigError {}: a version its owner yanked as malware is not fetched or added without --allow-yanked
 ConfigError {}: the owner key of a registry seed changed: a new version is signed by a key that is not the one tomato.lock pins or a rotation of it
 ConfigError {}: the owner's own server cannot be used: https://DOMAIN/.well-known/tomato-seeds.toml or the seed file cannot be fetched or is not usable, or the domain does not list a key the index gives its owner
+ConfigError {}: a handle request or grant cannot be made: the words of tomato seed request-handle or maintain, a key or an index folder that cannot be used
+ConfigError {}: the handle is refused by an automatic check: not free, a lookalike, too many for the key, a request that is not valid, or a key that is no maintainer's

@@ -50,6 +50,7 @@ export class Manifest:
     vendor: str = ''
     reqs: list[SeedReq] = []
     builds: list[BuildTable] = []
+    lock: str = ''             # the lock's path when it is not tomato.lock beside the manifest: a program outside every project (seeds.tom, D148a)
 
 export class BuildSettings:
     mode: str = ''             # '' when no table sets it
@@ -274,7 +275,7 @@ def ident_char(c: str, first: bool) -> bool:
     return not first and (is_digit(c) or c == '_')
 
 # the problem with a seed name `owner/name`, '' when it is fine (section 1.2): the owner is lowercase letters, digits, dots and
-# hyphens (a published seed's owner is a domain with a dot, or k- and a key hash: `tomato seed check` asks for that), the name is
+# hyphens (a published seed's owner is a domain with a dot or a handle, never a key: `tomato seed check` asks for that, D117a), the name is
 # `[a-z][a-z0-9_-]{0,63}`, and not the name of a module std keeps for later (a name std has already is refused where the seed's modules
 # are read, E579)
 export def name_problem(text: str) -> str:

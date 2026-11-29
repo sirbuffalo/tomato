@@ -7,6 +7,7 @@ from config import ConfigError
 from index import Index, SeedRec, OwnerRec, open_index, close_index, load_seed, load_owner, load_names, read_index_config, read_policy, key_problem, key_fingerprint, key_line, signing_text, parse_stmt, list_seed_names, newest_listed, newest_on_line, version_named, owner_problem, full_name_problem, stamp_problem, key_valid_for
 from toml import loads
 from sys import run
+from handles import skeleton, within_one_edit, lookalike, handle_problems
 from testing import assert_equal, assert_true, assert_false
 
 def fixture() -> str:
@@ -255,3 +256,44 @@ def the_text_a_signature_covers():
     assert_true('kind' in missing.why or 'reason' in missing.why)
     unsigned = parse_stmt('yank', loads('version = "1.1.0"\nkind = "bug"\nreason = "r"\nsigned_by = "SHA256:x"\n'), 'a/b', 'f', 1)
     assert_true('signature' in unsigned.why)
+
+@test.the_lookalike_rule_of_handles
+def the_lookalike_rule_of_handles():
+    assert_equal(skeleton('Dave'), 'dave')
+    assert_equal(skeleton('acrne'), 'acme')
+    assert_equal(skeleton('vvhite'), 'white')
+    assert_equal(skeleton('Rn0'), 'mo')
+    assert_equal(skeleton('www.acme'), 'acme')
+    assert_true(within_one_edit('dave', 'dave'))
+    assert_true(within_one_edit('dave', 'daye'))
+    assert_true(within_one_edit('dave', 'dav'))
+    assert_true(within_one_edit('dav', 'dave'))
+    assert_true(within_one_edit('dave', 'ddave'))
+    assert_false(within_one_edit('dave', 'dove2'))
+    assert_false(within_one_edit('dave', 'evad'))
+    assert_false(within_one_edit('dave', 'da'))
+    assert_true(lookalike('acrne', 'acme'))
+    assert_true(lookalike('d4ve', 'dave'))
+    assert_true(lookalike('dave1', 'davel'))
+    assert_false(lookalike('mira', 'zeta'))
+
+@test.the_automatic_checks_of_a_handle
+def the_automatic_checks_of_a_handle():
+    idx = opened()
+    other = key_line(public('other'))
+    assert_equal(handle_problems(idx, 'mira', other, 1), [])
+    # granted to another key: one owner per handle; to the same key: nothing to request
+    assert_true('already granted to another key' in handle_problems(idx, 'dave', other, 1)[0])
+    assert_true('already granted to this key' in handle_problems(idx, 'dave', key_line(public('dave')), 1)[0])
+    # lookalikes of a granted handle and of the first label of a domain owner
+    assert_true('looks like the handle dave' in handle_problems(idx, 'dave2', other, 1)[0])
+    assert_true('looks like the owner acme' in handle_problems(idx, 'acrne', other, 1)[0])
+    assert_true('is the name of an owner' in handle_problems(idx, 'acme', other, 1)[0])
+    # reserved and malformed
+    assert_true('reserved' in handle_problems(idx, 'std', other, 1)[0])
+    assert_true('lowercase' in handle_problems(idx, 'Mira', other, 1)[0])
+    # the key of the handle dave holds one handle already: a second one needs a higher limit
+    far = handle_problems(idx, 'zeta', key_line(public('dave')), 1)
+    assert_true('already holds 1 handle' in far[0])
+    assert_equal(handle_problems(idx, 'zeta', key_line(public('dave')), 2), [])
+    close_index(idx)

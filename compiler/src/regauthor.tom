@@ -1,0 +1,350 @@
+# The author's half and the maintainers' half of a handle (docs/package-registry-design.md sections 1.10 and 18.9; stage 5, decision D148a):
+#
+#   tomato seed request-handle HANDLE --key KEY --index DIR     writes the owner's signed [[request]] (ask = "handle") into requests/HANDLE.toml of a
+#                                                               clone of the index, checks it as the maintainers' tool will, and prints the steps of
+#                                                               the pull request. It commits, pushes and opens nothing.
+#   tomato seed maintain handle HANDLE --key KEY --index DIR    for a maintainer on a checkout of that pull request: checks the request and the rules
+#                                                               below, then appends a [[handle]] signed with the maintainer's key to names.toml.
+#
+# Both work on a folder of an index and never use the network. The checks (`handle_problems`) are one function, so a request that `request-handle`
+# lets through is a request `maintain handle` can accept; they bind the maintainers too (section 18.9.2). A maintainer still decides: the
+# checks refuse, they never grant. What a signature covers and how a statement reads is index.tom's; this file only writes statements
+# (signing_text) and checks them again with the reader of the client before it says it is done.
+from value import Value
+from config import ConfigError, read_toml, is_table, is_array
+from datetime import date_today
+from index import Index, Stmt, open_index, close_index, read_index_config, load_names, parse_stmt, signing_text, stmt_signed_by, key_line, key_fingerprint, key_problem
+from manifest import handle_problem
+from handles import handle_problems
+from os import read_text, write_text, makedirs
+from ospath import isfile, isdir, abspath
+from regclient import read_user_config, pick_registry
+from seedstore import make_scratch, remove_tree, store_root
+from sys import run
+
+const NAMESPACE = 'tomato-seeds-v1'
+const DEFAULT_MAX_PER_KEY = 1          # the design's proposal (open question 7): a number of this tool, not of the format; `--max-per-key` changes it
+
+def fail(code: int, text: str):
+    raise ConfigError(code, text)
+
+# ---------------------------------------------------------------------------------------------------------------------
+# keys and signing
+
+# the files of a key argument: `KEY` is a private key file (its public key is KEY.pub, or what `ssh-keygen -y` prints for it), or a .pub file (the
+# private key is then in ssh-agent, which `ssh-keygen -Y sign` asks)
+def public_of(keyfile: str) -> str:
+    if not isfile(keyfile):
+        fail(688, f'the key file {keyfile} does not exist (--key takes the private key of an ed25519 pair, such as ~/.ssh/id_ed25519)')
+    text = ''
+    if keyfile.endswith('.pub'):
+        text = read_text(keyfile)
+    elif isfile(keyfile + '.pub'):
+        text = read_text(keyfile + '.pub')
+    else:
+        try:
+            r = run(['ssh-keygen', '-y', '-f', keyfile])
+            if r.status != 0:
+                fail(688, f'ssh-keygen could not read the public key of {keyfile}: {r.stderr.strip()}')
+            text = r.stdout
+        catch FileNotFoundError as e:
+            fail(681, 'ssh-keygen is needed to sign, and the command `ssh-keygen` was not found (it is part of OpenSSH 8.0 or newer)')
+    why = key_problem(text)
+    if why != '':
+        fail(688, f'the public key of {keyfile} cannot be used: {why}')
+    return key_line(text)
+
+# signs the statement `st` (kind, subject and fields set, signed_by among them) with the key of `keyfile`; returns the SSH signature
+def sign(st: Stmt, keyfile: str) -> str:
+    scratch = make_scratch()
+    sig = ''
+    try:
+        msg = scratch + '/msg'
+        write_text(msg, signing_text(st))
+        try:
+            r = run(['ssh-keygen', '-q', '-Y', 'sign', '-f', keyfile, '-n', NAMESPACE, msg], env={'LC_ALL': 'C'})
+            if r.status != 0:
+                fail(688, f'ssh-keygen could not sign with {keyfile}: {r.stderr.strip()}')
+        catch FileNotFoundError as e:
+            fail(681, 'ssh-keygen is needed to sign, and the command `ssh-keygen` was not found (it is part of OpenSSH 8.0 or newer)')
+        sig = read_text(msg + '.sig')
+    finally:
+        remove_tree(scratch)
+    return sig
+
+def quoted(text: str) -> str:
+    return '"' + text.replace('\\', '\\\\').replace('"', '\\"') + '"'
+
+# the statement as the index's files write it (the layout of tests/registry/gen.sh): its table, its fields in the schema's order, the signature on one line
+def statement_text(table: str, fields: list[list[str]], signature: str) -> str:
+    lines = [f'[[{table}]]']
+    for f in fields:
+        lines.append(f'{f[0]} = {quoted(f[1])}')
+    lines.append('signature = "' + signature.replace('\n', '\\n') + '"')
+    return '\n'.join(lines) + '\n\n'
+
+def statement(kind: str, subject: str, fields: list[list[str]]) -> Stmt:
+    st = Stmt()
+    st.kind = kind
+    st.subject = subject
+    st.vals = {}
+    st.lists = {}
+    for f in fields:
+        st.vals[f[0]] = f[1]
+    return st
+
+# ---------------------------------------------------------------------------------------------------------------------
+# the words
+
+class Words:
+    handle: str = ''
+    key: str = ''
+    index: str = ''
+    registry: str = ''
+    date: str = ''
+    max_per_key: int = DEFAULT_MAX_PER_KEY
+
+def date_problem(text: str) -> str:
+    if len(text) != 10 or text[4] != '-' or text[7] != '-':
+        return 'a date is written 2026-12-03'
+    for i in range(10):
+        if i != 4 and i != 7 and not ('0' <= text[i] and text[i] <= '9'):
+            return 'a date is written 2026-12-03'
+    month = int(text[5:7])
+    day = int(text[8:10])
+    if month < 1 or month > 12 or day < 1 or day > 31:
+        return 'a date is written 2026-12-03'
+    return ''
+
+def read_words(words: list[str], usage: str, maintain: bool) -> Words:
+    w = Words()
+    i = 0
+    given: list[str] = []
+    while i < len(words):
+        a = words[i]
+        more = i + 1 < len(words)
+        if a == '--key' or a == '--index' or a == '--registry' or a == '--max-per-key' or (maintain and a == '--date'):
+            if not more:
+                fail(688, f'{a} needs a value (usage: {usage})')
+            v = words[i + 1]
+            if a == '--key':
+                w.key = v
+            elif a == '--index':
+                w.index = v
+            elif a == '--registry':
+                w.registry = v
+            elif a == '--date':
+                w.date = v
+            else:
+                if not v.isdigit() or int(v) < 1:
+                    fail(688, f'--max-per-key takes a whole number of 1 or more, not "{v}"')
+                w.max_per_key = int(v)
+            i += 1
+        elif a.startswith('-'):
+            fail(688, f'unknown option "{a}" (usage: {usage})')
+        else:
+            given.append(a)
+        i += 1
+    if len(given) != 1:
+        fail(688, f'usage: {usage}')
+    w.handle = given[0]
+    if w.key == '' or w.index == '':
+        fail(688, f'--key and --index are both needed (usage: {usage})')
+    return w
+
+# opens the folder `index` as an index for the registry of the settings (the maintainer keys are the user's own, never the folder's)
+def open_clone(w: Words) -> Index:
+    cfg = read_user_config()
+    reg = pick_registry(cfg, w.registry, '')
+    if len(reg.maintainers) == 0:
+        fail(688, f'the registry {reg.name} has no maintainer key in your settings, so no handle granted in names.toml can be read and no request can be checked\n  = help: tomato seed registry add ... --maintainer KEY (the registry\'s maintainers publish their keys)')
+    if not isdir(w.index):
+        fail(688, f'--index {w.index} is not a folder: give a clone of the index (git clone URL) or a checkout of the pull request')
+    here = abspath(w.index).rstrip('/')
+    mine = abspath(store_root()).rstrip('/') + '/index'
+    if here == mine or here.startswith(mine + '/'):
+        fail(688, f'--index {w.index} is the local copy that `tomato seed registry update` keeps for reading; make a clone of the index to write to (git clone URL FOLDER)')
+    idx = open_index(here, reg.name, reg.maintainers, reg.honor_maintainer_yanks)
+    read_index_config(idx)
+    return idx
+
+# ---------------------------------------------------------------------------------------------------------------------
+# tomato seed request-handle
+
+def request_handle(words: list[str]) -> list[str]:
+    usage = 'tomato seed request-handle HANDLE --key KEY --index DIR [--registry NAME] [--max-per-key N]'
+    w = read_words(words, usage, False)
+    why = handle_problem(w.handle)
+    if why != '':
+        fail(688, f'"{w.handle}" is not a handle: {why}')
+    idx = open_clone(w)
+    out: list[str] = []
+    try:
+        pub = public_of(w.key)
+        problems = handle_problems(idx, w.handle, pub, w.max_per_key)
+        if len(problems) > 0:
+            fail(689, f'the handle {w.handle} cannot be requested from this index:\n  - ' + '\n  - '.join(problems))
+        file = idx.root + '/requests/' + w.handle + '.toml'
+        before = ''
+        if isfile(file):
+            before = read_text(file)
+            doc = read_toml(file)
+            if doc.has('request') and is_array(doc['request']):
+                for t in doc['request'].as_list():
+                    if is_table(t) and t.has('ask') and t['ask'].kind() == 'str' and t['ask'].as_str() == 'handle' and t.has('key') and t['key'].kind() == 'str' and t['key'].as_str() == pub:
+                        fail(689, f'requests/{w.handle}.toml already holds a request of this key for the handle {w.handle}: it waits for a maintainer (or was declined: ask in the pull request)')
+        fp = key_fingerprint(pub)
+        fields = [['ask', 'handle'], ['handle', w.handle], ['key', pub], ['signed_by', fp]]
+        st = statement('request', w.handle, fields)
+        sig = sign(st, w.key)
+        st.signature = sig
+        if not stmt_signed_by(idx, st, pub):
+            fail(688, f'the signature made with {w.key} does not verify against its public key {fp}: is --key the private key of that pair?')
+        makedirs(idx.root + '/requests', True)
+        text = statement_text('request', fields, sig)
+        if before != '' and not before.endswith('\n\n'):
+            text = ('\n' if before.endswith('\n') else '\n\n') + text
+        write_text(file, text, append=True)
+        # what was written must read back as the same request, valid under the key
+        after = open_index(idx.root, idx.name, idx.maintainers, True)
+        try:
+            check_written(after, w.handle, pub)
+        finally:
+            close_index(after)
+        out.append(f'wrote requests/{w.handle}.toml in {idx.root}: a request for the handle {w.handle}, signed by the key {fp}')
+        out.append('checked here (the maintainers check again): the handle\'s shape and reserved names, that it is free, at most ' + str(w.max_per_key) + ' handle' + ('' if w.max_per_key == 1 else 's') + ' for this key, and that it looks like no other handle or owner')
+        out.append('nothing was committed, pushed or sent. To ask for it, from the clone:')
+        out.append(f'  cd {idx.root}')
+        out.append(f'  git checkout -b request-handle-{w.handle}')
+        out.append(f'  git add requests/{w.handle}.toml')
+        out.append(f'  git commit -m "Request the handle {w.handle}"')
+        out.append(f'  git push -u origin request-handle-{w.handle}        (to your fork of the index), then open a pull request on the index\'s host')
+        out.append('a maintainer reviews it, lightly, and usually accepts (design section 18.9); the handle is yours when the grant is merged into names.toml, and not before. Then `tomato seed claim`/`publish` (stage 5, not built yet) put your seeds under it.')
+    finally:
+        close_index(idx)
+    return out
+
+# the request of this handle and key, as a client's reader sees it: valid, and signed by the key it names. Fails when it is not
+def check_written(idx: Index, handle: str, pub: str) -> Stmt:
+    found = valid_requests(idx, handle)
+    for st in found:
+        if st.get('key') == pub:
+            return st
+    fail(688, f'requests/{handle}.toml was written, but the request does not read back as valid: restore the file with git and report this')
+    return Stmt()
+
+# the valid requests for the handle in requests/HANDLE.toml, in file order: well formed, ask = handle, for this handle, and signed by the key
+# they name (a request is the owner's own word: nobody can ask for someone else's handle). `notes` says why the others are left out
+def valid_requests_with_notes(idx: Index, handle: str, notes: list[str]) -> list[Stmt]:
+    out: list[Stmt] = []
+    path = idx.root + '/requests/' + handle + '.toml'
+    if not isfile(path):
+        return out
+    doc = read_toml(path)
+    if not doc.has('request'):
+        return out
+    items: list[Value] = []
+    if is_array(doc['request']):
+        items = doc['request'].as_list()
+    else:
+        items = [doc['request']]
+    n = 0
+    for t in items:
+        n += 1
+        st = parse_stmt('request', t, handle, f'requests/{handle}.toml', n)
+        if st.why != '':
+            notes.append(f'request {n}: {st.why}')
+            continue
+        if st.get('ask') != 'handle':
+            notes.append(f'request {n}: it asks for something else (ask = "{st.get("ask")}")')
+            continue
+        if st.get('handle') != handle:
+            notes.append(f'request {n}: it is for the handle "{st.get("handle")}", not {handle}')
+            continue
+        key = st.get('key')
+        if key == '' or key_problem(key) != '':
+            notes.append(f'request {n}: it holds no usable key')
+            continue
+        if st.get('signed_by') != key_fingerprint(key):
+            notes.append(f'request {n}: it is signed by {st.get("signed_by")}, which is not the key it names')
+            continue
+        if not stmt_signed_by(idx, st, key_line(key)):
+            notes.append(f'request {n}: the signature does not verify')
+            continue
+        st.vals['key'] = key_line(key)
+        out.append(st)
+    return out
+
+def valid_requests(idx: Index, handle: str) -> list[Stmt]:
+    notes: list[str] = []
+    return valid_requests_with_notes(idx, handle, notes)
+
+# ---------------------------------------------------------------------------------------------------------------------
+# tomato seed maintain handle
+
+def maintain_handle(words: list[str]) -> list[str]:
+    usage = 'tomato seed maintain handle HANDLE --key MAINTAINER_KEY --index DIR [--registry NAME] [--date YYYY-MM-DD] [--max-per-key N]'
+    w = read_words(words, usage, True)
+    why = handle_problem(w.handle)
+    if why != '':
+        fail(688, f'"{w.handle}" is not a handle: {why}')
+    if w.date == '':
+        w.date = date_today().isoformat()
+    why = date_problem(w.date)
+    if why != '':
+        fail(688, f'--date {w.date} is not a date: {why}')
+    idx = open_clone(w)
+    out: list[str] = []
+    try:
+        signer = public_of(w.key)
+        if signer not in idx.maintainers:
+            fail(689, f'{w.key} is not a maintainer key of the registry {idx.name} in your settings ({key_fingerprint(signer)}): a grant signed with it would be ignored by every client\n  = help: the maintainer keys are the ones given to `tomato seed registry add --maintainer`')
+        notes: list[str] = []
+        requests = valid_requests_with_notes(idx, w.handle, notes)
+        if len(requests) == 0:
+            lines = ''.join(['\n  - ' + n for n in notes])
+            fail(689, f'requests/{w.handle}.toml holds no valid request for the handle {w.handle} (the owner\'s signed ask is what a grant answers; nobody can be given a handle they did not ask for){lines}')
+        request = requests[len(requests) - 1]
+        pub = request.get('key')
+        problems = handle_problems(idx, w.handle, pub, w.max_per_key)
+        if len(problems) > 0:
+            fail(689, f'the handle {w.handle} cannot be granted to the key {key_fingerprint(pub)}:\n  - ' + '\n  - '.join(problems))
+        fp = key_fingerprint(signer)
+        fields = [['handle', w.handle], ['key', pub], ['granted', w.date], ['signed_by', fp]]
+        st = statement('handle', w.handle, fields)
+        sig = sign(st, w.key)
+        st.signature = sig
+        if not stmt_signed_by(idx, st, signer):
+            fail(688, f'the signature made with {w.key} does not verify against its public key {fp}: is --key the private key of that pair?')
+        file = idx.root + '/names.toml'
+        before = read_text(file) if isfile(file) else ''
+        text = statement_text('handle', fields, sig)
+        if before != '' and not before.endswith('\n\n'):
+            text = ('\n' if before.endswith('\n') else '\n\n') + text
+        write_text(file, text, append=True)
+        # the grant must now be what a client reads: the handle belongs to the key
+        after = open_index(idx.root, idx.name, idx.maintainers, True)
+        try:
+            names = load_names(after)
+            if w.handle not in names.handles or names.handles[w.handle] != pub:
+                write_text(file, before)
+                fail(688, f'the grant was written to names.toml, but a client does not read it back as a grant of {w.handle}: names.toml is as it was')
+        finally:
+            close_index(after)
+        out.append(f'granted the handle {w.handle} to the key {key_fingerprint(pub)} on {w.date}: a [[handle]] signed by the maintainer key {fp} was added to names.toml in {idx.root}')
+        out.append(f'checked: the request is the owner\'s own (signed by the key it names), and the handle passed the shape, one-owner, at-most-{w.max_per_key}-per-key and lookalike rules')
+        out.append('nothing was committed, pushed or merged. Review it, then commit the change on the pull request\'s branch and merge:')
+        out.append(f'  cd {idx.root}')
+        out.append('  git diff names.toml')
+        out.append(f'  git add names.toml && git commit -m "Grant the handle {w.handle}"')
+        out.append('(the registry\'s acceptor adds its `accepted` stamp when it takes the change; this tool does not)')
+    finally:
+        close_index(idx)
+    return out
+
+export def author_command(command: str, words: list[str]) -> list[str]:
+    if command == 'request-handle':
+        return request_handle(words)
+    if len(words) == 0 or words[0] != 'handle':
+        fail(688, 'usage: tomato seed maintain handle HANDLE --key MAINTAINER_KEY --index DIR (`handle` is the only maintainers\' command built so far; name, unname and unhandle are not)')
+    return maintain_handle(words[1:])

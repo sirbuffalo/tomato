@@ -23,8 +23,7 @@ key, but the key is never an identity by itself.
 **Update, 2026-11-27 (D124a in `docs/decisions.md`):** what D117a decided and the registry does not need is **built**: the host shortcuts in
 `tomato seed add` (section 6, item 3; only the https URL is stored), the handle grammar and the refusal of a registry name while there is no
 registry (section 1.10), and the `# seeds:` line of a program, read by `run`/`build`/`compile` and checked against the project's lock, never
-fetching (sections 5 and 6; `docs/manifest.md`). Looking up a handle, its grant, `request-handle`, `[git-hosts]` and the lock of a program outside every project
-are not built (stage 4).
+fetching (sections 5 and 6; `docs/manifest.md`). Looking up a handle and its grant were built with D141a; `[git-hosts]` is not built.
 
 **Update, 2026-11-27 (D141a in `docs/decisions.md`; the sheet of what is built is `docs/registry.md`):** the first part of stage 4 is **built**: the formats of the index
 (`config.toml`, `policy.toml`, `owners/`, `seeds/`, `requests/`, `names.toml`, `yanks.toml`) and their reading, the signed text and its check through `ssh-keygen -Y verify`, key
@@ -32,6 +31,8 @@ rotation and revocation, `tomato seed registry add|update|list`, `alias`, `unali
 `--allow-yanked`, minimal version selection over the index or over the lock, `source = "registry"` entries in `tomato.lock`, and `install`, `verify`, `vendor` and the builds for them, tested against a
 signed fixture index in `tests/registry/`. The second part (D144a) built `update` (with the lock's key pin and `--accept-owner-change`), `outdated`, `tree`, `why`, `search`, `info` and the yank warnings for a seed already locked. The third part (D146a) built the owner's own server (`--from-owner`, `--index-only`, the fallback) and the live check of a domain owner; **stage 4 is complete**.
 Choices where this design left a fork or a number open are listed in D141a (they are the implementer's, for Davis to confirm).
+
+**Update, 2026-11-28 (D148a in `docs/decisions.md`; `docs/registry.md`, "Handles" and "A program outside every project"):** the author's half of a handle is **built** as far as a hosted index is not needed: `tomato seed request-handle` signs the request into a clone of the index, and `tomato seed maintain handle` checks it and signs the grant into `names.toml` (the checks of sections 1.8, 1.10 and 18.9.2: shape, one owner, a limit of 1 handle for a key that is a tool flag, the lookalike rule that refuses), with no git, no network and no pull request opened; a program outside every project locks its `# seeds:` line beside the file (`PROGRAM.tom.lock`, written only by `tomato seed install PROGRAM.tom`); and `tomato seed check` no longer accepts a `k-` owner. Not built: a handle's recovery (new key, delay, veto), its release and hold, `maintain name|unname|unhandle|yank`, `request-name`, `claim`, `publish`, `index-check`.
 
 **Update, 2026-11-27 (D100a in `docs/decisions.md`):** Davis added that **short (bare) names** are granted by a **reviewed
 pull request**, Homebrew-like: "you put in a pull request and it probably will be accepted". A pull request here is any
@@ -424,7 +425,7 @@ is the "curated" column's subjectivity and single point of trust, limited to sho
 by what a maintainer cannot do (section 18.9.3: no deleting or editing, no listing or delisting one seed, no touching
 `owner/name` use or a lock). Davis answered the remaining point on 2026-11-27 (D117a): maintainers **may** yank a version in an emergency, **listing-only**, designed in section 18.9.4 (open question 1).
 
-### 1.10 Handles: `dave/thing` (**decided for 1.0, Davis, 2026-11-27, D117a**; the numbers marked proposed below are still open; **built so far, D124a:** the shape `[a-z][a-z0-9-]{1,31}` with the reserved names, `seed add dave/thing` recognising a registry name and stopping with E571, and `seed check` accepting a handle owner; the request, the grant and the lookup wait for the registry)
+### 1.10 Handles: `dave/thing` (**decided for 1.0, Davis, 2026-11-27, D117a**; the numbers marked proposed below are still open; **built so far, D124a, D141a and D148a:** the shape `[a-z][a-z0-9-]{1,31}` with the reserved names, `seed check` accepting a handle owner, the lookup and the check of a grant, `tomato seed request-handle` and the maintainers' `tomato seed maintain handle` with the checks of this section, a limit of 1 handle for a key that is a flag of the tool; **not built:** the recovery of a lost key, the release and its hold)
 
 Davis asked for `username/x` names and for hosts other than GitHub. With short names decided by a reviewed pull request, a
 short **handle** is possible without an account system. With key-only owners ruled out (D117a) a handle is **how an author with
@@ -771,7 +772,7 @@ A program that is one file, with no `tomato.toml`, names the seeds it needs in a
 is a comment, so a compiler that does not read it ignores it; and `run` and `build` still **never fetch**: a seed that is
 missing from the store is an error that says `tomato seed install` (section 6). **Not decided and left to whoever implements
 it, to be proposed first:** the exact grammar, the form for several seeds, and how the line meets a `tomato.toml` and the lock
-(a project with a manifest ignores the line, or the two must agree; a lock for a single file). The names in the line follow
+(a project with a manifest ignores the line, or the two must agree; a lock for a single file). **Built (D124a, D148a):** a program in a project is checked against the project's lock; a program outside every project has its lock beside it, `PROGRAM.tom.lock`, written only by `tomato seed install PROGRAM.tom` (registry seeds, each with a minimum), and `run`/`build`/`compile` read it without fetching. The names in the line follow
 the same rule as the manifest's: the full `owner/name` or a handle, never an alias or a short name (section 1.7). New
 import syntax (`from acme.example/json5 import parse`) and per-importer renaming stay open (question 3).
 
@@ -1106,10 +1107,10 @@ tomato seed index-check BASE HEAD           the registry's rules, for the accept
 tomato seed admit-check NAME [VERSION]      reproduce a test result locally (runs the seed's tests: use a sandbox)
 tomato seed listing-verify                  recompute listing.toml from the index files; runs nothing
 tomato seed request-name NAME               a signed request for a short name, for a pull request (section 18.9)
-tomato seed request-handle HANDLE           a signed request for a handle, for a pull request (section 1.10, decided for 1.0)
+tomato seed request-handle HANDLE --key KEY --index DIR   a signed request for a handle, written into a clone of the index (built, D148a; it commits and sends nothing)
 
 # for a maintainer of an index (section 18.9.3):
-tomato seed maintain name|unname|handle|unhandle|notice ...    write a statement signed by the maintainer's key
+tomato seed maintain name|unname|handle|unhandle|notice ...    write a statement signed by the maintainer's key (`maintain handle HANDLE --key KEY --index DIR` is built, D148a)
 tomato seed maintain yank NAME VERSION --kind K --reason TEXT | unyank NAME VERSION --reason TEXT
                                             the emergency yank, listing-only, into yanks.toml (section 18.9.4)
 ```

@@ -14,7 +14,7 @@ only `tomato seed add`, `install` and `registry add` and `update` do.
 
 | Built (stage 4 is complete) | Not built yet (stage 5 and later) |
 | --- | --- |
-| the formats of `config.toml`, `policy.toml`, `owners/`, `seeds/`, `requests/`, `names.toml` and `yanks.toml`, and reading them | `tomato seed request-handle` and `request-name` (stage 5 writes requests), `only_listed`, the generated `listing.toml`, scores and endorsements (stages 5 and 5b) |
+| the formats of `config.toml`, `policy.toml`, `owners/`, `seeds/`, `requests/`, `names.toml` and `yanks.toml`, and reading them | `tomato seed request-name` (stage 5 writes requests), `only_listed`, the generated `listing.toml`, scores and endorsements (stages 5 and 5b) |
 | signatures through `ssh-keygen -Y verify`, key rotation and revocation, a handle's grant by the maintainers | the registry itself, its acceptor `index-check` and `publish` (stage 5); the hosted form of `index`, the DNS proof of a domain, re-root and mirrors (stage 6) |
 | `tomato seed registry add`, `update`, `list`; `alias`, `unalias` | the "first seen under 30 days ago" line of `add` (it needs the clock; not done) |
 | `tomato seed add NAME[@VERSION]` (an alias, a short name, `owner/name`, a handle), `--registry NAME`, `--allow-yanked`, `--test` | |
@@ -24,6 +24,50 @@ only `tomato seed add`, `install` and `registry add` and `update` do.
 | `tomato seed update` of registry seeds (`--dry-run`, `--offline`, `--registry`, `--accept-owner-change`), `outdated`, `tree`, `why`, `search`, `info` | |
 | the warning for a yanked version of a seed that is already locked, at `install`, `verify`, `outdated` and `tree`, from the local copy of the index | |
 | the owner's own server: `add --from-owner`, `--index-only`, the automatic fallback, and the live check of a domain owner's well-known file on the first `add` of that owner | |
+| the author's half of a handle, `tomato seed request-handle`, and the maintainers' `tomato seed maintain handle` (D148a, below) | `maintain name`, `unname`, `unhandle`, `yank` and `unyank`; the recovery of a handle and its release |
+| a program outside every project: `tomato seed install PROGRAM.tom` locks its `# seeds:` line into `PROGRAM.tom.lock` (D148a, below) | `add`, `update` and `verify` for such a program |
+
+## Handles: the author's half and the maintainers' (D148a)
+
+A handle (`dave/thing`) is an owner with no dot that the registry's maintainers grant to one key, by a reviewed pull request (design section 1.10). Two commands write the
+two statements; both work on a **folder of an index** (a clone of the index repository, or a checkout of a pull request) and **neither runs `git`, uses the network or
+opens a pull request**: they write one file, check what they wrote, and print what to do next. The maintainer keys that decide what a `names.toml` grants are your settings' (the
+default registry, or `--registry NAME`), never the folder's; with none set up they stop (E688).
+
+```
+tomato seed request-handle HANDLE --key KEY --index DIR [--registry NAME] [--max-per-key N]
+tomato seed maintain handle HANDLE --key MAINTAINER_KEY --index DIR [--registry NAME] [--date YYYY-MM-DD] [--max-per-key N]
+```
+
+`--key` is the private key of an ed25519 pair (its public half is `KEY.pub`, or what `ssh-keygen -y` prints for it; a `.pub` file means the key is in `ssh-agent`); the signature is made
+by `ssh-keygen -Y sign -n tomato-seeds-v1` over the text of the table above, and checked again with the client's reader before the command says it is done. `request-handle` appends a
+`[[request]]` (`ask = "handle"`, `handle`, `key`, `signed_by`, `signature`) to `requests/HANDLE.toml` of the clone, **after the checks below**, and prints the steps of the pull request
+(`git checkout -b`, `add`, `commit`, `push`, then open it on the index's host). `maintain handle` reads that file in the checkout of the pull request, takes the last request that is well
+formed, for this handle, signed by the key it names (a request changed after it was signed, or for another handle, is listed and ignored), runs **the same checks**, and appends a
+`[[handle]]` (`handle`, `key`, `granted`, `signature`, `signed_by`) signed by the maintainer's key to `names.toml`: its key must be one of the registry's maintainers in *your* settings,
+else a client would ignore the grant (E689). It then reads `names.toml` back as a client would, and puts the file back if the handle is not granted to that key. `granted` is today's date (UTC) or `--date`; there is no
+`accepted` stamp (the acceptor adds it). The request file stays as the history. The maintainer commits and merges; the tool does not.
+
+**The checks** (`compiler/src/handles.tom`, one function for both commands; they refuse, a maintainer still decides what a program cannot; all are E689 except the shape, E688):
+
+| Rule | Refused when |
+| --- | --- |
+| shape | not `[a-z][a-z0-9-]{1,31}`, starts with `k-`, or reserved (`local`, `std`, `tomato`, a std module name or one std keeps) |
+| one owner per handle | granted now to another key; **or granted to the same key** (nothing to request) |
+| released handles | released earlier and requested by a key other than its last one (the hold of design section 1.10 is not decided, so a maintainer does it by hand) |
+| a key's handles | the key already holds `--max-per-key` handles now (default **1**, the design's proposal; a flag of the tool, not of the format) |
+| lookalike | the same skeleton (lowercase, `0` for `o`, `1` for `l`, `rn` for `m`, `vv` for `w`, no leading `www.`) or one edit apart as any handle ever granted, or as the first label of any owner in `owners/` (equal included: `acme` is refused where `acme.example` exists) |
+
+A new key for a handle that is granted (the recovery of design section 1.6 and 1.10: a delay and the old key's veto) and a handle's release are **not built**: the checks refuse them
+and a maintainer signs those by hand. After the grant the owner publishes under the handle with the open path (`claim`, `publish`; stage 5, not built).
+
+## A program outside every project (D148a)
+
+`tomato seed install PROGRAM.tom` for a program with no `tomato.toml` above it reads the `# seeds:` line (registry seeds only, each `NAME>=VERSION`), selects versions like a project's
+install (minimal version selection over your registry's local copy, the seeds a seed needs included), fetches into the store and writes `PROGRAM.tom.lock` beside the program, in
+the format of `tomato.lock` with an `index` line. `--locked`, `--offline` and `--registry NAME` are as for a project; the messages say the lock's name and `the "# seeds:" line` where a
+project's say `tomato.lock` and `tomato.toml`. `run`, `build` and `compile` read the lock and the store only (no index, no git); with no lock the error is E622 and names the command. A program
+inside a project is the project's (`docs/manifest.md`).
 
 ## The user's settings (`${TOMATO_HOME:-$HOME/.tomato}/config.toml`)
 
@@ -216,7 +260,7 @@ fetch of that version refuse unless `--allow-yanked` is given (the one consequen
 
 ## Errors
 
-E679 the settings (`[registry]`, `[registries.NAME]`, `[aliases]`, a registry name or URL, the words of `registry`, `alias`, `unalias`); E680 the index (no `config.toml`,
+E679 the settings (`[registry]`, `[registries.NAME]`, `[aliases]`, a registry name or URL, the words of `registry`, `alias`, `unalias`); E688 the words, key or index folder of `request-handle` and `maintain`; E689 an automatic check refuses the handle, there is no valid request, or the signing key is no maintainer's; E680 the index (no `config.toml`,
 another format, not TOML); E681 `ssh-keygen` is missing; E682 a name or version that the registry does not have or does not vouch for (the ignored statements are listed in
 the message); E683 requirements that cannot all be met; E684 a seed that is not what its signed entry says, or a lock and an index that disagree about a published version; E685 an
 owner's malware yank without `--allow-yanked`; E686 the owner's key changed (`update`); E687 the owner's own server or a domain's well-known file cannot be used (not fetched, not valid, lists no key, or does not list a key the index gives the owner). E571 is also raised when a name needs a registry and none is set up. `docs/errors.md` has the one-line meanings.
@@ -227,5 +271,5 @@ owner's malware yank without `--allow-yanked`; E686 the owner's key changed (`up
 `build-sources.sh` (one bare git repository for each seed, with deterministic commits, so the ids in the index are the ones the script makes on any machine) and `commits.txt`
 and `fingerprints.txt`. The fixture holds a domain owner that rotated its key, a handle granted by a maintainer, versions yanked by an owner and by a maintainer, a statement signed after its key
 was retired, one changed after it was signed, one signed by another owner's key, a short name that was granted and released, one granted by a key that is not a maintainer's, and seeds whose signed
-entries do not match what is at their commit. `tests/run.sh` has `t_registry_logic` (`tests/registry_logic.tom`, the reader's rules) and `t_cli_registry` (three parts: setup, names and yanks and
+entries do not match what is at their commit. `tests/run.sh` has `t_registry_logic` (`tests/registry_logic.tom`, the reader's rules and the handle checks) and `t_cli_registry` (six parts, the last two the handles and a program outside every project; the first four: setup, names and yanks and
 mismatches and selection, install and offline). The sources are reached through a `git` shim that maps `https://git.fixture.example/OWNER/NAME.git` to the local repositories: there is no network.

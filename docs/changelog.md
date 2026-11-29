@@ -234,6 +234,11 @@ for when Enter submits, the indent of a new line and colors (`Validator`, `Inden
   A registry name such as `dave/thing` (a handle) or `acme.example/json5` is recognised and reported as not available yet (E571: there is no registry).
   A program may name the seeds it needs in a comment at the top, `# seeds: dave/thing>=1.2`, which `tomato run`, `build` and `compile` check against the
   project's `tomato.toml` and `tomato.lock` (E622) without ever fetching; a program outside every project with such a line is an error for now.
+- Handles and lone programs (D148a, `docs/registry.md`): `tomato seed request-handle HANDLE --key KEY --index DIR` signs a request for a handle (`dave/thing`) into a clone of
+  the registry's index and prints the steps of the pull request, and a maintainer's `tomato seed maintain handle HANDLE --key KEY --index DIR` checks the request (shape, one owner,
+  one handle for a key, the lookalike rule) and signs the grant into `names.toml`; neither uses git or the network (E688, E689). A program outside every project locks the registry seeds of its `# seeds:`
+  line into `PROGRAM.tom.lock` with `tomato seed install PROGRAM.tom` (each entry needs a minimum, `NAME>=1.2`), and `run`, `build` and `compile` then use it without fetching.
+  `tomato seed check` no longer accepts a `k-...` key owner: an owner is a domain or a handle.
 
 ### Performance
 
