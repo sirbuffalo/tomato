@@ -886,6 +886,7 @@ if [ -n "$have_js" ]; then
   wasm_rt hex_bad_digit "a hex text holds only the digits" 1
   wasm_rt exit_status "pending" 3
   wasm_neg assert_not_bool "a condition has type int, but bool is expected"
+  wasm_neg std_float_none_int_none "argument 'timeout' of 'run' has type int | None, but float | None is expected"
   wasm_rt assert_failed "error[E519]: AssertionError: x should be 4, but is 3 (raised on line 3)" 1
   spawn_free t_wasm_test_entry
   spawn_free t_wasm_config
@@ -4417,6 +4418,7 @@ neg param_fixed_or_none "'int[length=32]' cannot be combined with None"
 neg optional_int_as_text "the value has type int | None, but str is expected"
 neg optional_int_as_float "the value has type int | None, but float | None is expected"
 neg optional_float_from_int "the value has type int, but float | None is expected"
+neg std_float_none_int_none "argument 'timeout' of 'run' has type int | None, but float | None is expected"
 neg optional_bool_from_int "the value has type int, but bool | None is expected"
 neg optional_int_condition "a condition has type int | None, but bool is expected"
 neg int_never_none "a value of type int is never None, so it cannot be compared with None"

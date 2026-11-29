@@ -120,6 +120,12 @@ async def sections_errors(work: str):
 async def sections_timeout():
     r = await sys.run_async(['echo', 'in time'], timeout=30.0)
     print('in time', r.status, show(r.stdout))
+    r = await sys.run_async(['echo', 'whole'], timeout=30)
+    print('whole timeout', r.status, show(r.stdout))
+    try:
+        await sys.run_async(['echo'], timeout=0)
+    catch ValueError as e:
+        print('whole zero timeout', e.id)
     try:
         await sys.run_async(['sh', '-c', 'echo started; echo warning >&2; exec sleep 30'], timeout=3.0)
     catch sys.ProcessTimeout as e:

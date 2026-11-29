@@ -1,0 +1,5 @@
+error[E324]: argument 'timeout' of 'run' has type int | None, but float | None is expected
+ --> tests/errors/int_for_float_std_none_int.tom:7:23
+  |
+7 |     sys.run(['true'], timeout=limit)
+  |                       ^^^^^^^

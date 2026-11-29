@@ -56,6 +56,9 @@ empty cwd E586 cwd cannot be empty (leave it out to run in the current directory
 timeout E587 timeout must be more than 0 seconds
 timeout E587 timeout must be more than 0 seconds
 in time 0 in time|
+whole timeout 0 whole|
+int variable timeout 0 variable|
+whole zero timeout E587 timeout must be more than 0 seconds
 timeout 137 9 started| warning| E589
 'sh' did not finish within 3.0 seconds and was killed: warning
 closed streams 137 9 E589

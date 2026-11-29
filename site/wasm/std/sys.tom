@@ -229,6 +229,7 @@ def _prepare(args: list[str], cwd: str | None, env: dict[str, str] | None, stdin
 # The program gets only its standard streams: every other file and socket this program has open is closed in it (D98b).
 # run() blocks the whole program, as the functions of os do: other tasks do not run until the program ends (run_async does not
 # block them). In the browser playground there are no processes: run() raises RuntimeError.
+# timeout is seconds as a float, or a whole number (timeout=5 is 5.0, D149a).
 export def run(args: list[str], capture: bool = True, cwd: str | None = None, env: dict[str, str] | None = None, stdin: str = '', check: bool = False, timeout: float | None = None, forward: bool = True) -> RunResult:
     if platform() == 'wasi':
         raise RuntimeError('run is not available in the browser playground (it cannot start a process)', 'E514')
@@ -584,6 +585,7 @@ async def _text(t: task[str], r: PipeReader) -> str:
 # sys.run_async(b)])`. When the task is cancelled, the program is killed (SIGKILL) and waited for, so none is left behind. There is no
 # way to be told that a program ended without looking: the wait looks every few milliseconds, more rarely the longer it waits (up to
 # every 20), and costs nothing in between.
+# timeout is seconds as a float, or a whole number (timeout=5 is 5.0, D149a).
 export async def run_async(args: list[str], capture: bool = True, cwd: str | None = None, env: dict[str, str] | None = None, stdin: str = '', check: bool = False, timeout: float | None = None) -> RunResult:
     if platform() == 'wasi':
         raise RuntimeError('run_async is not available in the browser playground (it cannot start a process)', 'E514')

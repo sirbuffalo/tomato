@@ -1,0 +1,7 @@
+# an int | None is not a whole number: only the int itself widens in the argument
+import sys
+
+@main
+def main():
+    limit: int | None = 5
+    sys.run(['true'], timeout=limit)

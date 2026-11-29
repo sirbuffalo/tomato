@@ -8300,7 +8300,7 @@ class Gen:
                     v = self.expr_b(a, around)          # the callee only borrows it, and so does the call
                 else:
                     v = self.expr(a, info.ptypes[k])
-                v = self.want(v, info.ptypes[k], line, 'argument ' + str(k + 1) + " of '" + info.name + "' (the parameter '" + info.pnames[k] + "')")
+                v = self.want(self.whole_for_float(v, info, info.ptypes[k]), info.ptypes[k], line, 'argument ' + str(k + 1) + " of '" + info.name + "' (the parameter '" + info.pnames[k] + "')")
                 slots[k] = v
                 self.hold(v)
             else:
@@ -8322,7 +8322,7 @@ class Gen:
                 if slots[at].ty != '':
                     raise CompileError(f"the argument '{kname}' of '{info.name}' is given twice", line)
                 v = self.expr(val_node(kv.items[1]), info.ptypes[at])
-                v = self.want(v, info.ptypes[at], line, "argument '" + kname + "' of '" + info.name + "'")
+                v = self.want(self.whole_for_float(v, info, info.ptypes[at]), info.ptypes[at], line, "argument '" + kname + "' of '" + info.name + "'")
                 slots[at] = v
                 self.hold(v)
             elif info.has_kwargs:
@@ -8400,6 +8400,13 @@ class Gen:
             self.emit(f'{slot} = call ptr @tomato_dict_insert(ptr {d}, i64 {self.key_word(key)}, i32 1)')
             self.emit(f'store {llvm_type(it.ty)} {it.reg}, ptr {slot}')
         return ex(d, t)
+
+    def whole_for_float(self, v: Ex, info: FuncInfo, ty: str) -> Ex:
+        # D149a: a whole number (an int) given to a parameter of a standard library function that is typed `float | None` is that number as a
+        # float. No other parameter and no other place (an assignment, a return, a field, a function of the program) takes an int for a float.
+        if v.ty == 'int' and ty == 'float?' and self.std_module(info.module):
+            return self.bf_word(v)
+        return v
 
     def std_module(self, module: str) -> bool:
         # a module of the standard library (std/ and std/builtin/), as against the program's own

@@ -1,0 +1,7 @@
+# a std parameter that is a plain float takes no whole number (only float | None does, D149a)
+import random
+
+@main
+def main():
+    r = random.Random(1)
+    print(r.uniform(1, 2.5))

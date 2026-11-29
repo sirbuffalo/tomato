@@ -1,0 +1,9 @@
+# a function of the program that passes its own float | None on is no std function: its own parameter wants a float
+import sys
+
+def wait(seconds: float | None = None):
+    sys.run(['true'], timeout=seconds)
+
+@main
+def main():
+    wait(5)

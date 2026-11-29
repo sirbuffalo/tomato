@@ -1,0 +1,5 @@
+error[E324]: argument 'timeout' of 'run' has type str, but float | None is expected
+ --> tests/errors/int_for_float_std_text.tom:6:23
+  |
+6 |     sys.run(['true'], timeout='5')
+  |                       ^^^^^^^

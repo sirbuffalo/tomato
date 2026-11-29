@@ -22,7 +22,7 @@ def blocked(what: str):
         elif what == 'realpath':
             os.realpath('a')
         elif what == 'utime':
-            os.utime('a')
+            os.utime('a', 5)
         elif what == 'mkdtemp':
             os.mkdtemp()
         elif what == 'mkstemp':

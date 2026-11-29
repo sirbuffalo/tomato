@@ -28,6 +28,8 @@ env name E512
 empty cwd E586
 timeout E587
 in time 0 in time|
+whole timeout 0 whole|
+whole zero timeout E587
 timeout 137 9 started| warning| E589
 'sh' did not finish within 3.0 seconds and was killed: warning
 closed streams 137 9 E589

@@ -200,6 +200,16 @@ def sections_errors(work: str):
 def sections_timeout():
     r = sys.run(['echo', 'in time'], timeout=30.0)
     print('in time', r.status, show(r.stdout))
+    # a whole number is a timeout too (D149a): 30 is 30.0, an int variable the same, and a whole 0 is as bad as 0.0
+    r = sys.run(['echo', 'whole'], timeout=30)
+    print('whole timeout', r.status, show(r.stdout))
+    seconds: int = 30
+    r = sys.run(['echo', 'variable'], timeout=seconds)
+    print('int variable timeout', r.status, show(r.stdout))
+    try:
+        sys.run(['echo'], timeout=0)
+    catch ValueError as e:
+        print('whole zero timeout', e.id, e.message)
     # a timeout of 3 seconds, because what the program wrote before it is killed is part of the output, and a busy machine starts it late
     try:
         sys.run(['sh', '-c', 'echo started; echo warning >&2; exec sleep 30'], timeout=3.0)

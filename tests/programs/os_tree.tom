@@ -93,6 +93,11 @@ def sections_utime(work: str):
     print('utime', os.stat(f).mtime)
     os.utime(f, 1234567890.5)
     print('utime fraction', os.stat(f).mtime)
+    os.utime(f, 1000000007)
+    print('utime whole', os.stat(f).mtime)
+    n: int = 1000000008
+    os.utime(f, mtime=n)
+    print('utime int variable', os.stat(f).mtime)
     os.utime(f)
     print('utime now', os.stat(f).mtime > 1700000000.0)
     try:

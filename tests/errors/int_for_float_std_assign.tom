@@ -1,0 +1,7 @@
+# the whole number is taken only as an argument of a std function: a float | None variable still wants a float
+import sys
+
+@main
+def main():
+    limit: float | None = 5
+    sys.run(['true'], timeout=limit)

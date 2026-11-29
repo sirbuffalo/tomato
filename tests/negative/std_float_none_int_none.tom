@@ -1,0 +1,6 @@
+import sys
+
+@main
+def main():
+    limit: int | None = 5
+    sys.run(['true'], timeout=limit)

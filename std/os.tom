@@ -310,7 +310,7 @@ export def realpath(path: str) -> str:
         _raise(kind, !tomato_os_error(f"resolve '{path}'"))
     return out[0]
 
-# Sets the modification and access time of a file or directory to mtime (seconds since the epoch), or to now when it is not given.
+# Sets the modification and access time of a file or directory to mtime (seconds since the epoch, a float or a whole number: D149a), or to now when it is not given.
 # New (unstable).
 export def utime(path: str, mtime: float | None = None):
     _no_nul(path)

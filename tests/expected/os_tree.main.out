@@ -18,6 +18,8 @@ symlink exists E506
 chmod missing E505
 utime 1000000000.0
 utime fraction 1234567890.5
+utime whole 1000000007.0
+utime int variable 1000000008.0
 utime now True
 utime missing E505
 mkdtemp True 15 True 700

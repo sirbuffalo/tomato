@@ -1,0 +1,6 @@
+# a std parameter typed float | None takes a whole number and nothing else that is not a float
+import sys
+
+@main
+def main():
+    sys.run(['true'], timeout='5')
