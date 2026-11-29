@@ -1,0 +1,370 @@
+# More ported command-line tests: the CLI contract cases (the shell suite of tests/cli_contract, run one case at a time), the reserved-name,
+# foreign-function, full-stdout, registry-reader and toolchain-fix tests, `tomato doctor` against a clang that cannot link or has no LTO,
+# `tomato` as a program, and the speed of hashlib.sha256_file. `run` does the test named by t.func and says whether it was one of these.
+import os
+import ospath
+import time
+import host
+from suite import Test, Run, compile_ir, holds_in_order
+from tests_cli import cli_setup, tom, last_line, not_ok_lines, spy_env
+
+# the functions of tests/run.sh (t_NAME) that this module ports
+export def names() -> list[str]:
+    return ['t_cli_contract', 't_cli_reserved_seeds', 't_foreign_reserved', 't_stdout_full', 't_registry_logic', 't_cli_toolchain_logic', 't_sha256_file_speed', 't_cli_doctor', 't_cli_program']
+
+export async def run(r: Run, t: Test, rt_o: str) -> bool:
+    if t.func == 't_cli_contract':
+        await cli_contract(r, t)
+    elif t.func == 't_cli_reserved_seeds':
+        await cli_reserved_seeds(r, t)
+    elif t.func == 't_foreign_reserved':
+        await foreign_reserved(r, t)
+    elif t.func == 't_stdout_full':
+        await stdout_full(r, t, rt_o)
+    elif t.func == 't_registry_logic':
+        await registry_logic(r, t)
+    elif t.func == 't_cli_toolchain_logic':
+        await toolchain_logic(r, t)
+    elif t.func == 't_sha256_file_speed':
+        await sha256_file_speed(r, t, rt_o)
+    elif t.func == 't_cli_doctor':
+        await cli_doctor(r, t)
+    elif t.func == 't_cli_program':
+        await cli_program(r, t)
+    else:
+        return False
+    return True
+
+def head_of(text: str, n: int) -> str:
+    out: list[str] = []
+    for line in text.split('\n'):
+        if len(out) >= n:
+            break
+        out.append(line)
+    return '\n'.join(out)
+
+# ---- the CLI contract: NAME, the lines of the case become the suite's ok and FAIL lines ----
+
+async def cli_contract(r: Run, t: Test):
+    if not await cli_setup(r, t):
+        return
+    name = t.args[0]
+    env: dict[str, str] = {}
+    env['TOMATO'] = r.shared + '/home/bin/tomato'
+    env['TOMATO_HOME'] = r.shared + '/home'
+    env['TOMATO_BIN'] = r.shared + '/home/bin'
+    env['CONTRACT_FAST'] = '1' if r.fast else ''
+    env['CONTRACT_JOBS'] = '1'
+    out = t.work + '/contract.out'
+    rc = await host.redirect(['sh', 'tests/cli_contract/run.sh', name], out, r.root, env, r.cpu_of(t))
+    text = host.read_text_lossy(out)
+    detail = ''
+    failing = ''
+    have_failing = False
+    lines = text.split('\n')
+    if text.endswith('\n'):
+        lines.pop()
+    for line in lines:
+        if line.startswith('ok   '):
+            if have_failing:
+                t.bad(failing, detail)
+                have_failing = False
+                detail = ''
+            t.ok(line[5:])
+        elif line.startswith('FAIL '):
+            if have_failing:
+                t.bad(failing, detail)
+            failing = line[5:]
+            have_failing = True
+            detail = ''
+        elif line.startswith('     '):
+            if have_failing:
+                if detail != '':
+                    detail += '\n'
+                detail += line[5:]
+        elif line.startswith('skip '):
+            if have_failing:
+                t.bad(failing, detail)
+                have_failing = False
+                detail = ''
+            t.text += line + '\n'
+        elif line.startswith('tomato under test:') or line.startswith('cli contract: ') or line == '':
+            pass
+        else:
+            if have_failing:
+                t.bad(failing, detail)
+                have_failing = False
+                detail = ''
+            t.text += line + '\n'
+    if have_failing:
+        t.bad(failing, detail)
+    if rc > 1:
+        t.bad('cli contract ' + name + ': the runner failed (status ' + str(rc) + ')', text.rstrip('\n'))
+
+# a seed may not take a name std keeps for a module it may add (tomato seed check, and a project that lists one)
+async def cli_reserved_seeds(r: Run, t: Test):
+    if not await cli_setup(r, t):
+        return
+    w = t.work + '/rs'
+    uh = t.work + '/uh'
+    host.make_dir(w + '/q/src')
+    host.make_dir(w + '/app')
+    host.make_dir(uh)
+    env: dict[str, str] = {}
+    env['TOMATO_HOME'] = uh
+    os.write_text(w + '/q/tomato.toml', '[seed]\nname = "acme.example/queue"\nversion = "1.0.0"\ntomato = "0.51"\n')
+    os.write_text(w + '/q/src/queue.tom', 'export def f() -> int:\n    return 1\n')
+    here = os.realpath(w)  # allow: unstable
+    tail = ': the module name queue is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as queue_x'
+    t.check('reserved names: tomato seed check refuses a seed named like a planned std module', 'error[E561]: ' + here + '/q/tomato.toml:2: seed.name "acme.example/queue" is not a seed name' + tail, (await tom(r, t, ['seed', 'check'], env, '', w + '/q')).text)
+    os.write_text(w + '/app/tomato.toml', '[project]\nname = "app"\nversion = "0.1.0"\ntomato = "0.51"\n[seeds]\n"acme.example/queue" = { path = "../q" }\n')
+    t.check('reserved names: a project that lists one is refused when its manifest is read', 'error[E561]: ' + here + '/app/tomato.toml:6: "acme.example/queue" in [seeds] is not a seed name' + tail, (await tom(r, t, ['seed', 'install'], env, '', w + '/app')).text)
+    os.write_text(w + '/q/tomato.toml', '[seed]\nname = "acme.example/queue-x"\nversion = "1.0.0"\ntomato = "0.51"\n')
+    os.rename(w + '/q/src/queue.tom', w + '/q/src/queue_x.tom')
+    said = (await tom(r, t, ['seed', 'check'], env, '', w + '/q')).text.rstrip('\n')
+    if said.startswith('acme.example/queue-x 1.0.0: ok'):
+        t.ok('reserved names: queue_x is a fine name for a seed')
+    else:
+        t.bad('reserved names: queue_x is a fine name for a seed', said)
+
+# the lines of a text that hold one of the words (grep -E 'a|b')
+def lines_with_any(text: str, words: list[str]) -> str:
+    out: list[str] = []
+    for line in text.split('\n'):
+        for w in words:
+            if w in line:
+                out.append(line)
+                break
+    return '\n'.join(out)
+
+async def foreign_reserved(r: Run, t: Test):
+    if not await cli_setup(r, t):
+        return
+    d = t.work + '/fr'
+    host.make_dir(d + '/seed/src')
+    host.make_dir(d + '/app')
+    os.write_text(d + '/decl.tom', '!tomato_env_has(name: str) -> int\n\n@main\ndef main():\n    print(!tomato_env_has("HOME"))\n')
+    t.check('foreign: a !tomato_ declaration in the program is rejected', "error[E611]: the function '!tomato_env_has' belongs to the runtime and cannot be used here\n  = help: tomato_* functions belong to the runtime and are not part of the language; use the std module that wraps it", lines_with_any((await tom(r, t, ['run', 'decl.tom'], None, '', d)).text, ['error', 'help']).rstrip('\n'))
+    os.write_text(d + '/call.tom', '@main\ndef main():\n    print(!tomato_getpid())\n')
+    t.check('foreign: a !tomato_ call without a declaration is rejected too', "error[E611]: the function '!tomato_getpid' belongs to the runtime and cannot be used here", head_of((await tom(r, t, ['run', 'call.tom'], None, '', d)).text, 1))
+    os.write_text(d + '/utf8.tom', '!tomato_str_nbytes(s: str) -> int\nexport def n(s: str) -> int:\n    return !tomato_str_nbytes(s)\n')
+    os.write_text(d + '/shadow.tom', 'import utf8\n\n@main\ndef main():\n    print(utf8.n("a"))\n')
+    t.check('foreign: a project module named like a std module does not count as std', "error[E611]: the function '!tomato_str_nbytes' belongs to the runtime and cannot be used here", head_of((await tom(r, t, ['run', 'shadow.tom'], None, '', d)).text, 1))
+    os.remove(d + '/utf8.tom')
+    os.write_text(d + '/stdok.tom', 'import utf8\nimport json\n\n@main\ndef main():\n    print(len(utf8.encode("hé")), json.dumps(json.loads("[1, 2]")))\n')
+    t.check('foreign: std modules still use !tomato_ (debug)', '3 [1,2]', (await tom(r, t, ['run', 'stdok.tom'], None, '', d)).text)
+    t.check('foreign: std modules still use !tomato_ (release)', '3 [1,2]', (await tom(r, t, ['run', '--mode', 'release', 'stdok.tom'], None, '', d)).text)
+    os.write_text(d + '/libc.tom', '!abs(x: int[length=32]) -> int[length=32]\n!strlen(s: str) -> int\n\n@main\ndef main():\n    print(!abs(-5))\n')
+    t.check('foreign: a libc function is open to programs', '5', (await tom(r, t, ['run', 'libc.tom'], None, '', d)).text)
+    t.check('foreign: examples/mathlib with its .ll still works', '1.4142135623730951\n42\nTrue False\n1000000000', (await tom(r, t, ['run', '--llvm', 'examples/mathlib.ll', 'examples/mathlib.tom', 'main'], None, '', r.root)).text)
+    version = os.read_text('VERSION').rstrip('\n')
+    os.write_text(d + '/seed/tomato.toml', '[seed]\nname = "acme.example/res"\nversion = "0.1.0"\ntomato = "' + version + '"\ndescription = "x"\nlicense = "MIT"\n')
+    os.write_text(d + '/seed/src/res.tom', '!tomato_getpid() -> int\nexport def p() -> int:\n    return 1\n')
+    os.write_text(d + '/app/tomato.toml', '[project]\nname = "app"\nversion = "0.1.0"\ntomato = "' + version + '"\n\n[seeds]\n"acme.example/res" = { path = "../seed" }\n')
+    said = (await tom(r, t, ['seed', 'install', '--yes'], None, '', d + '/app')).text.rstrip('\n')
+    if holds_in_order(said, ['error[E612]', 'the seed declares !tomato_getpid: tomato_* functions belong to the runtime']):
+        t.ok('foreign: a seed declaring !tomato_ is rejected, not offered for consent')
+    else:
+        t.bad('foreign: a seed declaring !tomato_ is rejected, not offered for consent', said)
+
+# standard output that cannot be written (/dev/full): the end of the program says so and the status is 1, where it was 0 and silent;
+# sys.flush() and write_stdout raise an IOError (D134a)
+async def stdout_full(r: Run, t: Test, rt_o: str):
+    writable = await host.shell_out('[ -w /dev/full ]', [])
+    if writable.status != 0:
+        t.ok('stdout full: the end of the program reports it (no /dev/full here)')
+        t.ok('stdout full: sys.flush and write_stdout raise IOError (no /dev/full here)')
+        return
+    for n in ['stdout_full', 'stdout_full_caught']:
+        ll = t.work + '/' + n + '.ll'
+        res = await compile_ir(r, t, ['tests/runtime/' + n + '.tom', 'main', 'std/'], ll)
+        c = await host.run(['clang', '-O1', '-w', '-o', t.work + '/' + n, ll, rt_o, '-lm'], r.root, None, r.cpu_of(t))
+        if res.status != 0 or c.status != 0:
+            t.bad('stdout full ' + n, 'did not build')
+            return
+    full = await host.shell_out('"$1" 2>&1 > /dev/full', [t.work + '/stdout_full'])
+    t.check('stdout full: the end of the program reports it', 'error[E382]: could not write to standard output: No space left on device\nstatus 1', full.stdout.rstrip('\n') + '\nstatus ' + str(full.status))
+    caught = await host.shell_out('"$1" 2>&1 > /dev/full', [t.work + '/stdout_full_caught'])
+    t.check('stdout full: sys.flush and write_stdout raise IOError', 'caught E382: could not write to standard output: No space left on device\ncaught E382: could not write to standard output: No space left on device\ndone\nstatus 0', caught.stdout.rstrip('\n') + '\nstatus ' + str(caught.status))
+
+# runs the @test functions of a file (`tomato run FILE test`) and judges the last line
+async def judge_test_file(r: Run, t: Test, file: str, ok_name: str, bad_name: str, env: dict[str, str] | None, cwd: str):
+    res = await tom(r, t, ['run', file, 'test'], env, '', cwd)
+    seen = last_line(res.text)
+    if seen.endswith(' passed, 0 failed, 0 skipped'):
+        t.ok(ok_name + ': ' + seen)
+    else:
+        t.bad(bad_name, not_ok_lines(res.text, 12))
+
+# the rules of compiler/src/index.tom as @test functions, against the signed fixture index of tests/registry (ssh-keygen -Y verify)
+async def registry_logic(r: Run, t: Test):
+    if not await cli_setup(r, t):
+        return
+    if host.which('ssh-keygen') is None:
+        ci = os.getenv('CI')
+        if ci is not None and ci != '':
+            t.bad('registry logic: ssh-keygen is required in CI')
+        else:
+            t.text += 'skip: ssh-keygen is not installed, so the registry logic tests did not run\n'
+        return
+    d = t.work + '/rl'
+    host.copy_files(['compiler/src/index.tom', 'compiler/src/manifest.tom', 'compiler/src/config.tom', 'compiler/src/diag.tom', 'compiler/src/modnames.tom', 'compiler/src/seedstore.tom', 'compiler/src/handles.tom', 'tests/registry_logic.tom'], d)
+    env: dict[str, str] = {}
+    env['TOMATO_TEST_FIXTURE'] = r.root + '/tests/registry'
+    await judge_test_file(r, t, 'registry_logic.tom', "registry: the index reader's rules", "registry: the index reader's rules", env, d)
+
+# the fix lines of compiler/src/cli_toolchain.tom for macOS and each named distribution (it imports cli_sys and cli_term from beside it)
+async def toolchain_logic(r: Run, t: Test):
+    if not await cli_setup(r, t):
+        return
+    d = t.work + '/tl'
+    host.copy_files(['compiler/src/cli_toolchain.tom', 'compiler/src/cli_sys.tom', 'compiler/src/cli_term.tom', 'tests/toolchain_logic.tom'], d)
+    await judge_test_file(r, t, 'toolchain_logic.tom', 'toolchain: the lines that install clang, its link files and its LTO support', 'toolchain: the fix lines', None, d)
+
+# hashlib.sha256_file of a 100 MB file: the right sum, in under 2 s (measured by the program itself; a loaded machine gets up to three tries)
+async def sha256_file_speed(r: Run, t: Test, rt_o: str):
+    big = t.work + '/big.bin'
+    made = await host.shell_out('head -c 104857600 /dev/urandom > "$1" 2>/dev/null', [big])
+    if made.status != 0:
+        t.bad('hashlib.sha256_file of 100 MB', 'could not make the file')
+        return
+    want = host.sha256_tool(big)
+    os.write_text(t.work + '/sp.tom', 'import hashlib\nimport time\n\n@main\ndef main(path: str):\n    t = time.monotonic()\n    h = hashlib.sha256_file(path)\n    print(h, time.monotonic() - t)\n')
+    ll = t.work + '/sp.ll'
+    res = await compile_ir(r, t, [t.work + '/sp.tom', 'main', 'std/'], ll)
+    c = await host.run(['clang', '-O1', '-w', '-o', t.work + '/sp', ll, rt_o, '-pthread', '-lm'], r.root, None, r.cpu_of(t))
+    if res.status != 0 or c.status != 0:
+        t.bad('hashlib.sha256_file of 100 MB', 'did not build')
+        return
+    tries = 1
+    got = ''
+    secs = ''
+    quick = False
+    while True:
+        _rc = await host.redirect([t.work + '/sp', big], t.work + '/sp.out', r.root, None, r.cpu_of(t))
+        out = host.read_text_lossy(t.work + '/sp.out').rstrip('\n')
+        got = out.partition(' ')[0]
+        secs = out.partition(' ')[2]
+        quick = False
+        if secs != '':
+            quick = float(secs) < 2.0
+        if got == want and quick:
+            break
+        if got != want:
+            break
+        if tries >= 3:
+            break
+        tries += 1
+    if got == want and quick:
+        t.ok('hashlib.sha256_file: 100 MB, the right sum, ' + secs + ' s (limit 2 s)')
+    else:
+        t.bad('hashlib.sha256_file of 100 MB', 'want ' + want + ' in under 2 s, got ' + got + ' in ' + secs + ' s')
+
+# tomato doctor, and the first run when there is no clang, a clang that cannot link, or one whose linker has no LTO: what is said and the line that fixes it
+async def cli_doctor(r: Run, t: Test):
+    if not await cli_setup(r, t):
+        return
+    w = t.work
+    os.write_text(w + '/one.tom', '@main\ndef main():\n    print(1)\n')
+    host.make_dir(w + '/nopath')
+    first = await tom(r, t, ['doctor'])
+    ready = 'yes' if last_line(first.text).startswith('tomato doctor: ready') else ''
+    t.check('doctor: a working toolchain is ready, status 0', '0 yes', f'{first.status} {ready}')
+    empty: dict[str, str] = {}
+    empty['PATH'] = w + '/nopath'
+    none = await tom(r, t, ['doctor'], empty)
+    has_msg = 'yes' if host.file_has(none.out, 'the C compiler: there is no clang on PATH') else ''
+    has_help = 'yes' if host.file_has(none.out, 'help: install') else ''
+    t.check('doctor: no clang on PATH is an error with the line that installs it, status 1', '1 yes yes', f'{none.status} {has_msg} {has_help}')
+    # a clang that compiles but cannot link
+    env = await spy_env(r, t, 'nolink', w + '/nolink')
+    if env is None:
+        return
+    bad_link = await tom(r, t, ['doctor'], env)
+    a = 'yes' if host.file_has(bad_link.out, 'this clang cannot build a program of two C files') else ''
+    b = 'yes' if host.file_has(bad_link.out, 'clang said: ld: cannot find -lc') else ''
+    c = 'yes' if host.file_has(bad_link.out, 'help: install what clang links with') else ''
+    t.check('doctor: a clang that cannot link is an error with what clang said and the line that fixes it, status 1', '1 yes yes yes', f'{bad_link.status} {a} {b} {c}')
+    run_one = await tom(r, t, ['run', w + '/one.tom'], env, '', '', True, True)
+    d = 'yes' if 'this C compiler cannot link a one-line program' in run_one.err else ''
+    e = 'yes' if 'help: install what clang links with' in run_one.err else ''
+    t.check('run: when even a one-line program does not link, it says what to install, status 1', '1 yes yes', f'{run_one.status} {d} {e}')
+    # a clang whose linker has no LLVM plugin (-flto fails when linking)
+    env['CLANGSPY_MODE'] = 'nolto'
+    no_lto = await tom(r, t, ['doctor'], env)
+    f = 'yes' if host.file_has(no_lto.out, "warning link-time optimization: this clang's linker cannot do it") else ''
+    g = 'yes' if host.file_has(no_lto.out, 'help: install the LLVM linker') else ''
+    h = 'yes' if last_line(no_lto.text).find('ready, with 1 warning') >= 0 else ''
+    t.check('doctor: a clang whose linker has no LTO is a warning with the line that fixes it, status 0', '0 yes yes yes', f'{no_lto.status} {f} {g} {h}')
+    extra = await tom(r, t, ['doctor', 'now'])
+    t.check('doctor takes no arguments', '2', str(extra.status))
+
+def median_ms(values: list[int]) -> int:
+    return sorted(values)[len(values) // 2]
+
+# what only a program is checked for: it compiles itself to its own IR, its `compile` gives what the compiler command gives, it is the
+# compiler command under the name tomatoc, the fix text when there is no clang, and the startup budget
+async def cli_program(r: Run, t: Test):
+    if not await cli_setup(r, t):
+        return
+    w = t.work
+    tomato = r.shared + '/home/bin/tomato'
+    tc = r.shared + '/home/native/bin/tomatoc'
+    c1 = r.shared + '/c1/tomatoc'
+    host.make_dir(w + '/nopath')
+    os.write_text(w + '/typo.tom', '@main\ndef main():\n    print(tets)\n')
+    me = await tom(r, t, ['compile', 'compiler/src/tomato.tom', '--entry', 'main'], None, '', '', False)
+    if host.same_file(me.out, r.shared + '/ir1.ll'):
+        t.ok('tomato: compiles itself to the IR it was built from (it reproduces itself)')
+    else:
+        t.bad('tomato: compiles itself to the IR it was built from (it reproduces itself)', head_of(me.text, 5))
+    differ = ''
+    for f in sorted(os.listdir('examples')):
+        if not f.endswith('.tom'):
+            continue
+        for m in ['debug', 'release']:
+            old = w + '/old.ll'
+            _rc = await host.redirect([c1, 'examples/' + f, 'main', 'std/', m], w + '/old.raw', r.root, None, r.cpu_of(t))
+            _x = await host.shell_out("grep -a -v -e '^;! ' -e '^;% ' \"$1\" > \"$2\"", [w + '/old.raw', old])
+            new = await tom(r, t, ['compile', 'examples/' + f, '--mode', m], None, '', '', False)
+            if not host.same_file(old, new.out):
+                differ += ' examples/' + f + '(' + m + ')'
+    t.check("tomato: compile gives the compiler command's IR for every example, in both modes", '', differ)
+    link_to = ''
+    if ospath.islink(tc):
+        link_to = os.readlink(tc)  # allow: unstable
+    t.check('tomato: bin/tomatoc is a link to the program', 'tomato', link_to)
+    _a = await host.shell_out('"$1" examples/compiled.tom main std/ > "$2" 2> "$3"', [tc, w + '/a.ll', w + '/e'], r.root)
+    _b = await host.shell_out('"$1" examples/compiled.tom main std/ > "$2" 2>&1', [c1, w + '/b.ll'], r.root)
+    if host.same_file(w + '/a.ll', w + '/b.ll'):
+        t.ok('tomato: started as tomatoc it is the compiler command')
+    else:
+        t.bad('tomato: started as tomatoc it is the compiler command', head_of(host.read_text_lossy(w + '/e'), 5))
+    typo = await host.shell_out('"$1" "$2" main std/ > /dev/null 2> "$3"', [tc, w + '/typo.tom', w + '/e'], r.root)
+    t.check('tomato: as tomatoc, a compile error is the error text, status 1', "1 error[E227]: name 'tets' is not defined", str(typo.status) + ' ' + head_of(host.read_text_lossy(w + '/e'), 1))
+    # no clang on PATH: the fix text, not a raw error (compile needs no clang)
+    os.write_text(w + '/one.tom', '@main\ndef main():\n    print(1)\n')
+    empty: dict[str, str] = {}
+    empty['PATH'] = w + '/nopath'
+    gone = await tom(r, t, ['run', w + '/one.tom'], empty, '', '', True, True)
+    t.check('tomato: with no clang on PATH, run says what is missing and how to get it, status 1', 'error: tomato needs clang to compile and link programs, and there is no clang on PATH', head_of(gone.err, 1))
+    if '\n  = help: install' in '\n' + gone.err or gone.err.startswith('  = help: install'):
+        t.ok('tomato: with no clang, the help names the line that installs it')
+    else:
+        t.bad('tomato: with no clang, the help names the line that installs it', gone.err.rstrip('\n'))
+    built = await tom(r, t, ['build', w + '/one.tom', '-o', w + '/x'], empty)
+    t.check('tomato: with no clang, build fails with status 1 too', '1', str(built.status))
+    comp = await tom(r, t, ['compile', w + '/one.tom'], empty)
+    t.check('tomato: with no clang, compile still works', '0 yes', f"{comp.status} {'yes' if host.file_has(comp.out, '^define i32 @main') else ''}")
+    # the startup budget of the plan (section 2): a command that builds nothing at most 33 ms; the check fails only above twice that, so a
+    # loaded machine does not fail the suite (the numbers: tests/cli_contract/startup_times.sh)
+    times: list[int] = []
+    for _i in range(11):
+        started = time.monotonic_ns()
+        _v = await host.run([tomato, 'version'], r.root)
+        times.append((time.monotonic_ns() - started) // 1000000)
+    med = median_ms(times)
+    if med <= 66:
+        t.ok(f'tomato: version starts within twice the budget of 33 ms (median {med} ms)')
+    else:
+        t.bad('tomato: version starts within twice the budget of 33 ms', f'median {med} ms of 11 runs')

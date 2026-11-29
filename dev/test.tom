@@ -28,6 +28,7 @@ import tests_build
 import tests_boot
 import tests_cli
 import tests_projects
+import tests_more
 import tests_misc
 import highlighter_lists as hl
 import error_templates as et
@@ -95,7 +96,7 @@ async def run_legacy(r: Run, t: Test):
 
 # the modules that port tests: each says which t_NAME functions it does (names) and does one (run)
 def is_native(func: str) -> bool:
-    for lists in [tests_programs.names(), tests_wasm.names(), tests_build.names(), tests_boot.names(), tests_cli.names(), tests_projects.names(), tests_misc.names()]:
+    for lists in [tests_programs.names(), tests_wasm.names(), tests_build.names(), tests_boot.names(), tests_cli.names(), tests_projects.names(), tests_more.names(), tests_misc.names()]:
         for name in lists:
             if func == name:
                 return True
@@ -136,6 +137,8 @@ async def run_native(r: Run, t: Test):
             handled = await tests_cli.run(r, t, rt_o)
         if not handled:
             handled = await tests_projects.run(r, t, rt_o)
+        if not handled:
+            handled = await tests_more.run(r, t, rt_o)
         if not handled:
             handled = await tests_misc.run(r, t, rt_o)
         if not handled:

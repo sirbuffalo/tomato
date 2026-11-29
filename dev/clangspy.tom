@@ -9,6 +9,7 @@
 #       nobitcode   fail anything that is given -mlink-bitcode-file: the bitcode merge of the LTO fallback
 #       ltolog      write a line "link" to $CLANGSPY_DIR/lto-links for each link given -flto
 #       inline      copy the *.inl.ll argument to $CLANGSPY_DIR/merged.ll (and fail when FAIL_INLINE is set); log the arguments to args
+#       nolink      a clang that compiles but cannot link: anything but --version and a -c compile prints "ld: cannot find -lc" and fails
 #       compiles    write the arguments of each -c compile to $CLANGSPY_DIR/compiles; with FAKE_CLANG_VERSION set, answer --version
 import sys
 import os
@@ -40,6 +41,10 @@ def main(*args: tuple[str]):
     for item in modes:
         if item == 'nolto' and flto and not compiling:
             sys.exit(1)
+        elif item == 'nolink':
+            if '--version' not in joined and ' -c ' not in joined:
+                sys.write_stderr('ld: cannot find -lc\n')
+                sys.exit(1)
         elif item == 'nobitcode' and has(joined, '-mlink-bitcode-file'):
             sys.exit(1)
         elif item == 'ltolog' and flto and not compiling:

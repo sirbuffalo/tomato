@@ -177,7 +177,7 @@ async def cli_manifest(r: Run, t: Test):
     for line in helped.split('\n'):
         if 'tomato seed ' in line:
             seeds += 1
-    t.check('tomato help lists the seed commands', '12', str(seeds))
+    t.check('tomato help lists the seed commands', '14', str(seeds))
 
 def last_line(text: str) -> str:
     lines = text.split('\n')

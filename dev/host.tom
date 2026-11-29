@@ -131,7 +131,7 @@ def _cpu_from_times(text: str) -> int:
 export async def run(args: list[str], cwd: str | None = None, env: dict[str, str] | None = None, cpu: list[int] | None = None, timeout: float | None = None) -> sys.RunResult:
     if cpu is None:
         return await sys.run_async(args, True, cwd, env, '', False, timeout)
-    words = ['sh', '-c', '"$@"; r=$?; times > "$TOMATO_TEST_CPU_FILE"; exit $r', 'sh'] + args
+    words = ['/bin/sh', '-c', '"$@"; r=$?; times > "$TOMATO_TEST_CPU_FILE"; exit $r', 'sh'] + args
     extra: dict[str, str] = {}
     if env is not None:
         for k, v in env.items():
@@ -178,7 +178,7 @@ export async def redirect(args: list[str], out: str, cwd: str | None = None, env
         path = _cpu_path()
         extra['TOMATO_TEST_CPU_FILE'] = path
         script = script + '; r=$?; times > "$TOMATO_TEST_CPU_FILE"; exit $r'
-    r = await sys.run_async(['sh', '-c', script, 'sh'] + args, True, cwd, extra, '', False, timeout)
+    r = await sys.run_async(['/bin/sh', '-c', script, 'sh'] + args, True, cwd, extra, '', False, timeout)
     if cpu is not None:
         _add_cpu(path, cpu)
     return r.status
@@ -271,7 +271,7 @@ export async def rtcache_object(root: str, fallback: str, ext: str, source: str,
 
 # The sha256 of the files one after the other, as one text (cat A B | sha256).
 export def sha256_concat(paths: list[str]) -> str:
-    r = sys.run(['sh', '-c', 'cat "$@" | { shasum -a 256 2>/dev/null || sha256sum; }', 'sh'] + paths, True, None, None, '', True)
+    r = sys.run(['/bin/sh', '-c', 'cat "$@" | { shasum -a 256 2>/dev/null || sha256sum; }', 'sh'] + paths, True, None, None, '', True)
     return r.stdout.strip().partition(' ')[0]
 
 # The lines of a file of IR that the compiler marked as messages, those that start with ";! " (grep '^;! ').
@@ -325,4 +325,12 @@ export def copy_files(paths: list[str], dest: str):
 # What a program prints when started by the shell with this redirection text, as a string: the one place where the redirections that std
 # cannot express yet (a closed descriptor, /dev/full, a pipe into `head`) are left to `sh -c`. `args` are $1, $2 ... of the script.
 export async def shell_out(script: str, args: list[str], cwd: str | None = None, env: dict[str, str] | None = None) -> sys.RunResult:
-    return await sys.run_async(['sh', '-c', script, 'sh'] + args, True, cwd, env)
+    return await sys.run_async(['/bin/sh', '-c', script, 'sh'] + args, True, cwd, env)
+
+# The sha256 of a file by the system's own tool (shasum, or sha256sum), for a test of hashlib.sha256_file that must not use it to say what it should give.
+export def sha256_tool(path: str) -> str:
+    tool = ['sha256sum']
+    if which('shasum') is not None:
+        tool = ['shasum', '-a', '256']
+    r = sys.run(tool + [path], True, None, None, '', True)
+    return r.stdout.strip().partition(' ')[0]

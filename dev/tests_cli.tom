@@ -384,7 +384,7 @@ async def cli_modes(r: Run, t: Test, part: str):
 # ---- the @test files: `tomato run FILE test` ends with "N passed, 0 failed, 0 skipped" ----
 
 # the last line of a text, as `tail -1` shows it
-def last_line(text: str) -> str:
+export def last_line(text: str) -> str:
     lines = text.split('\n')
     if text.endswith('\n'):
         lines.pop()
@@ -393,7 +393,7 @@ def last_line(text: str) -> str:
     return lines[len(lines) - 1]
 
 # the lines of a text that do not start with "ok " (grep -v '^ok '), the first n
-def not_ok_lines(text: str, n: int) -> str:
+export def not_ok_lines(text: str, n: int) -> str:
     out: list[str] = []
     for line in text.split('\n'):
         if not line.startswith('ok '):
@@ -524,7 +524,7 @@ async def pty_expect(r: Run, t: Test, script: str, bad_name: str, ok_name: str):
 # ---- the tests that put another clang on the PATH of `tomato` (dev/clangspy.tom) ----
 
 # the environment that puts the clang stand-in first on the PATH, in the mode given (see dev/clangspy.tom); None when it cannot be made
-async def spy_env(r: Run, t: Test, mode: str, folder: str) -> dict[str, str] | None:
+export async def spy_env(r: Run, t: Test, mode: str, folder: str) -> dict[str, str] | None:
     spy = await clangspy(r, t)
     if spy == '':
         t.bad('the clang stand-in (dev/clangspy.tom) did not build')
