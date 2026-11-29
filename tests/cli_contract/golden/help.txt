@@ -35,5 +35,6 @@ A FILE that ends in .ll is LLVM IR (what `tomato compile` prints): run and build
 (for a large program, such as tomato itself; in release mode it then links without link-time optimization).
 Options for every command: --color=auto|always|never (red errors on a terminal; also TOMATO_COLOR, and NO_COLOR turns it off),
 --no-warnings (hide the warnings the compiler gives about code that runs but looks wrong; also TOMATO_WARNINGS=off).
+Every command takes --help (or -h) after its name and prints its own lines of this help (so does `tomato help COMMAND`). A word that is no option or command is a usage error: status 2.
 After `--`, no word is read as an option: `tomato run f.tom -- main -o` runs main with the input -o (the first word is still ENTRY).
 The layout of a project (docs/manifest.md): tomato.toml at the root, code in src/ (the entry is src/main.tom), tests in tests/, programs built into builds/.

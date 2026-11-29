@@ -169,12 +169,23 @@ async def run_native(r: Run, t: Test):
     finally:
         _x = await sys.run_async(['rm', '-rf', t.work])
 
-def wanted(r: Run, t: Test) -> bool:
-    if len(r.only) == 0 or t.place == 'gate':       # (the compiler is built whatever else is run)
-        return True
+def matches_only(r: Run, t: Test) -> bool:
     for w in r.only:
         if w in t.func:
             return True
+    return False
+
+# --only runs the tests whose name holds one of the words; the compiler is built whatever else is run, and the install (t_install) whenever a chosen
+# test needs the installed `tomato` (the command-line tests, place 'cli'): without it each of them fails with "tomato: not found"
+def wanted(r: Run, t: Test) -> bool:
+    if len(r.only) == 0 or t.place == 'gate':       # (the compiler is built whatever else is run)
+        return True
+    if matches_only(r, t):
+        return True
+    if t.func == 't_install':
+        for o in r.tests:
+            if o.kind != 's' and o.place == 'cli' and matches_only(r, o):
+                return True
     return False
 
 async def execute(r: Run, t: Test):

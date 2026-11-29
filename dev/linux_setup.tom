@@ -338,7 +338,13 @@ def exit_with(code: int):
         sys.exit(code)
 
 @main
-def main():
+def main(*args: tuple[str]):
+    for a in args:
+        if a == '--help' or a == '-h':
+            sys.write_stdout('usage: tomato run dev/linux_setup.tom main    installs clang, Go, Rust and Valgrind (about 1 GB, no root) into TOMATO_LINUX_TOOLS\n       tomato run dev/linux_setup.tom check_lto    checks that clang links with cross-module LTO\n')
+            sys.exit(0)
+        sys.write_stderr(f"error: tomato run dev/linux_setup.tom main takes no argument, not '{a}' (--help shows what it does)\n")
+        sys.exit(2)
     exit_with(run_install())
 
 @check_lto

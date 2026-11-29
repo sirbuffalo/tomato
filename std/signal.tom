@@ -14,7 +14,8 @@
 # if it is still there after 5 seconds), sys.run_async, Process.wait() and the other waits of sys. A program that is only sleeping or
 # waiting for a socket does not look: call check() in its loop. An sys.Interrupted that nothing catches ends the program, without an
 # error message, with status 128 plus the signal number. A second signal of a kind that was not taken yet has its default effect (the
-# program ends at once), so a program that never looks can still be stopped. In the browser playground there are no signals: watch and
+# program ends at once), so a program that never looks can still be stopped (a signal that comes again within a quarter of a second is the same one
+# delivered twice, by the terminal and by the program that started this one, and does not count). In the browser playground there are no signals: watch and
 # send raise RuntimeError, and check never has anything to raise.
 import sys
 !tomato_signal_watch(sig: int, on: int) -> int

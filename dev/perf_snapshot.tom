@@ -274,7 +274,10 @@ def main(*args: tuple[str]):
     words: list[str] = []
     for a in args:
         words.append(a)
-    if len(words) < 1:
+    if len(words) >= 1 and (words[0] == '--help' or words[0] == '-h'):
+        sys.write_stdout(USAGE + '\n')
+        sys.exit(0)
+    if len(words) < 1 or words[0].startswith('-'):
         sys.write_stderr(USAGE + '\n')
         sys.exit(2)
     root = ospath.abspath(os.getcwd())

@@ -3,7 +3,7 @@ E662 'NOPE' is not a signal name this module knows (HUP, INT, QUIT, KILL, PIPE, 
 E662 the signal KILL cannot be watched
 nothing pending
 caught USR1 True E661 True
-forward=False 0 0 True
+forward=False True True True
 and nothing is left for check
 executable True
 no such process E515

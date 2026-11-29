@@ -115,7 +115,7 @@ async def part2(r: Run, t: Test, proj: str):
     host.make_dir(none + '/tests')
     os.write_text(none + '/tests/_h.tom', 'def helper() -> int:\n    return 1\n')
     t.check('tomato test: a tests folder with only helper modules has no test', 'error: no test file in tests (each tests/NAME.tom is one test; a name that starts with _ is a helper module, not a test)\n1', with_rc(await go(r, t, none, ['test'])))
-    t.check('tomato test: an unknown option is an error', "error: unknown option '--bogus' for 'tomato test' (options go before the files: the words after a file or its entry are not options; run 'tomato help')\n1", with_rc(await go(r, t, proj, ['test', '--bogus'])))
+    t.check('tomato test: an unknown option is an error', "error: unknown option '--bogus' for 'tomato test' (options go before the files: the words after a file or its entry are not options; run 'tomato help')\n2", with_rc(await go(r, t, proj, ['test', '--bogus'])))
     t.check('tomato test: --timeout takes whole seconds', "error: --timeout takes a whole number of seconds above 0, not 'x'\n1", with_rc(await go(r, t, proj, ['test', '--timeout', 'x', 'tests/a_pass.tom'])))
     helped = (await tom(r, t, ['help'], None, '', '', False)).text
     if 'tomato test [--filter TEXT] [--timeout SECONDS] [--mode MODE] [-v] [FILE]... | FILE ENTRY [INPUTS...]' in helped:

@@ -15,10 +15,10 @@ from diag import Diagnostic
 from driver import compile_ir, config_report
 from cli_term import Settings, CliExit, check_color, die, die_usage, die_id, show_error
 from cli_help import help_text
-from cli_sys import std_arg, mkdtemp, rmtree, physical_dir, watch_signals, check_signals, run_in_foreground, run_all, exe_path
+from cli_sys import std_arg, mkdtemp, rmtree, physical_dir, watch_signals, check_signals, run_in_foreground, run_all, exe_path, cache_dir
 from cli_config import find_config, Found
 from cli_rtcache import runtime_object, runtime_sources
-from cli_toolchain import require_clang, system_libs, explain_link_failure
+from cli_toolchain import require_clang, system_libs, explain_link_failure, lto_line
 from cli_parts import split_ir
 
 export def file_word(w: str) -> bool:
@@ -96,7 +96,7 @@ def read_run_words(s: Settings, r: Request, words: list[str]):
             if w == '-o':
                 usage()
             if len(w) > 1 and w.startswith('-'):
-                die(s, f"unknown option '{w}' for 'tomato run' (options go before the entry: the words after it are its inputs, read as they are; after -- no word is an option)")
+                die_usage(s, f"unknown option '{w}' for 'tomato run' (options go before the entry: the words after it are its inputs, read as they are; after -- no word is an option)")
         if not have_file and program_word(w):
             r.file = w
             have_file = True
@@ -149,7 +149,7 @@ def read_build_words(s: Settings, r: Request, words: list[str]):
                 i += 2
                 continue
             if len(w) > 1 and w.startswith('-'):
-                die(s, f"unknown option '{w}' for 'tomato {r.cmd}' (run 'tomato help')")
+                die_usage(s, f"unknown option '{w}' for 'tomato {r.cmd}' (run 'tomato help')")
         if nfile != 0:
             usage()
         if w.endswith('.ll'):           # (build links it; compile says that it is IR already)
@@ -253,7 +253,7 @@ export async def build_command(s: Settings, cmd: str, words: list[str], home: st
         return await compile_and_link(s, r, flags, home, version, tmp, made)
     catch CliExit as e:
         if cmd == 'build' and e.status == 1 and not made.done:
-            drop_stale(s, r, made.exe)
+            drop_stale(s, r, made.exe, made.existed)
         raise
     finally:
         rmtree(tmp)
@@ -298,11 +298,14 @@ def stale_output(r: Request, exe: str) -> str:
     return default_exe(r, found, name)
 
 # remove the program of a failed build when it is a plain executable program (not a link, a script or a source)
-def drop_stale(s: Settings, r: Request, exe: str):
+def drop_stale(s: Settings, r: Request, exe: str, existed: bool):
     old = stale_output(r, exe)
     if old == '' or old.endswith('.tom') or not isfile(old) or islink(old) or physical_path(old) == physical_path(r.file):
         return
     try:
+        if exe != '' and not existed:          # (a half-made file of this build: the linker leaves one behind when it fails)
+            os.remove(old)
+            return
         if os.stat(old).mode % 512 // 64 % 2 == 0:       # the owner's execute bit
             return
         head = os.read_bytes(old)[:2]
@@ -317,6 +320,7 @@ def drop_stale(s: Settings, r: Request, exe: str):
 class Made:
     exe: str = ''
     done: bool = False
+    existed: bool = False           # the output was there before this build
 
 async def compile_and_link(s: Settings, r: Request, flags: str, home: str, version: str, tmp: str, made: Made) -> int:
     found = find_config(dir_of(r.file))
@@ -326,6 +330,8 @@ async def compile_and_link(s: Settings, r: Request, flags: str, home: str, versi
             ir = os.read_text(r.file).rstrip('\n')
         catch IOError:
             die(s, f'cannot read {r.file}')
+        if 'define ' not in ir:
+            die(s, f'{r.file} holds no LLVM IR (no function is defined in it): it is {"empty" if ir.strip() == "" else "not the IR that tomato compile prints"}')
         found = Found()
     else:
         try:
@@ -369,6 +375,7 @@ async def compile_and_link(s: Settings, r: Request, flags: str, home: str, versi
         if exists(exe) and physical_path(exe) == physical_path(r.file):
             die(s, f'the program would overwrite its own source {r.file}: name it with -o')
         made.exe = exe
+        made.existed = exists(exe) or islink(exe)
     if r.jobs < 2 or not await link_parts(s, r, mode, text, exe, home, tmp):
         link(s, r, mode, program, exe, home, tmp)
     if r.cmd == 'build':
@@ -396,16 +403,37 @@ async def compile_and_link(s: Settings, r: Request, flags: str, home: str, versi
 # what the linker said. There is deliberately no switch to silence it (release/check-lto.sh tells you whether your clang does LTO).
 def link(s: Settings, r: Request, mode: str, program: str, exe: str, home: str, tmp: str):
     sources = runtime_sources(home, tmp)
+    release = mode == 'release'
+    opt = '-O2' if release else '-O1'
+    flags = [opt, '-flto', '-DTOMATO_RELEASE', '-pthread'] if release else [opt, '-pthread', '-w']
+    ext = 'bc' if release else 'o'
+    rtobj = runtime_object(tmp, ext, sources[0], flags)
+    # a cached runtime object that is damaged (a crash or a full disk while it was written, a bad copy) fails every link that uses it: when the
+    # linker names it, it is taken out of the cache, built again and the link is tried once more
+    if link_with(s, r, mode, program, exe, sources, rtobj, tmp, in_cache(rtobj)):
+        return
+    drop_cached(rtobj)
+    sys.write_stderr(f'note: the cached runtime {rtobj} could not be linked (damaged?); it was removed and is built again\n')
+    link_with(s, r, mode, program, exe, sources, runtime_object(tmp, ext, sources[0], flags), tmp, False)
+
+# Is the object a file of the runtime cache (and not one built in the command's temporary folder)?
+def in_cache(rtobj: str) -> bool:
+    return rtobj != '' and rtobj.startswith(cache_dir() + '/')
+
+def drop_cached(rtobj: str):
+    try:
+        os.remove(rtobj)
+    catch IOError:
+        pass
+
+# One try at the link. Gives False, with nothing said, when it failed and the linker's text names the cached runtime object (and `retry` allows
+# a second try); otherwise it ends the command (CliExit) on a failure and gives True.
+def link_with(s: Settings, r: Request, mode: str, program: str, exe: str, sources: list[str], rtobj: str, tmp: str, retry: bool) -> bool:
     runtime = sources[0]
     release = mode == 'release'
     opt = '-O2' if release else '-O1'
     lto = ['-flto', '-DTOMATO_RELEASE'] if release else ['-flto']
     nolto = ['-DTOMATO_RELEASE'] if release else []
-    rtobj = ''
-    if release:
-        rtobj = runtime_object(tmp, 'bc', runtime, [opt] + lto + ['-pthread'])
-    else:
-        rtobj = runtime_object(tmp, 'o', runtime, [opt, '-pthread', '-w'])
     rt = rtobj if rtobj != '' else runtime
     if not release:
         inline = sources[1]
@@ -416,32 +444,45 @@ def link(s: Settings, r: Request, mode: str, program: str, exe: str, home: str, 
             merged = tmp + '/program.inl.ll'
             try:
                 os.write_text(merged, inline_merge(os.read_text(inline), os.read_text(program)))
-                got = clang(s, opt, [], merged, exe, r.llvm, rt, True)
+                got = clang(s, opt, [], merged, exe, r.llvm, rt, True, tmp)
                 if got.status == 0:
-                    return
+                    return True
                 why = got.stderr
             catch IOError as e:
                 why = e.message + '\n'
-        if clang(s, opt, [], program, exe, r.llvm, rt, False).status != 0:
-            link_failed(s)
+        if retry and rtobj != '' and rtobj in why:
+            return False
+        plain = clang(s, opt, [], program, exe, r.llvm, rt, True, tmp)
+        if plain.status != 0:
+            if retry and rtobj != '' and rtobj in plain.stderr:
+                return False
+            sys.write_stderr(plain.stderr)
+            link_failed(s, plain.stderr)
         sys.write_stderr('warning: the inline fast paths could not be used; linked without them (slower)\n')
         for line in first_lines(why, 5):
             sys.write_stderr('  ' + line + '\n')
-        return
-    first = clang(s, opt, lto, program, exe, r.llvm, rt, True)
+        return True
+    first = clang(s, opt, lto, program, exe, r.llvm, rt, True, tmp)
     if first.status == 0:
-        return
+        return True
     said = first.stderr
+    if retry and rtobj != '' and rtobj in said:
+        return False
     if len(r.llvm) == 0 and rtobj != '':
         # no LTO in the linker: the runtime as LLVM bitcode, merged into the program by clang (not with extra .ll files: each would get a copy)
-        bitmerge = run_quiet(['clang', opt, '-Xclang', '-mlink-bitcode-file', '-Xclang', rtobj, '-Wno-override-module', '-o', exe, program, '-pthread', '-lm'] + system_libs())
+        bitmerge = run_quiet(['clang', opt, '-Xclang', '-mlink-bitcode-file', '-Xclang', rtobj, '-Wno-override-module', '-o', exe, program, '-pthread', '-lm'] + system_libs(), tmp)
         if bitmerge.status == 0:
-            lto_warn(said, 'using clang bitcode merge instead')
-            return
+            lto_warn('using clang bitcode merge instead')
+            return True
         said += bitmerge.stderr
-    if clang(s, opt, nolto, program, exe, r.llvm, runtime, False).status != 0:
-        link_failed(s)
-    lto_warn(said, 'linking without cross-module optimization')
+        if retry and rtobj in bitmerge.stderr:
+            return False
+    last = clang(s, opt, nolto, program, exe, r.llvm, runtime, True, tmp)
+    if last.status != 0:
+        sys.write_stderr(last.stderr)
+        link_failed(s, last.stderr)
+    lto_warn('linking without cross-module optimization')
+    return True
 
 # The build in parts (--jobs N): the IR cut into N modules (cli_parts.tom), each compiled by its own clang at the same time, then linked with the
 # runtime. Debug mode puts the inline fast paths into every part (as `link` does into the whole program); release mode compiles the parts at
@@ -468,7 +509,7 @@ async def link_parts(s: Settings, r: Request, mode: str, text: str, exe: str, ho
         os.write_text(ll, inline_merge(inline, parts[i]) if inline != '' else parts[i])
         objects.append(f'{tmp}/part{i}.o')
         jobs.append(['clang', opt, '-w', '-Wno-override-module', '-c', '-o', objects[i], ll])
-    results = await run_all(jobs)
+    results = await run_all(jobs, {'TMPDIR': tmp})
     for got in results:
         if got.status != 0:
             sys.write_stderr('warning: the parts of the program did not compile; building it as one module\n')
@@ -479,22 +520,27 @@ async def link_parts(s: Settings, r: Request, mode: str, text: str, exe: str, ho
     argv = ['clang', opt, '-Wno-override-module', '-o', exe] + objects + r.llvm + [rtobj if rtobj != '' else sources[0], '-pthread', '-lm'] + system_libs()
     linked = sys.RunResult(127, 0, '', '')
     try:
-        linked = sys.run(argv, capture=False)
+        linked = sys.run(argv, capture=False, env={'TMPDIR': tmp})
     catch IOError as e:
         show_error(s, 'error: ' + e.message)
     if linked.status != 0:
-        link_failed(s)
+        link_failed(s, '')
     return True
 
 # The link failed, and clang has said why. When even a one-line C program does not link here, the machine is the cause: say what to install.
-def link_failed(s: Settings):
-    explain_link_failure(s)
+def link_failed(s: Settings, shown: str):
+    explain_link_failure(s, shown)
     raise CliExit(1)
 
-def lto_warn(said: str, what: str):
-    sys.write_stderr(f'warning: LTO link failed; {what}\n')
-    for line in first_lines(said, 5):
-        sys.write_stderr('  the linker said: ' + line + '\n')
+# A link without link-time optimization is never silent (release programs are 2 to 3 times slower), but the linker's own text belongs to
+# `tomato doctor`, which shows it with the line that fixes it: here the line alone.
+def lto_warn(what: str):
+    sys.write_stderr(f'warning: LTO link failed; {what} (release programs are 2 to 3 times slower)\n')
+    line = lto_line()
+    if line != '':
+        sys.write_stderr(f'  = help: install the LLVM linker support with: {line}   (tomato doctor shows what the linker said)\n')
+    else:
+        sys.write_stderr('  = help: tomato doctor shows what the linker said and what to install\n')
 
 def first_lines(text: str, n: int) -> list[str]:
     lines = text.split('\n')
@@ -502,21 +548,22 @@ def first_lines(text: str, n: int) -> list[str]:
         lines.pop()
     return lines[:n]
 
-# a program run with its output kept (not shown); a program that cannot be started is a failed run
-def run_quiet(argv: list[str]) -> sys.RunResult:
+# a program run with its output kept (not shown); a program that cannot be started is a failed run. clang makes its temporary files in `tmp`,
+# the command's own folder, which is removed on any way out (a signal that ends clang halfway leaves nothing in TMPDIR).
+def run_quiet(argv: list[str], tmp: str) -> sys.RunResult:
     try:
-        return sys.run(argv)
+        return sys.run(argv, env={'TMPDIR': tmp})
     catch IOError as e:
         return sys.RunResult(127, 0, '', e.message + '\n')
 
 # `clang OPT EXTRA -Wno-override-module -o EXE PROGRAM [LLVM...] RUNTIME -pthread -lm [-ldl]`: with quiet, what clang says is kept in the
 # result (for a fallback to show); otherwise it goes to standard error as clang says it.
-def clang(s: Settings, opt: str, extra: list[str], program: str, exe: str, llvm: list[str], rt: str, quiet: bool) -> sys.RunResult:
+def clang(s: Settings, opt: str, extra: list[str], program: str, exe: str, llvm: list[str], rt: str, quiet: bool, tmp: str) -> sys.RunResult:
     argv = ['clang', opt] + extra + ['-Wno-override-module', '-o', exe, program] + llvm + [rt, '-pthread', '-lm'] + system_libs()
     if quiet:
-        return run_quiet(argv)
+        return run_quiet(argv, tmp)
     try:
-        return sys.run(argv, capture=False)
+        return sys.run(argv, capture=False, env={'TMPDIR': tmp})
     catch IOError as e:
         show_error(s, 'error: ' + e.message)
         return sys.RunResult(127, 0, '', '')

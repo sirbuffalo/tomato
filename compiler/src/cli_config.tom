@@ -4,7 +4,7 @@
 import os
 import sys
 from ospath import isfile, dirname
-from cli_term import Settings, show_error, CliExit
+from cli_term import Settings, show_error, CliExit, die_usage
 from cli_help import help_text
 from cli_sys import physical_dir
 from diag import Diagnostic
@@ -52,6 +52,8 @@ export def config(s: Settings, words: list[str], version: str):
         raise CliExit(2)
     folder = '.'
     if len(words) == 1:
+        if words[0].startswith('-') and len(words[0]) > 1:
+            die_usage(s, f"unknown option '{words[0]}' for 'tomato config' (usage: tomato config [FILE])")
         folder = dirname(words[0])
         if folder == '':
             folder = '.'

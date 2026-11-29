@@ -7,10 +7,12 @@ import sys                                                       # allow: unstab
 import signal                                                    # allow: unstable
 from hashlib import sha256_file as std_sha256_file               # allow: unstable
 from tarfile import extract, TarError                            # allow: unstable
+from gzip import GzipError                                       # allow: unstable
 import requests                                                  # allow: unstable
 import asyncio
-from ospath import isfile, isdir, islink, dirname, getmtime
+from ospath import isfile, isdir, islink, dirname, getmtime, abspath
 from secrets import token_hex
+from cli_term import Settings, CliExit, show_error
 
 # ---- where this program is ----------------------------------------------------------------------------------------------------------
 
@@ -42,9 +44,19 @@ export def which(name: str) -> str | None:
 
 # ---- temporary files and folders ----------------------------------------------------------------------------------------------------
 
-# A new folder of this program's own (rwx------) in TMPDIR (or /tmp), named prefix and random letters.
+# The folder temporary files go in: TMPDIR, else /tmp (what os.mkdtemp uses).
+export def temp_root() -> str:
+    t = os.getenv('TMPDIR')
+    return t if t is not None and t != '' else '/tmp'
+
+# A new folder of this program's own (rwx------) in TMPDIR (or /tmp), named prefix and random letters. When that cannot be done (TMPDIR is not
+# there, or not a folder this user can write) the command ends with one line that names TMPDIR, not a call trace.
 export def mkdtemp(prefix: str) -> str:
-    return os.mkdtemp(prefix)                                    # allow: unstable
+    try:
+        return os.mkdtemp(prefix)                                # allow: unstable
+    catch IOError:
+        show_error(Settings(), f"error: cannot make a temporary folder in '{temp_root()}', the folder TMPDIR names (or /tmp when it is not set): make it, or set TMPDIR to a folder you can write")
+        raise CliExit(1)
 
 # A new folder of this program's own in `folder` (a test that the folder can be written).
 export def mkdtemp_in(prefix: str, folder: str) -> str:
@@ -108,29 +120,46 @@ export def watch_pipe():
 export def check_signals():
     signal.check()                                               # allow: unstable
 
-# Runs a program that has the terminal and may catch Ctrl-C itself (the program of `tomato run`, the repl): the signal is left to it, as to a
-# program in the foreground, and not passed on a second time; this command waits for it as long as it runs and gives its status.
+# Runs a program that has the terminal and may catch Ctrl-C itself (the program of `tomato run`, the repl): a signal from the terminal (Ctrl-C, a
+# closed window) is left to it, as to a program in the foreground, and not passed on a second time; one that a process sent to this command alone
+# (kill PID, timeout --foreground) is passed on to it, and a second one ends it. This command waits for it as long as it runs and gives its status.
 export def run_in_foreground(argv: list[str], env: dict[str, str] | None = None) -> int:
     signal.watch()                                               # allow: unstable
     return sys.run(argv, capture=False, env=env, forward=False).status   # allow: unstable
 
 # ---- the install: copying, links, swapping ----------------------------------------------------------------------------------------
 
-# Where Tomato keeps its install and its files: TOMATO_HOME, else ~/.tomato.
+# Where Tomato keeps its install and its files: TOMATO_HOME, else ~/.tomato. Always an absolute path: a relative TOMATO_HOME is the folder of
+# that name in the current folder (the install is a link target and is used from other folders; `check_folder_variables` refuses a `~`).
 export def tomato_home() -> str:
     given = os.getenv('TOMATO_HOME')
     if given is not None and given != '':
-        return given
+        return absolute(given)
     h = os.getenv('HOME')
     return (h if h is not None else '') + '/.tomato'
 
-# The folder the `tomato` link goes in: TOMATO_BIN, else ~/.local/bin.
+# The folder the `tomato` link goes in: TOMATO_BIN, else ~/.local/bin (absolute, as tomato_home).
 export def default_bin_dir() -> str:
     given = os.getenv('TOMATO_BIN')
     if given is not None and given != '':
-        return given
+        return absolute(given)
     h = os.getenv('HOME')
     return (h if h is not None else '') + '/.local/bin'
+
+def absolute(path: str) -> str:
+    try:
+        return abspath(path)
+    catch IOError:
+        return path
+
+# TOMATO_HOME and TOMATO_BIN name folders: a word that starts with ~ was not expanded (it was quoted, or the shell does not do it there), and
+# the folder would be one named `~`. Ends the command with a usage error saying so.
+export def check_folder_variables(s: Settings):
+    for name in ['TOMATO_HOME', 'TOMATO_BIN']:
+        v = os.getenv(name)
+        if v is not None and v.startswith('~'):
+            show_error(s, f"error: {name} is '{v}', which starts with ~: only the shell turns that into your home folder, so write the whole path")
+            raise CliExit(2)
 
 # Copies a file (its mode too), replacing any file there (never half a copy: written under another name and renamed).
 export def copy_file(src: str, dst: str):
@@ -201,6 +230,8 @@ export def untar_gz(archive: str, folder: str) -> bool:
         return True
     catch TarError:
         return False
+    catch GzipError:
+        return False
     catch IOError:
         return False
 
@@ -249,16 +280,16 @@ export def run_nested(argv: list[str], env: dict[str, str]) -> sys.RunResult:
         raise sys.Interrupted(r.interrupted)                     # allow: unstable
     return r
 
-# Runs every program at the same time (each with its output kept) and gives their results in the same order: a program that cannot be
+# Runs every program at the same time (each with its output kept, and `env` added to its environment) and gives their results in the same order: a program that cannot be
 # started is a result with status 127 and the reason as its standard error. A watched signal stops them all (sys.Interrupted).
-export async def run_all(argvs: list[list[str]]) -> list[sys.RunResult]:
+export async def run_all(argvs: list[list[str]], env: dict[str, str]) -> list[sys.RunResult]:
     running: list[task[sys.RunResult]] = []
     for argv in argvs:
-        running.append(start started(argv))                     # allow: unstable
+        running.append(start started(argv, env))                # allow: unstable
     return await asyncio.gather(running)
 
-async def started(argv: list[str]) -> sys.RunResult:
+async def started(argv: list[str], env: dict[str, str]) -> sys.RunResult:
     try:
-        return await sys.run_async(argv)                         # allow: unstable
+        return await sys.run_async(argv, env=env)                # allow: unstable
     catch IOError as e:
         return sys.RunResult(127, 0, '', e.message + '\n')

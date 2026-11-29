@@ -117,7 +117,7 @@ export async def test_command(s: Settings, words: list[str], home: str, version:
             verbose = True
             i += 1
         elif len(w) > 1 and w.startswith('-'):
-            die(s, f"unknown option '{w}' for 'tomato test' (options go before the files: the words after a file or its entry are not options; run 'tomato help')")
+            die_usage(s, f"unknown option '{w}' for 'tomato test' (options go before the files: the words after a file or its entry are not options; run 'tomato help')")
         else:
             break
     check_color(s)
@@ -247,6 +247,8 @@ async def run_all(s: Settings, items: list[Item], tfilter: str, tmode: str, seco
             if b.status != 0:
                 verdict = 'FAIL'
                 why = 'did not compile'
+                if 'cannot link a one-line program' in b.stderr or 'compiler' in b.stderr and 'does not run' in b.stderr:
+                    why = 'could not be linked: the C compiler does not work here (tomato doctor says what to install)'
             else:
                 run_argv = [prog, '--progress', progress] if kind == 'test' else [prog] + it.args
                 ran = await run_prog(run_argv, seconds)

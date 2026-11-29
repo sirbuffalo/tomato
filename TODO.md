@@ -42,10 +42,6 @@
   On an `msdos` (FAT, FSKit) volume, macOS 27 answers `renamex_np(a, b, RENAME_SWAP)` with 0 and does a plain rename: `a` is gone and `b` holds its data; `os.exchange` returns `True`. Repro and the C check in `docs/fifth-audit.md` item 1 (`hdiutil create -fs MS-DOS` in a scratch folder). Take the three-rename fallback unless `statfs` says `apfs` (or check both names after the call). `tomato update` uses the same call.
 - Make a bool read before assignment an error like the other types (fifth audit, blocker 2)
   `def pick(flag: bool) -> bool:` / `if flag: b = True` / `return b`, then `pick(False)` prints `True` in debug and release; int and float read 0, text, lists and objects are E658 (D137a). Give a `bool` E658 too (or a defined `False`). `docs/fifth-audit.md` item 2.
-- Pass INT, TERM and HUP sent to the tomato process on to the program tomato run is running (fifth audit 3)
-  `timeout --foreground 20 tomato run sleeper.tom` runs to the end (62 s); on the Mac `kill -TERM <tomato pid>` leaves `tomato run dev/test.tom` running until SIGKILL, which leaves its folders. Signals to the group and during the compile work. A second signal should kill. `docs/fifth-audit.md` item 3.
-- Rebuild a damaged cached runtime object instead of failing every link (fifth audit 6)
-  A truncated `rt-*.o` in the cache makes every run and build fail with `file format not recognized` and `doctor` says ready. `docs/fifth-audit.md` item 6.
 - Flush standard output when a signal ends a program (fifth audit 7)
   `print('start')` then a loop, `./prog main > out.txt`, TERM: `out.txt` is empty. `docs/fifth-audit.md` item 7.
 - Let list() and sorted() take a set, a dict or a tuple, and fix docs/testing.md's sorted(list(s)) (fifth audit 8)
@@ -56,32 +52,20 @@
   `def f(v: int | Item)` / `if v is Perishable: v.days` is E168 `Item | int has no fields`. `docs/fifth-audit.md` item 10.
 - Check a parameter default against its type where it is written (fifth audit 11)
   `def g(a: str = 5, c: int = 1.5)` compiles silently; only a call using the default gets E324. `docs/fifth-audit.md` item 11.
-- Fix tomato doctor's libcurl check and its missing-command-line-tools case on macOS (fifth audit 13, 14)
-  libcurl is "not found" on every Mac (it lives in the dyld shared cache: ask `dlopen`); with `DEVELOPER_DIR=/nonexistent` the compiler line is `ok the C compiler: xcrun: error: ...`. `docs/fifth-audit.md` items 13 and 14.
-- Make tomato install and update refuse a loose binary and relative TOMATO_HOME/TOMATO_BIN, and report a bad TMPDIR in one line (fifth audit 15, 16, 17)
-  A copy at `PREFIX/bin/tomato` updates into `PREFIX/native`; `TOMATO_HOME=th TOMATO_BIN=bn` links a dangling relative path; `TMPDIR=/nonexistent` prints a std call trace and `install` leaves `.native.new.PID`. `docs/fifth-audit.md` items 15 to 17.
 - Refuse os.copytree into its own subfolder, and drop the empty path from os.glob('**') (fifth audit 18, 19)
   `os.copytree('cc', 'cc/x/new')` nests 2,000 copies; `os.glob('**')` gives `['', 'g', 'g/f']`; also `[^...]` and `*/`. `docs/fifth-audit.md` items 18 and 19.
 - Fix the help of is on a tuple, which says to use == (fifth audit 20)
   `a is (1, 2)` says "compare it with ==", and `==` on tuples is E190; the guide says the same. `docs/fifth-audit.md` item 20.
-- Leave no clang temporary file after an interrupt, and sweep the cache's .tmp- files (fifth audit 24)
-  `.tmp-XXXXXXXX.YYYYYYYYYY.tmp` stays in the cache for ever; INT to `doctor` leaves `tomato-doctor-*` and clang's `a-*.o`; `program-XXXXXX.o` in `TMPDIR` after a link was interrupted. `docs/fifth-audit.md` item 24.
-- Make the commands' exit statuses and argument checks agree, and give --help after every command (fifth audit 25)
-  Usage errors give 2 or 1 or 0 depending on the command; `tomato repl --bogus` exits 0; `tomato --color=never version` is an unknown command. `docs/fifth-audit.md` item 25.
-- Say once how to get LTO when --mode release links without it (fifth audit 26)
-  Every release build repeats the raw linker text without the `doctor` line. `docs/fifth-audit.md` item 26.
-- Give dev/build.tom a usage and check its inputs before it clears the output folder (fifth audit 27)
-  `dev/build.tom main --help` writes `"url": "--help"`; a bad `TOMATO_RELEASE_PREBUILT` leaves a folder the next run refuses. `docs/fifth-audit.md` item 27.
-- Make dev/test.tom --only run the install the chosen tests need (fifth audit 28)
-  `--only explain,color,compile` fails 22 tests with `.../home/bin/tomato: not found` unless `install` is one of the words. `docs/fifth-audit.md` item 28.
-- Fix the CLI and install polish of the fifth audit (P1 to P6, P18, P19, P23, P27, P34)
-  The rows of the Polish table of `docs/fifth-audit.md`: duplicated linker lines, an install with no clang ending like a success, `tomato.old` overwritten, noisy update output, std traces from update, `install` from an installed program, float input defaults, entry `--help`, `explain E999`, the silent first Ctrl-C of a long compile, an empty `.ll`.
+- Finish the CLI polish of the fifth audit: float defaults of entry inputs (P18), `--help` for an entry of a built program (P19), the silent first Ctrl-C of a long compile (P27)
+  The rest of P1 to P6, P23 and P34 is done (D152a). P18: `def main(x: float = 2.5)` is E158 (the message now says what to do instead; supporting a float default needs a bigfloat constant in the entry wrapper); P19: `./cli stats --help` is E352 with the usage line, only the top-level `-h` lists the entries; P27: `tomato compile` and a big `tomato run` take the first Ctrl-C silently while the in-process compile finishes (a second one stops at once, but nothing says so). `docs/fifth-audit.md`, Polish table.
 - Fix the std and compiler message polish of the fifth audit (P7 to P17, P20 to P22)
   "could not could not", non-tar files, the browser errors' three wordings, `0o755`, download errors without the URL, tarfile's asymmetries, `signal.watch` with `sleep`, E114's caret for an imported class, E324 wordings, `catch struct.StructError` without the import, a catch name keeping its type, `asyncio.sleep`, `split(sep, maxsplit)` and Unicode spaces, `KeyError` without the key. Rows of the Polish table of `docs/fifth-audit.md`.
 - Fix the dev-tool polish of the fifth audit (P24, P35)
-  `freeze_errors.tom freeze` re-freezing an edited frozen line without a word and freezing a file that shrank, and the dev tools with no usage (`dev/bench.tom`, `dev/linux_setup.tom`, `dev/perf_snapshot.tom main --help`, `dev/freeze_errors.tom`). Rows P24 and P35 of the Polish table of `docs/fifth-audit.md`; the repl and registry rows are fixed (D151a).
+  (P35's `--help` and usages are done, D152a; `dev/bench.tom` with no argument still starts the whole run.) `freeze_errors.tom freeze` re-freezing an edited frozen line without a word and freezing a file that shrank, and the dev tools with no usage (`dev/bench.tom`, `dev/linux_setup.tom`, `dev/perf_snapshot.tom main --help`, `dev/freeze_errors.tom`). Rows P24 and P35 of the Polish table of `docs/fifth-audit.md`; the repl and registry rows are fixed (D151a).
 
 - Rerun the line-editor half of tests/repl_signals.exp and the final build on Davis's Mac, and delete its scratch folder
   `expect tests/repl_signals.exp` passes its plain-input half on the Mac and both halves on Linux; the line-editor half and the final sources were not run there because his Mac went offline (fifth audit, D151a). Run it when the Mac is online (build from source into a scratch folder with HOME, PATH and TMPDIR overridden, never his real `~/.tomato`), then delete `/tmp/tomato-fifth-mac` there (about 100 MB).
 - Make the website repl drop the "did you mean" help beside its refused-definition hint (fifth audit P33)
   `tomato repl` no longer shows a "did you mean 'x'?" for a session variable above the hint that says a definition was refused; `site/play.html` still does. Change its hint logic (around `failedDefs`), `tests/play_repl.js` and the wasm repl expectations (`dev/tests_wasm.tom`, `tests/run.sh` `want.append`/the "A(v)" lines).
+- Give `dev/wasm.tom build` a copy fallback when the temporary folder is on another file system than the worktree
+  `os.rename` fails with 'Invalid cross-device link' there, so the build needs `TMPDIR` on the same file system as the worktree (found while regenerating `site/wasm` in the fifth-audit CLI task).

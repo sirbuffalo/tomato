@@ -16,7 +16,7 @@ from ospath import basename
 from diag import Diagnostic
 from driver import compile_ir, config_report, seed_command
 from cli_term import Settings, CliExit, check_color, die_usage, paint
-from cli_help import help_text
+from cli_help import help_text, command_help, asks_help
 from cli_sys import home_dir, std_arg
 from cli_explain import explain
 from cli_init import init
@@ -86,19 +86,69 @@ def common_options(s: Settings, words: list[str]) -> list[str]:
             rest.append(w)
     return rest
 
+# The words of a command that may be a request for its help (--help or -h): run and test read their options only up to the entry or the file
+# (what follows is raw input), the other commands up to `--`.
+def wants_help(cmd: str, words: list[str]) -> bool:
+    i = 0
+    options_only = cmd == 'run' or cmd == 'test'
+    while i < len(words):
+        w = words[i]
+        if w == '--':
+            return False
+        if asks_help(w):
+            return True
+        if options_only:
+            if w in ['--entry', '--mode', '--llvm', '--color', '--filter', '--timeout']:
+                i += 2
+                continue
+            if w.startswith('-') and len(w) > 1:
+                i += 1
+                continue
+            return False
+        i += 1
+    return False
+
 async def command(all_words: list[str]) -> int:
-    if len(all_words) == 0:
-        usage()
-    cmd = all_words[0]
-    words = all_words[1:]
     s = Settings()
+    # the options for every command may come before its name too (tomato --color=never version)
+    first = 0
+    while first < len(all_words):
+        w = all_words[first]
+        if w.startswith('--color='):
+            s.color = w[8:]
+        elif w == '--color' and first + 1 < len(all_words):
+            s.color = all_words[first + 1]
+            first += 1
+        elif w == '--no-warnings':
+            s.warnings = False
+        else:
+            break
+        first += 1
+    if first >= len(all_words):
+        if first > 0:
+            check_color(s)
+        usage()
+    cmd = all_words[first]
+    words = all_words[first + 1:]
     if cmd != 'run' and cmd != 'test':
         words = common_options(s, words)
     check_color(s)
     if cmd == 'help' or cmd == '--help' or cmd == '-h':
-        sys.write_stdout(help_text())
+        if len(words) == 0:
+            sys.write_stdout(help_text())
+            return 0
+        text = command_help(words[0])
+        if len(words) > 1 or text == '':
+            die_usage(s, f"tomato help takes the name of a command, such as tomato help run, not '{' '.join(words)}'")
+        sys.write_stdout(text)
+        return 0
+    known = ['version', '--version', '-V', 'paint', 'explain', 'init', 'config', 'run', 'build', 'compile', 'test', 'seed', 'update', 'install', 'doctor', 'repl', 'shell']
+    if cmd in known and cmd != 'paint' and wants_help(cmd, words):
+        sys.write_stdout(command_help(cmd))
         return 0
     if cmd == 'version' or cmd == '--version' or cmd == '-V':
+        if len(words) > 0:
+            die_usage(s, f"tomato version takes no arguments, not '{words[0]}'")
         print(f'Tomato v{install_version(home_dir())} (compiler written in Tomato)')
         return 0
     if cmd == 'paint':          # for the repl: `tomato paint` colors error text read from standard input
@@ -134,6 +184,9 @@ async def command(all_words: list[str]) -> int:
     if cmd == 'doctor':
         return doctor(s, words, home, version)
     if cmd == 'repl' or cmd == 'shell':
+        for w in words:
+            if w.startswith('-') and len(w) > 1:
+                die_usage(s, f"unknown option '{w}' for 'tomato repl' (usage: tomato repl [FILE ...]; --help shows the line)")
         return await repl_command(s, words, home, version)
     sys.write_stderr(f"error: unknown command '{cmd}'\nrun 'tomato help' for the commands\n")
     return 2

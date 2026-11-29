@@ -5,8 +5,8 @@
 import sys
 from ospath import isfile, isdir
 from cli_term import Settings, die_usage, want_color
-from cli_sys import exe_path, cache_dir, mkdtemp_in, rmtree, tomato_home
-from cli_toolchain import check, install_line, link_line, lto_line, first_lines
+from cli_sys import exe_path, cache_dir, mkdtemp_in, rmtree, tomato_home, watch_signals, check_folder_variables
+from cli_toolchain import check, install_line, link_line, lto_line, first_lines, broken_help
 
 def label(s: Settings, word: str) -> str:
     if not want_color(s):
@@ -48,15 +48,21 @@ def say(s: Settings, word: str, text: str, helps: list[str]):
 export def doctor(s: Settings, words: list[str], home: str, version: str) -> int:
     if len(words) > 0:
         die_usage(s, f'tomato doctor takes no arguments, not {words[0]}')
+    check_folder_variables(s)
+    watch_signals()                 # (a signal ends the probes, which remove their folder and clang's temporary files, and the command)
     print(f'tomato v{version} at {exe_path()}')
     problems = 0
     warnings = 0
-    r = check(True)
+    r = check(True, True)
     if r.compiler == '':
         line = install_line()
         say(s, 'error', 'the C compiler: there is no clang on PATH (tomato run and build need it to compile and link programs)',
             [f'install it with: {line}' if line != '' else "install clang with your system's package manager: macOS `xcode-select --install`, Debian and Ubuntu `sudo apt install clang`, Fedora `sudo dnf install clang`, Arch `sudo pacman -S clang`, Alpine `apk add clang musl-dev`",
              'then run tomato doctor again (tomato compile, which prints the LLVM IR, works without it)'])
+        problems += 1
+    elif not r.clang_ok:
+        what = r.clang_version if r.clang_version != '' else 'it printed nothing'
+        say(s, 'error', f'the C compiler: {r.compiler} does not run: {what}', [broken_help(), 'then run tomato doctor again'])
         problems += 1
     else:
         say(s, 'ok', f'the C compiler: {r.clang_version} ({r.compiler})', [])
@@ -102,8 +108,12 @@ export def doctor(s: Settings, words: list[str], home: str, version: str) -> int
     curl = libcurl_path()
     if curl != '':
         say(s, 'ok', f'libcurl: {curl} (programs that use requests, and tomato update, need it)', [])
+    elif r.curl != '':
+        say(s, 'ok', f"libcurl: {r.curl}, found by the system's loader (programs that use requests, and tomato update, need it)", [])
+    elif sys.platform() == 'darwin' and not r.link_ok:
+        pass                        # (macOS keeps libcurl only in its shared cache, where no file shows it, and there was no compiler to ask the loader with)
     else:
-        say(s, 'note', 'libcurl: not found in the usual folders (only programs that use requests, and tomato update, need it)', [])
+        say(s, 'note', 'libcurl: not found (only programs that use requests, and tomato update, need it)', [])
     if problems > 0:
         print(f'tomato doctor: {problems} {"problem" if problems == 1 else "problems"}: programs cannot be built until it is fixed')
         sys.flush()

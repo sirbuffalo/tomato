@@ -28,7 +28,7 @@ tomato run dev/test.tom highlighter_lists      check the highlighters against th
 ```
 
 (Options go after the entry word `main`: `tomato run FILE ENTRY INPUTS...` reads everything after the entry as input. `--only WORDS`, a
-dev option, runs just the tests whose function name (`t_NAME`) holds one of the comma-separated words, after building the compiler, for
+dev option, runs just the tests whose function name (`t_NAME`) holds one of the comma-separated words, after building the compiler (and running the install, when a chosen test needs the installed `tomato`), for
 working on one test; with `--legacy` the same tests run through `tests/run.sh` instead of their ports, to compare the two.) Until the last test is ported, the list of tests is still registered by `tests/run.sh`, which `dev/test.tom` asks
 for it (`TOMATO_TEST_BRIDGE=plan`), and a test that has no port yet is run by `tests/run.sh`, one process per test
 (`TOMATO_TEST_BRIDGE=job`). The ported ones (`native_*` in `dev/test.tom`) run in Tomato and print the very lines the old functions

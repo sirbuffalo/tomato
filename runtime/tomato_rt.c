@@ -9419,11 +9419,33 @@ void *tomato_os_arch(void) {
  * SA_RESTART, so a blocked read or poll ends with EINTR; the places that wait here look every 100 ms as well, since a signal that comes
  * between a check and the wait would otherwise be seen late. */
 static volatile sig_atomic_t sg_flag[65];
+static volatile sig_atomic_t sg_by_process[65];   /* 1: the recorded signal was sent by a process (kill), 0: by the system (Ctrl-C, a closed terminal) */
 static int sg_watching;                 /* how many kinds are watched */
 static int sg_last;                     /* the kind taken last: an uncaught signal.Interrupted ends the program with 128 + this */
-static void sg_handler(int sig) {
+static int sg_last_by_process;          /* and whether a process sent it (a program that is run with the terminal gets the system's signals on its own) */
+/* The same signal arriving twice within SG_DEBOUNCE_MS is one: the terminal delivers Ctrl-C to the whole foreground group, and a program that
+ * runs another one with the terminal (tomato run) passes on what was sent to it alone, which on macOS cannot be told from what the terminal
+ * sent (its si_pid is not 0); the second copy must not be the second signal that ends the program at once. */
+#define SG_DEBOUNCE_MS 250
+static volatile int64_t sg_when[65];
+static int64_t sg_mono_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000 + 1;
+}
+static void sg_handler(int sig, siginfo_t *info, void *ctx) {
+    (void)ctx;
     if (sig < 1 || sig > 64) return;
+    int64_t now = sg_mono_ms();
+    if (sg_when[sig] != 0 && now - sg_when[sig] < SG_DEBOUNCE_MS) return;
+    sg_when[sig] = now;
     if (sg_flag[sig]) { signal(sig, SIG_DFL); raise(sig); return; }
+#if defined(__APPLE__)
+    (void)info;
+    sg_by_process[sig] = 1;                 /* (macOS gives a sender's pid for a signal of the terminal too) */
+#else
+    sg_by_process[sig] = info != NULL && info->si_pid != 0;
+#endif
     sg_flag[sig] = 1;
 }
 static int sg_peek(void) {
@@ -9432,7 +9454,7 @@ static int sg_peek(void) {
 }
 int64_t tomato_signal_take(void) {
     int s = sg_peek();
-    if (s) { sg_flag[s] = 0; sg_last = s; }
+    if (s) { sg_flag[s] = 0; sg_last = s; sg_last_by_process = sg_by_process[s]; }
     return s;
 }
 /* watches (on 1) or stops watching (on 0, the default action again) a signal */
@@ -9441,7 +9463,7 @@ int64_t tomato_signal_watch(int64_t sig, int64_t on) {
     if (sig < 1 || sig > 64) return os_fail(EINVAL);
     struct sigaction sa;
     memset(&sa, 0, sizeof sa);
-    sa.sa_handler = on ? sg_handler : SIG_DFL;
+    if (on) { sa.sa_sigaction = sg_handler; sa.sa_flags = SA_SIGINFO; } else sa.sa_handler = SIG_DFL;
     sigemptyset(&sa.sa_mask);
     if (sigaction((int)sig, &sa, NULL) != 0) return os_fail(errno);
     if (on && !watched[sig]) { watched[sig] = 1; sg_watching++; }
@@ -9778,12 +9800,19 @@ static char **run_argv(List *words) {
     cargv[words->len] = NULL;
     return cargv;
 }
-/* a watched signal that has come is passed on to the program, which is then killed if it is still there 5 seconds later (when forward is 0 it
- * is only taken, and the program is left alone) */
+/* a watched signal that has come is passed on to the program, which is then killed if it is still there 5 seconds later. When forward is 0 the
+ * program has the terminal and decides itself: a signal the system sent (Ctrl-C, a closed terminal) reached it from the terminal already and is only
+ * taken, but one a process sent to this program alone (kill, a supervisor, timeout --foreground) is passed on, as the terminal's would have been.
+ * A second signal after the first ends the program at once. */
 static void run_signals(pid_t pid, int *intr, int64_t *kill_at, int forward) {
-    if (!*intr) {
-        int s = (int)tomato_signal_take();
-        if (s) { *intr = s; if (forward) { kill(pid, s); *kill_at = run_now_ms() + 5000; } }   /* not forward: the program has the terminal and decides itself */
+    int s = (int)tomato_signal_take();
+    if (s) {
+        int again = *intr != 0;
+        if (!*intr) *intr = s;
+        if (forward || sg_last_by_process) {
+            if (again) { kill(pid, SIGKILL); *kill_at = -1; }
+            else { kill(pid, s); *kill_at = run_now_ms() + 5000; }
+        }
     }
     if (*intr && *kill_at >= 0 && run_now_ms() >= *kill_at) { kill(pid, SIGKILL); *kill_at = -1; }
 }

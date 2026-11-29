@@ -14,7 +14,7 @@ import sys
 import time
 from hashlib import sha256
 from ospath import getsize, isfile, isdir
-from cli_sys import cache_dir, touch, age, temp_name, rmtree
+from cli_sys import cache_dir, touch, age, temp_name, rmtree, copy_file
 import embedded_std
 
 def nonempty(path: str) -> bool:
@@ -23,10 +23,12 @@ def nonempty(path: str) -> bool:
     catch IOError:
         return False
 
-# `clang FLAGS -c -o OUT SOURCE`, its error text dropped: did it make a file?
-def compile_to(flags: list[str], out: str, source: str) -> bool:
+# `clang FLAGS -c -o OUT SOURCE`, its error text dropped: did it make a file? clang makes its temporary files in `scratch` (the command's own
+# folder, removed on any way out, so a signal that ends clang halfway leaves nothing behind), or next to OUT when that is ''.
+def compile_to(flags: list[str], out: str, source: str, scratch: str) -> bool:
     try:
-        r = sys.run(['clang'] + flags + ['-c', '-o', out, source])
+        argv = ['clang'] + flags + ['-c', '-o', out, source]
+        r = sys.run(argv, env={'TMPDIR': scratch}) if scratch != '' else sys.run(argv)
         return r.status == 0 and nonempty(out)
     catch IOError:
         return False
@@ -51,13 +53,24 @@ export def runtime_object(fallback: str, ext: str, source: str, flags: list[str]
             usable = False
         catch ValueError:
             usable = False
+    here = fallback + '/' + name if fallback != '' else ''
     if usable:
         stored = folder + '/' + name
         if nonempty(stored):
             touch(stored)
             return stored
+        if here != '':
+            # compiled in the command's own folder, then copied (whole or not at all) into the cache: nothing of clang's is ever left there
+            if compile_to(flags, here, source, fallback):
+                try:
+                    copy_file(here, stored)
+                    sweep(folder)
+                    return stored
+                catch IOError:
+                    return here
+            return ''
         part = temp_name(folder, '.tmp.')
-        if compile_to(flags, part, source):
+        if compile_to(flags, part, source, ''):
             try:
                 os.rename(part, stored)
                 sweep(folder)
@@ -68,14 +81,14 @@ export def runtime_object(fallback: str, ext: str, source: str, flags: list[str]
             os.remove(part)
         catch IOError:
             pass
-    if fallback == '':
+    if here == '':
         return ''
-    here = fallback + '/' + name
-    if compile_to(flags, here, source):
+    if compile_to(flags, here, source, fallback):
         return here
     return ''
 
-# the stored files not used for 30 days, and the temporary files of a compile that never finished (older than a day), go
+# the stored files not used for 30 days, and the temporary files of a compile that never finished (older than two days: ours, `.tmp.*`, and
+# clang's own, `.tmp-*.tmp`, which earlier versions left when a signal ended it), go
 def sweep(folder: str):
     now = time.time()
     names: list[str] = []
@@ -88,7 +101,7 @@ def sweep(folder: str):
         limit = -1.0
         if n.startswith('rt-'):
             limit = 31.0 * 86400.0
-        elif n.startswith('.tmp.') or n.startswith('src-'):
+        elif n.startswith('.tmp.') or (n.startswith('.tmp-') and n.endswith('.tmp')) or n.startswith('src-'):
             limit = 31.0 * 86400.0 if n.startswith('src-') else 2.0 * 86400.0
         if limit > 0.0 and age(p, now) > limit:
             if isdir(p):

@@ -63,7 +63,7 @@ async def plain(work: str):
     q = sys.spawn([sys.argv()[0], work], env={'TOMATO_SIGNAL_CHILD': 'stubborn'})
     await q.stdout.read_line()
     q.kill(signal.number('INT'))
-    await sleep(0.2)
+    await sleep(0.5)                     # (a signal again within a quarter of a second counts as the same one)
     print('first INT: still running', not q.done())
     q.kill(signal.number('INT'))
     status = await q.wait()
@@ -101,10 +101,14 @@ def names():
     catch sys.Interrupted as e:
         print('caught', e.name, e.number == signal.number('USR1'), e.id, e.message.startswith('interrupted by'))
     signal.check()
-    # forward=False: the signal is taken and reported, the program is left alone (the stage 2 CLI waits for an interactive program so)
+    # forward=False: the signal is taken and reported, and the program is left alone when the terminal sent it (it reached the program on its own;
+    # the stage 2 CLI waits for an interactive program so); one that a process sent to this program (here, itself) is passed on to the program,
+    # which `sleep` does not catch. The same signal within a quarter of a second of the last one would count as it, so wait
+    sys.run(['sleep', '0.3'])
     signal.send(os.getpid(), 'USR1')
     r = sys.run(['sleep', '0.2'], forward=False)
-    print('forward=False', r.status, r.signal, r.interrupted == signal.number('USR1'))
+    usr1 = signal.number('USR1')
+    print('forward=False', r.status == 128 + usr1, r.signal == usr1, r.interrupted == usr1)
     signal.check()
     print('and nothing is left for check')
     print('executable', sys.executable() == os.realpath(sys.argv()[0]))

@@ -1435,6 +1435,10 @@ async def main(*args: tuple[str]):
     for a in args:
         first = a
         break
+    if first == '--help' or first == '-h':
+        sys.write_stdout(RUN_USAGE + '\n  with no option it runs the whole benchmark (about an hour); `count` counts instructions: see the top of dev/bench.tom\n')
+        exit_with(0)
+        return
     if first == 'count':
         exit_with(await Count().go(rest_of(args, 1)))
         return

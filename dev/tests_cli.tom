@@ -565,12 +565,13 @@ async def spy_no_lto(r: Run, t: Test):
         return
     a = await tom(r, t, ['run', 'tests/programs/int_fast_paths.tom', '--mode', m], env, '', '', True, True)
     t.check('without link-time optimisation in the linker (' + m + ')', expected, a.text)
-    t.check('LTO fallback is visible (' + m + ')', 'warning: LTO link failed; using clang bitcode merge instead', a.err)
+    t.check('LTO fallback is visible (' + m + '), in one line with the line that fixes it', 'warning: LTO link failed; using clang bitcode merge instead (release programs are 2 to 3 times slower)', a.err.split('\n')[0])
+    t.check('LTO fallback: the second line is the help, not the linker\'s own text', '  = help: ', a.err.split('\n')[1][:10])
     # Also force the merge to fail: the plain link must announce its loss of cross-module optimization.
     env['CLANGSPY_MODE'] = 'nolto,nobitcode'
     b = await tom(r, t, ['run', 'tests/programs/int_fast_paths.tom', '--mode', m], env, '', '', True, True)
     t.check('plain link output (' + m + ')', expected, b.text)
-    t.check('plain link warning (' + m + ')', 'warning: LTO link failed; linking without cross-module optimization', b.err)
+    t.check('plain link warning (' + m + ')', 'warning: LTO link failed; linking without cross-module optimization (release programs are 2 to 3 times slower)', b.err.split('\n')[0])
 
 # Release gate: the real Tomato build must take the successful LTO link path.
 async def spy_require_lto(r: Run, t: Test):

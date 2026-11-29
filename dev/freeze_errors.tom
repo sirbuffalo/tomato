@@ -48,6 +48,11 @@ export def problems() -> str:
         return f'std/errors.txt is append-only after 1.0: one of its first {n} lines changed or moved. Add new errors at the end; to retire one, leave a tombstone line (`Class (retired: why; the id stays so that later ids do not move)`) instead of editing or deleting it. (An id is a line number and never changes its meaning, docs/releasing.md, Compatibility.)'
     return ''
 
+@main
+def main():
+    sys.write_stderr('usage: tomato run dev/freeze_errors.tom check|freeze   (check: the frozen lines of std/errors.txt are unchanged; freeze: write std/errors_frozen.txt)\n')
+    sys.exit(2)
+
 @check
 def entry_check():
     p = problems()

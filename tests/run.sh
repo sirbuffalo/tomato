@@ -995,12 +995,12 @@ t_cli_no_lto() { # release with a clang whose linker has no LLVM plugin (-flto f
   mkdir -p "$work/nolto"; printf '#!/bin/sh\ncase " $* " in *" -flto "*) case " $* " in *" -c "*) ;; *) exit 1 ;; esac ;; esac\nexec "%s" "$@"\n' "$(command -v clang)" > "$work/nolto/clang"; chmod +x "$work/nolto/clang"
   m=release; PATH="$work/nolto:$PATH" $t run tests/programs/int_fast_paths.tom --mode "$m" > "$work/out" 2> "$work/err"
   check "without link-time optimisation in the linker ($m)" "$(cat tests/expected/int_fast_paths.main.out)" "$(cat "$work/out")"
-  check "LTO fallback is visible ($m)" 'warning: LTO link failed; using clang bitcode merge instead' "$(cat "$work/err")"
+  check "LTO fallback is visible ($m)" 'warning: LTO link failed; using clang bitcode merge instead (release programs are 2 to 3 times slower)' "$(head -1 "$work/err")"
   # Also force the merge to fail: the plain link must announce its loss of cross-module optimization.
   printf '#!/bin/sh\ncase " $* " in *" -mlink-bitcode-file "*) exit 1 ;; *" -flto "*) case " $* " in *" -c "*) ;; *) exit 1 ;; esac ;; esac\nexec "%s" "$@"\n' "$(command -v clang)" > "$work/nolto/clang"
   PATH="$work/nolto:$PATH" $t run tests/programs/int_fast_paths.tom --mode "$m" > "$work/out" 2> "$work/err"
   check "plain link output ($m)" "$(cat tests/expected/int_fast_paths.main.out)" "$(cat "$work/out")"
-  check "plain link warning ($m)" 'warning: LTO link failed; linking without cross-module optimization' "$(cat "$work/err")"
+  check "plain link warning ($m)" 'warning: LTO link failed; linking without cross-module optimization (release programs are 2 to 3 times slower)' "$(head -1 "$work/err")"
 }
 t_cli_require_lto() { # Release gate: the real Tomato build must take the successful LTO link path.
   [ "${TOMATO_TEST_REQUIRE_LTO:-0}" = 1 ] || return 0
@@ -3953,7 +3953,7 @@ $rc"
   cd "$work/proj"
   r="$($t test --bogus 2>&1)"; rc=$?
   check "tomato test: an unknown option is an error" "error: unknown option '--bogus' for 'tomato test' (options go before the files: the words after a file or its entry are not options; run 'tomato help')
-1" "$r
+2" "$r
 $rc"
   r="$($t test --timeout x tests/a_pass.tom 2>&1)"; rc=$?
   check "tomato test: --timeout takes whole seconds" "error: --timeout takes a whole number of seconds above 0, not 'x'

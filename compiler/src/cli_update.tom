@@ -10,10 +10,10 @@
 import os
 import sys
 from ospath import isfile, isdir, islink, dirname
-from cli_term import Settings, die
+from cli_term import Settings, die, die_usage
 from manifest import compare_versions
-from cli_sys import which, mkdtemp, rmtree, physical_dir, sha256_file, untar_gz, download, fetch_text, watch_signals, run_nested
-from cli_install import Source, install_tree, package_binary, read_version, swap_dirs, clean_leftovers
+from cli_sys import which, mkdtemp, mkdtemp_in, rmtree, physical_dir, sha256_file, untar_gz, download, fetch_text, watch_signals, run_nested, exe_path, check_folder_variables
+from cli_install import Source, install_tree, package_binary, read_version, swap_dirs, clean_leftovers, is_install_program
 
 def getenv_or(name: str, default: str) -> str:
     v = os.getenv(name)
@@ -76,13 +76,33 @@ def rollback(s: Settings, th: str) -> int:
         swap_dirs(th, native, prev)
     catch IOError as e:
         die(s, f'cannot swap {native} and {prev}: the install is as it was ({e.message})')
-    print(f'rolled back to v{pv} (from v{now}); v{now} is kept as {prev}, and tomato update --rollback goes forward again')
+    if now != '' and compare_versions(pv, now) == 1:
+        print(f'went forward to v{pv} (from v{now}); v{now} is kept as {prev}, and tomato update --rollback goes back again')
+    else:
+        print(f'rolled back to v{pv} (from v{now}); v{now} is kept as {prev}, and tomato update --rollback goes forward again')
     return 0
 
+# A version a manifest names: whole numbers separated by dots, then perhaps -PRERELEASE (1.0.3, 1.1.0-rc.1).
+def version_shaped(v: str) -> bool:
+    core = v.split('-')[0]
+    parts = core.split('.')
+    if len(parts) < 1 or len(parts) > 3:
+        return False
+    for p in parts:
+        if p == '' or not p.isdigit():
+            return False
+    return True
+
+# Can this user make a folder in `folder`? (An update that cannot replace the install should not download first.)
+def can_write(folder: str) -> bool:
+    try:
+        t = mkdtemp_in('.tomato-update-', folder)
+        rmtree(t)
+        return True
+    catch IOError:
+        return False
+
 export async def update_command(s: Settings, words: list[str], home: str, version: str) -> int:
-    # only an install is replaced: run from a checkout, home is the repository (it has compiler/), and an install would swap its native/ folder
-    if isdir(home + '/compiler') and isfile(home + '/VERSION'):
-        die(s, f'tomato update replaces an install, and {home} is not one (run ./tomato install in a checkout)')
     minor = False
     pre = False
     back = False
@@ -94,7 +114,14 @@ export async def update_command(s: Settings, words: list[str], home: str, versio
         elif a == '--rollback':
             back = True
         else:
-            die(s, f'tomato update takes --minor, --pre and --rollback, not {a}')
+            die_usage(s, f'tomato update takes --minor, --pre and --rollback, not {a}')
+    check_folder_variables(s)
+    # only an install is replaced: run from a checkout, home is the repository (it has compiler/), and an install would swap its native/ folder;
+    # a loose copy of the program (somewhere with no VERSION and bin/ around it) is not an install either, and the folder above it is not ours
+    if isdir(home + '/compiler') and isfile(home + '/VERSION'):
+        die(s, f'tomato update replaces an install, and {home} is not one (run ./tomato install in a checkout)')
+    if not is_install_program(exe_path()):
+        die(s, f'tomato update replaces an install, and {exe_path()} is not in one (it is a loose copy of the program: install it with tomato install, from an unpacked release package or a checkout)')
     th = home[:len(home) - 7] if home.endswith('/native') else home
     if back:
         if minor or pre:
@@ -121,12 +148,16 @@ export async def update_command(s: Settings, words: list[str], home: str, versio
             die(s, f'cannot read {url}')
         manifest: str = got if got is not None else ''
         latest = manifest_value(manifest, 'version')
+        if latest != '' and not version_shaped(latest):
+            die(s, f"the manifest at {url} names the version '{latest}', which is not a version number: not updating")
         if '-' in have:
             pre = True
         if pre:
             pgot = await fetch_text(pre_url, allow_fetch, work)
             if pgot is not None:
                 platest = manifest_value(pgot, 'version')
+                if platest != '' and not version_shaped(platest):
+                    die(s, f"the manifest at {pre_url} names the version '{platest}', which is not a version number: not updating")
                 if platest != '' and (latest == '' or compare_versions(platest, latest) == 1):
                     manifest = pgot
                     latest = platest
@@ -144,7 +175,7 @@ export async def update_command(s: Settings, words: list[str], home: str, versio
             return 0
         print(f'updating v{have} -> v{latest}')
         sys.flush()
-        want = manifest_value(manifest, 'sha256')
+        want = manifest_value(manifest, 'sha256').lower()
         valid = len(want) == 64
         for c in want:
             if c not in '0123456789abcdef':
@@ -153,8 +184,12 @@ export async def update_command(s: Settings, words: list[str], home: str, versio
             die(s, 'the manifest has no valid sha256: not updating')
         if not allow_any and not archive.startswith('https://github.com/sirbuffalo/tomato/releases/download/'):
             die(s, 'the download is not an official release URL: not updating')
+        if not can_write(th):
+            die(s, f'cannot write to {th}: tomato update replaces the install there as a whole, so the folder needs to be yours (nothing was downloaded)')
         tgz = work + '/tomato.tar.gz'
         if not await download(archive, tgz, allow_fetch):
+            if archive.startswith('http://'):
+                die(s, f'cannot download {archive}: only https:// addresses are used')
             die(s, f'cannot download {archive}')
         if sha256_file(tgz) != want:
             die(s, 'the download does not match its checksum')

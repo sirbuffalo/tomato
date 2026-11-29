@@ -439,7 +439,7 @@ def main():
 <tr><td><code>tomato doctor</code></td><td>check the C compiler, the linker and link-time optimization, and say what to install</td></tr>
 <tr><td><code>tomato install</code></td><td>install this program (an unpacked package or a checkout)</td></tr>
 <tr><td><code>tomato version</code></td><td>print the version</td></tr>
-<tr><td><code>tomato help</code></td><td>list the commands. Every command also takes <code>--color=auto|always|never</code> and <code>--no-warnings</code>, and after <code>--</code> every word is an input to the program</td></tr>
+<tr><td><code>tomato help [COMMAND]</code></td><td>list the commands, or show the lines of one (<code>tomato COMMAND --help</code> does the same). A misused command ends with status 2 and one line that says what is wrong. Every command also takes <code>--color=auto|always|never</code> and <code>--no-warnings</code>, and after <code>--</code> every word is an input to the program</td></tr>
 </table>
 <h2>Not yet</h2>
 <p>Some decided features are not built yet, such as <code>&amp;</code> intersection types, <code>*</code>/<code>**</code> spreading at call sites and <code>@init</code> flow analysis. The <a href="docs.html#specification">specification</a> has a status table that marks what is built and what is not.</p>

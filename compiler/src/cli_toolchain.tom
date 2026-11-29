@@ -4,13 +4,13 @@
 # compiler, a compiler that cannot link) and what to type, `install` and `update` run the same probes on the new binary's behalf.
 #
 # The checks (each is a real compile of a small C file in a temporary folder, never a guess from a version number):
-#   compiler   clang is on the PATH and says its version
+#   compiler   clang is on the PATH and says its version (a /usr/bin/clang that only says the command line tools are missing is not a compiler)
 #   link       two C files compile, link with the libraries the runtime needs (-pthread -lm, -ldl on Linux) and the program runs
 #   lto        the same with -flto (what `--mode release` uses): it links, and the linker really merged the two files (release/check-lto.sh
 #              probes this with `nm`; here the program's bytes are searched for the name of the function the merge removes)
 import os
 import sys
-from cli_sys import which, mkdtemp, rmtree
+from cli_sys import which, mkdtemp, rmtree, check_signals
 from cli_term import Settings, show_error, CliExit
 
 # ---- what to type to fix it ---------------------------------------------------------------------------------------------------------
@@ -107,6 +107,8 @@ export def system_libs() -> list[str]:
 export class Report:
     compiler: str = ''              # the path of clang, '' when there is none
     clang_version: str = ''         # the first line of `clang --version`
+    clang_ok: bool = False          # clang ran and said it is clang (on a Mac without the command line tools /usr/bin/clang is there and says why it cannot run)
+    curl: str = ''                  # the name dlopen found libcurl by (what the runtime loads for requests), '' when it did not or was not asked
     link_ok: bool = False
     link_said: str = ''             # what clang said when the link failed
     lto: str = ''                   # '' not checked, 'ok', 'nomerge' (links, but the two files were not merged), 'fail' (does not link)
@@ -118,9 +120,12 @@ export def first_lines(text: str, n: int) -> list[str]:
         return []
     return lines[:n]
 
-# a program run with its output kept; one that cannot be started is a failed run whose text says why
-def run_kept(argv: list[str], cwd: str) -> sys.RunResult:
+# a program run with its output kept; one that cannot be started is a failed run whose text says why. `scratch` is where clang puts the
+# temporary files it makes on the way (its own TMPDIR: a signal that ends clang halfway leaves them there, and the folder is removed).
+def run_kept(argv: list[str], cwd: str, scratch: str = '') -> sys.RunResult:
     try:
+        if scratch != '':
+            return sys.run(argv, cwd=cwd, timeout=120.0, env={'TMPDIR': scratch})
         return sys.run(argv, cwd=cwd, timeout=120.0)
     catch sys.ProcessTimeout:
         return sys.RunResult(124, 0, '', f'{argv[0]} did not finish within two minutes\n')
@@ -133,22 +138,33 @@ def contains_bytes(path: str, needle: str) -> bool:
     catch IOError:
         return False
 
-# Runs the probes in a temporary folder of its own (removed on any way out). With lto=False only the compiler and the link are checked.
-export def check(lto: bool) -> Report:
+# Does a program that asks dlopen for libcurl by the names the runtime tries find it? (macOS keeps libcurl.4.dylib only inside the dynamic
+# linker's shared cache, where no file is to be found: only the loader can say.)
+def curl_source() -> str:
+    return '#include <dlfcn.h>\n#include <stdio.h>\nint main(void) {\n    const char *names[] = { "libcurl.4.dylib", "libcurl.so.4", "libcurl.dylib", "libcurl.so", "/usr/lib/libcurl.4.dylib", 0 };\n    for (int i = 0; names[i]; i++) if (dlopen(names[i], RTLD_NOW)) { puts(names[i]); return 0; }\n    return 1;\n}\n'
+
+# Runs the probes in a temporary folder of its own (removed on any way out, a signal included). With lto=False only the compiler and the link are
+# checked; with curl=True the loader is asked for libcurl too. A signal (watched by the caller) ends the check with sys.Interrupted.
+export def check(lto: bool, curl: bool = False) -> Report:
     r = Report()
     found = which('clang')
     if found is None:
         return r
     r.compiler = found
     v = run_kept(['clang', '--version'], '.')
-    first = first_lines(v.stdout + v.stderr, 1)
+    said = v.stdout + v.stderr
+    first = first_lines(said, 1)
     r.clang_version = first[0] if len(first) > 0 else ''
+    r.clang_ok = v.status == 0
+    if not r.clang_ok:
+        return r
     work = mkdtemp('tomato-doctor-')
     try:
         os.write_text(work + '/a.c', 'int tomato_probe_value(void) { return 42; }\n')
         os.write_text(work + '/b.c', 'int tomato_probe_value(void);\nint main(void) { return tomato_probe_value() != 42; }\n')
         libs = ['-pthread', '-lm'] + system_libs()
-        plain = run_kept(['clang', '-O1', '-o', 'plain', 'a.c', 'b.c'] + libs, work)
+        plain = run_kept(['clang', '-O1', '-o', 'plain', 'a.c', 'b.c'] + libs, work, work)
+        check_signals()
         ran = False
         if plain.status == 0:
             ran = run_kept([work + '/plain'], work).status == 0
@@ -157,7 +173,8 @@ export def check(lto: bool) -> Report:
             r.link_said = plain.stderr if plain.status != 0 else 'the program it linked did not run'
             return r
         if lto:
-            opt = run_kept(['clang', '-O2', '-flto', '-o', 'lto', 'a.c', 'b.c'] + libs, work)
+            opt = run_kept(['clang', '-O2', '-flto', '-o', 'lto', 'a.c', 'b.c'] + libs, work, work)
+            check_signals()
             if opt.status != 0:
                 r.lto = 'fail'
                 r.lto_said = opt.stderr
@@ -168,14 +185,44 @@ export def check(lto: bool) -> Report:
                 r.lto = 'nomerge'
             else:
                 r.lto = 'ok'
+        if curl:
+            os.write_text(work + '/curl.c', curl_source())
+            built = run_kept(['clang', '-o', 'curlprobe', 'curl.c'] + libs, work, work)
+            check_signals()
+            if built.status == 0:
+                got = run_kept([work + '/curlprobe'], work)
+                if got.status == 0:
+                    r.curl = got.stdout.strip()
     finally:
         rmtree(work)
     return r
 
+# What to tell a user whose clang is there but does not run: a Mac with no (or moved) command line tools, or a broken install.
+export def broken_help() -> str:
+    if sys.platform() == 'darwin':
+        return 'the command line tools are not installed, or have moved or are out of date: xcode-select --install   (or, when they are installed, sudo xcode-select --reset)'
+    line = install_line()
+    return f'install clang again with: {line}' if line != '' else "install clang again with your system's package manager"
+
 # After a link that failed in `run` or `build`: does a one-line program link? When it does not, the failure is the toolchain's, and this says
-# what to install (a failure that the probe does not reproduce is the program's, and says nothing more).
-export def explain_link_failure(s: Settings):
+# what to install (a failure that the probe does not reproduce is the program's, and says nothing more). Gives whether it said something.
+export def explain_link_failure(s: Settings, shown: str) -> bool:
     r = check(False)
-    if r.compiler == '' or r.link_ok:
-        return
-    show_error(s, 'error: this C compiler cannot link a one-line program, so no program can be built with it\n' + '\n'.join(['  ' + l for l in first_lines(r.link_said, 4)]) + '\n' + help_line('install what clang links with', link_line()) + '\n  = help: tomato doctor checks the whole toolchain')
+    if r.compiler == '':
+        return False
+    if not r.clang_ok:
+        said = ''
+        for l in first_lines(r.clang_version, 1):
+            if l not in shown:
+                said = '\n  ' + l
+        show_error(s, f'error: the C compiler {r.compiler} does not run, so no program can be built with it' + said + '\n' + help_line('fix the compiler', broken_help()) + '\n  = help: tomato doctor checks the whole toolchain')
+        return True
+    if r.link_ok:
+        return False
+    # (what clang said about the program was shown already; its probe's lines are repeated only when they are not among them)
+    fresh: list[str] = []
+    for l in first_lines(r.link_said, 4):
+        if l not in shown:
+            fresh.append('  ' + l)
+    show_error(s, 'error: this C compiler cannot link a one-line program, so no program can be built with it' + ''.join(['\n' + l for l in fresh]) + '\n' + help_line('install what clang links with', link_line()) + '\n  = help: tomato doctor checks the whole toolchain')
+    return True

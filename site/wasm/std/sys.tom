@@ -256,7 +256,9 @@ def _redirect(stdin: str, stdin_file: str | None, stdout_file: str | None, stder
 #              is killed if it is still there 5 seconds later) and raises Interrupted when it has ended; False leaves the program alone
 #              (it gets the signal from the terminal on its own, as a program in the foreground does, and decides itself), takes the
 #              signal, and gives its number in result.interrupted (0 when none came), with no error. For a program that has the
-#              terminal and may catch Ctrl-C and go on (an editor, a shell, a repl).
+#              terminal and may catch Ctrl-C and go on (an editor, a shell, a repl). A signal that a process sent to this program
+#              alone (kill PID, a supervisor) did not reach the program from the terminal, so with forward=False it is passed on as
+#              well; and a second signal after the first ends the program (SIGKILL) in either mode.
 # A program that cannot be started raises FileNotFoundError, PermissionError or another IOError, with a message that names the
 # program (or the directory, when cwd cannot be entered). The program is always waited for, so none is left running or as a zombie.
 # The program gets only its standard streams: every other file and socket this program has open is closed in it (D98b).

@@ -4,7 +4,7 @@
 # folder is a seed (a package): its name is owner/name and its modules are src/STEM.tom.
 import os
 from ospath import basename, isdir, exists, islink
-from cli_term import Settings, die
+from cli_term import Settings, die, die_usage
 
 def lower_ascii(t: str) -> str:
     out = ''
@@ -79,9 +79,9 @@ export def init(s: Settings, words: list[str], version: str):
                 seed = True
                 continue
             if a.startswith('-'):
-                die(s, f"unknown option '{a}' for 'tomato init' (usage: tomato init [NAME] [--seed])")
+                die_usage(s, f"unknown option '{a}' for 'tomato init' (usage: tomato init [NAME] [--seed])")
         if have_name:
-            die(s, f"tomato init takes one NAME, not '{name}' and '{a}'")
+            die_usage(s, f"tomato init takes one NAME, not '{name}' and '{a}'")
         name = a
         have_name = name != ''
     folder = basename(os.getcwd())

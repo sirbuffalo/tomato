@@ -14048,7 +14048,7 @@ def literal_text(n: Node, ty: str) -> str:
         if n.fields[0].flag:
             return '1'
         return '0'
-    raise CompileError('an entry point input default must be a plain number, True or False', n.line)
+    raise CompileError('an entry point input default must be a plain number, True or False\nwrite the default as a number such as 3 or -1, or True or False (no calculation, no name)', n.line)
 
 # what a program input can be, for the help line of an error about one
 const INPUT_TYPES_HELP = 'an input can be an int (of any width), a float, a bool, a str or a File; a last *name: tuple[str] or tuple[File] takes the words that are left\nthe words of the command line are text: take a number or a list you need from a str inside the function'
@@ -14169,7 +14169,7 @@ def entry_wrapper(info: FuncInfo, mod: Mod, symbol: str = '') -> str:
                     raise CompileError('the default of a text input must be a plain text such as "abc"', dflt.line)
                 out += f'  %a{si} = phi ptr [ %a{si}.v, %p{si} ], [ {mod.intern(dflt.fields[0].text)}, %d{si} ]\n'
             elif is_float(t):
-                raise CompileError('a program input cannot have a float default', dflt.line)
+                raise CompileError('a program input cannot have a float default\nan input of type float is allowed, but only without a default (the word is then required); give an int or a str input a default instead', dflt.line)
             else:
                 out += f'  %a{si} = phi {llvm_type(t)} [ %a{si}.v, %p{si} ], [ {literal_text(dflt, t)}, %d{si} ]\n'
                 if t == 'int':

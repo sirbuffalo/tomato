@@ -9,7 +9,7 @@ def main():
     c.run_check('version: one line, the version and what the compiler is written in', '0', '@version.txt', '', ['version'])
     c.run_check('--version is the same', '0', '@version.txt', '', ['--version'])
     c.run_check('-V is the same', '0', '@version.txt', '', ['-V'])
-    c.run_check('version ignores the words after it', '0', '@version.txt', '', ['version', 'now', 'please'])
+    c.run_check('version takes no words', '2', '', "error: tomato version takes no arguments, not 'now'", ['version', 'now', 'please'])
     if re.search('^[0-9][^.]*\\.[0-9]', c.version) is not None:
         c.ok(f'the version is MAJOR.MINOR or longer: {c.version}')
     else:
@@ -20,6 +20,6 @@ def main():
     c.write('broken/tomato.toml', '[project\nname = \n')
     c.run_check("version does not read the folder's tomato.toml", '0', '@version.txt', '', ['version'], cwd='broken')
     # the options every command takes are checked first, wherever the command word is
-    c.run_check('version: a bad --color value is refused first', '1', '', "error: --color takes auto, always or never, not 'blue'", ['version', '--color=blue'])
+    c.run_check('version: a bad --color value is refused first', '2', '', "error: --color takes auto, always or never, not 'blue'", ['version', '--color=blue'])
     c.run_check('version: --color=never is accepted', '0', '@version.txt', '', ['version', '--color=never'])
     c.run_check('version: --no-warnings is accepted', '0', '@version.txt', '', ['version', '--no-warnings'])

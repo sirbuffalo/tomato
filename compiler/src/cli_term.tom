@@ -45,7 +45,7 @@ export def want_color(s: Settings) -> bool:
 # --color takes auto, always or never; the value given is passed on (TOMATO_COLOR) to the program `tomato run` runs and to the repl.
 export def check_color(s: Settings):
     if s.color not in ['', 'auto', 'always', 'never']:
-        die(s, f"--color takes auto, always or never, not '{s.color}'")
+        die_usage(s, f"--color takes auto, always or never, not '{s.color}'")
     if s.color != '':
         os.putenv('TOMATO_COLOR', s.color)
 

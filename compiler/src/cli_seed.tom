@@ -52,13 +52,13 @@ export def seed_cmd(s: Settings, words: list[str], home: str, version: str) -> i
                 add_flag(flags, 'allow-yanked')
             elif w == '--registry':
                 if i + 1 >= len(rest):
-                    die(s, '--registry needs the name of a registry')
+                    die_usage(s, '--registry needs the name of a registry')
                 rev = rest[i + 1]
                 i += 1
             elif w.endswith('.tom') and program == '':
                 program = w
             else:
-                die(s, f"unknown option '{w}' for 'tomato seed install' (run 'tomato help')")
+                die_usage(s, f"unknown option '{w}' for 'tomato seed install' (run 'tomato help')")
             i += 1
         if program != '':
             # a program outside every project (D148a): its `# seeds:` line is its manifest and PROGRAM.lock its lock; inside a project the project's own manifest governs
@@ -83,39 +83,39 @@ export def seed_cmd(s: Settings, words: list[str], home: str, version: str) -> i
             more = i + 1 < len(rest)
             if w == '--path':
                 if not more:
-                    die(s, f'--path needs a folder ({addusage})')
+                    die_usage(s, f'--path needs a folder ({addusage})')
                 arg = rest[i + 1]
                 mode_set += 1
                 i += 1
             elif w == '--git':
                 if not more:
-                    die(s, f'--git needs a URL ({addusage})')
+                    die_usage(s, f'--git needs a URL ({addusage})')
                 arg = rest[i + 1]
                 mode_set += 10
                 i += 1
             elif w == '--rev':
                 if not more:
-                    die(s, '--rev needs a commit id')
+                    die_usage(s, '--rev needs a commit id')
                 arev = rest[i + 1]
                 i += 1
             elif w == '--tag':
                 if not more:
-                    die(s, '--tag needs a tag name')
+                    die_usage(s, '--tag needs a tag name')
                 atag = rest[i + 1]
                 i += 1
             elif w == '--branch':
                 if not more:
-                    die(s, '--branch needs a branch name')
+                    die_usage(s, '--branch needs a branch name')
                 abranch = rest[i + 1]
                 i += 1
             elif w == '--subdir':
                 if not more:
-                    die(s, '--subdir needs a folder of the repository')
+                    die_usage(s, '--subdir needs a folder of the repository')
                 asub = rest[i + 1]
                 i += 1
             elif w == '--registry':
                 if not more:
-                    die(s, '--registry needs the name of a registry')
+                    die_usage(s, '--registry needs the name of a registry')
                 areg = rest[i + 1]
                 i += 1
             elif w == '--allow-yanked':
@@ -131,10 +131,10 @@ export def seed_cmd(s: Settings, words: list[str], home: str, version: str) -> i
             elif w == '--offline':
                 add_flag(flags, 'offline')
             elif w.startswith('-'):
-                die(s, f"unknown option '{w}' for 'tomato seed add' ({addusage})")
+                die_usage(s, f"unknown option '{w}' for 'tomato seed add' ({addusage})")
             else:
                 if aword != '':
-                    die(s, f"tomato seed add takes one seed at a time: '{aword}' and '{w}' ({addusage})")
+                    die_usage(s, f"tomato seed add takes one seed at a time: '{aword}' and '{w}' ({addusage})")
                 aword = w
                 mode_set += 100
             i += 1
@@ -173,48 +173,48 @@ export def seed_cmd(s: Settings, words: list[str], home: str, version: str) -> i
                 add_flag(flags, 'offline')
             elif w == '--registry':
                 if i + 1 >= len(rest):
-                    die(s, '--registry needs the name of a registry')
+                    die_usage(s, '--registry needs the name of a registry')
                 ureg = rest[i + 1]
                 i += 1
             elif w == '--accept-owner-change':
                 if i + 1 >= len(rest):
-                    die(s, '--accept-owner-change needs the name of an owner')
+                    die_usage(s, '--accept-owner-change needs the name of an owner')
                 uown = rest[i + 1]
                 i += 1
             elif w.startswith('-'):
-                die(s, f"unknown option '{w}' for 'tomato seed update' (usage: tomato seed update [NAME...] [--dry-run] [--yes] [--offline] [--registry NAME] [--accept-owner-change OWNER])")
+                die_usage(s, f"unknown option '{w}' for 'tomato seed update' (usage: tomato seed update [NAME...] [--dry-run] [--yes] [--offline] [--registry NAME] [--accept-owner-change OWNER])")
             else:
                 arg = w if arg == '' else arg + ' ' + w
             i += 1
         rev = f'{ureg}\t{uown}'
     elif sub == 'outdated' or sub == 'tree':
         if len(rest) != 0:
-            die(s, f'tomato seed {sub} takes no words (usage: tomato seed {sub})')
+            die_usage(s, f'tomato seed {sub} takes no words (usage: tomato seed {sub})')
     elif sub == 'why':
         if len(rest) < 1:
             die_usage(s, 'tomato seed why needs the name of a seed (usage: tomato seed why NAME)')
         if len(rest) != 1:
             die_usage(s, 'tomato seed why takes one name (usage: tomato seed why NAME)')
         if rest[0].startswith('-'):
-            die(s, f"unknown option '{rest[0]}' for 'tomato seed why' (usage: tomato seed why NAME)")
+            die_usage(s, f"unknown option '{rest[0]}' for 'tomato seed why' (usage: tomato seed why NAME)")
         arg = rest[0]
     elif sub == 'verify':
         if len(rest) != 0:
-            die(s, 'tomato seed verify takes no words (usage: tomato seed verify)')
+            die_usage(s, 'tomato seed verify takes no words (usage: tomato seed verify)')
     elif sub == 'remove':
         if len(rest) < 1:
             die_usage(s, 'tomato seed remove needs the name of a seed (usage: tomato seed remove NAME)')
         if len(rest) != 1:
             die_usage(s, 'tomato seed remove takes one name (usage: tomato seed remove NAME)')
         if rest[0].startswith('-'):
-            die(s, f"unknown option '{rest[0]}' for 'tomato seed remove' (usage: tomato seed remove NAME)")
+            die_usage(s, f"unknown option '{rest[0]}' for 'tomato seed remove' (usage: tomato seed remove NAME)")
         arg = rest[0]
     elif sub == 'vendor':
         for w in rest:
             if w == '--offline':
                 add_flag(flags, 'offline')
             else:
-                die(s, f"unknown option '{w}' for 'tomato seed vendor' (run 'tomato help')")
+                die_usage(s, f"unknown option '{w}' for 'tomato seed vendor' (run 'tomato help')")
     elif sub == 'check':
         if len(rest) != 0:
             usage()
@@ -223,7 +223,7 @@ export def seed_cmd(s: Settings, words: list[str], home: str, version: str) -> i
             usage()
         arg = rest[0] if len(rest) == 1 else '.'
     else:
-        die(s, f"unknown seed command '{sub}' (run 'tomato help'; the commands here are install, add, remove, update, verify, vendor, check, hash, outdated, tree, why, search, info, registry, alias, unalias, request-handle and maintain)")
+        die_usage(s, f"unknown seed command '{sub}' (run 'tomato help'; the commands here are install, add, remove, update, verify, vendor, check, hash, outdated, tree, why, search, info, registry, alias, unalias, request-handle and maintain)")
     found = find_config('.')
     if sub != 'hash' and found.project == '' and program == '':
         die(s, 'there is no tomato.toml in this folder or a parent folder' + ('\n  = help: tomato init starts a project here, and a seed is added to a project' if sub == 'add' else ''))

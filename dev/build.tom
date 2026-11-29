@@ -4,6 +4,9 @@
 #
 #     tomato run dev/build.tom main [ARCHIVE_URL]      (from the root of the repository)
 #
+#   ARCHIVE_URL          where the archive will be downloaded from (an address such as https://..., written into latest.json); default: the GitHub release
+#                        of this version. `--help` shows this usage.
+#
 #   TOMATO_REPO          GitHub owner/name for the default URL (default sirbuffalo/tomato)
 #   TOMATO_RELEASE_OUT   where the files go (default release/out)
 #   TOMATO_RELEASE_PREBUILT   "OS-ARCH=FILE ..." (linux-x86_64, linux-aarch64, darwin-arm64, ...): those built `tomato` programs go into the
@@ -61,6 +64,18 @@ def valid_plat(plat: str) -> bool:
             return False
     return True
 
+# SCHEME://something, with no space: an address (the releases use https; a file:// address names a fixture, as the tests of tomato update do)
+def is_url(text: str) -> bool:
+    at = text.find('://')
+    if at < 1 or at + 3 >= len(text) or ' ' in text:
+        return False
+    for c in text[:at]:
+        if not ((c >= 'a' and c <= 'z') or (c >= '0' and c <= '9') or c == '+' or c == '-' or c == '.'):
+            return False
+    return True
+
+const USAGE = 'usage: tomato run dev/build.tom main [ARCHIVE_URL]\n  builds release/out/tomato-VERSION.tar.gz and latest.json (from the root of the repository); ARCHIVE_URL is the address the archive will be\n  downloaded from (default: the release of this version on GitHub). TOMATO_RELEASE_OUT, TOMATO_RELEASE_PREBUILT and TOMATO_REPO: see the top of dev/build.tom.'
+
 @main
 def main(*args: tuple[str]):
     root = os.getcwd()
@@ -69,8 +84,13 @@ def main(*args: tuple[str]):
         sys.exit(1)
     url_arg = ''
     for a in args:
-        if url_arg == '':
-            url_arg = a
+        if a == '--help' or a == '-h':
+            say(USAGE)
+            sys.exit(0)
+        if url_arg != '' or not is_url(a):
+            sys.write_stderr(f"error: '{a}' is not an address such as https://github.com/OWNER/REPO/releases/download/vVERSION/tomato-VERSION.tar.gz (or is one word too many)\n{USAGE}\n")
+            sys.exit(2)
+        url_arg = a
     status = 0
     try:
         build(root, url_arg)
@@ -92,6 +112,15 @@ def build(root: str, url_arg: str):
     if outd is None or outd == '':
         outd = root + '/release/out'
     stage = f'{outd}/tomato-{version}'
+    # the inputs are checked before anything is deleted or written: a bad one must not cost the old output
+    for p in prebuilt_given():
+        at = p.find('=')
+        plat = p[:at] if at >= 0 else ''
+        file = p[at + 1:] if at >= 0 else ''
+        if plat == '' or not valid_plat(plat):
+            raise rt.Fatal(f"TOMATO_RELEASE_PREBUILT: '{plat if at >= 0 else p}' is not OS-ARCH (write OS-ARCH=FILE, such as linux-x86_64=/path/to/tomato)")
+        if not ospath.isfile(file) or not rt.ok(['test', '-x', file]):
+            raise rt.Fatal(f'TOMATO_RELEASE_PREBUILT: {file} is not a program')
     # refuse to wipe a folder that is not (or does not look like) release output
     if ospath.exists(outd) and len(rt.names(outd)) > 0 and not ospath.isfile(outd + '/latest.json'):
         raise rt.Fatal(f'{outd} is not empty and not release output; refusing to delete it')
@@ -108,12 +137,8 @@ def build(root: str, url_arg: str):
     put(root, stage, ['native/tomato-jsc.js'], 'native')
     for p in prebuilt_given():
         at = p.find('=')
-        plat = p[:at] if at >= 0 else ''
-        file = p[at + 1:] if at >= 0 else ''
-        if plat == '' or not valid_plat(plat):
-            raise rt.Fatal(f"TOMATO_RELEASE_PREBUILT: '{plat}' is not OS-ARCH")
-        if not ospath.isfile(file) or not rt.ok(['test', '-x', file]):
-            raise rt.Fatal(f'TOMATO_RELEASE_PREBUILT: {file} is not a program')
+        plat = p[:at]
+        file = p[at + 1:]
         rt.mkdirs(f'{stage}/prebuilt/{plat}')
         rt.copy(file, f'{stage}/prebuilt/{plat}/tomato')
     put(root, stage, ['site/wasm/tomatoc.wasm', 'site/wasm/runtime.wasm', 'site/wasm/wasi.js', 'site/wasm/llvm.js', 'site/wasm/tomato.js', 'site/wasm/SOURCE.sha256'], 'site/wasm')

@@ -3,7 +3,7 @@
 import os
 import embedded_std
 from ospath import isfile
-from cli_term import Settings, die, CliExit
+from cli_term import Settings, die, die_id, CliExit
 from cli_help import help_text
 import sys
 
@@ -58,7 +58,7 @@ export def explain(s: Settings, words: list[str], home: str):
         entry = ''
     id = 'E' + kind if len(kind) > 1 else 'E0' + kind
     if entry == '':
-        print(f'error[{id}]: an error the table does not list')
+        die_id(s, id, 'an error the table does not list (it is not an id of this version)')
     else:
         sp = entry.find(' ')
         cls = entry if sp < 0 else entry[:sp]

@@ -1,0 +1,87 @@
+# tier: full
+# The CLI fixes of the fifth audit: a TMPDIR that cannot be used (one line, nothing left), a loose copy of the program and variables that name
+# folders badly (update refuses), a damaged cached runtime (taken out and built again), --help after every command and the exit statuses of
+# the commands that are used wrongly (2). (links a program per check)
+import os
+import ospath
+from contract import Case
+
+@main
+def main():
+    c = Case('audit5')
+    c.write('hello.tom', '@main\ndef main():\n    print("hello")\n')
+
+    # 17: a TMPDIR that is not there or cannot be written is one line that names it, for every command that needs a temporary folder
+    gone = c.w + '/no-such-folder'
+    bad = f"error: cannot make a temporary folder in '{gone}', the folder TMPDIR names (or /tmp when it is not set): make it, or set TMPDIR to a folder you can write"
+    c.run_check('run: a TMPDIR that is not there is one line, not a call trace', '1', '', bad, ['run', 'hello.tom'], env={'TMPDIR': gone})
+    c.run_check('build: the same line', '1', '', bad, ['build', 'hello.tom', '-o', 'hello'], env={'TMPDIR': gone})
+
+    # 15, 16: update acts only on a real install; TOMATO_HOME and TOMATO_BIN with a ~ are refused
+    c.mkdir('loose/bin')
+    os.copy(c.tomato, c.path('loose/bin/tomato'))                # allow: unstable
+    loose = c.run([c.path('loose/bin/tomato'), 'update'], env={'TOMATO_UPDATE_URL': 'file://' + c.w + '/none.json'})
+    c.verdict(loose.status == 1 and 'is not in one' in loose.stderr and 'loose copy' in loose.stderr, 'update: a loose copy of the program says so and does nothing', f'status {loose.status}: {loose.stderr}')
+    c.check('update: a loose copy leaves the folder above it alone', 'bin\nbin/tomato', c.files_in('loose'))
+    loose_back = c.run([c.path('loose/bin/tomato'), 'update', '--rollback'])
+    c.verdict(loose_back.status == 1 and 'loose copy' in loose_back.stderr, 'update --rollback: the same', loose_back.stderr)
+    c.run_check('TOMATO_HOME with a ~ in it is refused (the shell expands it, not the program)', '2', '', "error: TOMATO_HOME is '~/x', which starts with ~: only the shell turns that into your home folder, so write the whole path", ['update'], env={'TOMATO_HOME': '~/x'})
+    c.run_check('TOMATO_BIN with a ~ in it is refused too', '2', '', "error: TOMATO_BIN is '~/bin', which starts with ~: only the shell turns that into your home folder, so write the whole path", ['doctor'], env={'TOMATO_BIN': '~/bin'})
+
+    # 6: a damaged cached runtime is taken out of the cache and built again (and said once)
+    cache = c.w + '/cache'
+    cenv = {'TOMATO_CACHE_DIR': cache}
+    c.run_check('run with a new cache', '0', 'hello', '', ['run', 'hello.tom'], env=cenv)
+    objs: list[str] = []
+    for n in os.listdir(cache):                                  # allow: unstable
+        if n.startswith('rt-') and n.endswith('.o'):
+            objs.append(n)
+    c.verdict(len(objs) == 1, 'the cache holds the runtime object', str(objs))
+    if len(objs) == 1:
+        os.write_text(cache + '/' + objs[0], 'this is not an object file\n')
+        c.run_check('a damaged cached runtime: the run works, and the note says what happened', '0', 'hello', '~note: the cached runtime ' + cache + '/' + objs[0] + ' could not be linked (damaged?); it was removed and is built again', ['run', 'hello.tom'], env=cenv)
+        c.run_check('the next run has nothing to say', '0', 'hello', '', ['run', 'hello.tom'], env=cenv)
+
+    # 25: a word that is no option or command is a usage error (2) wherever it is; --help after a command is that command's help
+    for words in [['run', '--bogus'], ['build', '--bogus'], ['compile', '--bogus'], ['test', '--bogus'], ['update', '--bogus'], ['repl', '--bogus'], ['config', '--bogus'], ['init', '--bogus'], ['version', 'extra'], ['help', 'nosuch'], ['doctor', 'extra'], ['install', '--bogus'], ['--color=bogus', 'version'], ['version', '--color=bogus']]:
+        r = c.run([c.tomato] + words)
+        c.verdict(r.status == 2 and r.stdout == '' and r.stderr.startswith('error: '), 'a usage error is status 2 and one line: ' + ' '.join(words), f'status {r.status}: {r.stdout}{r.stderr}')
+    for cmd in ['init', 'run', 'build', 'compile', 'test', 'explain', 'config', 'seed', 'repl', 'doctor', 'install', 'update', 'version']:
+        r = c.run([c.tomato, cmd, '--help'])
+        c.verdict(r.status == 0 and r.stderr == '' and r.stdout.startswith('  tomato ' + cmd + ' '), cmd + ' --help prints the lines of that command', f'status {r.status}: {r.stdout[:100]}{r.stderr}')
+    c.run_check('--color=never before the command is an option for every command', '0', '~tomato install ', '', ['--color=never', 'help', 'install'])
+    c.run_check('explain: an id that is not in the table is an error, not a success', '1', '', 'error[E9998]: an error the table does not list (it is not an id of this version)', ['explain', 'E9998'])
+
+    # P34: an .ll file with no IR is said to be that, and a failed link leaves no half-made program
+    c.write('empty.ll', '')
+    c.run_check('build: an empty .ll file', '1', '', '~error: empty.ll holds no LLVM IR (no function is defined in it): it is empty', ['build', 'empty.ll', '-o', 'x'])
+    c.check('build: and nothing was written', 'False', str(c.exists('x')))
+
+    # 16, P2, P3, P6: an install made from a package folder (VERSION, std/ and compiler/ make one; the program is a copy of this one)
+    c.mkdir('pkg/std')
+    c.mkdir('pkg/compiler')
+    c.write('pkg/VERSION', c.version + '\n')
+    os.copy(c.tomato, c.path('pkg/tomato'))                      # allow: unstable
+    c.mkdir('bn')
+    c.write('bn/tomato', 'a foreign program\n')
+    rel = {'TOMATO_HOME': 'th', 'TOMATO_BIN': 'bn'}
+    inst = c.run([c.path('pkg/tomato'), 'install'], env=rel)
+    c.verdict(inst.status == 0, 'install with a relative TOMATO_HOME and TOMATO_BIN works', f'status {inst.status}: {inst.stdout}{inst.stderr}')
+    c.check('install: the folders are made absolute (the link points at the install, from any folder)', c.w + '/th/native/bin/tomato', os.readlink(c.path('bn/tomato')))   # allow: unstable
+    c.verdict(inst.stdout.startswith(f'installed to {c.w}/th/native\nkept the existing {c.w}/bn/tomato as {c.w}/bn/tomato.old\nlinked {c.w}/bn/tomato\n') or inst.stdout.startswith(f'kept the existing {c.w}/bn/tomato as {c.w}/bn/tomato.old\n'), 'install: says what it did, with whole paths, and no doctor report when the machine is ready', inst.stdout)
+    c.verdict('the C compiler' not in inst.stdout and '.native.new' not in inst.stdout, 'install: the doctor report is shown only when it has something to say', inst.stdout)
+    c.check('install: the foreign program is kept', 'a foreign program', c.read('bn/tomato.old').strip())
+    c.check('install: nothing is left in the install folder but the install', 'native', c.files_in('th').split('\n')[0])
+    c.check('install: the linked program runs', f'Tomato v{c.version} (compiler written in Tomato)', c.run([c.path('bn/tomato'), 'version']).stdout.strip())
+    c.remove('bn/tomato')
+    c.write('bn/tomato', 'a second foreign program\n')
+    c.run([c.path('pkg/tomato'), 'install'], env=rel)
+    c.check('install: a second foreign program does not overwrite the first one kept', 'a foreign program\na second foreign program', c.read('bn/tomato.old').strip() + '\n' + c.read('bn/tomato.old.2').strip())
+    again = c.run([c.path('th/native/bin/tomato'), 'install'], env=rel)
+    c.verdict(again.status == 1 and 'is installed already' in again.stderr and 'tomato update' in again.stderr, 'install from an installed program says it is installed already', again.stderr)
+    c.mkdir('bn2/tomato')
+    folder = c.run([c.path('pkg/tomato'), 'install'], env={'TOMATO_HOME': 'th2', 'TOMATO_BIN': 'bn2'})
+    c.verdict(folder.status == 1 and 'is a folder' in folder.stderr and not c.exists('th2/native'), 'install: a folder named tomato where the link goes is refused before the install is made', f'{folder.status}: {folder.stderr}')
+    c.run_check('a relative TMPDIR is the same one-line error when it is not there', '1', '', "~error: cannot make a temporary folder in 'nowhere'", ['run', 'hello.tom'], env={'TMPDIR': 'nowhere'})
+    inst2 = c.run([c.path('pkg/tomato'), 'install'], env={'TOMATO_HOME': 'th3', 'TOMATO_BIN': 'bn3', 'TMPDIR': gone})
+    c.verdict(inst2.status == 1 and inst2.stderr == bad + '\n' and not c.exists('th3'), 'install with a TMPDIR that is not there: the one line, and nothing made', f'{inst2.status}: {inst2.stderr}')

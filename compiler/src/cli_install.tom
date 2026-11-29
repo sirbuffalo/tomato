@@ -19,7 +19,7 @@ import sys
 from hashlib import sha256
 from ospath import isfile, isdir, islink, dirname, basename, exists
 from cli_term import Settings, die, die_usage, show_error, CliExit
-from cli_sys import exe_path, tomato_home, default_bin_dir, copy_file, copy_tree, make_link, replace_link, exchange, pid_alive, platform_key, mkdtemp, rmtree, real_path, run_nested, watch_signals, check_signals
+from cli_sys import exe_path, tomato_home, default_bin_dir, copy_file, copy_tree, make_link, replace_link, exchange, pid_alive, platform_key, mkdtemp, rmtree, real_path, run_nested, watch_signals, check_signals, check_folder_variables
 from cli_toolchain import require_clang, system_libs
 
 # What an install is made of: the folder that holds VERSION, the folders and the program to install.
@@ -48,6 +48,11 @@ def running_root(exe: str) -> str:
         return dirname(dirname(d))
     return ''
 
+# Is this program the bin/tomato of an install (VERSION and std beside its bin folder, as `tomato install` and `tomato update` make it)?
+export def is_install_program(exe: str) -> bool:
+    d = dirname(exe)
+    return basename(d) == 'bin' and basename(exe) == 'tomato' and isfile(dirname(d) + '/VERSION')
+
 export def read_version(root: str) -> str:
     try:
         return os.read_text(root + '/VERSION').strip()
@@ -57,9 +62,12 @@ export def read_version(root: str) -> str:
 export def install_command(s: Settings, words: list[str], home: str, version: str) -> int:
     if len(words) > 0:
         die_usage(s, f'tomato install takes no arguments, not {words[0]} (it installs this program: TOMATO_HOME says where, TOMATO_BIN where the tomato link goes)')
+    check_folder_variables(s)
     exe = exe_path()
     root = running_root(exe)
     if root == '':
+        if is_install_program(exe):
+            die(s, f'this tomato is installed already ({exe}): tomato update replaces it with the newest release; to install another copy, run tomato install from an unpacked release package or from a checkout (./tomato install)')
         die(s, 'tomato install installs a release package or a checkout, and this program is neither: run it from the unpacked package (prebuilt/OS-ARCH/tomato install) or from the root of a checkout (./tomato install); an install is replaced with tomato update')
     src = Source()
     src.root = root
@@ -210,8 +218,10 @@ export def tail_lines(text: str, n: int) -> list[str]:
 
 # What a new install must do before it replaces the old one: its program runs (`version` says the version the package has), compiles a program
 # to IR, says how the toolchain is (`doctor`; a missing or broken C compiler is the machine's, not the program's, and does not refuse the
-# install), and, when the toolchain works, builds and runs a program. Raises CliExit after saying why not.
-def smoke_test(s: Settings, stage: str, version: str, work: str):
+# install), and, when the toolchain works, builds and runs a program. Raises CliExit after saying why not. The doctor's report is shown only
+# when it has something to say (an error or a warning), without its first line, which names the staging folder. Gives '' when programs build
+# here, else a few words for the warning that ends the install.
+def smoke_test(s: Settings, stage: str, version: str, work: str) -> str:
     tomato = stage + '/bin/tomato'
     hello = work + '/hello.tom'
     os.write_text(hello, '@main\ndef main():\n    print("hello from the new tomato")\n')
@@ -225,13 +235,16 @@ def smoke_test(s: Settings, stage: str, version: str, work: str):
     d = run_nested([tomato, 'doctor'], {})
     if d.status > 1:
         refuse(s, 'the new program crashes in tomato doctor', d)
-    sys.write_stdout(d.stdout)
+    said = d.stdout.strip().split('\n')
+    if d.status != 0 or not (len(said) > 0 and said[-1].endswith('ready: programs build and run')):
+        sys.write_stdout('\n'.join(said[1:]) + '\n')
     if d.status == 0:
         b = run_nested([tomato, 'run', hello], {})
         if b.status != 0 or b.stdout != 'hello from the new tomato\n':
             refuse(s, 'the new program does not build and run a program', b)
-    else:
-        print('the new install is not checked by running a program, because doctor found a problem (above)')
+        return ''
+    print('the new install is not checked by running a program, because doctor found a problem (above)')
+    return 'see the error above (tomato doctor checks again, once it is fixed)'
 
 def quote(text: str) -> str:
     return "'" + text + "'"
@@ -269,28 +282,31 @@ export def package_binary(s: Settings, root: str, work: str) -> str:
 
 # Makes the install from `src` in `th` and links `bindir`/tomato to it. The old install is replaced as a whole or not at all.
 export def install_tree(s: Settings, src: Source, th: str, bindir: str):
-    try:
-        os.makedirs(th, True)
-        os.makedirs(bindir, True)
-    catch IOError as e:
-        die(s, f'cannot make {e.message}')
-    clean_leftovers(th)
+    work = mkdtemp('tomato-install-')                # (first: a TMPDIR that cannot be used ends the command before anything is made in `th`)
     pid = os.getpid()
     stage = f'{th}/.native.new.{pid}'
     old = f'{th}/.native.old.{pid}'
     drop = f'{th}/.native.drop.{pid}'
     native = th + '/native'
+    smoke = ''
     try:
-        os.mkdir(stage)
-    catch IOError:
-        die(s, f'cannot write to {th}: the install is replaced as a whole, so the folder needs to be writable')
-    work = mkdtemp('tomato-install-')
-    try:
+        try:
+            os.makedirs(th, True)
+            os.makedirs(bindir, True)
+        catch IOError as e:
+            die(s, f'cannot make {e.message}')
+        if isdir(bindir + '/tomato') and not islink(bindir + '/tomato'):
+            die(s, f'{bindir}/tomato is a folder, so the tomato link cannot go there: move it away, or set TOMATO_BIN to another folder')
+        clean_leftovers(th)
+        try:
+            os.mkdir(stage)
+        catch IOError:
+            die(s, f'cannot write to {th}: the install is replaced as a whole, so the folder needs to be writable')
         try:
             populate(src, stage, True)
         catch IOError as e:
             die(s, f'cannot write the new install in {th}: {e.message}')
-        smoke_test(s, stage, src.version, work)
+        smoke = smoke_test(s, stage, src.version, work)
         check_signals()
         lies = ''
         try:
@@ -307,17 +323,42 @@ export def install_tree(s: Settings, src: Source, th: str, bindir: str):
         rmtree(work)
     print(f'installed to {native}')
     link_command(s, native, bindir)
+    if smoke != '':
+        # (the doctor's report was shown above; the install is in place and works, but programs cannot be built here yet)
+        sys.write_stderr(f'warning: this machine cannot build programs yet: {smoke}\n')
+    else:
+        print(f'try: tomato run {native}/examples/compiled.tom main 12')
 
-# `bindir`/tomato is a link to the install. An existing `tomato` that is not a link (somebody else's) is kept as tomato.old rather than overwritten.
-# A link that already goes to this install is left alone: the package install keeps /usr/local/bin root-owned, so `tomato update` must not need
-# to write there.
+# Is the link at `cmd` this program's own (a link to some install's native/bin/tomato, or one that points nowhere)? Anything else there (a
+# program, a script, a link to another tomato) is somebody else's.
+def our_link(cmd: str, target: str) -> bool:
+    if not islink(cmd):
+        return False
+    try:
+        return real_path(cmd) == real_path(target) or real_path(cmd).endswith('/native/bin/tomato')
+    catch IOError:
+        return True
+
+# A name for what was at `cmd`, that nothing has: tomato.old, then tomato.old.2, tomato.old.3, ...
+def kept_name(bindir: str) -> str:
+    n = bindir + '/tomato.old'
+    i = 2
+    while exists(n) or islink(n):
+        n = f'{bindir}/tomato.old.{i}'
+        i += 1
+    return n
+
+# `bindir`/tomato is a link to the install. An existing `tomato` that is not our link (somebody else's program, script or link) is kept as
+# tomato.old (or tomato.old.2, ...) rather than overwritten. A link that already goes to this install is left alone: the package install
+# keeps /usr/local/bin root-owned, so `tomato update` must not need to write there.
 export def link_command(s: Settings, native: str, bindir: str):
     cmd = bindir + '/tomato'
     target = native + '/bin/tomato'
     try:
-        if exists(cmd) and not islink(cmd):
-            os.rename(cmd, bindir + '/tomato.old')
-            print(f'kept the existing {cmd} as {bindir}/tomato.old')
+        if (exists(cmd) or islink(cmd)) and not our_link(cmd, target):
+            kept = kept_name(bindir)
+            os.rename(cmd, kept)
+            print(f'kept the existing {cmd} as {kept}')
         same = False
         if islink(cmd):
             try:
@@ -337,4 +378,3 @@ export def link_command(s: Settings, native: str, bindir: str):
                 on_path = True
     if not on_path:
         print(f"add {bindir} to your PATH to run 'tomato'")
-    print(f'try: tomato run {native}/examples/compiled.tom main 12')

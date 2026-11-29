@@ -30,7 +30,7 @@ def main():
         c.run_check('update in a checkout refuses to replace it', '1', '', '~tomato update replaces an install, and ', ['update'])
         return
     # (every run of update here has TOMATO_UPDATE_URL set to a file: nothing ever reaches the network)
-    c.run_check('update: an unknown flag', '1', '', 'error: tomato update takes --minor, --pre and --rollback, not --bogus', ['update', '--bogus'])
+    c.run_check('update: an unknown flag', '2', '', 'error: tomato update takes --minor, --pre and --rollback, not --bogus', ['update', '--bogus'])
     upd(c, 'update: an older manifest version is left alone', '0', f'tomato v{version} is the latest', '', 'old.json', [])
     upd(c, 'update: --minor and --pre are accepted', '0', f'tomato v{version} is the latest', '', 'old.json', ['--minor', '--pre'])
     mk(c, 'same.json', version, OFFICIAL, ZEROS)
