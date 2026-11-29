@@ -253,6 +253,7 @@ and eight more comparison languages; Linux x86-64 results are published next to 
 
 ### Fixes
 
+- `tomato build -o /tmp/x/app` run in `/tmp/x` says `wrote app` on macOS, as `-o app` does, where it said `wrote /private/tmp/x/app` (`/tmp` is a link there; D150a).
 - `index out of range` says which index and how long: `error[E04]: index 10 is out of range for a list of 3 items` (also for a text, in characters, for bytes and for a range; `insert` and `pop(i)` too). The id is still E04 (D143a).
 - A `value.ValueTypeError` says where in the document the value is: `expected an int, but this is a str (at ['a'][0])` (D143a).
 - In the repl, a use of a class or function whose definition was refused says why it was refused, instead of only `'A' is not defined` (D143a).

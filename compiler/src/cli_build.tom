@@ -373,8 +373,13 @@ async def compile_and_link(s: Settings, r: Request, flags: str, home: str, versi
         link(s, r, mode, program, exe, home, tmp)
     if r.cmd == 'build':
         made.done = True
-        here = os.getcwd() + '/'
-        print('wrote ' + (exe[len(here):] if exe.startswith(here) else exe))     # a path below the current folder is shown without it
+        here = os.getcwd() + '/'                                                # (the physical path: on macOS /tmp is /private/tmp)
+        below = exe
+        if below.startswith('/') and not below.startswith(here):
+            real_exe = physical_path(below)                                     # a path that goes through a link (/tmp/x/app) is the same file
+            if real_exe != '':
+                below = real_exe
+        print('wrote ' + (below[len(here):] if below.startswith(here) else exe))     # a path below the current folder is shown without it
         return 0
     # ^C reaches the program too: its own exit status is the answer (130 when it died of the signal). The program is told which tomato
     # started it (TOMATO_EXE, as cargo tells its programs CARGO): a tool of the repository (dev/refresh.tom) builds with the same one.

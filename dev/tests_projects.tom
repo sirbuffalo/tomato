@@ -249,6 +249,9 @@ async def cli_build_tables(r: Run, t: Test):
     t.check('build tables: the program is there and runs', '1', await run_out(r, t, p + '/out/app', []))
     host.rmtree(p + '/out')
     t.check('build tables: -o wins over output', 'wrote other_app', (await noconf(r, t, uh, ['build', prog, '-o', w + '/other_app'], True, w)).text)
+    os.symlink(w, w + '.link')  # allow: unstable
+    t.check('build tables: -o through a link to the current folder is shown as below it', 'wrote other_app2', (await noconf(r, t, uh, ['build', prog, '-o', w + '.link/other_app2'], True, w)).text)
+    os.remove(w + '.link')
     if not ospath.exists(p + '/out'):
         t.ok('build tables: -o leaves the output folder alone')
     else:

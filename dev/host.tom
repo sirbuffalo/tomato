@@ -33,8 +33,10 @@ def _alive(pid: int) -> bool:
     catch Error:
         return False
 
-# A new folder in the system's temp folder named after this process (tomato-test.PID.XXXXXXXXXX). A run that was killed with SIGKILL (a
-# power cut) cannot remove its folder: the next run removes the folders of processes that are gone.
+# A new folder in the system's temp folder named after this process (tomato-test.PID.XXXXXXXXXX), as its physical path: on macOS the
+# temp folder is /var/folders/... and /var is a link to /private/var, and the programs under test print the physical path of the
+# folders they find (cwd, manifests: `pwd -P`) beside the paths the tests wrote (D150a), so the tests write the physical one.
+# A run that was killed with SIGKILL (a power cut) cannot remove its folder: the next run removes the folders of processes that are gone.
 export def mkdtemp() -> str:
     root = _tmp_root()
     for name in os.listdir(root):
@@ -43,7 +45,7 @@ export def mkdtemp() -> str:
         pid = name[len('tomato-test.'):].partition('.')[0]
         if pid.isdigit() and not _alive(int(pid)):
             rmtree(root + '/' + name)
-    return os.mkdtemp('tomato-test.' + str(os.getpid()) + '.', root)  # allow: unstable
+    return os.realpath(os.mkdtemp('tomato-test.' + str(os.getpid()) + '.', root))  # allow: unstable
 
 # Removes a folder and everything in it; a path that is not there is not an error.
 export def rmtree(path: str):

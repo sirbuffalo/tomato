@@ -75,7 +75,7 @@ bridge="${TOMATO_TEST_BRIDGE:-}"
 # Run alone, it is no longer the suite: dev/test.tom is (stage 6 of the plan: the workflows run it, and the tests it has ported, such as the
 # bootstrap's, are only there).
 [ -n "$bridge" ] || { echo "tests/run.sh: the suite is dev/test.tom now: tomato run dev/test.tom main [-j N] [--fast] [--times] (this file is its bridge for the tests not ported yet)" >&2; exit 2; }
-if [ -n "$bridge" ]; then work="${TOMATO_TEST_SHARED:?TOMATO_TEST_BRIDGE needs TOMATO_TEST_SHARED}"; shared="$work"; else work="$(mktemp -d)"; shared="$work"; fi
+if [ -n "$bridge" ]; then work="${TOMATO_TEST_SHARED:?TOMATO_TEST_BRIDGE needs TOMATO_TEST_SHARED}"; shared="$work"; else work="$(cd "$(mktemp -d)" && pwd -P)"; shared="$work"; fi
 sha256() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$@"; else sha256sum "$@"; fi; }   # macOS has shasum, some Linux systems only sha256sum
 
 # ---- the job pool -------------------------------------------------------------------------------------------------------
@@ -1340,6 +1340,8 @@ tomato = "0.51"
   rm -rf "$P/out"
   r="$(cd "$work" && noconf $t build "$P/sub/prog.tom" -o "$work/other_app" 2>&1)"
   check "build tables: -o wins over output" "wrote other_app" "$r"
+  ln -s "$work" "$work.link"; r="$(cd "$work" && noconf $t build "$P/sub/prog.tom" -o "$work.link/other_app2" 2>&1)"; rm -f "$work.link"
+  check "build tables: -o through a link to the current folder is shown as below it" "wrote other_app2" "$r"
   [ ! -e "$P/out" ] && ok "build tables: -o leaves the output folder alone" || bad "build tables: -o leaves the output folder alone"
   r="$(noconf $t run "$P/sub/prog.tom" 2>&1)"
   check "build tables: run ignores output" "1" "$r"
@@ -1829,8 +1831,10 @@ tomato.lock is up to date" "$(cd "$A" && tm $t seed install --locked < /dev/null
   r="$(tryrepo link)"; case "$r" in "error[E600]: the seed at HERE/bad/link.git ("*"cannot be used: src/l.tom is a symbolic link, which a seed cannot contain (it could point outside the seed)") ok "seed add --git: a symbolic link in the tree is refused";; *) bad "seed add --git: a symbolic link in the tree is refused" "$r";; esac
   badrepo sub; git -C "$W/bad/sub" add -A >/dev/null; git -C "$W/bad/sub" update-index --add --cacheinfo 160000,1111111111111111111111111111111111111111,vendor/other; git -C "$W/bad/sub" commit -q -m x; csub="$(git -C "$W/bad/sub" rev-parse HEAD)"
   r="$(tryrepo sub "$csub")"; case "$r" in "error[E600]: the seed at HERE/bad/sub.git ("*"cannot be used: vendor/other is a submodule or another special entry, and a seed holds only plain files") ok "seed add --git: a submodule in the tree is refused";; *) bad "seed add --git: a submodule in the tree is refused" "$r";; esac
-  badrepo case; printf 'export def g() -> int:\n    return 2\n' > "$W/bad/case/src/B.tom"
-  r="$(tryrepo case)"; case "$r" in *"cannot be used: src/b.tom has the same name as another file when upper and lower case are the same"|*"cannot be used: src/B.tom has the same name as another file when upper and lower case are the same") ok "seed add --git: names that differ only in case are refused";; *) bad "seed add --git: names that differ only in case are refused" "$r";; esac
+  # (the second name goes into the index directly: on a case-insensitive file system, macOS's, writing src/B.tom would overwrite src/b.tom)
+  badrepo case; blob="$(printf 'export def g() -> int:\n    return 2\n' | git -C "$W/bad/case" hash-object -w --stdin)"; git -C "$W/bad/case" add -A >/dev/null
+  git -C "$W/bad/case" -c core.ignorecase=false update-index --add --cacheinfo "100644,$blob,src/B.tom"; git -C "$W/bad/case" commit -q -m x; ccase="$(git -C "$W/bad/case" rev-parse HEAD)"
+  r="$(tryrepo case "$ccase")"; case "$r" in *"cannot be used: src/b.tom has the same name as another file when upper and lower case are the same"|*"cannot be used: src/B.tom has the same name as another file when upper and lower case are the same") ok "seed add --git: names that differ only in case are refused";; *) bad "seed add --git: names that differ only in case are refused" "$r";; esac
   badrepo big; head -c 10485761 /dev/zero > "$W/bad/big/data.bin"
   r="$(tryrepo big)"; case "$r" in *"cannot be used: data.bin is 10485761 bytes, over the limit of 10485760 for one file") ok "seed add --git: a file over the size limit is refused";; *) bad "seed add --git: a file over the size limit is refused" "$r";; esac
   badrepo noseed; rm "$W/bad/noseed/tomato.toml"
@@ -3038,7 +3042,7 @@ quiet" "$(builds/hello greet.loud 2>&1; builds/hello greet 2>&1)"
   check "build: a word that is no file is refused" "error: 'prime' is not a file: a file ends in .tom or has a / in it (tomato build [FILE]; with no FILE it is the project's src/main.tom)" "$(noconf $t build prime 2>&1)"
   check "build: [build] output of the manifest still applies (D92c)" "wrote out/app" "$(printf '[build]\noutput = "out/app"\n' >> tomato.toml; noconf $t build 2>&1)"
   check "build: ... and builds/ is then left alone" "no" "$(rm -rf builds; noconf $t build >/dev/null 2>&1; [ -e builds ] && echo yes || echo no)"
-  sed -i '/^\[build\]/,$d' tomato.toml
+  sed -i.bak '/^\[build\]/,$d' tomato.toml; rm -f tomato.toml.bak
   check "build: from a folder below the project, builds/ is the project's" "wrote $B/hello/builds/hello" "$(cd tests && noconf $t build 2>&1)"
   # ---- src/ is found from tests/
   printf 'from util import twice\n\n@main\ndef main():\n    assert twice(4) == 8\n    print("ok")\n' > tests/uses_src.tom
@@ -3426,7 +3430,8 @@ p:  20%|#| 4/20" "$("$work/pb" 2>&1 > /dev/null | head -3 | sed 's/|[#-]*|/|#|/'
   check "progress_bar: the last line is the finished bar" "p: 100%|##########| 20/20" "$(cat "$work/err" | tail -1)"
   "$work/pb" 2>&- > "$work/o"; rc=$?
   check "progress_bar: stderr closed does not fail the program" "0 10 20" "$rc $(tr '\n' ' ' < "$work/o" | sed 's/ $//')"
-  "$work/pb" 2>/dev/full > "$work/o"; rc=$?
+  if [ -c /dev/full ]; then "$work/pb" 2>/dev/full > "$work/o"; rc=$?   # (macOS has no /dev/full: a descriptor open for reading only fails every write too)
+  else exec 3< /dev/null; "$work/pb" 2>&3 > "$work/o"; rc=$?; exec 3<&-; fi
   check "progress_bar: stderr that cannot be written does not fail the program" "0" "$rc"
 }
 t_progress_break() { # a break (or return) out of `for x in progress_bar(...)` on a terminal ends the bar's line: the next print is on a line of its own

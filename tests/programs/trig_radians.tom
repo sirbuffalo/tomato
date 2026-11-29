@@ -4,11 +4,12 @@ from math import sin, cos, tan, rad, deg, turn, grad, pi
 
 # one unit in the last place, except next to a zero of sin or cos (loose: one of them below 0.001), where a correct libm
 # can be a few units off in cos and so in tan (wasi-libc at 5.3e255: 8): there 16 units, which the old reduction through
-# turns still missed by far
-def close(got: float, want: float, loose: bool) -> bool:
+# turns still missed by far. tan is the quotient of two results that may each be a unit off, and macOS's libm is 2.2 units off
+# in tan at 4.5e10, 8.5e22, 1.3e207 and 5.5e175 where glibc's is correctly rounded: away from a zero of sin or cos a tan is allowed 4 units
+def close(got: float, want: float, loose: bool, units: float = 1.0) -> bool:
     if loose:
         return abs(got - want) <= 16.0 * 2.220446049250313e-16 * abs(want) + 1e-320
-    return abs(got - want) <= 2.220446049250313e-16 * abs(want)
+    return abs(got - want) <= units * 2.220446049250313e-16 * abs(want)
 
 @main
 def main():
@@ -19,7 +20,7 @@ def main():
     bad = 0
     for i in range(len(xs)):
         loose = abs(s[i]) < 0.001 or abs(c[i]) < 0.001
-        if not close(sin(rad(xs[i])), s[i], loose) or not close(cos(rad(xs[i])), c[i], loose) or not close(tan(rad(xs[i])), t[i], loose):
+        if not close(sin(rad(xs[i])), s[i], loose) or not close(cos(rad(xs[i])), c[i], loose) or not close(tan(rad(xs[i])), t[i], loose, 4.0):
             bad += 1
             print('off', xs[i], sin(rad(xs[i])), s[i], cos(rad(xs[i])), c[i], tan(rad(xs[i])), t[i])
     print(len(xs), 'angles,', bad, 'off by more than one unit in the last place')
