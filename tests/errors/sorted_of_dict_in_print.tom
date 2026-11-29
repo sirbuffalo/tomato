@@ -1,4 +1,4 @@
 @main
 def main():
-    d = {1: 2}
+    d = 7
     print("keys", sorted(d), "done")

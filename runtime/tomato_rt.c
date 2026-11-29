@@ -179,6 +179,29 @@ __attribute__((constructor)) static void install_stack_guard(void) {
     sa.sa_sigaction = on_fault; sa.sa_flags = SA_SIGINFO | SA_ONSTACK; sigemptyset(&sa.sa_mask);
     sigaction(SIGSEGV, &sa, NULL); sigaction(SIGBUS, &sa, NULL);
 }
+
+/* What a program printed is not lost when a signal ends it. Standard output is buffered when it is a pipe or a file, and INT, TERM and HUP
+ * with their default action end the process without running the exit code that writes the buffer out, so `prog | tee log` and
+ * `prog > out.txt` kept nothing of a program that was stopped (fifth audit 7). These three get a handler that writes the buffer, puts a
+ * terminal back as it was (a terminal in raw mode, tty_install) and then lets the signal have its default effect: the same exit status
+ * (128 + the signal) and the same "killed by" report as before. A program that ignores a signal (nohup) or has a handler of its own keeps
+ * it, a program that watches a signal (std/signal.tom) takes it where it looks and ends in the normal way, and SIGKILL, a power cut and a
+ * crash in C cannot be caught: what was printed since the last write-out is lost then, as in every program that buffers (sys.flush()
+ * writes it out when it matters). Written from the handler as on_fault does: the signal ends the process, so a buffer that was half
+ * written at that moment is the only cost. */
+static void die_flushed(int sig) {
+    fflush(stdout);
+    tty_restore_signal();
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+static const int die_signals[] = { SIGINT, SIGTERM, SIGHUP };
+__attribute__((constructor)) static void install_die_flush(void) {
+    for (size_t k = 0; k < sizeof die_signals / sizeof die_signals[0]; k++) {
+        struct sigaction old;
+        if (sigaction(die_signals[k], NULL, &old) == 0 && old.sa_handler == SIG_DFL && !(old.sa_flags & SA_SIGINFO)) signal(die_signals[k], die_flushed);
+    }
+}
 #endif
 
 void tomato_print_i64(int64_t v) { printf("%lld", (long long)v); }
@@ -9252,6 +9275,8 @@ int64_t tomato_signal_send(int64_t pid, int64_t sig) { (void)pid; (void)sig; ret
 #include <sys/utsname.h>
 #if defined(__APPLE__)
 #include <sys/random.h>
+#include <sys/param.h>
+#include <sys/mount.h>
 #include <mach-o/dyld.h>
 #endif
 #if defined(__linux__)
@@ -9365,6 +9390,28 @@ int64_t tomato_os_executable(void *path) {
 }
 /* swaps two paths in one step where the system can (renameat2 with RENAME_EXCHANGE on Linux, renamex_np with RENAME_SWAP on macOS); 0 when
  * it did, 100 when this system or file system cannot (the library then does two renames), else a kind */
+#if defined(__APPLE__) && defined(RENAME_SWAP)
+/* Is the folder that holds `path` on a file system that swaps for real? Only APFS is known to: HFS+ and ExFAT answer ENOTSUP, but the msdos
+ * (FAT) file system of macOS 27 answers renamex_np(RENAME_SWAP) with 0 and does a plain rename, so `b` is replaced by `a` and `a` is gone
+ * (fifth audit, blocker 1). A call that reports success cannot be trusted afterwards (the data of one name is already lost), so the file
+ * system is asked before, and every other one takes the three renames of the library. The folder, not the path itself: a path that is a
+ * link would give the file system of its target, and the rename works in the folder. */
+static int fs_swaps_for_real(const char *path) {
+    size_t n = strlen(path);
+    char *dir = malloc(n + 3);
+    if (!dir) return 0;
+    memcpy(dir, path, n + 1);
+    while (n > 1 && dir[n - 1] == '/') dir[--n] = 0;      /* a trailing slash names the folder itself: its holder is the same as for the bare name */
+    char *slash = strrchr(dir, '/');
+    if (!slash) strcpy(dir, ".");
+    else if (slash == dir) dir[1] = 0;
+    else *slash = 0;
+    struct statfs sf;
+    int ok = statfs(dir, &sf) == 0 && strcmp(sf.f_fstypename, "apfs") == 0;
+    free(dir);
+    return ok;
+}
+#endif
 int64_t tomato_os_exchange(void *a, void *b) {
     const char *pa = ((Str *)a)->data, *pb = ((Str *)b)->data;
     int r = -1;
@@ -9372,12 +9419,18 @@ int64_t tomato_os_exchange(void *a, void *b) {
 #if defined(__linux__) && defined(SYS_renameat2)
     r = (int)syscall(SYS_renameat2, AT_FDCWD, pa, AT_FDCWD, pb, 2u /* RENAME_EXCHANGE */);
 #elif defined(__APPLE__) && defined(RENAME_SWAP)
+    if (!fs_swaps_for_real(pa) || !fs_swaps_for_real(pb)) return 100;
     r = renamex_np(pa, pb, RENAME_SWAP);
 #else
     (void)pa; (void)pb;
     errno = ENOSYS;
 #endif
-    if (r == 0) return 0;
+    if (r == 0) {
+        /* a swap leaves both names; a file system that answered 0 and did something else loses one of them: say so, loudly */
+        struct stat sa, sb;
+        if (lstat(pa, &sa) != 0 || lstat(pb, &sb) != 0) return os_fail(EIO);
+        return 0;
+    }
     /* ENOSYS: an old kernel; EINVAL, ENOTSUP, EOPNOTSUPP: a file system without the flag (some network and FAT file systems); EPERM: a
      * sandbox that filters the call (older container profiles). A real permission failure is raised again by the renames of the fallback. */
     if (errno == ENOSYS || errno == EINVAL || errno == ENOTSUP || errno == EOPNOTSUPP || errno == EPERM) return 100;
@@ -9439,7 +9492,7 @@ static void sg_handler(int sig, siginfo_t *info, void *ctx) {
     int64_t now = sg_mono_ms();
     if (sg_when[sig] != 0 && now - sg_when[sig] < SG_DEBOUNCE_MS) return;
     sg_when[sig] = now;
-    if (sg_flag[sig]) { signal(sig, SIG_DFL); raise(sig); return; }
+    if (sg_flag[sig]) { die_flushed(sig); return; }
 #if defined(__APPLE__)
     (void)info;
     sg_by_process[sig] = 1;                 /* (macOS gives a sender's pid for a signal of the terminal too) */
@@ -9463,7 +9516,9 @@ int64_t tomato_signal_watch(int64_t sig, int64_t on) {
     if (sig < 1 || sig > 64) return os_fail(EINVAL);
     struct sigaction sa;
     memset(&sa, 0, sizeof sa);
-    if (on) { sa.sa_sigaction = sg_handler; sa.sa_flags = SA_SIGINFO; } else sa.sa_handler = SIG_DFL;
+    if (on) { sa.sa_sigaction = sg_handler; sa.sa_flags = SA_SIGINFO; }
+    else if (sig == SIGINT || sig == SIGTERM || sig == SIGHUP) sa.sa_handler = die_flushed;     /* the default action, with the write-out of standard output */
+    else sa.sa_handler = SIG_DFL;
     sigemptyset(&sa.sa_mask);
     if (sigaction((int)sig, &sa, NULL) != 0) return os_fail(errno);
     if (on && !watched[sig]) { watched[sig] = 1; sg_watching++; }

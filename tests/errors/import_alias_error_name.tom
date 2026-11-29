@@ -1,0 +1,5 @@
+import json as Error
+
+@main
+def main():
+    raise Error('x')

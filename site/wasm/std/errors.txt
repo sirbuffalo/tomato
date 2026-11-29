@@ -687,3 +687,4 @@ ConfigError {}: the owner key of a registry seed changed: a new version is signe
 ConfigError {}: the owner's own server cannot be used: https://DOMAIN/.well-known/tomato-seeds.toml or the seed file cannot be fetched or is not usable, or the domain does not list a key the index gives its owner
 ConfigError {}: a handle request or grant cannot be made: the words of tomato seed request-handle or maintain, a key or an index folder that cannot be used
 ConfigError {}: the handle is refused by an automatic check: not free, a lookalike, too many for the key, a request that is not valid, or a key that is no maintainer's
+CompileError '{}' is a name the language provides, so a module cannot be imported under it

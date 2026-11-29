@@ -1,0 +1,52 @@
+# x is Subclass narrows a union whose member is the base class: the variable is the subclass in the branch (fifth audit 10, D110a)
+class Item:
+    name: str = 'item'
+
+class Perishable(Item):
+    days: int = 3
+
+class Frozen(Perishable):
+    degrees: int = -18
+
+def describe(v: int | Item) -> str:
+    if v is Perishable:
+        return 'perishable for ' + str(v.days)
+    return 'other'
+
+def negated(v: int | Item) -> str:
+    if v is not Perishable:
+        return 'not perishable'
+    return 'perishable ' + str(v.days)
+
+def both(v: str | Item) -> str:
+    if v is Frozen:
+        return str(v.degrees) + ' ' + str(v.days) + ' ' + v.name
+    elif v is Perishable:
+        return str(v.days)
+    elif v is Item:
+        return v.name
+    return v
+
+def short_circuit(v: int | Item) -> bool:
+    return v is Perishable and v.days > 2
+
+def conditional(v: int | Item) -> str:
+    return str(v.days) if v is Perishable else 'no'
+
+def loop(vs: list[int | Item]) -> int:
+    total = 0
+    for v in vs:
+        if v is Perishable:
+            total += v.days
+    return total
+
+@main
+def main():
+    print(describe(1), describe(Item()), describe(Perishable()), describe(Frozen()))
+    print(negated(1), negated(Item()), negated(Perishable()), negated(Frozen()))
+    print(both('s'), both(Item()), both(Perishable()), both(Frozen()))
+    print(short_circuit(1), short_circuit(Item()), short_circuit(Perishable()))
+    print(conditional(1), conditional(Perishable()))
+    p = Perishable()
+    p.days = 10
+    print(loop([1, Item(), p, Perishable()]))

@@ -1,0 +1,6 @@
+warning: the imported name 'print' has the same name as a built-in, which it hides in this file
+ --> tests/errors/import_alias_shadow_warning.tom:1:26
+  |
+1 | from math import sqrt as print
+  |                          ^^^^^
+  = help: choose another name after 'as', or keep it if hiding the built-in is the point

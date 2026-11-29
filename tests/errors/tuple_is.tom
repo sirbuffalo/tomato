@@ -1,0 +1,6 @@
+@main
+def main():
+    a = (1, 2)
+    b = ('x', 2)
+    print(a == (1, 2))
+    print(b is ('x', 2))

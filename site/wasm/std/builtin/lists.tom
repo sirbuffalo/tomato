@@ -28,3 +28,10 @@ def _all(xs: list[bool]) -> bool:
         if not x:
             return False
     return True
+
+def _tuple_list[T](t: tuple[T]) -> list[T]:
+    # list(t) for a tuple whose items all have one type
+    out: list[T] = []
+    for x in t:
+        out.append(x)
+    return out

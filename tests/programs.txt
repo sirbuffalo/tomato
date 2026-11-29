@@ -280,3 +280,7 @@ signal_cleanup
 gzip_basic
 tarfile_roundtrip
 whole_number_seconds
+unset_bool
+iterable_conversions
+union_subclass_narrowing
+signal_flush

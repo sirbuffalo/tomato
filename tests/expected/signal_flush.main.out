@@ -1,0 +1,6 @@
+pipe TERM status 143 signal 15 start|second line|no newline yet
+pipe INT status 130 signal 2 start|second line|no newline yet
+pipe HUP status 129 signal 1 start|second line|no newline yet
+file TERM status 143 signal 15 start|second line|no newline yet
+file INT status 130 signal 2 start|second line|no newline yet
+file HUP status 129 signal 1 start|second line|no newline yet

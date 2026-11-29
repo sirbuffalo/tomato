@@ -1,0 +1,57 @@
+# What a program printed is not lost when a signal ends it (fifth audit 7, D153a): standard output is buffered when it is a pipe or a file, and
+# INT, TERM and HUP with their default action write the buffer out before the program dies (status 128 plus the number, as before). The parent
+# starts this same program as the child, once with standard output a pipe and once a file (TOMATO_FLUSH_CHILD names the way), waits until the
+# child says it is in its busy loop (a file appears), sends the signal and reads what the child printed. Native only (the browser has no signals). The first input is a folder for this test's files.
+import os
+import signal
+import sys
+
+def spin(work: str):
+    print('start')
+    print('second line')
+    sys.write_stdout('no newline yet')
+    os.write_text(work + '/ready', 'x')          # (written to a file, not to the buffered standard output)
+    n = 1
+    while True:                                  # busy: nothing here writes the buffer out (a sleep or a wait would)
+        n = (n * 7 + 3) % 1000003
+        if n < 0:
+            return
+
+def exists(path: str) -> bool:
+    try:
+        os.stat(path)
+        return True
+    catch IOError:
+        return False
+
+async def waits_for(path: str):
+    while not exists(path):
+        await sleep(0.005)
+
+async def parent(how: str, name: str, work: str):
+    ready = work + '/ready'
+    if exists(ready):
+        os.remove(ready)
+    out = work + '/out.txt'
+    if how == 'pipe':
+        p = sys.spawn([sys.argv()[0], work], env={'TOMATO_FLUSH_CHILD': '1'})
+    else:
+        p = sys.spawn([sys.argv()[0], work], env={'TOMATO_FLUSH_CHILD': '1'}, stdout_file=out)
+    await waits_for(ready)
+    signal.send(p.pid, name)
+    status = await p.wait()
+    seen = ''
+    if how == 'pipe':
+        seen = await p.stdout.read()
+    else:
+        seen = os.read_text(out)
+    print(how, name, 'status', status, 'signal', p.signal, seen.replace('\n', '|'))
+
+@main
+async def main(work: str):
+    if os.getenv('TOMATO_FLUSH_CHILD') is not None:
+        spin(work)
+        return
+    for how in ['pipe', 'file']:
+        for name in ['TERM', 'INT', 'HUP']:
+            await parent(how, name, work)

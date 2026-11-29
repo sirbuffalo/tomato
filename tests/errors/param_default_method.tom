@@ -1,0 +1,9 @@
+class Counter:
+    n: int = 0
+
+    def add(self, step: int = 'no'):
+        self.n += step
+
+@main
+def main():
+    print(Counter().n)

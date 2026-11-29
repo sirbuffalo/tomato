@@ -183,7 +183,14 @@ def sections_glob(work: str):
     old = os.getcwd()
     os.chdir(root)
     print('relative', os.glob('a/*.txt'), os.glob('*.txt'), os.glob('**/*.txt'))
+    print('relative **', os.glob('**'), os.glob('a/**'))      # (the folder the pattern starts in is no match, so no empty path: fifth audit 19)
+    print('folders only', os.glob('*/'), os.glob('a/*/'), os.glob('*.txt/'))
     os.chdir(old)
+    os.makedirs(work + '/caret')
+    for name in ['^', 'a', 'b']:
+        os.write_text(work + '/caret/' + name, '')
+    show(work, work + '/caret/[^a]')
+    show(work, work + '/caret/[!a]')
 
 def sections_rmtree(work: str):
     root = work + '/doomed'
@@ -233,6 +240,16 @@ def sections_copytree(work: str):
         os.copytree(work + '/a.txt', work + '/tree3')
     catch NotADirectoryError as e:
         fails('copytree of a file', e)
+    # a folder cannot be copied into itself: refused before anything is written (fifth audit 18)
+    for into in [src + '/a/new', src + '/new', src + '/a/b/../new', work + '/treelink/new']:
+        try:
+            os.copytree(src, into)
+        catch IOError as e:
+            print('copytree into itself', into.replace(work, '@'), e.id, e.message.endswith('a folder cannot be copied into itself'))
+    print('nothing was made', 'new' in os.listdir(src), 'new' in os.listdir(src + '/a'))
+    os.copytree(src, work + '/tree_sibling')
+    print('a sibling is fine', len(os.listdir(work + '/tree_sibling')) == len(os.listdir(src)))
+    os.rmtree(work + '/tree_sibling')
     os.chmod(src + '/a', 493)
     os.chmod(dst + '/a', 493)
 

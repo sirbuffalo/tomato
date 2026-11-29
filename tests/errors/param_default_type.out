@@ -1,0 +1,5 @@
+error[E324]: the default of the parameter 'name' has type int, but str is expected
+ --> tests/errors/param_default_type.tom:1:23
+  |
+1 | def greet(name: str = 5):
+  |                       ^

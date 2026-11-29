@@ -1,0 +1,4 @@
+@main
+def main():
+    s = {3, 1, 2}
+    print(reversed(s))

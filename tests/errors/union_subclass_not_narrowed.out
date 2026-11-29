@@ -1,0 +1,5 @@
+error[E168]: a value of type Item | int has no fields
+  --> tests/errors/union_subclass_not_narrowed.tom:10:12
+   |
+10 |     return v.days
+   |            ^^^^^^

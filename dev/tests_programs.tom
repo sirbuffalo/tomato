@@ -372,7 +372,7 @@ async def native_release_asan(r: Run, t: Test):
     name = t.args[0]
     rt_asan = await shared_path(r, 'rt_asan.path')
     arg: list[str] = []
-    for w in ['file_closed', 'sys_run', 'sys_async', 'os_tree', 'os_exchange', 'hashlib_file', 'sys_tee', 'signal_cleanup', 'gzip_basic', 'tarfile_roundtrip']:
+    for w in ['file_closed', 'sys_run', 'sys_async', 'os_tree', 'os_exchange', 'hashlib_file', 'sys_tee', 'signal_cleanup', 'signal_flush', 'gzip_basic', 'tarfile_roundtrip']:
         if name == w:
             arg.append(t.work)             # it writes files: into this test's own folder
     ll = t.work + '/p.ll'

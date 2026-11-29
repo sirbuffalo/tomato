@@ -38,24 +38,6 @@
   Decide 1 handle per key as the tool's default, 5 names per owner, the 90-day hold and "listed first". Then build the recovery (a new key with the delay and the old key's veto) and the release of a handle, with the rest of `maintain` (`name`, `unname`, `unhandle`, `yank`).
 - Fix `t_release_build` in `tests/run.sh`
   It still expects `native/tomato` and `install-native.sh` in the release archive after `native/tomato` was deleted on `main` (two checks fail on `main` as well).
-- Make os.exchange safe on macOS FAT volumes, where renamex_np reports a swap and deletes a file (fifth audit, blocker 1)
-  On an `msdos` (FAT, FSKit) volume, macOS 27 answers `renamex_np(a, b, RENAME_SWAP)` with 0 and does a plain rename: `a` is gone and `b` holds its data; `os.exchange` returns `True`. Repro and the C check in `docs/fifth-audit.md` item 1 (`hdiutil create -fs MS-DOS` in a scratch folder). Take the three-rename fallback unless `statfs` says `apfs` (or check both names after the call). `tomato update` uses the same call.
-- Make a bool read before assignment an error like the other types (fifth audit, blocker 2)
-  `def pick(flag: bool) -> bool:` / `if flag: b = True` / `return b`, then `pick(False)` prints `True` in debug and release; int and float read 0, text, lists and objects are E658 (D137a). Give a `bool` E658 too (or a defined `False`). `docs/fifth-audit.md` item 2.
-- Flush standard output when a signal ends a program (fifth audit 7)
-  `print('start')` then a loop, `./prog main > out.txt`, TERM: `out.txt` is empty. `docs/fifth-audit.md` item 7.
-- Let list() and sorted() take a set, a dict or a tuple, and fix docs/testing.md's sorted(list(s)) (fifth audit 8)
-  `list({3, 1, 2})` is E223, `sorted(s)`/`sorted(d)` E331, no help; a `*words: tuple[str]` cannot be joined. `docs/fifth-audit.md` item 8.
-- Reject import aliases named like the built-ins that stay reserved: print, Error and the error classes, range, Sized (fifth audit 9)
-  `from math import sqrt as print` replaces `print` silently; `import json as Error` is ignored (and warned "the module 'json as Error' is imported but never used"). Fourth-audit item 8 covered only the type names. `docs/fifth-audit.md` item 9.
-- Narrow a union with a class member by x is Subclass (fifth audit 10)
-  `def f(v: int | Item)` / `if v is Perishable: v.days` is E168 `Item | int has no fields`. `docs/fifth-audit.md` item 10.
-- Check a parameter default against its type where it is written (fifth audit 11)
-  `def g(a: str = 5, c: int = 1.5)` compiles silently; only a call using the default gets E324. `docs/fifth-audit.md` item 11.
-- Refuse os.copytree into its own subfolder, and drop the empty path from os.glob('**') (fifth audit 18, 19)
-  `os.copytree('cc', 'cc/x/new')` nests 2,000 copies; `os.glob('**')` gives `['', 'g', 'g/f']`; also `[^...]` and `*/`. `docs/fifth-audit.md` items 18 and 19.
-- Fix the help of is on a tuple, which says to use == (fifth audit 20)
-  `a is (1, 2)` says "compare it with ==", and `==` on tuples is E190; the guide says the same. `docs/fifth-audit.md` item 20.
 - Finish the CLI polish of the fifth audit: float defaults of entry inputs (P18), `--help` for an entry of a built program (P19), the silent first Ctrl-C of a long compile (P27)
   The rest of P1 to P6, P23 and P34 is done (D152a). P18: `def main(x: float = 2.5)` is E158 (the message now says what to do instead; supporting a float default needs a bigfloat constant in the entry wrapper); P19: `./cli stats --help` is E352 with the usage line, only the top-level `-h` lists the entries; P27: `tomato compile` and a big `tomato run` take the first Ctrl-C silently while the in-process compile finishes (a second one stops at once, but nothing says so). `docs/fifth-audit.md`, Polish table.
 - Fix the std and compiler message polish of the fifth audit (P7 to P17, P20 to P22)

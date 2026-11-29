@@ -1,0 +1,5 @@
+error[E324]: the default of the parameter 'c' has type float, but int is expected
+ --> tests/errors/param_default_float_for_int.tom:1:28
+  |
+1 | def scale(a: int, c: int = 1.5) -> int:
+  |                            ^^^

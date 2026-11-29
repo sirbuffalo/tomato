@@ -426,7 +426,7 @@ def _has_magic(seg: str) -> bool:
 def _class(p: str, at: int, c: str) -> tuple[int, int]:
     i = at + 1
     negate = False
-    if i < len(p) and (p[i] == '!' or p[i] == '^'):
+    if i < len(p) and p[i] == '!':          # only '!' negates, as in Python's glob: [^a] is the characters ^ and a
         negate = True
         i += 1
     start = i
@@ -504,7 +504,8 @@ def _glob(base: str, segs: list[str], i: int, out: set[str]):
     seg = segs[i]
     if seg == '**':
         if i + 1 == len(segs):
-            out.add(base)               # a ** at the end matches the directory itself and everything below it, files too
+            if base != '':
+                out.add(base)           # a ** at the end matches the directory itself (not the folder the pattern starts in) and everything below it, files too
             _glob_all(base, out)
             return
         _glob(base, segs, i + 1, out)
@@ -544,7 +545,9 @@ def _glob(base: str, segs: list[str], i: int, out: set[str]):
 # [abc], [a-z], [!abc] (one of a set), and a part that is just ** stands for any number of directories (none too); the parts are matched
 # one directory at a time, and a name that starts with '.' is matched only by a part that starts with '.' too. A pattern with no
 # wildcard gives the path itself when it exists. The paths come out spelled as the pattern is ('src/*.tom' gives 'src/a.tom'); a
-# trailing / is ignored; symbolic links are not followed by **, and a ** at the end matches everything below (files too). New (unstable).
+# trailing / keeps only the folders among the matches (a link to a folder is one; the / is not written in the result); symbolic links are
+# not followed by **, and a ** at the end matches everything below (files too). In [...] only a ! at the start negates ([^a] is the
+# characters ^ and a, as in Python). New (unstable).
 export def glob(pattern: str) -> list[str]:
     _no_nul(pattern)
     _not_in_browser('glob')
@@ -560,6 +563,8 @@ export def glob(pattern: str) -> list[str]:
         _glob(base, segs, 0, found)
     out: list[str] = []
     for path in found:
+        if pattern.endswith('/') and _kind(path) != 2:
+            continue                    # a pattern that ends with / matches folders only (a link to one too)
         out.append(path)
     out.sort()
     return out
@@ -598,6 +603,16 @@ export def copytree(src: str, dst: str):
         if _kind(src) < 0:
             raise FileNotFoundError(f"could not copy '{src}': No such file or directory", 'E505')
         raise NotADirectoryError(f"could not copy '{src}': it is not a directory", 'E509')
+    # a folder cannot be copied into itself (as cp -r says): dst would be made inside src, and the copy would find it and copy it again,
+    # for ever. dst does not exist, so its folder is compared with src, with every link resolved.
+    holder = dst.rstrip('/').rpartition('/')[0]
+    if holder == '':
+        holder = '/' if dst.startswith('/') else '.'
+    if _kind(holder) == 2:
+        inner = realpath(holder)
+        outer = realpath(src)
+        if inner == outer or inner.startswith(outer.rstrip('/') + '/'):
+            raise IOError(f"could not copy '{src}' to '{dst}': a folder cannot be copied into itself", 'E515')
     _copy_tree(src, dst)
 
 def _copy_tree(src: str, dst: str):

@@ -1,0 +1,53 @@
+# a bool (or a fixed-width number) read before any assignment reached it is False (0), the same in every build, never whatever the
+# optimiser makes of an uninitialised slot: an int and a float read 0, and so does the rest of the numbers (fifth audit 2, D153a)
+def pick(flag: bool) -> bool:
+    if flag:
+        b = True
+    return b  # allow: unassigned
+
+def pick_false(flag: bool) -> bool:
+    if flag:
+        b = False
+    return b  # allow: unassigned
+
+def used_in_if(flag: bool) -> str:
+    if flag:
+        b = True
+    if b:  # allow: unassigned
+        return 'yes'
+    return 'no'
+
+def after_loop(xs: list[int]) -> bool:
+    for x in xs:
+        found = x > 3
+    return found  # allow: unassigned
+
+def fixed(flag: bool) -> int:
+    if flag:
+        n: uint[length=8] = 200
+        m: int[length=32] = -5
+    return int(n) + int(m)  # allow: unassigned
+
+def pick_float(flag: bool) -> float:
+    if flag:
+        f = 1.5
+    return f  # allow: unassigned
+
+def pick_int(flag: bool) -> int:
+    if flag:
+        i = 7
+    return i  # allow: unassigned
+
+async def later(flag: bool) -> bool:
+    if flag:
+        b = True
+    return b  # allow: unassigned
+
+@main
+async def main():
+    print(pick(False), pick(True), pick_false(False), pick_false(True))
+    print(used_in_if(False), used_in_if(True))
+    print(after_loop([]), after_loop([1, 5]))
+    print(fixed(False), fixed(True))
+    print(pick_float(False), pick_float(True), pick_int(False), pick_int(True))
+    print(await later(False), await later(True))

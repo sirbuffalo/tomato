@@ -1,0 +1,37 @@
+# list() and sorted() (and min, max, sum, the key= and cmp= forms) take a set, a dict (its keys) and a tuple as well as a list; a tuple of
+# one item type is == another, and ','.join takes a *words tuple (fifth audit 8, 20, D153a)
+def joined(*words: tuple[str]) -> str:
+    return ','.join(words)
+
+def as_list(*xs: tuple[int]) -> list[int]:
+    return list(xs)
+
+def neg(x: int) -> int:
+    return -x
+
+def by_size(a: str, b: str) -> int:
+    return len(a) - len(b)
+
+@main
+def main():
+    s = {3, 1, 2}
+    print(sorted(s), len(list(s)), min(s), max(s), sum(s))
+    d = {'b': 1, 'a': 2, 'c': 3}
+    print(sorted(d), sorted(list(d)), len(list(d)))
+    t = (3, 1, 2)
+    print(list(t), sorted(t), min(t), max(t), sum(t))
+    print(sorted(s, key=neg), sorted(t, key=neg), sorted(d, cmp=by_size), sorted({'bb', 'a', 'ccc'}, cmp=by_size))
+    words = list({'x'})
+    words.append('y')
+    print(words, sorted({'q', 'a', 'm'}))
+    print(joined('x', 'y', 'z'), joined(), as_list(1, 2, 3), as_list())
+    print(t == (3, 1, 2), t != (3, 1, 2), t == (3, 1), (1, 2) == (1, 2), ('a', 'b') != ('a', 'c'))
+    print(sorted({'b'}) == ['b'], list(t) == [3, 1, 2])
+    copy = list(t)
+    copy.append(9)
+    print(t, copy)
+    for k in sorted(d):
+        print(k, d[k])
+    ints = {10, 20}
+    ints.add(5)
+    print(sorted(ints), sum(ints) // len(ints))

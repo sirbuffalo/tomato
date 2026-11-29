@@ -1,0 +1,14 @@
+class Item:
+    name: str = 'item'
+
+class Perishable(Item):
+    days: int = 3
+
+def left_out(v: int | Item) -> int:
+    if v is Perishable:
+        return v.days
+    return v.days
+
+@main
+def main():
+    print(left_out(Perishable()))

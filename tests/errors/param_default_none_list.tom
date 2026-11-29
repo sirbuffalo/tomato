@@ -1,0 +1,6 @@
+def total(xs: list[int] = None) -> int:
+    return 0
+
+@main
+def main():
+    print('never called')

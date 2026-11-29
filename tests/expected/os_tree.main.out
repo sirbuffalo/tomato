@@ -60,6 +60,10 @@ glob @/a/ ['@/a']
 glob @/** ['@', '@/a', '@/a/b', '@/a/b/c', '@/a/b/c/three.txt', '@/a/b/two.txt', '@/a/b/up', '@/a/one.txt', '@/a/to_d', '@/broken', '@/d', '@/filelink', '@/top.txt']
 glob @/a/b/**/*.txt ['@/a/b/c/three.txt', '@/a/b/two.txt']
 relative ['a/one.txt'] ['top.txt'] ['a/b/c/three.txt', 'a/b/two.txt', 'a/one.txt', 'top.txt']
+relative ** ['a', 'a/b', 'a/b/c', 'a/b/c/three.txt', 'a/b/two.txt', 'a/b/up', 'a/one.txt', 'a/to_d', 'broken', 'd', 'filelink', 'top.txt'] ['a', 'a/b', 'a/b/c', 'a/b/c/three.txt', 'a/b/two.txt', 'a/b/up', 'a/one.txt', 'a/to_d']
+folders only ['a', 'd'] ['a/b', 'a/to_d'] []
+glob @/caret/[^a] ['@/caret/^', '@/caret/a']
+glob @/caret/[!a] ['@/caret/^', '@/caret/b']
 rmtree False 1
 the tree behind the link is untouched 5
 rmtree missing E505
@@ -72,6 +76,12 @@ file 3
 copytree onto a folder E506
 copytree missing E505
 copytree of a file E509
+copytree into itself @/tree/a/new E515 True
+copytree into itself @/tree/new E515 True
+copytree into itself @/tree/a/b/../new E515 True
+copytree into itself @/treelink/new E515 True
+nothing was made False False
+a sibling is fine True
 which sh True None None
 not executable yet None None
 executable True True True

@@ -1,0 +1,6 @@
+error[E190]: cannot use 'is' with tuple[str, int] and tuple[str, int]
+ --> tests/errors/tuple_is.tom:6:13
+  |
+6 |     print(b is ('x', 2))
+  |             ^^
+  = help: 'is' tells whether two objects, lists, dicts or sets are the same one; a value of type tuple[str, int] has no identity, so compare it with ==

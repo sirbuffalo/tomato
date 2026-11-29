@@ -1,0 +1,6 @@
+error[E690]: 'Error' is a name the language provides, so a module cannot be imported under it
+ --> tests/errors/import_alias_error_name.tom:1:16
+  |
+1 | import json as Error
+  |                ^^^^^
+  = help: choose another name after 'as': a bare 'Error' always means the built-in

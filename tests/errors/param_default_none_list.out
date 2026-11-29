@@ -1,0 +1,5 @@
+error[E324]: the default of the parameter 'xs' has type None, but list[int] is expected
+ --> tests/errors/param_default_none_list.tom:1:27
+  |
+1 | def total(xs: list[int] = None) -> int:
+  |                           ^^^^

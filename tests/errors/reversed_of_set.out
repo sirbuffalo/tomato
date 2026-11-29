@@ -1,0 +1,6 @@
+error[E331]: reversed() takes a list or a range, but this is set[int]
+ --> tests/errors/reversed_of_set.tom:4:11
+  |
+4 |     print(reversed(s))
+  |           ^^^^^^^^^^^
+  = help: a set or a dict has no order to reverse: sort it first, reversed(sorted(x))

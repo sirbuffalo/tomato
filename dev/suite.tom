@@ -246,7 +246,7 @@ export def lent_loops_ok(ll: str, name: str) -> bool:
 
 # the programs that write files get the folder of their test; some take inputs
 export def program_arg(name: str, work: str) -> list[str]:
-    for w in ['gzip_basic', 'hashlib_file', 'os_exchange', 'os_tree', 'signal_cleanup', 'sys_tee', 'tarfile_roundtrip', 'toml_api', 'json_files', 'msgpack_files', 'msgpack_file_basics', 'os_files', 'file_lines', 'file_loop_close', 'file_modes', 'file_closed', 'file_drop_loop', 'bytes_files', 'sys_run', 'sys_async']:
+    for w in ['gzip_basic', 'hashlib_file', 'os_exchange', 'os_tree', 'signal_cleanup', 'signal_flush', 'sys_tee', 'tarfile_roundtrip', 'toml_api', 'json_files', 'msgpack_files', 'msgpack_file_basics', 'os_files', 'file_lines', 'file_loop_close', 'file_modes', 'file_closed', 'file_drop_loop', 'bytes_files', 'sys_run', 'sys_async']:
         if name == w:
             return [work]
     if name == 'sys_basics':

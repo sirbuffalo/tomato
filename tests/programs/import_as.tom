@@ -6,7 +6,7 @@ import shapes_lib as shapes
 import itertools
 from shapes_lib import area as box_area, Box as Rect
 from math import gcd as small, lcm as big
-from math import sqrt as root, sqrt as len     # an import shadows a builtin's name in this file (D115a), so `len` is math's sqrt here
+from math import sqrt as root, sqrt as len     # allow: shadow   (an import shadows a builtin's name in this file (D115a), so `len` is math's sqrt here)
 from itertools import chain as join_all
 
 def describe(t: shapes.Box) -> str:

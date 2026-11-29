@@ -1,0 +1,6 @@
+error[E223]: list() takes a list or something that can be looped over (a range, or an object with an @iter method), but this is tuple[str, int]
+ --> tests/errors/list_of_mixed_tuple.tom:4:11
+  |
+4 |     print(list(pair))
+  |           ^^^^^^^^^^
+  = help: a tuple whose items have different types has no one item type, so it cannot be a list: use its items one by one, t[0], t[1]
