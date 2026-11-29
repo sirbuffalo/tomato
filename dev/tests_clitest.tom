@@ -1,0 +1,226 @@
+# The port of t_cli_test of tests/run.sh: `tomato test` (D81a, D97a): each file in tests/ is one test, in a process of its own; the forms FILE and
+# FILE ENTRY INPUTS..., the summary line, the status, --filter, --timeout, -v, the dotted entries. Five parts, as the shell function was run.
+import os
+import host
+from suite import Test, Run, holds_in_order
+from tests_cli import cli_setup, tom, Said
+
+# the functions of tests/run.sh (t_NAME) that this module ports
+export def names() -> list[str]:
+    return ['t_cli_test']
+
+export async def run(r: Run, t: Test, rt_o: str) -> bool:
+    if t.func != 't_cli_test':
+        return False
+    part = '1'
+    if len(t.args) > 0:
+        part = t.args[0]
+    if not await cli_setup(r, t):
+        return True
+    w = t.work
+    proj = w + '/proj'
+    host.make_dir(proj + '/tests')
+    os.write_text(proj + '/tests/a_pass.tom', 'from testing import assert_equal\n\n@main\ndef main():\n    assert_equal(1 + 1, 2)\n    print("a ran")\n')
+    os.write_text(proj + '/tests/b_fail.tom', 'from testing import assert_equal\n\n@main\ndef main():\n    print("before")\n    assert_equal([1, 2], [1, 3])\n')
+    os.write_text(proj + '/tests/c_skip.tom', 'from testing import skip\n\n@main\ndef main():\n    skip("no network")\n')
+    os.write_text(proj + '/tests/d_exit.tom', 'import sys\n\n@main\ndef main():\n    sys.exit(3)\n')
+    os.write_text(proj + '/tests/e_group.tom', 'from testing import assert_equal, skip\n\n@test.adds\ndef adds():\n    assert_equal(1 + 1, 2)\n\n@test.lookup\ndef lookup():\n    skip("later")\n\n@test.subs\ndef subs():\n    assert_equal(3 - 1, 2)\n')
+    os.write_text(proj + '/tests/_helper.tom', 'def helper() -> int:\n    return 1\n')
+    if part == '1':
+        await part1(r, t, proj)
+    elif part == '2':
+        await part2(r, t, proj)
+    elif part == '3':
+        await part3(r, t, proj)
+    elif part == '4':
+        await part4(r, t, proj)
+    elif part == '5':
+        await part5(r, t)
+    return True
+
+# the lines of the report that do not depend on the traces in the output of a failed file: one line for each file and the summary
+def lines_of(text: str) -> str:
+    out: list[str] = []
+    for line in text.split('\n'):
+        if line.startswith('ok ') or line.startswith('FAIL ') or line.startswith('skip ') or line.startswith('tomato test: ') or line.startswith('warning') or line.startswith('error'):
+            out.append(line)
+    return '\n'.join(out)
+
+def grep_lines(text: str, starts: list[str]) -> str:
+    out: list[str] = []
+    for line in text.split('\n'):
+        for s in starts:
+            if line.startswith(s):
+                out.append(line)
+                break
+    return '\n'.join(out)
+
+# one `tomato test`, `tomato run` and so on in a folder, standard error joined: its text and status
+async def go(r: Run, t: Test, cwd: str, args: list[str]) -> Said:
+    return await tom(r, t, args, None, '', cwd)
+
+# the text, a newline and the status (the shell's "$r\n$rc")
+def with_rc(s: Said) -> str:
+    return s.text.rstrip('\n') + '\n' + str(s.status)
+
+def first_lines_of(text: str, n: int) -> str:
+    out: list[str] = []
+    for line in text.split('\n'):
+        if len(out) >= n:
+            break
+        out.append(line)
+    return '\n'.join(out)
+
+async def part1(r: Run, t: Test, proj: str):
+    s = await go(r, t, proj, ['test'])
+    t.check('tomato test: every tests/*.tom, one line each (a helper module that starts with _ is left out), then the summary', 'ok   tests/a_pass.tom\nFAIL tests/b_fail.tom  (exit status 1)\nskip tests/c_skip.tom  (no network)\nFAIL tests/d_exit.tom  (exit status 3)\nok   tests/e_group.tom  (2 passed, 1 skipped)\ntomato test: 5 files, 2 passed, 2 failed, 1 skipped: FAILED', lines_of(s.text))
+    t.check('tomato test: the status is 1 when a file failed', '1', str(s.status))
+    text = s.text.rstrip('\n')
+    if holds_in_order(text, ['    before\n    error', 'AssertionError: lists differ at [1]: expected 3, got 2', '      expected: [1, 3]\n      actual:   [1, 2]']):
+        t.ok('tomato test: a failed file shows its output under its line, with the diff')
+    else:
+        t.bad('tomato test: a failed file shows its output under its line, with the diff', text)
+    if 'a ran' in text:
+        t.bad("tomato test: a passing file's output is not shown", text)
+    else:
+        t.ok("tomato test: a passing file's output is not shown")
+    s = await go(r, t, proj, ['test', '-v', 'tests/a_pass.tom', 'tests/e_group.tom'])
+    t.check('tomato test -v shows the output of the files that pass, a file with @test functions shows its functions', 'ok   tests/a_pass.tom\n    a ran\nok   tests/e_group.tom  (2 passed, 1 skipped)\n    ok   adds\n    skip lookup  (later)\n    ok   subs\n    2 passed, 0 failed, 1 skipped\ntomato test: 2 files, 2 passed, 0 failed, 0 skipped: ok\n0', with_rc(s))
+    t.check('tomato test --mode release runs the file in release mode', 'ok   tests/a_pass.tom\ntomato test: 1 file, 1 passed, 0 failed, 0 skipped: ok\n0', with_rc(await go(r, t, proj, ['test', '--mode', 'release', 'tests/a_pass.tom'])))
+    t.check('tomato test --filter keeps the files whose name contains the text; a folder stands for its test files', 'ok   tests/a_pass.tom\ntomato test: 1 file, 1 passed, 0 failed, 0 skipped: ok\n0', with_rc(await go(r, t, proj, ['test', '--filter', 'pass', 'tests'])))
+    t.check('tomato test --filter that keeps no file is an error (a typo in CI must not pass)', "error: no test file name contains 'zzz'\n1", with_rc(await go(r, t, proj, ['test', '--filter', 'zzz', 'tests/a_pass.tom'])))
+    s = await go(r, t, proj, ['test', 'tests/a_pass.tom', 'tests/c_skip.tom'])
+    t.check('tomato test FILE FILE: the files in the order given, a skipped file does not fail the run', 'ok   tests/a_pass.tom\nskip tests/c_skip.tom  (no network)\ntomato test: 2 files, 1 passed, 0 failed, 1 skipped: ok\n0', lines_of(s.text) + '\n' + str(s.status))
+    s = await go(r, t, proj, ['test', '--mode', 'release', 'tests/c_skip.tom'])
+    t.check('tomato test: a skipped file in release mode', 'skip tests/c_skip.tom  (no network)\ntomato test: 1 file, 0 passed, 0 failed, 1 skipped: ok', lines_of(s.text))
+
+async def part2(r: Run, t: Test, proj: str):
+    w = t.work
+    # errors in the command line, a file that does not compile or has nothing to run
+    os.write_text(w + '/tbad.tom', 'from testing import assert_equal\n\n@main\ndef main():\n    assert_equal(undefined_name, 1)\n')
+    os.write_text(w + '/tnone.tom', 'def nothing() -> int:\n    return 1\n')
+    s = await go(r, t, proj, ['test', w + '/tbad.tom', w + '/tnone.tom', 'tests/a_pass.tom'])
+    shown = grep_lines(s.text, ['ok ', 'FAIL ', 'skip ', 'tomato test: ', '    error['])
+    t.check("tomato test: a file that does not compile or has no @main fails, with the compiler's message, and the next file still runs", 'FAIL ' + w + '/tbad.tom  (did not compile)\n    error[E227]: name \'undefined_name\' is not defined\nFAIL ' + w + '/tnone.tom  (did not compile)\n    error[E228]: no function is marked @main\nok   tests/a_pass.tom\ntomato test: 3 files, 1 passed, 2 failed, 0 skipped: FAILED\n1', shown + '\n' + str(s.status))
+    t.check('tomato test x (a bare word) is an error that suggests x.tom', "error: 'x' is not a file: write tomato test x.tom (or tests/x.tom); a word that is not a file is only accepted right after a file, as the entry to run in it (tomato test x.tom x)\n1", with_rc(await go(r, t, proj, ['test', 'x'])))
+    said = first_lines_of((await go(r, t, proj, ['test', 'tests/a_pass.tom', 'x', 'tests/b_fail.tom'])).text.rstrip('\n'), 3)
+    if 'error[E352]' in said or 'FAIL tests/a_pass.tom' in said:
+        t.ok('tomato test FILE x: the word after a file is its entry')
+    else:
+        t.bad('tomato test FILE x: the word after a file is its entry', said)
+    t.check('tomato test: a file that does not exist', 'error: cannot read ' + w + '/nothing.tom\n1', with_rc(await go(r, t, proj, ['test', w + '/nothing.tom'])))
+    none = w + '/none'
+    host.make_dir(none)
+    t.check('tomato test with no file and no tests folder says what to do', 'error: no tests folder here: run tomato test FILE..., or put test files in tests/ (each tests/NAME.tom is one test)\n1', with_rc(await go(r, t, none, ['test'])))
+    host.make_dir(none + '/tests')
+    os.write_text(none + '/tests/_h.tom', 'def helper() -> int:\n    return 1\n')
+    t.check('tomato test: a tests folder with only helper modules has no test', 'error: no test file in tests (each tests/NAME.tom is one test; a name that starts with _ is a helper module, not a test)\n1', with_rc(await go(r, t, none, ['test'])))
+    t.check('tomato test: an unknown option is an error', "error: unknown option '--bogus' for 'tomato test' (options go before the files: the words after a file or its entry are not options; run 'tomato help')\n1", with_rc(await go(r, t, proj, ['test', '--bogus'])))
+    t.check('tomato test: --timeout takes whole seconds', "error: --timeout takes a whole number of seconds above 0, not 'x'\n1", with_rc(await go(r, t, proj, ['test', '--timeout', 'x', 'tests/a_pass.tom'])))
+    helped = (await tom(r, t, ['help'], None, '', '', False)).text
+    if 'tomato test [--filter TEXT] [--timeout SECONDS] [--mode MODE] [-v] [FILE]... | FILE ENTRY [INPUTS...]' in helped:
+        t.ok('tomato help lists the test command')
+    else:
+        t.bad('tomato help lists the test command', grep_lines(helped, ['  tomato test']))
+    # the inputs of main have defaults: a bare tomato test can always run it
+    os.write_text(proj + '/tests/f_defaults.tom', 'from testing import assert_equal\n\n@main\ndef main(n: int = 3, word: str = "w"):\n    print("n =", n, "word =", word)\n    assert_equal(n, 3)\n')
+    os.write_text(w + '/tneeds.tom', '@main\ndef main(n: int):\n    print(n)\n')
+    t.check('tomato test: a main whose inputs have defaults runs with none', 'ok   tests/f_defaults.tom\n    n = 3 word = w\ntomato test: 1 file, 1 passed, 0 failed, 0 skipped: ok', (await go(r, t, proj, ['test', '-v', 'tests/f_defaults.tom'])).text)
+    t.check("tomato test: a main with an input that has no default fails, says the rule and shows the runtime's message", 'FAIL ' + w + '/tneeds.tom  (exit status 1: a function run with no inputs must give every input a default (or be run with inputs: tomato test FILE ENTRY INPUTS...))\n    error[E352]: main takes 1 input (n), but got 0\n    usage: main N\ntomato test: 1 file, 0 passed, 1 failed, 0 skipped: FAILED\n1', with_rc(await go(r, t, proj, ['test', w + '/tneeds.tom'])))
+
+async def part3(r: Run, t: Test, proj: str):
+    w = t.work
+    # FILE ENTRY INPUTS...: as tomato run FILE ENTRY INPUTS...
+    os.write_text(w + '/tentries.tom', 'from testing import assert_equal\n\n@main\ndef main():\n    print("main ran")\n\n@check\ndef check(n: int, word: str = "w"):\n    print("check", n, word)\n    assert_equal(n, 4)\n')
+    ent = w + '/tentries.tom'
+    t.check('tomato test FILE ENTRY INPUTS: the entry runs with the inputs', 'ok   ' + ent + '\n    check 4 hi\ntomato test: 1 file, 1 passed, 0 failed, 0 skipped: ok\n0', with_rc(await go(r, t, proj, ['test', '-v', ent, 'check', '4', 'hi'])))
+    os.write_text(w + '/tneg.tom', '@main\ndef main(n: int = 3):\n    assert n < 0\n')
+    t.check('tomato test FILE ENTRY -5: a word that starts with - after a file is an input, as for tomato run', 'ok   ' + w + '/tneg.tom\ntomato test: 1 file, 1 passed, 0 failed, 0 skipped: ok\n0', with_rc(await go(r, t, proj, ['test', w + '/tneg.tom', 'main', '-5'])))
+    # options are read only before the files: after a file or its entry every word is raw input, even --filter
+    os.write_text(w + '/tinp.tom', '@main\ndef main(a: str = "", b: str = "", c: str = ""):\n    print(f"inputs {a} {b} {c}".strip())\n')
+    inp = w + '/tinp.tom'
+    ok1 = 'tomato test: 1 file, 1 passed, 0 failed, 0 skipped: ok'
+    t.check('tomato test FILE ENTRY --filter -v --mode: the words after the entry are inputs, no option is read there', 'ok   ' + inp + '\n    inputs --filter -v --mode\n' + ok1 + '\n0', with_rc(await go(r, t, proj, ['test', '-v', inp, 'main', '--filter', '-v', '--mode'])))
+    t.check('tomato test FILE ENTRY -- --filter: a -- after the entry is an input too', 'ok   ' + inp + '\n    inputs -- --filter\n' + ok1, (await go(r, t, proj, ['test', '-v', inp, 'main', '--', '--filter'])).text)
+    t.check('tomato test: options before the file still work, and --timeout after the entry is an input', 'ok   ' + inp + '\n    inputs --timeout 5\n' + ok1 + '\n0', with_rc(await go(r, t, proj, ['test', '--filter', 'tinp', '-v', '--mode', 'release', inp, 'main', '--timeout', '5'])))
+    t.check('tomato test -- FILE: the separator ends the options, the next word is the file', 'ok   ' + inp + '\n    inputs --filter x\n' + ok1, (await go(r, t, proj, ['test', '-v', '--', inp, 'main', '--filter', 'x'])).text)
+    t.check('tomato test -- --filter: after the separator an option-like word is no option (it is not a file either)', "error: '--filter' is not a file: write tomato test --filter.tom (or tests/--filter.tom); a word that is not a file is only accepted right after a file, as the entry to run in it (tomato test x.tom --filter)\n1", with_rc(await go(r, t, proj, ['test', '-v', '--', '--filter'])))
+    t.check('tomato test FILE --filter: an option after the file is refused, not read', "error: '--filter' comes after a file, so it is not an option (options go before the files: tomato test --filter " + inp + '); it can only be an input of an entry (tomato test ' + inp + ' ENTRY --filter)\n1', with_rc(await go(r, t, proj, ['test', inp, '--filter', 'x'])))
+    t.check('tomato test FILE ENTRY: --color and -v after the entry are inputs', 'ok   ' + inp + '\n' + ok1 + '\n0', with_rc(await go(r, t, proj, ['test', inp, 'main', '--color', 'never', '-v'])))
+    s = await go(r, t, proj, ['test', ent, 'check', '5'])
+    t.check('tomato test FILE ENTRY INPUTS: an assertion in the entry fails the file', 'FAIL ' + ent + '  (exit status 1)\ntomato test: 1 file, 0 passed, 1 failed, 0 skipped: FAILED\n1', grep_lines(s.text, ['ok ', 'FAIL ', 'skip ', 'tomato test: ']) + '\n' + str(s.status))
+    t.check('tomato test FILE ENTRY: the entry main', 'ok   ' + ent + '\n    main ran\n' + ok1, (await go(r, t, proj, ['test', '-v', ent, 'main'])).text)
+    t.check("tomato test FILE ENTRY with the inputs missing fails, says the rule and shows the runtime's message", 'FAIL ' + ent + '  (exit status 1: a function run with no inputs must give every input a default (or be run with inputs: tomato test FILE ENTRY INPUTS...))\n    error[E352]: check takes 1 to 2 inputs (n, word), but got 0\n    usage: check N [WORD]\ntomato test: 1 file, 0 passed, 1 failed, 0 skipped: FAILED', (await go(r, t, proj, ['test', ent, 'check'])).text)
+    t.check("tomato test FILE ENTRY: an entry that is not in the file fails with the compiler's message", 'FAIL ' + ent + '  (did not compile)\n    error[E228]: no function is marked @nosuch', first_lines_of((await go(r, t, proj, ['test', ent, 'nosuch'])).text.rstrip('\n'), 2))
+    t.check("tomato test FILE test: the entry test runs the file's @test functions, as when there is no @main", 'ok   tests/e_group.tom  (2 passed, 1 skipped)\n' + ok1, (await go(r, t, proj, ['test', 'tests/e_group.tom', 'test'])).text)
+    t.check('tomato test FILE test INPUTS: the entry test takes no inputs', 'FAIL tests/e_group.tom  (the entry test (the functions marked @test) takes no inputs)\ntomato test: 1 file, 0 passed, 1 failed, 0 skipped: FAILED', (await go(r, t, proj, ['test', 'tests/e_group.tom', 'test', '1'])).text)
+    t.check('tomato test FILE FILE: a second file is a file, not an entry', 'ok   tests/a_pass.tom\nok   tests/e_group.tom  (2 passed, 1 skipped)\ntomato test: 2 files, 2 passed, 0 failed, 0 skipped: ok', lines_of((await go(r, t, proj, ['test', 'tests/a_pass.tom', 'tests/e_group.tom'])).text))
+
+async def part4(r: Run, t: Test, proj: str):
+    w = t.work
+    # one process for each file: a file that ends the program, overflows the stack or hangs fails alone, and the next file still runs
+    os.write_text(w + '/exits.tom', 'import sys\n\n@test.first\ndef first():\n    assert 1 == 1\n\n@test.quits\ndef quits():\n    sys.exit(0)\n\n@test.never\ndef never():\n    assert 1 == 1\n')
+    os.write_text(w + '/deep.tom', 'def down(n: int) -> int:\n    return down(n + 1) + 1\n\n@main\ndef main():\n    print(down(0))\n')
+    os.write_text(w + '/hang.tom', '@main\ndef main():\n    x = 0\n    while True:\n        x += 1\n')
+    os.write_text(w + '/ends.tom', 'import sys\n\n@main\ndef main():\n    sys.exit(0)\n')
+    s = await tom(r, t, ['test', w + '/exits.tom', w + '/deep.tom', w + '/ends.tom', 'tests/a_pass.tom'], None, '', proj, True, True)
+    kept: list[str] = []
+    for line in grep_lines(s.text, ['ok ', 'FAIL ', 'skip ', 'tomato test: ']).split('\n'):
+        if 'deep.tom' not in line:
+            kept.append(line)
+    t.check('tomato test: sys.exit(0) in a test function, a stack overflow, sys.exit(0) in a main: each file alone; the later files still run', 'FAIL ' + w + '/exits.tom  (the program ended in quits with status 0 (a test must not call sys.exit))\nok   ' + w + '/ends.tom\nok   tests/a_pass.tom\ntomato test: 4 files, 2 passed, 2 failed, 0 skipped: FAILED\n1', '\n'.join(kept) + '\n' + str(s.status))
+    if holds_in_order(s.text, ['FAIL ' + w + '/deep.tom  (exit status 1)', 'stack overflow']):
+        t.ok("tomato test: a stack overflow fails its file with the runtime's message")
+    else:
+        t.bad("tomato test: a stack overflow fails its file with the runtime's message", s.text.rstrip('\n'))
+    os.write_text(w + '/e130.tom', 'import sys\n\n@main\ndef main():\n    sys.exit(130)\n')
+    t.check('tomato test: an exit status above 128 is not called a signal for sure', 'FAIL ' + w + '/e130.tom  (exit status 130 (killed by signal 2, or sys.exit(130)))\ntomato test: 1 file, 0 passed, 1 failed, 0 skipped: FAILED', (await go(r, t, proj, ['test', w + '/e130.tom'])).text)
+    t.check('tomato test --timeout: a file that runs too long is stopped and named, the next file runs', 'FAIL ' + w + '/hang.tom  (timed out after 2 seconds)\nok   tests/a_pass.tom\ntomato test: 2 files, 1 passed, 1 failed, 0 skipped: FAILED\n1', with_rc(await go(r, t, proj, ['test', '--timeout', '2', w + '/hang.tom', 'tests/a_pass.tom'])))
+    t.check('tomato test --timeout: a file that finishes in time is unaffected', 'ok   tests/a_pass.tom\ntomato test: 1 file, 1 passed, 0 failed, 0 skipped: ok\n0', with_rc(await go(r, t, proj, ['test', '--timeout', '30', 'tests/a_pass.tom'])))
+
+async def part5(r: Run, t: Test):
+    w = t.work
+    # dotted entry markers (D96a): every marker marks one function; the entry `x` runs @x and every @x.*, `x.y` runs that one
+    tg = w + '/tg.tom'
+    os.write_text(tg, "@greet\ndef hello():\n    print('hello')\n\n@greet.loud\ndef loud():\n    print('HELLO')\n\n@greet.quiet\ndef quiet():\n    print('hello...')\n\n@greetx\ndef other():\n    print('other')\n\n@bench_sort\ndef bench_sort():\n    print('bench_sort')\n\n@calc.add\ndef add(n: int = 2):\n    print(n + 1)\n\n@main\ndef main():\n    print('main')\n")
+    where = r.root
+    t.check('entry greet runs @greet and every @greet.*, in the order written', 'hello\nHELLO\nhello...', (await go(r, t, where, ['run', tg, 'greet'])).text)
+    t.check('entry greet.loud runs only that function', 'HELLO', (await go(r, t, where, ['run', tg, 'greet.loud'])).text)
+    t.check('an entry that only starts with a reserved name is an ordinary entry', 'bench_sort', (await go(r, t, where, ['run', tg, 'bench_sort'])).text)
+    t.check('entry greet does not run @greetx (a dot, not a prefix)', 'other', (await go(r, t, where, ['run', tg, 'greetx'])).text)
+    t.check('entry calc selects one function, which takes its inputs', '6', (await go(r, t, where, ['run', tg, 'calc', '5'])).text)
+    t.check('entry calc.add runs it with the default input', '3', (await go(r, t, where, ['run', tg, 'calc.add'])).text)
+    t.check('the default entry is still @main', 'main', (await go(r, t, where, ['run', tg])).text)
+    t.check('a group runs in release mode too', 'hello\nHELLO\nhello...', (await go(r, t, where, ['run', '--mode', 'release', tg, 'greet'])).text)
+    built = await go(r, t, where, ['build', tg, '--entry', 'greet.quiet', '-o', w + '/tg_quiet'])
+    got = ''
+    if built.status == 0:
+        t.counter += 1
+        out = w + '/said.' + str(t.counter)
+        _rc = await host.redirect([w + '/tg_quiet'], out, r.root, None, r.cpu_of(t))
+        got = host.read_text_lossy(out)
+    t.check('tomato build --entry greet.quiet writes a program that runs only that function', 'hello...', got)
+    tdot = w + '/tdot.tom'
+    os.write_text(tdot, 'from testing import assert_equal\n\n@test\ndef bare():\n    assert_equal(1, 1)\n\n@test.a.x\ndef a_x():\n    assert_equal(2, 2)\n\n@test.a.y\ndef a_y():\n    assert_equal(3, 3)\n\n@test.ab\ndef ab():\n    assert_equal(4, 4)\n\n@test.fails\ndef fails():\n    assert_equal(1, 2)\n')
+    s = await go(r, t, where, ['run', tdot, 'test'])
+    t.check('the entry test runs @test and every @test.*, in the order written', 'ok   bare\nok   a_x\nok   a_y\nok   ab\nFAIL fails\n     expected 2, got 1  (raised on line 21)\n4 passed, 1 failed, 0 skipped', s.text)
+    t.check('that failing run exits 1', '1', str(s.status))
+    s = await go(r, t, where, ['run', tdot, 'test.a'])
+    t.check('the entry test.a runs @test.a.x and @test.a.y, not @test.ab', 'ok   a_x\nok   a_y\n2 passed, 0 failed, 0 skipped', s.text)
+    t.check('a selected run that passes exits 0', '0', str(s.status))
+    s = await go(r, t, where, ['run', '--mode', 'release', tdot, 'test.fails'])
+    t.check('the entry test.fails runs that test alone, and exits 1', 'FAIL fails\n     expected 2, got 1\n0 passed, 1 failed, 0 skipped 1', s.text.rstrip('\n') + ' ' + str(s.status))
+    t.check('--filter works inside a selected entry', 'ok   a_y\n1 passed, 0 failed, 0 skipped', (await go(r, t, where, ['run', tdot, 'test.a', '--filter', 'y'])).text)
+    t.check('tomato run FILE test.ab is the same selection', 'ok   ab\n1 passed, 0 failed, 0 skipped', (await go(r, t, where, ['run', tdot, 'test.ab'])).text)
+    # tomato test FILE ENTRY with a dotted entry: one function (or a group) of a file, as a test
+    t.check("tomato test FILE test.a: the entry is a group of the file's @test functions", 'ok   ' + tdot + '  (2 passed)\ntomato test: 1 file, 1 passed, 0 failed, 0 skipped: ok\n0', with_rc(await go(r, t, where, ['test', tdot, 'test.a'])))
+    s = await go(r, t, where, ['test', tdot, 'test.fails'])
+    t.check('tomato test FILE test.fails: a failing function fails the file', 'FAIL ' + tdot + '  (1 of 1 tests failed)\ntomato test: 1 file, 0 passed, 1 failed, 0 skipped: FAILED\n1', grep_lines(s.text, ['ok ', 'FAIL ', 'skip ', 'tomato test: ']) + '\n' + str(s.status))
+    s = await go(r, t, where, ['test', tdot, 'test.zzz'])
+    if 'error[E228]: no function is marked @test.zzz' in s.text:
+        if s.status == 1:
+            t.ok('tomato test FILE test.zzz: a marker nothing has')
+        else:
+            t.bad('tomato test FILE test.zzz: a marker nothing has', 'status ' + str(s.status))
+    else:
+        t.bad('tomato test FILE test.zzz: a marker nothing has', s.text.rstrip('\n'))

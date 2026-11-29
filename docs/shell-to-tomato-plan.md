@@ -441,8 +441,8 @@ get the std additions and the binary early; stages 4 to 6 are for the project it
   need only the installed `tomato` (modes, explain, color, warnings, compile, config, manifest, build tables, unstable and deprecated
   warnings, release and inline-path checks, the `@test`-file families, the expect pty tests), with the stand-in clang as
   `dev/clangspy.tom`; the CLI contract cases (each runs the shell case of `tests/cli_contract`), `doctor`, `tomato` as a program, the
-  toolchain, registry and reserved-name tests (`dev/tests_more.tom`). Still shell: the seed tests, `test`, `project`, update, atomic, repl, the
-  registry command, the local-server and timed-input tests, the macOS-only package tests. The workflows still call `run.sh` (they switch with the last slice, when the acceptance above is
+  toolchain, registry and reserved-name tests (`dev/tests_more.tom`), and `project` and `test` (`tests_projects.tom`, `tests_clitest.tom`). Still
+  shell: the seed tests, update, atomic, repl, the registry command, the local-server and timed-input tests, the macOS-only package tests. The workflows still call `run.sh` (they switch with the last slice, when the acceptance above is
   met on both systems).
 
 **Stage 5: the release tools.**

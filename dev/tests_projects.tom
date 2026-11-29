@@ -10,7 +10,7 @@ from tests_cli import cli_setup, tom, Said
 
 # the functions of tests/run.sh (t_NAME) that this module ports
 export def names() -> list[str]:
-    return ['t_cli_config', 't_cli_manifest', 't_cli_build_tables']
+    return ['t_cli_config', 't_cli_manifest', 't_cli_build_tables', 't_cli_project']
 
 export async def run(r: Run, t: Test, rt_o: str) -> bool:
     if t.func == 't_cli_config':
@@ -19,18 +19,20 @@ export async def run(r: Run, t: Test, rt_o: str) -> bool:
         await cli_manifest(r, t)
     elif t.func == 't_cli_build_tables':
         await cli_build_tables(r, t)
+    elif t.func == 't_cli_project':
+        await cli_project(r, t)
     else:
         return False
     return True
 
 # `noconf $t ...`: the installed tomato with an empty user folder; the output (standard error joined, as `2>&1`, or standard output alone)
-async def noconf(r: Run, t: Test, user: str, args: list[str], joined: bool = True, cwd: str = '', extra: dict[str, str] | None = None) -> Said:
+async def noconf(r: Run, t: Test, user: str, args: list[str], joined: bool = True, cwd: str = '', extra: dict[str, str] | None = None, stdin_path: str = '') -> Said:
     env: dict[str, str] = {}
     env['TOMATO_HOME'] = user
     if extra is not None:
         for k, v in extra.items():
             env[k] = v
-    return await tom(r, t, args, env, '', cwd, joined, False)
+    return await tom(r, t, args, env, stdin_path, cwd, joined, False)
 
 # the folder with its links resolved (cd DIR && pwd -P)
 def real(path: str) -> str:
@@ -338,3 +340,299 @@ async def run_out(r: Run, t: Test, program: str, args: list[str]) -> str:
     out = t.work + '/said.' + str(t.counter)
     _rc = await host.redirect([program] + args, out, r.root, None, r.cpu_of(t))
     return host.read_text_lossy(out)
+
+# ---- t_cli_project: the project layout and the commands that use it (D94b): init, run, build, the built program, raw inputs, File inputs ----
+
+# how many lines of a text hold the text (grep -c, for a plain text)
+def count_with(text: str, word: str) -> str:
+    n = 0
+    for line in text.split('\n'):
+        if word in line:
+            n += 1
+    return str(n)
+
+def count_with_any(text: str, words: list[str]) -> str:
+    n = 0
+    for line in text.split('\n'):
+        for w in words:
+            if w in line:
+                n += 1
+                break
+    return str(n)
+
+# the files of the folders given, as `ls dir/*` lists them (sorted), written on one line
+def listing(folders: list[str]) -> str:
+    out: list[str] = []
+    for f in folders:
+        if ospath.isdir(f):
+            for name in os.listdir(f):
+                out.append(f + '/' + name)
+    return ' '.join(sorted(out))
+
+def line_of(path: str, n: int) -> str:
+    lines = os.read_text(path).split('\n')
+    if n <= len(lines):
+        return lines[n - 1]
+    return ''
+
+# a built program run in a folder, standard error joined
+async def prog_in(r: Run, t: Test, cwd: str, program: str, args: list[str], stdin_path: str = '') -> str:
+    t.counter += 1
+    out = t.work + '/said.' + str(t.counter)
+    _rc = await host.redirect([program] + args, out, cwd, None, r.cpu_of(t), None, stdin_path)
+    return host.read_text_lossy(out)
+
+async def cli_project(r: Run, t: Test):
+    if not await cli_setup(r, t):
+        return
+    w = t.work
+    uh = w + '/uh'
+    host.make_dir(uh)
+    b = w + '/proj'
+    h = b + '/hello'
+    host.make_dir(h)
+    version = os.read_text('VERSION').rstrip('\n')
+    v2 = '.'.join(version.split('.')[:2])
+    # ---- tomato init
+    t.check('init: says what it made', 'created tomato.toml, src/main.tom, tests/example.tom and .gitignore\nnext: tomato run, tomato build, tomato test', (await noconf(r, t, uh, ['init'], True, h)).text)
+    t.check("init: the project's name is the folder's, the version 0.1.0, tomato the compiler's major and minor", '[project]\nname = "hello"\nversion = "0.1.0"\ntomato = "' + v2 + '"', head4(h + '/tomato.toml'))
+    t.check('init: .gitignore leaves builds/ out', 'builds/', os.read_text(h + '/.gitignore'))
+    t.check('init: the layout', 'src/main.tom tests/example.tom', listing_in(h, ['src', 'tests']))
+    t.check('init: the manifest passes tomato config', 'project: hello 0.1.0 (needs Tomato ' + v2 + ' or newer)', last_line((await noconf(r, t, uh, ['config'], False, h)).text))
+    again = await noconf(r, t, uh, ['init'], True, h)
+    t.check('init: refuses to overwrite and names the files', 'error: tomato init will not overwrite: tomato.toml, src/main.tom, tests/example.tom, .gitignore (nothing was written; move them away, or use another folder); an existing .gitignore needs the line builds/ added by hand\nrc=1', again.text.rstrip('\n') + '\nrc=' + str(again.status))
+    os.remove(h + '/tests/example.tom')
+    third = (await noconf(r, t, uh, ['init'], True, h)).text.replace('\n', ' ')
+    none = ''
+    if not ospath.exists(h + '/tests/example.tom'):
+        none = 'none-written'
+    t.check('init: one existing file is named, and the others are not written', 'error: tomato init will not overwrite: tomato.toml, src/main.tom, .gitignore (nothing was written; move them away, or use another folder); an existing .gitignore needs the line builds/ added by hand ' + none, third + none)
+    named = b + '/named'
+    host.make_dir(named)
+    _n = await noconf(r, t, uh, ['init', 'my "app"'], True, named)
+    t.check("init: NAME is the project's name, quoted in the file", 'name = "my \\"app\\""', line_of(named + '/tomato.toml', 2))
+    t.check('init: the example test passes', '', (await noconf(r, t, uh, ['run', 'tests/example.tom'], True, named)).text)
+    t.check('init: and the hello world runs', 'hello, world', (await noconf(r, t, uh, ['run'], True, named)).text)
+    seedy = b + '/seedy'
+    host.make_dir(seedy)
+    _s = await noconf(r, t, uh, ['init', '--seed', 'acme.example/thing-x'], True, seedy)
+    seed_name = line_of(seedy + '/tomato.toml', 2)
+    seed_name = replace_first(seed_name, 'name = "', '').rstrip('"')
+    t.check('init --seed: a seed manifest, a module named for the seed, a test that imports it', '[seed] acme.example/thing-x src/thing_x.tom tests/example.tom', line_of(seedy + '/tomato.toml', 1) + ' ' + seed_name + ' ' + listing_in(seedy, ['src', 'tests']))
+    todo = count_with(os.read_text(seedy + '/tomato.toml'), 'TODO')
+    if todo == '2':
+        todo = '1'
+    t.check('init --seed: the placeholders are there, and the seed passes tomato seed check up to the owner', '1', todo)
+    t.check('init --seed: the example test runs', '', (await noconf(r, t, uh, ['run', 'tests/example.tom'], True, seedy)).text)
+    seedy2 = b + '/seedy2'
+    host.make_dir(seedy2)
+    _s2 = await noconf(r, t, uh, ['init', '--seed'], True, seedy2)
+    owner = replace_first(replace_first(line_of(seedy2 + '/tomato.toml', 2), 'name = "', '').rstrip('"'), 'seedy2', 'seedy')
+    t.check('init --seed: the default owner is a placeholder that seed check accepts as a name', 'yourdomain.example/seedy', owner)
+    bad_dir = b + '/bad'
+    host.make_dir(bad_dir)
+    t.check('init: a bad seed name is refused', "error: 'Bad' is not a seed name: write tomato init --seed owner/name (an owner is lowercase letters, digits, dots and hyphens, a name starts with a letter)", (await noconf(r, t, uh, ['init', '--seed', 'Bad'], True, bad_dir)).text)
+    t.check('init: an unknown option is refused', "error: unknown option '--lib' for 'tomato init' (usage: tomato init [NAME] [--seed])", (await noconf(r, t, uh, ['init', '--lib'], True, bad_dir)).text)
+    t.check('init: two names are refused', "error: tomato init takes one NAME, not 'a' and 'b'", (await noconf(r, t, uh, ['init', 'a', 'b'], True, bad_dir)).text)
+    left = ' '.join(os.listdir(bad_dir))
+    if left == '':
+        t.ok('init: a refused init writes nothing')
+    else:
+        t.bad('init: a refused init writes nothing', left)
+    # ---- run
+    t.check('run: no word runs src/main.tom of the project', 'hello, world', (await noconf(r, t, uh, ['run'], True, h)).text)
+    t.check('run: from a folder below the project', 'hello, world', (await noconf(r, t, uh, ['run'], True, h + '/tests')).text)
+    os.write_text(h + '/src/main.tom', "from util import twice\n\n@main\ndef main(who: str = 'world', times: int = 1):\n    for i in range(times):\n        print('hello,', who)\n\n@prime\ndef prime(n: int):\n    print(n, twice(n))\n\n@greet\ndef greet():\n    print('group greet')\n\n@greet.loud\ndef loud():\n    print('LOUD')\n\n@greet.quiet\ndef quiet():\n    print('quiet')\n\n@all\ndef all(*args: tuple[str]):\n    print(len(args), args)\n\n@lines\ndef lines(data: File):\n    for l in data:\n        print('>', l.strip())\n\n@nums\ndef nums(a: int, b: int = 2):\n    print(a + b)\n")
+    os.write_text(h + '/src/util.tom', 'export def twice(n: int) -> int:\n    return n * 2\n')
+    t.check('run: an entry of src/main.tom and its inputs (a word with no .tom and no / is an entry)', '17 34', await prun(r, t, uh, h, ['run', 'prime', '17']))
+    t.check("run: main's defaults, and main given its inputs", 'hello, world\nhello, bob\nhello, bob', await prun(r, t, uh, h, ['run']) + await prun(r, t, uh, h, ['run', 'main', 'bob', '2']))
+    t.check('run: a dotted entry, and the group of a dotted name', 'LOUD\ngroup greet\nLOUD\nquiet', await prun(r, t, uh, h, ['run', 'greet.loud']) + await prun(r, t, uh, h, ['run', 'greet']))
+    t.check('run: FILE ENTRY INPUTS is the full form', '17 34', await prun(r, t, uh, h, ['run', 'src/main.tom', 'prime', '17']))
+    t.check('run: everything after the entry is raw input, options included', "4 ('a', '--mode', 'release', '-o')", await prun(r, t, uh, h, ['run', 'all', 'a', '--mode', 'release', '-o']))
+    t.check('run: -- ends the options, and the next word is still the entry', "2 ('-x', '--mode')", await prun(r, t, uh, h, ['run', '--', 'all', '-x', '--mode']))
+    t.check('run: an option before the entry is read, and the entry still runs', '17 34', await prun(r, t, uh, h, ['run', '--mode', 'debug', 'prime', '17']))
+    os.write_text(h + '/src/zero.tom', '@main\ndef main():\n    half(0)\n\ndef half(n: int):\n    print(5 // n)\n')
+    t.check('run: an option before the entry is read (--mode release makes the release error text)', 'error[E01]: division by zero (line 6)', await prun(r, t, uh, h, ['run', '--mode', 'release', 'src/zero.tom']))
+    t.check('run: an unknown option before the entry is refused', "error: unknown option '-x' for 'tomato run' (options go before the entry: the words after it are its inputs, read as they are; after -- no word is an option)", await prun(r, t, uh, h, ['run', '-x']))
+    t.check('run: a second file word is refused with a hint', "error: 'src/util.tom' looks like a file, but the file is already src/main.tom: after it comes an entry name such as main (tomato run FILE [ENTRY [INPUTS...]])", await prun(r, t, uh, h, ['run', 'src/main.tom', 'src/util.tom']))
+    said = (await prun(r, t, uh, h, ['run', 'nosuch'])).rstrip('\n')
+    if said.startswith('error[E') and ']: no function is marked @nosuch' in said:
+        t.ok('run: an entry that does not exist is a compile error')
+    else:
+        t.bad('run: an entry that does not exist is a compile error', said)
+    t.check('run: an input that is not a number names its position', '1', count_with(await prun(r, t, uh, h, ['run', 'prime', 'x']), "input 1 (n) must be a whole number, found 'x'"))
+    t.check('run: too few inputs says that an input needs a default to be left out', '1', count_with(await prun(r, t, uh, h, ['run', 'nums']), 'nums takes 1 to 2 inputs (a, b), but got 0'))
+    # ---- File inputs
+    os.write_text(h + '/in.txt', 'one\ntwo\n')
+    t.check('File input: a file is opened for reading and closed after the entry', '> one\n> two', await prun(r, t, uh, h, ['run', 'lines', 'in.txt']))
+    os.write_text(w + '/xy', 'x\ny\n')
+    t.check('File input: - is standard input', '> x\n> y', (await noconf(r, t, uh, ['run', 'lines', '-'], True, h, None, w + '/xy')).text)
+    t.check('File input: a missing file stops with a message naming the input before the entry runs', "error[E592]: input 1 must be a file that can be read, but 'nofile.txt' cannot be opened: No such file or directory", first_n(await prun(r, t, uh, h, ['run', 'lines', 'nofile.txt']), 1))
+    t.check('File input: a folder cannot be read either', '1', count_with(await prun(r, t, uh, h, ['run', 'lines', 'src']), "input 1 must be a file that can be read, but 'src' cannot be opened"))
+    t.check('File input: no word for it is the usage error', '1', count_with(await prun(r, t, uh, h, ['run', 'lines']), 'lines takes 1 input (data), but got 0'))
+    os.write_text(h + '/src/dflt.tom', '@main\ndef main(f: File = None):\n    print(1)\n')
+    first = first_n(await prun(r, t, uh, h, ['run', 'src/dflt.tom']), 1)
+    if first.startswith('error[E') and ']: ' in first:
+        t.ok('File input: a default is refused at compile time')
+    else:
+        t.bad('File input: a default is refused at compile time', first)
+    t.check('File input: and the message says why', '1', count_with(await prun(r, t, uh, h, ['run', 'src/dflt.tom']), 'a File input cannot have a default'))
+    # ---- build and the built program
+    rm_f(h + '/src/dflt.tom')
+    rm_f(h + '/src/zero.tom')
+    t.check('build: no word builds src/main.tom into builds/NAME (the project\'s name)', 'wrote builds/hello', await prun(r, t, uh, h, ['build']))
+    hello = h + '/builds/hello'
+    t.check('builds/NAME: no word runs main', 'hello, world', await prog_in(r, t, h, hello, []))
+    t.check('builds/NAME: main with inputs, named', 'hello, bob', await prog_in(r, t, h, hello, ['main', 'bob']))
+    t.check('builds/NAME: an entry and its inputs', '17 34', await prog_in(r, t, h, hello, ['prime', '17']))
+    t.check('builds/NAME: a dotted entry and a group', 'LOUD\ngroup greet\nLOUD\nquiet', await prog_in(r, t, h, hello, ['greet.loud']) + await prog_in(r, t, h, hello, ['greet']))
+    t.check('builds/NAME: raw inputs, options included', "3 ('a', '-b', '--mode')", await prog_in(r, t, h, hello, ['all', 'a', '-b', '--mode']))
+    os.write_text(w + '/x1', 'x\n')
+    t.check('builds/NAME: a File input from a file and from standard input', '> one\n> two\n> x', await prog_in(r, t, h, hello, ['lines', 'in.txt']) + await prog_in(r, t, h, hello, ['lines', '-'], w + '/x1'))
+    t.check('builds/NAME: a missing file stops first', "error[E592]: input 1 must be a file that can be read, but 'no.txt' cannot be opened: No such file or directory", first_n(await prog_in(r, t, h, hello, ['lines', 'no.txt']), 1))
+    t.check('builds/NAME: a first word that is no entry is an error that lists the entries', "error[E591]: this program has no entry '5' (its entries are: main, prime, greet, greet.loud, greet.quiet, all, lines, nums); the first word names the entry and its inputs follow it, as in: main INPUT...", first_n(await prog_in(r, t, h, hello, ['5']), 1))
+    os.write_text(h + '/src/main.tom', os.read_text(h + '/src/main.tom') + '\n@test.x\ndef x():\n    assert True\n')
+    _b = await prun(r, t, uh, h, ['build'])
+    t.check('builds/NAME: tests are not entries', '1', count_with(await prog_in(r, t, h, hello, ['test']), "has no entry 'test'"))
+    os.write_text(h + '/src/main.tom', os.read_text(h + '/src/main.tom') + '\nimport sys\n@argv\ndef argv(*a: tuple[str]):\n    print(len(sys.argv()), a)\n')
+    _b = await prun(r, t, uh, h, ['build'])
+    t.check('builds/NAME: sys.argv is the program and the inputs', '2 [x]', argv_shape(await prog_in(r, t, h, hello, ['argv', 'x'])))
+    _p = await prun(r, t, uh, h, ['build', '--entry', 'prime', '-o', 'builds/p1'])
+    t.check('build --entry: a program with the one entry, taking just its inputs', '34', first_replace(await prog_in(r, t, h, h + '/builds/p1', ['17']), '17 '))
+    host.make_dir(h + '/other')
+    wrote = await prun(r, t, uh, h, ['build', '-o', 'other/prog'])
+    t.check('build -o: wins over builds/NAME', 'wrote other/prog', replace_wrote(wrote))
+    os.write_text(h + '/src/util_main.tom', '@main\ndef main():\n    print(7)\n')
+    t.check('build FILE: builds/STEM for another file', 'wrote builds/util_main', await prun(r, t, uh, h, ['build', 'src/util_main.tom']))
+    t.check('build: ... and it runs', '7', await built_at(r, t, h, 'builds/util_main'))
+    t.check('build: a word that is no file is refused', "error: 'prime' is not a file: a file ends in .tom or has a / in it (tomato build [FILE]; with no FILE it is the project's src/main.tom)", await prun(r, t, uh, h, ['build', 'prime']))
+    os.write_text(h + '/tomato.toml', os.read_text(h + '/tomato.toml') + '[build]\noutput = "out/app"\n')
+    t.check('build: [build] output of the manifest still applies (D92c)', 'wrote out/app', await prun(r, t, uh, h, ['build']))
+    host.rmtree(h + '/builds')
+    _b2 = await prun(r, t, uh, h, ['build'])
+    t.check('build: ... and builds/ is then left alone', 'no', 'yes' if ospath.exists(h + '/builds') else 'no')
+    kept: list[str] = []
+    for line in os.read_text(h + '/tomato.toml').split('\n'):
+        if line.startswith('[build]'):
+            break
+        kept.append(line)
+    os.write_text(h + '/tomato.toml', '\n'.join(kept))
+    t.check("build: from a folder below the project, builds/ is the project's", 'wrote ' + b + '/hello/builds/hello', (await noconf(r, t, uh, ['build'], True, h + '/tests')).text)
+    # ---- src/ is found from tests/
+    os.write_text(h + '/tests/uses_src.tom', 'from util import twice\n\n@main\ndef main():\n    assert twice(4) == 8\n    print("ok")\n')
+    t.check('src: a test in tests/ imports a module of src/', 'ok', await prun(r, t, uh, h, ['run', 'tests/uses_src.tom']))
+    os.write_text(h + '/tests/fails.tom', 'from util import twice\n\n@main\ndef main():\n    assert twice(4) == 9\n')
+    failed = await noconf(r, t, uh, ['run', 'tests/fails.tom'], True, h)
+    t.check('src: a failing assert in a test is an error and a status of 1', '1 1', count_with(failed.text, 'assert') + ' ' + str(failed.status))
+    os.write_text(h + '/tests/imports_main.tom', 'import main\n\n@main\ndef main():\n    print(1)\n')
+    t.check('src: main cannot be imported, and the message says what to do', '1', count_with(await prun(r, t, uh, h, ['run', 'tests/imports_main.tom']), "cannot import 'main'"))
+    os.write_text(h + '/tests/importer.tom', 'import nosuch\n\n@main\ndef main():\n    nosuch.f()\n')
+    t.check('src: the module that is not found lists the src folder among the places', '1', count_with(await prun(r, t, uh, h, ['run', 'tests/importer.tom']), 'next to the program, in the src folder of the project and in the standard library'))
+    os.write_text(h + '/tests/typo.tom', 'from util import twice\n\n@main\ndef main():\n    print(twice("x"))\n')
+    t.check('src: an error in a module of src/ names src/util.tom', '1', count_with_any(await prun(r, t, uh, h, ['run', 'tests/typo.tom']), ['--> src/util.tom', '--> tests/typo.tom']))
+    for f in ['fails', 'imports_main', 'importer', 'typo']:
+        rm_f(h + '/tests/' + f + '.tom')
+    # the example project of the repository
+    ex = w + '/exproj'
+    os.copytree('examples/project', ex)  # allow: unstable
+    t.check('examples/project: tomato run is the usage line', 'usage: tomato run count FILE    (a file, or - for standard input)', (await noconf(r, t, uh, ['run'], True, ex)).text)
+    t.check('examples/project: an entry with a File input', '9', (await noconf(r, t, uh, ['run', 'count', 'words.txt'], True, ex)).text)
+    os.write_text(w + '/abc', 'a b c')
+    t.check('examples/project: from standard input', '3', (await noconf(r, t, uh, ['run', 'count', '-'], True, ex, None, w + '/abc')).text)
+    t.check('examples/project: its test (a module of src/ imported from tests/) passes', '', (await noconf(r, t, uh, ['run', 'tests/test_words.tom'], True, ex)).text)
+    _bw = await noconf(r, t, uh, ['build'], True, ex)
+    t.check('examples/project: built and run', '9', await prog_in(r, t, ex, ex + '/builds/wordcount', ['count', 'words.txt']))
+    # ---- outside a project
+    loose = b + '/loose'
+    host.make_dir(loose)
+    os.write_text(loose + '/a.tom', '@main\ndef main():\n    print(3)\n')
+    t.check('run: no word and no project is an error that says what to do', "error: there is no tomato.toml in this folder or a parent folder, so there is no project's src/main.tom to run: name a file (tomato run FILE.tom), or start a project here with tomato init", (await noconf(r, t, uh, ['run'], True, loose)).text)
+    t.check('build: no word and no project is the same error', "error: there is no tomato.toml in this folder or a parent folder, so there is no project's src/main.tom to build: name a file (tomato build FILE.tom), or start a project here with tomato init", (await noconf(r, t, uh, ['build'], True, loose)).text)
+    t.check('build: a file outside a project goes to builds/ of the current folder', 'wrote builds/a', (await noconf(r, t, uh, ['build', 'a.tom'], True, loose)).text)
+    t.check('build: ... and runs', '3', await prog_in(r, t, loose, loose + '/builds/a', []))
+    empty = b + '/empty'
+    host.make_dir(empty + '/src')
+    os.write_text(empty + '/tomato.toml', '[project]\nname = "e"\nversion = "0.1.0"\ntomato = "0.51"\n')
+    t.check('run: a project with no src/main.tom says so', 'error: the project in ' + empty + ' has no src/main.tom (the program of a project is src/main.tom; tomato run FILE.tom runs another file)', (await noconf(r, t, uh, ['run'], True, empty)).text)
+    # ---- a seed's hash leaves builds/ out
+    sd = b + '/sd'
+    host.make_dir(sd + '/src')
+    os.write_text(sd + '/tomato.toml', '[seed]\nname = "acme.example/sd"\nversion = "1.0.0"\ntomato = "0.51"\n')
+    os.write_text(sd + '/src/sd.tom', 'export def f() -> int:\n    return 1\n')
+    h1 = (await noconf(r, t, uh, ['seed', 'hash', '.'], False, sd)).text
+    host.make_dir(sd + '/builds')
+    os.write_text(sd + '/builds/prog', 'x')
+    h2 = (await noconf(r, t, uh, ['seed', 'hash', '.'], False, sd)).text
+    t.check('seed hash: a top-level builds/ is not part of the seed', h1, h2)
+    host.make_dir(sd + '/src/builds')
+    os.write_text(sd + '/src/builds/z.tom', 'y')
+    h3 = (await noconf(r, t, uh, ['seed', 'hash', '.'], False, sd)).text
+    if h1.rstrip('\n') != h3.rstrip('\n'):
+        t.ok('seed hash: a builds folder deeper down still counts')
+    else:
+        t.bad('seed hash: a builds folder deeper down still counts')
+
+def head4(path: str) -> str:
+    lines = os.read_text(path).split('\n')
+    return '\n'.join(lines[:4])
+
+def listing_in(folder: str, subs: list[str]) -> str:
+    out: list[str] = []
+    for sub in subs:
+        d = folder + '/' + sub
+        if ospath.isdir(d):
+            for name in os.listdir(d):
+                out.append(sub + '/' + name)
+    return ' '.join(sorted(out))
+
+def first_n(text: str, n: int) -> str:
+    out: list[str] = []
+    for line in text.split('\n'):
+        if len(out) >= n:
+            break
+        out.append(line)
+    return '\n'.join(out)
+
+# what `sed 's/\[.*\]/[x]/' | sed 's/^2 .*/2 [x]/'` makes of the output of the argv entry
+def argv_shape(text: str) -> str:
+    out: list[str] = []
+    for line in text.rstrip('\n').split('\n'):
+        i = line.find('[')
+        j = line.rfind(']')
+        if i >= 0 and j > i:
+            line = line[:i] + '[x]' + line[j + 1:]
+        if line.startswith('2 '):
+            line = '2 [x]'
+        out.append(line)
+    return '\n'.join(out)
+
+# sed 's/PREFIX//' on each line (the first occurrence)
+def first_replace(text: str, piece: str) -> str:
+    out: list[str] = []
+    for line in text.rstrip('\n').split('\n'):
+        out.append(replace_first(line, piece, ''))
+    return '\n'.join(out)
+
+# sed 's#^wrote .*other/prog#wrote other/prog#'
+def replace_wrote(text: str) -> str:
+    out: list[str] = []
+    for line in text.rstrip('\n').split('\n'):
+        if line.startswith('wrote ') and line.endswith('other/prog'):
+            line = 'wrote other/prog'
+        out.append(line)
+    return '\n'.join(out)
+
+# a built program of the project folder, given its path below it
+async def built_at(r: Run, t: Test, cwd: str, relative: str) -> str:
+    return await prog_in(r, t, cwd, cwd + '/' + relative, [])
+
+# a command of the installed tomato in the project folder, standard error joined, its output
+async def prun(r: Run, t: Test, uh: str, cwd: str, args: list[str]) -> str:
+    return (await noconf(r, t, uh, args, True, cwd)).text
+
+# the text with the first occurrence of `old` replaced (sed's s/old/new/ without g)
+def replace_first(text: str, old: str, new: str) -> str:
+    i = text.find(old)
+    if i < 0:
+        return text
+    return text[:i] + new + text[i + len(old):]

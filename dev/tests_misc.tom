@@ -1,7 +1,6 @@
 # The ported tests of files and scripts: the checks that only read files (dev/checks.tom), the shell and JavaScript tests of tests/, and the
 # error-template and highlighter checks. `run` does the test named by t.func and says whether it was one of these.
 import os
-import host
 import checks
 import highlighter_lists as hl
 import error_templates as et
