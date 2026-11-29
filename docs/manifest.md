@@ -31,8 +31,8 @@ It writes nothing and names the files when `tomato.toml`, the program, the examp
 
 ```
 tomato run                           run src/main.tom of the project (the nearest tomato.toml upward)
-tomato run ENTRY [INPUTS...]         an entry of src/main.tom (greet, greet.loud) with its inputs
-tomato run FILE [ENTRY [INPUTS...]]  FILE is a word that ends in .tom or has a /; any other word is an ENTRY
+tomato run [FILE] [INPUTS...]        FILE is a word that ends in .tom or has a /; the words after it are the inputs of main
+tomato run --entry ENTRY [FILE] [INPUTS...]   an entry (greet, greet.loud) instead of main, with its inputs (D162a)
 tomato build [FILE]                  FILE (default src/main.tom) into builds/NAME, with every entry in the program
 tomato build --entry ENTRY [FILE]    a program with only that entry, which takes just its inputs
 builds/NAME [ENTRY [INPUTS...]]      the program: no word runs main; an entry name runs that entry with the inputs
@@ -43,12 +43,15 @@ builds/NAME [ENTRY [INPUTS...]]      the program: no word runs main; an entry na
 - A `main` that takes inputs should give each one a default (a `float` or `File` input cannot have one), so that `tomato run` and `builds/NAME` with no words always work; a missing
   one stops the program with E352, which says how many inputs the entry takes, names them and shows the call: `main takes 1 to 2 inputs (name, times), but got 0`, then `usage: greet main NAME [TIMES]` (an input with a default is in brackets, the program's name is left out under `tomato run`). A word that does not fit its input is E351 and names the input: `input 2 (ratio) must be a number, found 'abc'`, with the same usage line.
 - The built program's first word `-h` or `--help` lists the entries and the inputs of each, on standard output, and exits with status 0 (the usage lines have each input's name in capitals, `[ ]` for an input with a default and `[NAME...]` for the rest). A first word that is no other entry is the error E591, which lists the entries. An entry is every `@` marker and every
-  dotted beginning of one (`greet` for `@greet.loud`, which runs all `@greet.*`, as `tomato run FILE greet` does), except the tests; a
+  dotted beginning of one (`greet` for `@greet.loud`, which runs all `@greet.*`, as `tomato run --entry greet FILE` does), except the tests; a
   name that would run several functions is an entry only when none of them takes inputs. `sys.argv()` is the program's name and then the inputs.
 - **Inputs are raw.** An entry takes its inputs as text with `*args: tuple[str]` or `*files: tuple[File]` (the words that are left, each opened for reading like a `File` input: `def wc(*files: tuple[File])` makes a `wc a b c` tool; D136a) (or one by one, each converted to its parameter's type:
-  `int`, `float`, `bool`, `str`, the fixed-width integers, and `File`). Everything after the FILE or the ENTRY is input: `tomato` reads no
-  flag there. Its options go before the entry (`tomato run --mode release f.tom greet bob`; between FILE and ENTRY also works), and
-  `--` ends the options earlier: `tomato run f.tom -- main -o` runs `main` with the input `-o`.
+  `int`, `float`, `bool`, `str`, the fixed-width integers, and `File`). Everything from the first word after the FILE that is no
+  option of `tomato run` (`--entry NAME`, `--mode MODE`, `--llvm F.ll`, `--color`, `--no-warnings`, `--test-seeds`) is input: `tomato` reads no
+  flag there (`tomato run --entry greet --mode release f.tom bob`; options between the FILE and the inputs work too), and `--` ends the options
+  earlier: `tomato run f.tom -- -o` runs `main` with the input `-o`. The old form `tomato run FILE ENTRY INPUTS...` is refused when the first
+  input names an entry of the program, with the new way to write it in one line (`tomato run --entry greet f.tom bob`); to pass such a word
+  as an input write `--` before it (D162a).
 - **`File` inputs.** `def main(data: File)`: the word is the path of a file the runner opens for reading (text) before the entry runs and
   closes when it returns; `-` is standard input. A file that cannot be opened stops the program first, naming the input (E592). A `File`
   input has no default and `File | None` is not an input type, so a `main` with a `File` input needs its word.
@@ -74,10 +77,9 @@ checks it the same way; it has no folders, so no seeds.
 | `[test-seeds]` | the same forms, used only by `tomato test` (and the option `--test-seeds`); a seed's own `[test-seeds]` is read only by `tomato test` in that seed, never by its users |
 | `[build]`, `[build.ENTRY]` | `mode` (`"debug"` or `"release"`) and `output` (a path); `target` is reserved |
 | `[seed-store]` | `vendor = "folder"`: where `tomato seed vendor` copies the locked seeds, and where a build then takes them from (a folder below the project's) |
-| `[limits]` | `exp_bits`, `format_digits` (D77g; checked by `compiler/src/config.tom`, also in `~/.tomato/config.toml`) |
+| `[limits]` | **gone** (D161a): the limits of E528 and E529 are fixed numbers; a file that still has the table is E696 |
 
-A folder has `[project]` **or** `[seed]`, never both (E556). A file with neither (the settings-only file of D77g: `[limits]`,
-`[build]`) is allowed and read as a project's; `[seeds]` needs one of the two (E567). Any other table or key outside a table is
+A folder has `[project]` **or** `[seed]`, never both (E556). A file with neither (the settings-only file of D77g: `[build]`) is allowed and read as a project's; `[seeds]` needs one of the two (E567). Any other table or key outside a table is
 E555; any other key inside one is E558. `~/.tomato/config.toml` is **not** checked for other tables (its tables are not all
 defined yet): only the project's file is strict, except that a `[build]` table in the user's file is checked (see `[build]` below).
 
@@ -308,7 +310,8 @@ All are `ConfigError` (`tomato explain E555`); the message starts with the file'
 | Id | Meaning |
 | --- | --- |
 | E539, E540 | the file cannot be read; it is not valid TOML (D77g; also for `tomato.lock`) |
-| E541 to E543 | `[limits]` (D77g) |
+| E541 to E543 | retired (D77g's `[limits]` checks; D161a) |
+| E696 | a `[limits]` table in `tomato.toml` or `config.toml`: the limits are fixed now (D161a) |
 | E555 | an unknown top-level table or key |
 | E556 | `[project]` and `[seed]` in one file |
 | E557 | a required setting is missing |

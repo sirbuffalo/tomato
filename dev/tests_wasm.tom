@@ -36,29 +36,15 @@ async def native_wasm_rt(r: Run, t: Test):
     else:
         t.bad('wasm runtime ' + t.args[0], f'wanted: {t.args[1]} (rc {t.args[2]})\ngot: {m}')
 
-# the browser path takes the limits from a tomato.toml given to the compiler (D77g); without one the defaults apply
+# the browser has the same fixed limits as the native program (D161a; D77g's tomato.toml given to the compiler is gone)
 async def native_wasm_config(r: Run, t: Test):
     os.write_text(t.work + '/wl.tom', 'from math import exp\n@main\ndef main():\n    try:\n        print(len(str(exp(float(\'1e5000\')))) > 0)\n    catch OverflowError as e:\n        print(e.message, e.id)\n    try:\n        print(len(f"{float(\'1e1500\'):.1f}"))\n    catch OverflowError as e:\n        print(e.message, e.id)\n')
-    os.write_text(t.work + '/wl.toml', '[limits]\nexp_bits = 2048\nformat_digits = 1000\n')
     got = await tjsc(r, t, ['site/wasm', 'run', t.work + '/wl.tom'])
     m = without_could_not_open((got[0] + got[1])).rstrip('\n')
     if m == 'True\n1503\n~rc 0':
-        t.ok('wasm: no tomato.toml means the default limits')
+        t.ok('wasm: the limits are the fixed ones')
     else:
-        t.bad('wasm: no tomato.toml means the default limits', m)
-    got = await tjsc(r, t, ['site/wasm', 'run', t.work + '/wl.tom', '--config=' + t.work + '/wl.toml'])
-    m = without_could_not_open((got[0] + got[1])).rstrip('\n')
-    if m == 'the result is too large to calculate: its exponent would have more than 2048 bits E528\nthe number is too large to write with f: it has more than 1000 digits before the point E529\n~rc 0':
-        t.ok('wasm: the limits come from a tomato.toml given to the compiler')
-    else:
-        t.bad('wasm: the limits come from a tomato.toml given to the compiler', m)
-    os.write_text(t.work + '/wl.toml', '[limits]\nexp_bits = 5\n')
-    got = await tjsc(r, t, ['site/wasm', 'compile', t.work + '/wl.tom', '--config=' + t.work + '/wl.toml'])
-    m = (got[0] + got[1]).rstrip('\n')
-    if holds_in_order(m, ['error[E543]: /tomato.toml: limits.exp_bits must be a whole number from 2048 to 2147483647, not 5']) and m.endswith('~rc 1'):
-        t.ok('wasm: a bad tomato.toml is an error')
-    else:
-        t.bad('wasm: a bad tomato.toml is an error', m)
+        t.bad('wasm: the limits are the fixed ones', m)
 
 # the website's compiler (WebAssembly) gives the same unstable-feature and deprecation warnings as the native one: once for each feature, none when allowed or stable
 async def native_wasm_unstable(r: Run, t: Test):

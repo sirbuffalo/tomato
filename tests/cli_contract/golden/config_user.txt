@@ -1,4 +1,5 @@
 project file: none found
 user file: @W/.tomato-home/config.toml
-limits.exp_bits = 4096  (@W/.tomato-home/config.toml)
-limits.format_digits = 7000  (@W/.tomato-home/config.toml)
+limits.exp_bits = 65536  (fixed)
+limits.format_digits = 100000  (fixed)
+build.mode = debug  (@W/.tomato-home/config.toml, the default under a project's [build] and --mode)

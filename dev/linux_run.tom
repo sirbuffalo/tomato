@@ -3,7 +3,7 @@
 # ~/.tomato-release/linux/src, written to ~/.tomato-release/linux/out. It prints @@KEY=value lines for the release to read:
 # @@TOOLS_MISSING=, @@MACHINE=, @@LOAD_WARN=, @@TESTS_RC=, @@TESTS_SUMMARY=, @@BENCH=, @@COUNT=, @@DONE=1.
 #
-#     cd ~/.tomato-release/linux/src && tomato run dev/linux_run.tom main TOOLS RUNS SEED SKIP_BENCH MAX_LOAD WAIT_SEC NEWVERSION
+#     cd ~/.tomato-release/linux/src && tomato run dev/linux_run.tom TOOLS RUNS SEED SKIP_BENCH MAX_LOAD WAIT_SEC NEWVERSION
 #
 #   TOOLS        the folder of dev/linux_setup.tom (a leading ~/ is this user's home)
 #   RUNS, SEED   the options --runs and --seed of the benchmarks
@@ -138,11 +138,11 @@ async def run_all(args: list[str]) -> int:
     # then do not require LTO) and is reported as a failure on the last line of tests.log.
     tests_log = out + '/tests.log'
     lto_ok = 1
-    if await logged(tests_log, ['tomato', 'run', 'dev/linux_setup.tom', 'check_lto'], None, False) != 0:
+    if await logged(tests_log, ['tomato', 'run', '--entry', 'check_lto', 'dev/linux_setup.tom'], None, False) != 0:
         lto_ok = 0
-    rc = await logged(tests_log, ['tomato', 'run', 'dev/test.tom', 'main'], {'TOMATO_TEST_REQUIRE_LTO': str(lto_ok)}, True)
+    rc = await logged(tests_log, ['tomato', 'run', 'dev/test.tom'], {'TOMATO_TEST_REQUIRE_LTO': str(lto_ok)}, True)
     if lto_ok != 1:
-        rt.append(tests_log, 'FAIL Linux release toolchain does no link-time optimisation (tomato run dev/linux_setup.tom check_lto): 1 failed in addition to the tests above\n')
+        rt.append(tests_log, 'FAIL Linux release toolchain does no link-time optimisation (tomato run --entry check_lto dev/linux_setup.tom): 1 failed in addition to the tests above\n')
         rc = 1
     emit(f'@@TESTS_RC={rc}')
     emit('@@TESTS_SUMMARY=' + tail1(rt.read_or(tests_log)))
@@ -152,12 +152,12 @@ async def run_all(args: list[str]) -> int:
     elif skip_bench == '0':
         rt.write(src + '/VERSION', newver + '\n')    # the tests ran on the commit before the bump (they compare VERSION with site/latest.json); the results are for the new version
         bench_log = out + '/bench.log'
-        status = await logged(bench_log, ['tomato', 'run', 'dev/bench.tom', 'main', '--runs', runs, '--seed', seed, '--out', out], None, False)
+        status = await logged(bench_log, ['tomato', 'run', 'dev/bench.tom', '--runs', runs, '--seed', seed, '--out', out], None, False)
         if status == 0 and 'outputs differ' not in rt.read_or(bench_log):
             emit('@@BENCH=ok')
         else:
             emit('@@BENCH=failed')
-        r = rt.run(['tomato', 'run', 'dev/bench.tom', 'main', 'count', '--guest', '--runs', '2'])
+        r = rt.run(['tomato', 'run', '--entry', 'count', 'dev/bench.tom', '--guest', '--runs', '2'])
         rt.write(out + '/instructions.md', r.stdout)
         rt.write(out + '/count.log', r.stderr)
         if r.status == 0:

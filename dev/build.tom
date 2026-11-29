@@ -2,7 +2,7 @@
 # latest.json (what `tomato update` reads). The port of release/build.sh (docs/shell-to-tomato-plan.md, stage 5). Upload the archive to a GitHub release
 # tagged vVERSION and attach latest.json to the release too (tomato update falls back to it); `dev/site.tom build` copies it into site/.
 #
-#     tomato run dev/build.tom main [ARCHIVE_URL]      (from the root of the repository)
+#     tomato run dev/build.tom [ARCHIVE_URL]      (from the root of the repository)
 #
 #   ARCHIVE_URL          where the archive will be downloaded from (an address such as https://..., written into latest.json); default: the GitHub release
 #                        of this version. `--help` shows this usage.
@@ -74,13 +74,13 @@ def is_url(text: str) -> bool:
             return False
     return True
 
-const USAGE = 'usage: tomato run dev/build.tom main [ARCHIVE_URL]\n  builds release/out/tomato-VERSION.tar.gz and latest.json (from the root of the repository); ARCHIVE_URL is the address the archive will be\n  downloaded from (default: the release of this version on GitHub). TOMATO_RELEASE_OUT, TOMATO_RELEASE_PREBUILT and TOMATO_REPO: see the top of dev/build.tom.'
+const USAGE = 'usage: tomato run dev/build.tom [ARCHIVE_URL]\n  builds release/out/tomato-VERSION.tar.gz and latest.json (from the root of the repository); ARCHIVE_URL is the address the archive will be\n  downloaded from (default: the release of this version on GitHub). TOMATO_RELEASE_OUT, TOMATO_RELEASE_PREBUILT and TOMATO_REPO: see the top of dev/build.tom.'
 
 @main
 def main(*args: tuple[str]):
     root = os.getcwd()
     if not ospath.isfile(root + '/VERSION') or not ospath.isfile(root + '/compiler/bootstrap/tomato.ll'):
-        sys.write_stderr('error: run it from the root of the repository: tomato run dev/build.tom main\n')
+        sys.write_stderr('error: run it from the root of the repository: tomato run dev/build.tom\n')
         sys.exit(1)
     url_arg = ''
     for a in args:

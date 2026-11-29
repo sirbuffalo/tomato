@@ -81,7 +81,7 @@ Last updated for v0.51 (decisions up to D68a; numbers are not reused when an ite
 50. Entry-point arguments come from the command line (D28a). Open: web-request arguments, returning a value or exit status, collection-valued inputs, standard input.
 51. Can two functions carry the same marker? Can one function have several?
 52. What happens to a program with no `@main`, such as a library?
-53. ~~Choosing a non-default entry~~: `tomato run FILE ENTRY INPUTS...` (D28a). Open: how the compiled program chooses one.
+53. ~~Choosing a non-default entry~~: `tomato run FILE ENTRY INPUTS...` (D28a), now `tomato run --entry ENTRY FILE INPUTS...` (D162a). Open: how the compiled program chooses one.
 54. Module-level constants and variables: they are code, so are they allowed, and when do they run?
 
 ## What a full programming language still needs (added 2026-11-21)

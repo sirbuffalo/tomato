@@ -70,7 +70,7 @@ async def native_fixed_point(r: Run, t: Test):
     if host.same_file(ir2, 'compiler/bootstrap/tomato.ll'):
         t.ok('compiler/bootstrap/tomato.ll is current')
     else:
-        t.bad('compiler/bootstrap/tomato.ll is current', 'run: tomato run dev/refresh.tom main')
+        t.bad('compiler/bootstrap/tomato.ll is current', 'run: tomato run dev/refresh.tom')
     marked = warning_lines(host.marked_lines(r.shared + '/ir1.ll'), 6)
     if len(marked) > 0:
         t.bad("the compiler's own source compiles without warnings", '\n'.join(marked))

@@ -200,9 +200,9 @@ async def release_versions(r: Run, t: Test):
         got.append(await next_version(r, t, p[0], p[1:]))
     t.check('release.tom refuses older, malformed and build-tagged versions', 'refused refused refused refused refused refused refused', ' '.join(got))
 
-# what `tomato run dev/release.tom main ARGS --next-version CUR` prints, or `refused` when it fails
+# what `tomato run dev/release.tom ARGS --next-version CUR` prints, or `refused` when it fails
 async def next_version(r: Run, t: Test, cur: str, args: list[str]) -> str:
-    res = await tom(r, t, ['run', 'dev/release.tom', 'main'] + args + ['--next-version', cur], tomato_env(r))
+    res = await tom(r, t, ['run', 'dev/release.tom'] + args + ['--next-version', cur], tomato_env(r))
     if res.status == 0:
         return res.text.rstrip('\n')
     return 'refused'
@@ -215,7 +215,7 @@ async def release_resume(r: Run, t: Test):
         return
     env: dict[str, str] = {}
     env['TOMATO'] = r.shared + '/home/bin/tomato'
-    res = await tom(r, t, ['run', 'dev/release_resume.tom', 'main', t.work + '/rrt'], tomato_env(r, env))
+    res = await tom(r, t, ['run', 'dev/release_resume.tom', t.work + '/rrt'], tomato_env(r, env))
     for line in res.text.split('\n')[:-1] if res.text.endswith('\n') else res.text.split('\n'):
         if line.startswith('ok   '):
             t.passed += 1
@@ -436,8 +436,8 @@ async def release_pkg(r: Run, t: Test):
         return
     env = tomato_env(r)
     env['TOMATO_RELEASE_OUT'] = fake + '/out'
-    _built = await tom(r, t, ['run', 'dev/build.tom', 'main', 'file://' + fake + '/t.tar.gz'], env, '', '', False)
-    _p = await tom(r, t, ['run', 'dev/pkg.tom', 'main'], env)
+    _built = await tom(r, t, ['run', 'dev/build.tom', 'file://' + fake + '/t.tar.gz'], env, '', '', False)
+    _p = await tom(r, t, ['run', 'dev/pkg.tom'], env)
     pkg = ''
     if ospath.isdir(fake + '/out'):
         found = os.listdir(fake + '/out')
@@ -464,7 +464,7 @@ async def release_pkg(r: Run, t: Test):
         ver = await host.run([pp + '/usr/local/bin/tomato', 'version'], r.root, env, r.cpu_of(t))
         t.text += ver.stderr
         t.check('pkg: the installed command runs', 'Tomato v' + v + ' (compiler written in Tomato)', ver.stdout)
-        fib = await tom(r, t, ['run', 'examples/compiled.tom', 'main', '12'], env, '', '', True, False, pp + '/usr/local/bin/tomato')
+        fib = await tom(r, t, ['run', 'examples/compiled.tom', '12'], env, '', '', True, False, pp + '/usr/local/bin/tomato')
         t.check('pkg: the installed command compiles and runs a program', 'fib 12 = 144', head(fib.text, 1))
         # an update-style reinstall into a package layout with a read-only bin folder must not fail at the link step
         u = t.work + '/upd'
@@ -493,10 +493,10 @@ async def release_pkg(r: Run, t: Test):
         denv = tomato_env(r)
         denv['TOMATO_NO_SIGN'] = '1'
         denv['TOMATO_LATEST_JSON'] = lj
-        first = await tom(r, t, ['run', 'dev/dmg.tom', 'main', pkg, t.work + '/t.dmg'], denv)
+        first = await tom(r, t, ['run', 'dev/dmg.tom', pkg, t.work + '/t.dmg'], denv)
         second = first
         if first.status == 0:
-            second = await tom(r, t, ['run', 'dev/dmg.tom', 'main', pkg, t.work + '/t.dmg'], denv)
+            second = await tom(r, t, ['run', 'dev/dmg.tom', pkg, t.work + '/t.dmg'], denv)
         if first.status == 0 and second.status == 0:
             t.ok('dmg: builds, and holds exactly the package (dmg.sh mounts it and compares)')
             text = host.read_text_lossy(lj)

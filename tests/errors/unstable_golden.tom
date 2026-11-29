@@ -1,0 +1,7 @@
+# math.golden (U8) is on the unstable list: a use warns once, through the import or through the module name
+import math
+from math import golden, pi
+
+@main
+def main():
+    print(golden > 1.6, math.golden < 1.7, pi > 3)

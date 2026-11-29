@@ -203,7 +203,7 @@ work in these scripts is string splitting, `re` and the existing `toml` and `jso
 One compiled program, `cli/tomato.tom`, whose `@main` reads the first word and calls the entry of that name. Each command is a
 function with its own entry marker, in its own file, so it is run and tested alone with the existing mechanism (D28a, D96a):
 
-    tomato run cli/tomato.tom build src/main.tom -o x        # the same as: tomato build src/main.tom -o x
+    tomato run --entry build cli/tomato.tom src/main.tom -o x        # the same as: tomato build src/main.tom -o x
 
 | Folder | Holds | Shipped |
 | --- | --- | --- |
@@ -217,7 +217,7 @@ for stage 1's std until it is on main), with `driver.tom` holding what a compile
 the module lookup: a module is found next to the program, in a project's `src/`, in a seed or in std, so a program in `cli/` cannot
 import `compiler.tom` without a new import rule. And there is one `@main` that reads the first word, not an entry per command: `init` and
 `test` are reserved markers (the constructor, and the test driver of D81a), so `@init` and `@test` cannot be commands. Any command
-runs from the source as `tomato run compiler/src/tomato.tom main build src/main.tom -o x`. Run under the name `tomatoc` (a link), the
+runs from the source as `tomato run compiler/src/tomato.tom build src/main.tom -o x`. Run under the name `tomatoc` (a link), the
 program is the old compiler command (`tomatoc FILE ENTRY STD ...`), so the scripts that still call it (the repl, `refresh.sh`, `pkg.sh`,
 the benchmarks, the wasm build, whose JS passes `tomatoc` as `argv[0]`) keep working until their stages replace them. The CLI is
 about 2,600 lines of Tomato, and the combined IR is 25.0 MB against 22.5 MB for the compiler alone (+11%).
@@ -460,7 +460,7 @@ get the std additions and the binary early; stages 4 to 6 are for the project it
 - *Status (2026-11-28):* built. `dev/release.tom` runs the 13 steps; `dev/release_resume.tom` runs the 141 checks through it under the old names
   (the shell run and the port reported the same 141 names before `release/release.sh` and `tests/release_resume.sh` were deleted), with
   `dev/fakebin.tom` as the one multi-call program for the fakes (the Mac tools, `gh`, `curl`, `ssh`, the git hook and the release tools of the
-  repository, which `release.tom` calls as `tomato run dev/NAME.tom main`). The other tools are `build`, `pkg` (with the installer steps as
+  repository, which `release.tom` calls as `tomato run dev/NAME.tom`). The other tools are `build`, `pkg` (with the installer steps as
   the universal program `pkg_scripts`), `sign`, `dmg`, `site`, `wasm`, `perf_snapshot`, `bench` (run and count), `linux_setup` (with
   `check_lto`), `linux_run` (what the Linux step runs on the other machine) and `tables` (the Python generators of decision 8, followed as
   recommended: it reads the Unicode 16.0.0 files from a folder and was checked against fixtures made from Python 3.14's data; one run on the
@@ -482,7 +482,7 @@ get the std additions and the binary early; stages 4 to 6 are for the project it
 - *Status (2026-11-28, D147a), first slice: the bootstrap is built.* `compiler/bootstrap/tomato.ll` is the IR (renamed from `tomatoc.ll`), the README and
   the download page carry the one command, `tomato build --jobs N` is the split (`compiler/src/cli_parts.tom`; a FILE that ends in `.ll` is IR,
   linked as it is, so `tomato build compiler/bootstrap/tomato.ll --jobs 8` builds the program in 6.5 s against 31 s for one clang process),
-  `tomato run dev/refresh.tom main` is the refresh, and `build-object.sh`, `split.awk` and `refresh.sh` are deleted. Measured on Linux: the
+  `tomato run dev/refresh.tom` is the refresh, and `build-object.sh`, `split.awk` and `refresh.sh` are deleted. Measured on Linux: the
   one command's `tomato` (at the root of a checkout) passes the CLI contract, 522 of 522; the fixed point holds; the program built from its
   source by such a program builds itself again byte for byte (`t_cli_reproduces`). Still to do for the acceptance: the other `.sh` files
   (`tests/run.sh` and its bridge, `tests/cli_contract/`, `tests/registry/`, the three small checks), the workflows on `dev/test.tom`, and the

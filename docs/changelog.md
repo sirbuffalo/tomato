@@ -5,7 +5,7 @@ What changed in each release, for people who use Tomato. The GitHub release page
 (D78a and so on) point into `docs/decisions.md`.
 
 From 1.0.0 on the language (syntax and rules) is frozen: a program that works on 1.0.0 works the same on every later 1.x
-release (except the 7 features on the unstable list in `docs/provisional.md`, which can change in any release). The standard
+release (except the 8 features on the unstable list in `docs/provisional.md`, which can change in any release). The standard
 library follows Python's rule: a module or function may be removed in a new minor version (1.1.0 and later), but only after an
 earlier minor version deprecated it with a compile-time warning (its section lists it under **Deprecated**); otherwise std only
 adds. A minor version's section lists each change that can break a program under **Breaking changes**; a patch release has
@@ -20,6 +20,8 @@ on an older install moves to 1.0.0 as usual.
 
 ### Breaking changes
 
+- `tomato run` takes the entry as an option and the words after the file as inputs (D162a): `tomato run FILE [INPUTS...]`, and `tomato run --entry NAME FILE [INPUTS...]` for another entry than `main`, as `tomato build` has. The old form `tomato run FILE ENTRY INPUTS...` (`tomato run prog.tom main 5`) is refused with a one-line message (status 2) that says how to write it now, when the first input names an entry of the program; `tomato run prog.tom main 5` is `tomato run prog.tom 5`. A first input that is also an entry name takes `--` before it. `tomato test FILE ENTRY INPUTS...` and a built program's `ENTRY INPUTS...` are unchanged.
+- The limits of `exp`, `**` and the `f` format (E528, E529) are fixed numbers, 65536 bits of exponent and 100000 digits before the point (D161a). The `[limits]` table of `tomato.toml` and `~/.tomato/config.toml` (D77g) is gone: a file that still has one stops `run`, `build`, `compile`, `test` and `config` with E696, which says to delete it (E541 to E543 are retired). `TomatoWasm.compile` of the website no longer takes the text of a `tomato.toml`.
 - A module cannot be imported under a name the language provides: `import json as Error`, `import math as print`, `as self`, `as ValueError` are the error E690 (D153a); the alias was bound and then ignored (`raise Error('x')` still raised the built-in), with a false "imported but never used" warning. Explicit `from` aliases named `print`, `range`, `Sized`, `Error`, or another built-in error class give E695 at the alias (D155a).
 - A parameter default of the wrong type is E324 where it is written (`def g(a: str = 5)`, D153a); it was found only by a call that used the default, so a function nobody called compiled.
 - A `bool` (and a fixed-width number) read where no assignment reached it is `False` (0) in every build (D153a, completing D137a); it was whatever the optimiser made of an uninitialised slot (`True` in the audit's program).
@@ -139,6 +141,7 @@ on an older install moves to 1.0.0 as usual.
 
 ### Standard library
 
+- **New and unstable (U8, D161a): `math.golden`**, the golden ratio 1.618033988749895, beside `pi`, `tau` and `e`; its name and value may change or go in any release.
 - `sys.run`, `sys.run_async` and `os.utime` take a whole number where they take `float | None`: `sys.run(args, timeout=5)`, `os.utime(path, 5)` (D149a). The rule is for the parameters of std that are typed exactly `float | None` and for an `int` argument; a union still cannot hold `None` with two other types (E458), and everywhere else an `int` for a `float` is still E324.
 - **New and unstable (U7, D139a): the processes-and-files std of the shell-to-Tomato plan, stage 1.** `os.copy`, `chmod`, `symlink`, `readlink`, `realpath`, `utime`, `mkdtemp`, `mkstemp`, `walk`, `glob`, `rmtree`, `copytree`, `which`, `exchange` (an atomic swap of two names where the system has one), `cpu_count`, `loadavg`, `uname`, `cache_dir`; `sys.arch`; `sys.executable`; the new module `signal` (`watch` makes INT, TERM and HUP raise `sys.Interrupted` where the program looks, so `finally` blocks clean up; `sys.run`, `run_async` and `Process.wait` look); `PipeReader.tee`; `hashlib.sha256_file` (100 MB in about half a second); `requests.download(url, path, https_only=True, ...)`, which streams to a file and refuses http and a redirect to http; `gzip` (`compress`, `decompress`, written in C, no library) and `tarfile` (`create`, `entries`, `extract` for `.tar` and `.tar.gz`, with the path rules of a careful extractor), so that no system `tar` or `gzip` is needed. The compiler warns once for them (`unstable`, silenced with `# allow: unstable`), and any of them may change or go in a minor or patch release.
 - `random.Random.randbytes(n)`, and a `requests` body may be `bytes` (`data=b'...'`), sent as it is (D17e).

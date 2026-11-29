@@ -1,11 +1,11 @@
 # `tomato run`, `tomato build` and `tomato compile`: read the words, find the program and its settings files, compile it (in this process:
 # driver.compile_ir), then for run and build link it with clang and the compiled runtime (cli_rtcache.tom), and for run start it.
-#   tomato run [FILE] [ENTRY [INPUTS...]] [--mode MODE] [--llvm F.ll]
+#   tomato run [OPTIONS] [FILE] [INPUTS...]      (OPTIONS: --entry NAME, --mode MODE, --llvm F.ll, --test-seeds; D162a)
 #   tomato build [FILE] [-o OUT] [--entry NAME] [--mode MODE] [--llvm F.ll] [--jobs N]
 #   tomato compile [FILE] [--entry NAME] [--mode MODE]
-# A FILE is a word that ends in .tom or has a / in it; any other word where a FILE could be is an ENTRY (D94b). With no FILE: the project's
-# src/main.tom (the folder that holds the nearest tomato.toml). In `run` the options are read until the entry, and everything after the
-# entry is raw input (no flag is read there; `--` ends the options earlier, and the next word is still the FILE or the ENTRY).
+# A FILE is a word that ends in .tom or has a / in it (a build takes no other word). With no FILE: the project's
+# src/main.tom (the folder that holds the nearest tomato.toml). In `run` the inputs are the words from the first one after the FILE that is no
+# option, read raw (no flag is read there; `--` ends the options at once). The old form FILE ENTRY INPUTS is refused (refuse_old_entry_word).
 # A FILE that ends in .ll is LLVM IR (what `tomato compile` prints, or compiler/bootstrap/tomato.ll): run and build link it as it is.
 # `--jobs N` (build) cuts the IR into N modules that clang compiles at the same time (cli_parts.tom), for a large program such as this one.
 import os
@@ -13,6 +13,7 @@ import sys
 from ospath import isfile, isdir, islink, basename, dirname, exists
 from diag import Diagnostic
 from driver import compile_ir, config_report
+from manifest import entry_markers_of
 from cli_term import Settings, CliExit, check_color, die, die_usage, die_id, show_error
 from cli_help import help_text
 from cli_sys import std_arg, mkdtemp, rmtree, physical_dir, watch_signals, check_signals, interrupt_notice, run_in_foreground, run_all, exe_path, cache_dir
@@ -42,7 +43,10 @@ export class Request:
     mode_given: bool = False
     llvm: list[str] = []
     test_seeds: bool = False
-    inputs: list[str] = []          # run: the words after the entry, given to the program as they are
+    entry_given: bool = False       # run: --entry was written
+    file_given: bool = False        # run: a FILE was written (else it is the project's src/main.tom)
+    inputs: list[str] = []          # run: the words after the FILE (and the options), given to the program as they are
+    inputs_after_dashes: bool = False   # run: the inputs start after `--`, so none of them is read as the old entry word
     jobs: int = 1                   # build: the number of parts the IR is compiled in at the same time
 
 # the value of an option that needs one (words[i] is the option), or the usage error
@@ -78,6 +82,7 @@ def read_run_words(s: Settings, r: Request, words: list[str]):
                 continue
             if w == '--entry':
                 r.entry = value_of(s, words, i)
+                r.entry_given = True
                 i += 2
                 continue
             if w == '--mode':
@@ -93,19 +98,18 @@ def read_run_words(s: Settings, r: Request, words: list[str]):
                 r.test_seeds = True
                 i += 1
                 continue
-            if w == '-o':
+            if w == '-o' and not have_file:
                 usage()
-            if len(w) > 1 and w.startswith('-'):
-                die_usage(s, f"unknown option '{w}' for 'tomato run' (options go before the entry: the words after it are its inputs, read as they are; after -- no word is an option)")
+            if len(w) > 1 and w.startswith('-') and not have_file:
+                die_usage(s, f"unknown option '{w}' for 'tomato run' (options go before the inputs: after the FILE the first word that is not an option starts the inputs, read as they are; after -- no word is an option)")
         if not have_file and program_word(w):
             r.file = w
+            r.file_given = True
             have_file = True
             i += 1
             continue
-        if file_word(w):
-            die(s, f"'{w}' looks like a file, but the file is already {r.file}: after it comes an entry name such as main (tomato run FILE [ENTRY [INPUTS...]])")
-        r.entry = w
-        r.inputs = words[i + 1:]
+        r.inputs = words[i:]          # the inputs start here, and are given to the program as they are
+        r.inputs_after_dashes = dd
         break
     check_color(s)
 
@@ -202,6 +206,35 @@ def make_folder_of(s: Settings, exe: str):
     catch IOError:
         die(s, f'cannot make the folder of the output {exe}')
 
+# The old form `tomato run FILE ENTRY INPUTS...` is refused (D162a): the entry is `--entry NAME` now, as for build, and every word after the
+# FILE is an input. A first input that names an entry of the program (a marker or a dotted beginning of one) is taken for the old form and answered with the new way to write it
+# (not after `--`, and not when --entry is given: the person has said what the entry is, and the word is an input).
+def refuse_old_entry_word(s: Settings, r: Request):
+    if len(r.inputs) == 0 or r.entry_given or r.inputs_after_dashes or not r.file.endswith('.tom'):
+        return
+    src = ''
+    try:
+        src = os.read_text(r.file)
+    catch IOError:
+        return
+    word = r.inputs[0]
+    names: list[str] = []          # the entries: every marker and every dotted beginning of one (`greet` for @greet.loud, D96a)
+    for m in entry_markers_of(src):
+        parts = m.split('.')
+        for k in range(len(parts)):
+            names.append('.'.join(parts[:k + 1]))
+    if word not in names:
+        return
+    rest = ' '.join(r.inputs[1:])
+    new = 'tomato run'
+    if word != 'main':
+        new += ' --entry ' + word
+    if r.file_given:
+        new += ' ' + r.file
+    if rest != '':
+        new += ' ' + rest
+    die_usage(s, f"tomato run takes no entry word after the file: '{word}' is an entry of {r.file}, so write {new} (the entry is --entry NAME, default main; to pass '{word}' as an input, put -- before it)")
+
 export async def build_command(s: Settings, cmd: str, words: list[str], home: str, version: str) -> int:
     r = Request()
     r.cmd = cmd
@@ -223,6 +256,8 @@ export async def build_command(s: Settings, cmd: str, words: list[str], home: st
             die(s, f'the project in {root} has no src/main.tom (the program of a project is src/main.tom; tomato {cmd} FILE.tom runs another file)')
     if not isfile(r.file):
         die(s, f'cannot read {r.file}')
+    if cmd == 'run':
+        refuse_old_entry_word(s, r)
     if r.file.endswith('.ll'):
         if cmd == 'compile':
             die(s, f'{r.file} is LLVM IR already (tomato build and tomato run link it as it is)')

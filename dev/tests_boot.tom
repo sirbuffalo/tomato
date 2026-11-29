@@ -144,9 +144,9 @@ async def no_sh_path(r: Run, t: Test):
     b = await host.run([r.shared + '/home/bin/tomato', 'build', 'p.tom', '--jobs', '3', '-o', 'p'], w, env)
     ran = await run_built(w + '/p', w)
     t.check('no sh: tomato builds a program in parts and it runs', 'wrote p\n' + WANT, b.stdout + ran.stdout)
-    c = await host.run([r.shared + '/home/bin/tomato', 'run', '--no-warnings', 'tests/cli_contract/run.tom', 'main', '-j', '3', 'version', 'help', 'args'], r.root, {'PATH': bin, 'TOMATO': r.shared + '/home/bin/tomato'})
+    c = await host.run([r.shared + '/home/bin/tomato', 'run', '--no-warnings', 'tests/cli_contract/run.tom', '-j', '3', 'version', 'help', 'args'], r.root, {'PATH': bin, 'TOMATO': r.shared + '/home/bin/tomato'})
     verdict(t, c.status == 0 and ' 0 failed' in c.stdout and 'FAIL' not in c.stdout, 'no sh: the CLI contract runs (version, help, args)', c.stdout[-1500:] + c.stderr[-500:])
-    g = await host.run([r.shared + '/home/bin/tomato', 'run', '--no-warnings', 'tests/registry/gen.tom', 'main', w + '/regen'], r.root, {'PATH': bin})
+    g = await host.run([r.shared + '/home/bin/tomato', 'run', '--no-warnings', 'tests/registry/gen.tom', w + '/regen'], r.root, {'PATH': bin})
     same = g.status == 0 and (await host.run(['diff', '-r', w + '/regen', 'tests/registry', '-x', 'seeds-src', '-x', 'keys', '-x', 'gen.tom', '-x', 'commits.txt', '-x', 'fingerprints.txt'], r.root)).status == 0
     verdict(t, same, 'no sh: the registry fixture is made again, the same', g.stderr[-800:])
 

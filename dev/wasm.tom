@@ -1,8 +1,8 @@
 # The WebAssembly files of the website (the port of site/wasm/build.sh and site/wasm/sections.sh). Run from the root of the repository:
 #
-#     WASI_SDK=~/wasi-sdk-24.0-arm64-macos tomato run dev/wasm.tom main build
-#     tomato run dev/wasm.tom main sections FILE.wasm            one line per section: offset, size, cksum, name
-#     tomato run dev/wasm.tom main sections OLD.wasm NEW.wasm    exit 0 if the files are byte-identical, else the sections that differ, exit 1
+#     WASI_SDK=~/wasi-sdk-24.0-arm64-macos tomato run dev/wasm.tom build
+#     tomato run dev/wasm.tom sections FILE.wasm            one line per section: offset, size, cksum, name
+#     tomato run dev/wasm.tom sections OLD.wasm NEW.wasm    exit 0 if the files are byte-identical, else the sections that differ, exit 1
 #
 # `build` builds the files the website runs in the browser (committed, so Pages needs no toolchain):
 #   tomatoc.wasm  the compiler written in Tomato (compiler/bootstrap/tomato.ll) plus the C runtime
@@ -24,12 +24,12 @@ import rtool as rt
 
 # The names the messages of the old scripts used for these two tools (kept so that the text is the same).
 const BUILD_NAME = 'dev/wasm.tom build'
-const SECTIONS_NAME = 'tomato run dev/wasm.tom main sections'
+const SECTIONS_NAME = 'tomato run dev/wasm.tom sections'
 
 const WANT_CLANG = 'clang version 18.1.2-wasi-sdk (https://github.com/llvm/llvm-project 26a1d6601d727a96f4301d0d8647b5a42760ae0c)'
 const WANT_LIBC = '566b9d6322cb3f339963cb1e6719b0bb0c932724fafa3418cf6aebe763dc2036'
 
-const USAGE = 'usage: tomato run dev/wasm.tom main build | sections FILE.wasm [OTHER.wasm]'
+const USAGE = 'usage: tomato run dev/wasm.tom build | sections FILE.wasm [OTHER.wasm]'
 
 # ---- the host-dependent compiler-rt code: grep -a -o -E '__(abs|add|sub|mul|neg)v[sdt]i[23]|__clear_cache|__multc3|llvm-project/[[:alnum:]_./-]*'
 
@@ -510,7 +510,7 @@ def main(*args: tuple[str]):
             sys.exit(2)
         root = ospath.abspath(os.getcwd())
         if not ospath.isdir(root + '/site/wasm') or not ospath.isfile(root + '/runtime/tomato_rt.c'):
-            sys.write_stderr('error: run it from the root of the repository: tomato run dev/wasm.tom main build\n')
+            sys.write_stderr('error: run it from the root of the repository: tomato run dev/wasm.tom build\n')
             sys.exit(1)
         status = build(root)
     elif cmd == 'sections':

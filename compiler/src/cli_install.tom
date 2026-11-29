@@ -328,7 +328,7 @@ export def install_tree(s: Settings, src: Source, th: str, bindir: str):
         # (the doctor's report was shown above; the install is in place and works, but programs cannot be built here yet)
         sys.write_stderr(f'warning: this machine cannot build programs yet: {smoke}\n')
     else:
-        print(f'try: tomato run {native}/examples/compiled.tom main 12')
+        print(f'try: tomato run {native}/examples/compiled.tom 12')
 
 # Is the link at `cmd` this program's own (a link to some install's native/bin/tomato, or one that points nowhere)? Anything else there (a
 # program, a script, a link to another tomato) is somebody else's.

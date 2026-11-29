@@ -1,8 +1,8 @@
 # The append-only promise of std/errors.txt (D117a, D142a): an error id is a line number, so from the 1.0.0 tag on no existing line may
 # change or move. std/errors_frozen.txt holds one line, `COUNT SHA256`: the number of frozen lines and the sha256 (hex) of those first
 # lines, each followed by a newline. Until 1.0.0 the count is 0 (the hash is that of the empty text) and the check passes.
-#   tomato run dev/freeze_errors.tom check     prints `ok`, or the problem (exit status 1)
-#   tomato run dev/freeze_errors.tom freeze    freezes every line now in std/errors.txt (the release checklist, step 1, for 1.0.0)
+#   tomato run --entry check dev/freeze_errors.tom     prints `ok`, or the problem (exit status 1)
+#   tomato run --entry freeze dev/freeze_errors.tom    freezes every line now in std/errors.txt (the release checklist, step 1, for 1.0.0)
 # `problems()` is what the suite's check (checks.errors_append_only) uses.
 import sys
 import os
@@ -29,7 +29,7 @@ export def hash_of(n: int) -> str:
 # the frozen count and hash; the problem text in `bad` when the file is unreadable or malformed
 def _read_frozen() -> tuple[int, str, str]:
     if not ospath.exists('std/errors_frozen.txt'):
-        return (0, '', 'std/errors_frozen.txt is missing (one line: COUNT SHA256; `tomato run dev/freeze_errors.tom freeze` writes it)')
+        return (0, '', 'std/errors_frozen.txt is missing (one line: COUNT SHA256; `tomato run --entry freeze dev/freeze_errors.tom` writes it)')
     words = os.read_text('std/errors_frozen.txt').strip().split(' ')
     if len(words) != 2 or not words[0].isdigit() or len(words[1]) != 64:
         return (0, '', 'std/errors_frozen.txt must be one line, COUNT SHA256')
@@ -50,7 +50,7 @@ export def problems() -> str:
 
 @main
 def main():
-    sys.write_stderr('usage: tomato run dev/freeze_errors.tom check|freeze   (check: the frozen lines of std/errors.txt are unchanged; freeze: write std/errors_frozen.txt)\n')
+    sys.write_stderr('usage: tomato run --entry check|freeze dev/freeze_errors.tom   (check: the frozen lines of std/errors.txt are unchanged; freeze: write std/errors_frozen.txt)\n')
     sys.exit(2)
 
 @check

@@ -14,7 +14,7 @@ def main():
     c.run_check('COMMAND --help shows the line of that command, whatever the command', '0', '~tomato doctor ', '', ['doctor', '--help'])
     c.run_check('update --help is help, not an unknown flag', '0', '~tomato update [--minor]', '', ['update', '--help'])
     c.run_check('repl --help is help, not a file to read', '0', '~tomato repl [FILE ...]', '', ['repl', '-h'])
-    c.run_check('run --help is help', '0', '~tomato run [FILE]', '', ['run', '--help'])
+    c.run_check('run --help is help', '0', '~tomato run [OPTIONS] [FILE] [INPUTS...]', '', ['run', '--help'])
     c.run_check('--color=never before the command is read as an option for it', '0', '@version.txt', '', ['--color=never', 'version'])
     c.run_check('repl with an unknown option is a usage error', '2', '', "~error: unknown option '--bogus' for 'tomato repl'", ['repl', '--bogus'])
     c.run_check('config with an unknown option is a usage error', '2', '', "error: unknown option '--bogus' for 'tomato config' (usage: tomato config [FILE])", ['config', '--bogus'])

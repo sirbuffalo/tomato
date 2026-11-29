@@ -1,11 +1,11 @@
 # The website's three small tools (the port of site/build.sh, site/check.sh and site/examples.sh). Run them from the root of the repository:
 #
-#     tomato run dev/site.tom main build      assembles the files GitHub Pages serves into site/ (docs copied in, examples.json written,
+#     tomato run dev/site.tom build      assembles the files GitHub Pages serves into site/ (docs copied in, examples.json written,
 #                                             latest.json or latest-pre.json copied from release/out/, config.js given the version)
-#     tomato run dev/site.tom main check      quick checks that the website is consistent and publishable; needs no compiler, and the
+#     tomato run dev/site.tom check      quick checks that the website is consistent and publishable; needs no compiler, and the
 #                                             Pages deploy and the test workflow depend on it: `ok   ...` / `FAIL ...` lines, status 1
 #                                             when one failed
-#     tomato run dev/site.tom main examples   writes site/examples.json (name -> source) from examples/*.tom, for the Run page's menu
+#     tomato run dev/site.tom examples   writes site/examples.json (name -> source) from examples/*.tom, for the Run page's menu
 #
 # The text rules of the shell and sed lines are written out in the functions that carry them.
 import sys
@@ -14,7 +14,7 @@ import ospath
 import re
 import rtool as rt
 
-const USAGE = 'usage: tomato run dev/site.tom main build|check|examples'
+const USAGE = 'usage: tomato run dev/site.tom build|check|examples'
 
 # Examples the Run page does not offer: mathlib needs an LLVM file the page does not offer, http_get needs a network, todo_shell needs
 # a terminal.
@@ -220,7 +220,7 @@ def main(*args: tuple[str]):
         sys.exit(2)
     root = ospath.abspath(os.getcwd())
     if not ospath.isdir(root + '/site') or not ospath.isfile(root + '/VERSION'):
-        sys.write_stderr('error: run it from the root of the repository: tomato run dev/site.tom main ' + words[0] + '\n')
+        sys.write_stderr('error: run it from the root of the repository: tomato run dev/site.tom ' + words[0] + '\n')
         sys.exit(1)
     status = 0
     if words[0] == 'build':

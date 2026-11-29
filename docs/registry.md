@@ -44,8 +44,7 @@ honor_reviewer_yanks = true        # false: a reviewer's yank is treated as abse
 json5 = "acme/json5"               # your own short names: `tomato seed alias NAME OWNER/NAME`
 ```
 
-These are the user's: a project's `tomato.toml` cannot set any of them (a seed cannot make a user's tool pick another seed). Other tables of the file (`[limits]`,
-`[build]`) are read by other code and left alone; an unknown key *inside* these three tables is an error (E679). A registry needs at least one key, or it is not
+These are the user's: a project's `tomato.toml` cannot set any of them (a seed cannot make a user's tool pick another seed). Other tables of the file (`[build]`) are read by other code and left alone; an unknown key *inside* these three tables is an error (E679). A registry needs at least one key, or it is not
 fetched (E679): an index is used only when its head verifies against a key you set. The first `registry add` makes your registry the default.
 
 ## Commands
@@ -170,8 +169,8 @@ of `add` that is no seed name or shortcut, a shortcut with `--rev`, or `--git` w
 
 ## The fixture and the tests
 
-`tests/registry/` is a registry served as data: `index/` (made by `tomato run tests/registry/gen.tom main` with the test-only key `keys/registry`, which is public test data: `head.toml`, `head.toml.sig` and the one piece in `pieces/`), `index2/` (the next serial:
-the owner of `acme` has a new pin and one more version of `json5`), `tree/` (the files inside the piece, to read), `seeds-src/` (the seeds' files), `tomato run tests/registry/gen.tom sources DEST` (one bare git repository for each seed, with deterministic commits, so the
+`tests/registry/` is a registry served as data: `index/` (made by `tomato run tests/registry/gen.tom` with the test-only key `keys/registry`, which is public test data: `head.toml`, `head.toml.sig` and the one piece in `pieces/`), `index2/` (the next serial:
+the owner of `acme` has a new pin and one more version of `json5`), `tree/` (the files inside the piece, to read), `seeds-src/` (the seeds' files), `tomato run --entry sources tests/registry/gen.tom DEST` (one bare git repository for each seed, with deterministic commits, so the
 ids in the index are the ones the script makes on any machine) and `commits.txt` and `fingerprints.txt`. The fixture holds seeds with owner and reviewer yanks, a short name that was granted and one that was released, a similar owner, entries that are not well formed,
 and seeds whose entries do not match what is at their commit. `dev/test.tom` has `t_registry_logic` (`tests/registry_logic.tom`, the reader's rules and the head's signature) and `t_cli_registry` (the commands, in parts). The sources are reached through a `git` shim that
 maps `https://git.fixture.example/OWNER/NAME.git` to the local repositories, and the index through a `curl` shim that serves `https://seeds.fixture.example/index/...` from the fixture: there is no network.

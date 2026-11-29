@@ -4,7 +4,7 @@
 # whose message is the finished error text (docs/errors.md); nothing here prints or reads the command line.
 from compiler import compile_module
 import embedded_std
-from config import ConfigError, load_limits, describe
+from config import ConfigError, describe
 from diag import Diagnostic
 from manifest import entry_markers_of, read_manifest, check_tomato, build_for, describe_manifest, user_build_mode
 from regclient import registry_command, alias_command
@@ -110,17 +110,12 @@ export def config_report(project: str, user: str) -> list[str]:
 # (`tomato test`, D94b) and `entries` puts every entry in the program, which takes ENTRY [INPUTS...] (`tomato build`). `have` is the version
 # of this Tomato, for the manifest's `tomato` key. std is the folder of the standard library, or 'embedded:' for the copy the program holds.
 export def compile_ir(path: str, entry: str, std: str, mode: str, project: str, user: str, flags: str, have: str) -> str:
-    exp_bits = 0
-    format_digits = 0
     seeds: list[str] = []
     notes: list[str] = []
     src_dir = ''
     src = ''
     words = flags.split(' ')
     try:
-        limits = load_limits(project, user)
-        exp_bits = limits.exp_bits
-        format_digits = limits.format_digits
         user_mode = user_build_mode(user)          # (read even when --mode or the project's [build] decides: a mistake in the file is reported either way)
         f = open(path)
         src = f.read()
@@ -162,7 +157,7 @@ export def compile_ir(path: str, entry: str, std: str, mode: str, project: str, 
     embedded: dict[str, str] = {}
     if std == 'embedded:':              # no std folder: the copy of std/ that this program holds (stage 3c of docs/shell-to-tomato-plan.md)
         embedded = embedded_std.files()
-    ir = compile_module(src, path[:len(path) - len(name)], std, entry, mode, path, exp_bits, format_digits, seeds, src_dir, 'entries' in words, embedded)
+    ir = compile_module(src, path[:len(path) - len(name)], std, entry, mode, path, seeds, src_dir, 'entries' in words, embedded)
     if len(notes) > 0:
         ir += '\n'.join(notes) + '\n'
     return ir

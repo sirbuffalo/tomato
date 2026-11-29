@@ -1,9 +1,9 @@
 # The test suite, in Tomato (docs/shell-to-tomato-plan.md, stage 4; tests/README.md says how to run it).
 #
-#     tomato run dev/test.tom main [-j N] [--fast] [--times]
-#     tomato run dev/test.tom ci_report LOGFILE
-#     tomato run dev/test.tom error_templates
-#     tomato run dev/test.tom highlighter_lists
+#     tomato run dev/test.tom [-j N] [--fast] [--times]
+#     tomato run --entry ci_report dev/test.tom LOGFILE
+#     tomato run --entry error_templates dev/test.tom
+#     tomato run --entry highlighter_lists dev/test.tom
 #
 # `main` runs the whole suite: the tiers (--fast, or TOMATO_TEST_FAST=1), -j (TOMATO_TEST_JOBS=N; the default is half the cores, at most 64,
 # less when the machine is busy), --times (TOMATO_TEST_TIMES=1), --only WORDS (the tests whose name holds a word, to work on one); the lines
@@ -40,7 +40,7 @@ import error_templates as et
 import ci_report as ci
 from suite import Test, Run, Row, words, env_flag, shared_path
 
-const USAGE = 'usage: tomato run dev/test.tom main [-j N] [--fast] [--times] [--only WORDS]   (or TOMATO_TEST_JOBS=N, TOMATO_TEST_FAST=1, TOMATO_TEST_TIMES=1)'
+const USAGE = 'usage: tomato run dev/test.tom [-j N] [--fast] [--times] [--only WORDS]   (or TOMATO_TEST_JOBS=N, TOMATO_TEST_FAST=1, TOMATO_TEST_TIMES=1)'
 
 
 class Total:
@@ -463,7 +463,7 @@ async def main(*args: tuple[str]):
         os.putenv('TOMATO_WASM_TIMEOUT_MS', '30000')
     root = ospath.abspath(os.getcwd())
     if not ospath.isfile(root + '/dev/test.tom'):
-        sys.write_stderr('dev/test.tom: run it from the root of the repository: tomato run dev/test.tom main\n')
+        sys.write_stderr('dev/test.tom: run it from the root of the repository: tomato run dev/test.tom\n')
         sys.exit(2)
     started = time.time()
     shared = host.mkdtemp()

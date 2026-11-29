@@ -8,12 +8,12 @@ files left behind) and must not assume how the command is made: no sourcing of i
 functions, no shell-specific wording (the `Terminated` line a shell prints about a dead child is not part of the contract).
 
 ```
-tomato run tests/cli_contract/run.tom main                  every case, against $TOMATO or the tomato on PATH
-tomato run tests/cli_contract/run.tom main init config      only these cases (programs of cases/)
-tomato run tests/cli_contract/run.tom main --fast           skip the cases that link many programs
-tomato run tests/cli_contract/run.tom main -j 8             cases at a time (default 4)
-tomato run tests/cli_contract/run.tom main --update CASE    rewrite the golden files of a case from what the command prints now
-TOMATO=/path/to/tomato tomato run tests/cli_contract/startup_times.tom main   the startup numbers of plan section 2 (reports only)
+tomato run tests/cli_contract/run.tom                  every case, against $TOMATO or the tomato on PATH
+tomato run tests/cli_contract/run.tom init config      only these cases (programs of cases/)
+tomato run tests/cli_contract/run.tom --fast           skip the cases that link many programs
+tomato run tests/cli_contract/run.tom -j 8             cases at a time (default 4)
+tomato run tests/cli_contract/run.tom --update CASE    rewrite the golden files of a case from what the command prints now
+TOMATO=/path/to/tomato tomato run tests/cli_contract/startup_times.tom   the startup numbers of plan section 2 (reports only)
 ```
 
 Run it from the root of the repository. The cases are compiled and run by the `tomato` that runs `run.tom`; the command they check is

@@ -1,10 +1,10 @@
 # The fixture index of the registry tests, and the git repositories of its seeds (the port of gen.sh and build-sources.sh; stage 6 of
 # docs/shell-to-tomato-plan.md; reworked for the signed head and pieces of docs/package-registry-design.md section 9.3, D158a). From the root of the repository:
 #
-#     tomato run tests/registry/gen.tom main [OUTDIR]       writes index/ (head.toml, head.toml.sig, pieces/SHA256.tar: what a registry serves), index2/ (the next
+#     tomato run tests/registry/gen.tom [OUTDIR]       writes index/ (head.toml, head.toml.sig, pieces/SHA256.tar: what a registry serves), index2/ (the next
 #                                                            serial: a changed owner pin, one more version) and tree/ (the files inside the piece of index/, to
 #                                                            read), signed with the test key of keys/registry by `ssh-keygen -Y sign`
-#     tomato run tests/registry/gen.tom sources DEST        one bare git repository for each fixture seed, DEST/OWNER/NAME.git, and DEST/commits.txt
+#     tomato run --entry sources tests/registry/gen.tom DEST        one bare git repository for each fixture seed, DEST/OWNER/NAME.git, and DEST/commits.txt
 #
 # The head is built here, independently of the code of the compiler that reads it (compiler/src/index.tom `parse_head`): it imports nothing of compiler/src. The
 # signature covers the exact bytes of head.toml (namespace tomato-seeds-index-v1); the piece is a tar of tree/ made by std/tarfile, named by its sha256.

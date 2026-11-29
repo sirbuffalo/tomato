@@ -4,10 +4,10 @@
 WebAssembly checks, `expect` for the repl history and terminal checks). It starts no shell of its own.
 
 ```
-tomato run dev/test.tom main                 the full suite: what CI and a release run
-tomato run dev/test.tom main --fast          a representative subset, for the edit-and-test loop and for an agent's check before a merge
-tomato run dev/test.tom main -j N            N tests at a time (TOMATO_TEST_JOBS=N)
-tomato run dev/test.tom main --times         after the summary: the 20 slowest tests and the time per section
+tomato run dev/test.tom                 the full suite: what CI and a release run
+tomato run dev/test.tom --fast          a representative subset, for the edit-and-test loop and for an agent's check before a merge
+tomato run dev/test.tom -j N            N tests at a time (TOMATO_TEST_JOBS=N)
+tomato run dev/test.tom --times         after the summary: the 20 slowest tests and the time per section
 ```
 
 A fresh checkout with only clang: `clang -O1 -Wno-override-module -o tomato compiler/bootstrap/tomato.ll runtime/tomato_rt.c -pthread -lm`
@@ -18,14 +18,14 @@ A fresh checkout with only clang: `clang -O1 -Wno-override-module -o tomato comp
 `dev/test.tom` runs the suite (it needs a `tomato` on `PATH`):
 
 ```
-tomato run dev/test.tom main                   the full suite (what CI and a release run)
-tomato run dev/test.tom main --fast -j 8 --times
-tomato run dev/test.tom ci_report LOGFILE      turn the FAIL lines of a log into GitHub annotations
-tomato run dev/test.tom error_templates        print every compiler error template
-tomato run dev/test.tom highlighter_lists      check the highlighters against the lexer; "ok" or what is missing
+tomato run dev/test.tom                   the full suite (what CI and a release run)
+tomato run dev/test.tom --fast -j 8 --times
+tomato run --entry ci_report dev/test.tom LOGFILE      turn the FAIL lines of a log into GitHub annotations
+tomato run --entry error_templates dev/test.tom        print every compiler error template
+tomato run --entry highlighter_lists dev/test.tom      check the highlighters against the lexer; "ok" or what is missing
 ```
 
-(Options go after the entry word `main`: `tomato run FILE ENTRY INPUTS...` reads everything after the entry as input. `--only WORDS`, a
+(Options go before the inputs: `tomato run dev/test.tom --fast` passes `--fast` on, because the first word after the file that is no option of `tomato run` starts the inputs. `--only WORDS`, a
 dev option, runs just the tests whose function name (`t_NAME`) holds one of the comma-separated words, after building the compiler (and running the
 install, when a chosen test needs the installed `tomato`), for working on one test.) The code is in `dev/test.tom` (the scheduler: tiers, `-j`,
 the order, `--times`, the clean-up when it is interrupted), `dev/plan.tom` (the list of tests: what is there, under which heading, when it may
@@ -46,7 +46,7 @@ that no module runs fails, saying so.
 `explain`, `update` paths that need no network, `run`/`build`/`test` argument rules). It runs against any `tomato` (`$TOMATO` or the one on
 `PATH`), so the compiled Tomato `tomato` that replaces the shell script must pass it unchanged (`docs/shell-to-tomato-plan.md`, stage 0).
 The suite has it as its own section, one job per case; `--fast` skips the cases that link many programs. Run it alone with
-`tomato run tests/cli_contract/run.tom main` (see `tests/cli_contract/README.md`); its runner and cases are Tomato programs and start no shell.
+`tomato run tests/cli_contract/run.tom` (see `tests/cli_contract/README.md`); its runner and cases are Tomato programs and start no shell.
 
 The repl's pty checks (`tests/repl_*.exp`) need `expect`; `tests/repl_interrupt.exp` sends Ctrl-C to an endless piece. The website repl's session logic (`site/play.html`) runs under node through `tests/play_repl.js`, with a stub page and the page's own toolchain.
 

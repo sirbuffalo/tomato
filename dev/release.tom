@@ -3,7 +3,7 @@
 # and exit statuses; the 141 checks of dev/release_resume.tom (once tests/release_resume.sh) are its acceptance. Run it ON that Mac (a terminal
 # there, or byre's bash tool with that client), from any checkout of this repository, with a `tomato` on PATH:
 #
-#   tomato run dev/release.tom main [options]
+#   tomato run dev/release.tom [options]
 #
 # No ssh is needed. Optionally, `--host USER@HOST` sends the release program's source to another Mac over ssh and runs it there instead.
 # It works in a private clone of the repository (never your own checkout) and runs these steps in order, stopping at the first failure:
@@ -11,7 +11,7 @@ def usage() -> str:
     lines = [
         'Cuts a complete Tomato release, on the Mac that holds the signing identities (see docs/releasing.md):',
         '',
-        '  tomato run dev/release.tom main [options]',
+        '  tomato run dev/release.tom [options]',
         '',
         'Steps (in order, stopping at the first failure):',
         '  preflight  a private clone of the repository (clean, on main, equal to origin), signing identities and a test signature,',
@@ -20,7 +20,7 @@ def usage() -> str:
         '             major|minor|patch from VERSION; patch by default); refuses a version that already has a tag or a GitHub release, or',
         '             is not newer than VERSION by SemVer precedence. A pre-release is published as a GitHub pre-release and in',
         '             site/latest-pre.json; site/latest.json and site/config.js keep naming the latest stable release',
-        '  test       dev/test.tom (tomato run dev/test.tom main) with the WASI SDK (so the wasm files are rebuilt and compared too)',
+        '  test       dev/test.tom (tomato run dev/test.tom) with the WASI SDK (so the wasm files are rebuilt and compared too)',
         '  bump       VERSION, site/config.js and std/sys.tom (sys.version); for 1.0.0 only (not a pre-release of it), also the freeze of',
         '             the error table: dev/freeze_errors.tom freeze writes std/errors_frozen.txt, and its check must say ok (D142a)',
         '  linux      the same tests and benchmarks (plus callgrind instruction counts) on a Linux x86-64 machine over ssh, from the',
@@ -533,7 +533,7 @@ class Rel:
         env: dict[str, str] = {}
         env['WASI_SDK'] = self.st_get('wasi')
         log = self.logs + '/test.log'
-        rc = await rt.tee_run(log, ['tomato', 'run', 'dev/test.tom', 'main'], None, env)
+        rc = await rt.tee_run(log, ['tomato', 'run', 'dev/test.tom'], None, env)
         if rc != 0:
             sys.write_stderr(first_lines('\n'.join(starting(rt.read_or(log), 'FAIL')), 10) + '\n')
             rt.die(f'tests failed (full output: {log} on the signing Mac)')
@@ -572,12 +572,12 @@ class Rel:
     # Only exactly 1.0.0: a pre-release of it (1.0.0-rc.1) and the later releases leave the file alone (a later release may run the tool
     # again by hand to cover the errors added since).
     def freeze_errors(self):
-        r = rt.run(['tomato', 'run', 'dev/freeze_errors.tom', 'freeze'])
+        r = rt.run(['tomato', 'run', '--entry', 'freeze', 'dev/freeze_errors.tom'])
         rt.write(self.logs + '/freeze-errors.log', r.stdout + r.stderr)
         if r.status != 0:
             sys.write_stderr(r.stdout + r.stderr)
             rt.die('dev/freeze_errors.tom freeze failed (nothing was frozen)')
-        c = rt.run(['tomato', 'run', 'dev/freeze_errors.tom', 'check'])
+        c = rt.run(['tomato', 'run', '--entry', 'check', 'dev/freeze_errors.tom'])
         if c.status != 0 or c.stdout.strip() != 'ok':
             rt.die('the frozen error table does not check out: ' + (c.stdout + c.stderr).strip())
         self.note(r.stdout.strip())
@@ -593,7 +593,7 @@ class Rel:
             return
         await self.wait_quiet_machine('the benchmarks')
         log = self.logs + '/bench.log'
-        rc = await rt.tee_run(log, ['tomato', 'run', 'dev/bench.tom', 'main', '--runs', self.runs, '--seed', self.seed, '--site'])
+        rc = await rt.tee_run(log, ['tomato', 'run', 'dev/bench.tom', '--runs', self.runs, '--seed', self.seed, '--site'])
         if rc != 0:
             rt.die(f'dev/bench.tom failed (see {log})')
         if ('"tomato": "' + v + '"') not in rt.read_or('benchmarks/results/results.json'):
@@ -608,12 +608,12 @@ class Rel:
                     have_vm = True
         if have_vm:
             clog = self.logs + '/count.log'
-            rc2 = await rt.tee_run(clog, ['tomato', 'run', 'dev/bench.tom', 'count'])
+            rc2 = await rt.tee_run(clog, ['tomato', 'run', '--entry', 'count', 'dev/bench.tom'])
             if rc2 != 0:
                 rt.die(f'dev/bench.tom count failed (see {clog})')
             self.st_set('counts', 'yes')
         else:
-            self.note("instruction counts skipped: no Lima VM 'tomato-count' here (tomato run dev/bench.tom count --setup creates it)")
+            self.note("instruction counts skipped: no Lima VM 'tomato-count' here (tomato run --entry count dev/bench.tom --setup creates it)")
             self.st_set('counts', 'skipped (no VM)')
         self.st_set('bench', f'done (load after: {load_after})')
 
@@ -680,14 +680,14 @@ class Rel:
             if ex.status != 0:
                 rt.die(f'copying the source to {host} failed')
             tools = self.linux_tools
-            remote = f'export PATH=$HOME/.local/bin:$PATH; cd ~/.tomato-release/linux/src && tomato run dev/linux_run.tom main {q(tools)} {self.runs} {self.seed} {1 if self.skip_bench else 0} {self.linux_max_load} {self.linux_wait} {v}'
+            remote = f'export PATH=$HOME/.local/bin:$PATH; cd ~/.tomato-release/linux/src && tomato run dev/linux_run.tom {q(tools)} {self.runs} {self.seed} {1 if self.skip_bench else 0} {self.linux_max_load} {self.linux_wait} {v}'
             rc = await rt.tee_run(self.logs + '/linux.log', ['ssh'] + sshopt + [host, remote])
             if rc != 0:
                 self.warn(f'the run on {host} was cut off (see {self.logs}/linux.log)')
                 return
             tm = self.mk('TOOLS_MISSING')
             if tm != '':
-                self.warn(f"Linux tools missing on {host}:{tm}. Install them once: tomato run dev/linux_setup.tom main install on {host} (or --linux-tools DIR)")
+                self.warn(f"Linux tools missing on {host}:{tm}. Install them once: tomato run dev/linux_setup.tom install on {host} (or --linux-tools DIR)")
                 return
             if self.mk('DONE') == '':
                 self.warn(f'the Linux run did not finish (see {self.logs}/linux.log)')
@@ -762,7 +762,7 @@ class Rel:
         if self.skip_bench:
             self.note('skipped (--skip-bench)')
             return
-        r = rt.run(['tomato', 'run', 'dev/perf_snapshot.tom', 'main', v], None, None)
+        r = rt.run(['tomato', 'run', 'dev/perf_snapshot.tom', v], None, None)
         sys.write_stdout(r.stdout)
         sys.write_stderr(r.stderr)
         if r.status != 0:
@@ -773,9 +773,9 @@ class Rel:
         self.in_clone()
         self.verify_state_tree()
         log = self.logs + '/build.log'
-        rc = await rt.tee_run(log, ['tomato', 'run', 'dev/build.tom', 'main'])
+        rc = await rt.tee_run(log, ['tomato', 'run', 'dev/build.tom'])
         if rc == 0:
-            rc2 = await rt.tee_run(self.logs + '/build2.log', ['tomato', 'run', 'dev/pkg.tom', 'main'])
+            rc2 = await rt.tee_run(self.logs + '/build2.log', ['tomato', 'run', 'dev/pkg.tom'])
             rt.append(log, rt.read_or(self.logs + '/build2.log'))
             rc = rc2
         if rc != 0:
@@ -865,7 +865,7 @@ class Rel:
             env: dict[str, str] = {}
             env['TOMATO_NO_SIGN'] = '1'
             env['TOMATO_LATEST_JSON'] = o + '/latest.json'
-            rc = await rt.tee_run(self.logs + '/dmg.log', ['tomato', 'run', 'dev/dmg.tom', 'main', pkg, f'{o}/tomato-{v}.dmg'], None, env)
+            rc = await rt.tee_run(self.logs + '/dmg.log', ['tomato', 'run', 'dev/dmg.tom', pkg, f'{o}/tomato-{v}.dmg'], None, env)
             if rc != 0:
                 rt.die(f'building the disk image failed (see {self.logs}/dmg.log)')
             self.st_set('pkg_sha256', total)
@@ -893,7 +893,7 @@ class Rel:
             e2['TOMATO_LATEST_JSON'] = o + '/latest.json'
             if self.skip_notarize:
                 e2['TOMATO_SKIP_NOTARIZE'] = '1'
-            rc = await rt.tee_run(self.logs + '/sign.log', ['tomato', 'run', 'dev/sign.tom', 'main', pkg, f'{o}/tomato-{v}.signed.pkg'], None, e2)
+            rc = await rt.tee_run(self.logs + '/sign.log', ['tomato', 'run', 'dev/sign.tom', pkg, f'{o}/tomato-{v}.signed.pkg'], None, e2)
             if rc != 0:
                 rt.die(f"signing or notarizing failed (see {self.logs}/sign.log; Apple's log is printed above on a rejection)")
             # checked before it replaces the built package: a failed check then leaves the unsigned package in place, which a resume signs again
@@ -917,7 +917,7 @@ class Rel:
         e3['TOMATO_LATEST_JSON'] = lj
         if self.skip_notarize:
             e3['TOMATO_SKIP_NOTARIZE'] = '1'
-        rc3 = await rt.tee_run(self.logs + '/dmg.log', ['tomato', 'run', 'dev/dmg.tom', 'main', pkg, f'{o}/tomato-{v}.dmg'], None, e3)
+        rc3 = await rt.tee_run(self.logs + '/dmg.log', ['tomato', 'run', 'dev/dmg.tom', pkg, f'{o}/tomato-{v}.dmg'], None, e3)
         if rc3 != 0:
             rt.die(f'building, signing or notarizing the disk image failed (see {self.logs}/dmg.log)')
         dsum = rt.sha256_file(f'{o}/tomato-{v}.dmg')
@@ -955,7 +955,7 @@ class Rel:
             rt.die('no signed package yet (the sign step has not finished)')
         if rt.sha256_file(f'release/out/tomato-{v}.pkg') != total:
             rt.die(f'release/out/tomato-{v}.pkg is not the package that was signed')
-        r = rt.run(['tomato', 'run', 'dev/site.tom', 'main', 'build'])
+        r = rt.run(['tomato', 'run', 'dev/site.tom', 'build'])
         rt.write(self.logs + '/site-build.log', r.stdout + r.stderr)
         if r.status != 0:
             sys.write_stderr(r.stdout + r.stderr)
@@ -1662,7 +1662,7 @@ async def main(*args: tuple[str]):
     if r.host == '':
         r.host = 'local'
     if r.invoked == '':
-        inv = 'tomato run dev/release.tom main'
+        inv = 'tomato run dev/release.tom'
         for a in r.hint_args:
             inv += ' ' + q(a)
         r.invoked = inv
@@ -1774,7 +1774,7 @@ async def drive_remote(r: Rel) -> int:
         words = ''
         for a in r.orig_args:
             words += ' ' + q(a)
-        remote = 'export PATH=/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH; d=$(mktemp -d /tmp/tomato-release-src.XXXXXX) && tar -xf ~/.tomato-release-dev.tar -C "$d" && rm -f ~/.tomato-release-dev.tar && cd "$d" && tomato run dev/release.tom main --on-host --invoked ' + q(r.invoked) + words
+        remote = 'export PATH=/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH; d=$(mktemp -d /tmp/tomato-release-src.XXXXXX) && tar -xf ~/.tomato-release-dev.tar -C "$d" && rm -f ~/.tomato-release-dev.tar && cd "$d" && tomato run dev/release.tom --on-host --invoked ' + q(r.invoked) + words
         status = sys.run(['ssh', '-T'] + sshopt + [host, remote], False).status
     finally:
         rt.rmtree(errf)

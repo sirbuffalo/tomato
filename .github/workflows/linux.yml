@@ -48,7 +48,7 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: The test suite (dev/test.tom)
         shell: bash   # with -o pipefail, so a failing run is a failing step even though its output is copied to a file
-        run: tomato run dev/test.tom main --times 2>&1 | tee "$RUNNER_TEMP/tests.log"
+        run: tomato run dev/test.tom --times 2>&1 | tee "$RUNNER_TEMP/tests.log"
       - name: Show what failed (the job log is visible only to repository admins; annotations and the summary are visible to everyone)
         if: failure()
-        run: tomato run dev/test.tom ci_report "$RUNNER_TEMP/tests.log"
+        run: tomato run --entry ci_report dev/test.tom "$RUNNER_TEMP/tests.log"

@@ -130,7 +130,7 @@ def a_seed_reads_with_its_optional_keys():
 
 @test.a_settings_only_file_reads_as_no_kind
 def a_settings_only_file_reads_as_no_kind():
-    m = load('[limits]\nexp_bits = 4096\n\n[build]\nmode = "release"\n')
+    m = load('[build]\nmode = "release"\n')
     assert_equal(m.kind, 'none')
     assert_equal(build_for(m, 'main').mode, 'release')
 
@@ -150,12 +150,13 @@ def the_seeds_of_every_form():
 
 @test.unknown_tables_and_keys_are_errors
 def unknown_tables_and_keys_are_errors():
-    assert_equal(problem('[sedes]\n'), "E555 mf.toml: unknown table [sedes] (the tables are project, seed, seeds, test-seeds, seed-store, build, limits; every setting is in a table)")
-    assert_equal(problem('name = "x"\n'), "E555 mf.toml: unknown key name (the tables are project, seed, seeds, test-seeds, seed-store, build, limits; every setting is in a table)")
+    assert_equal(problem('[sedes]\n'), "E555 mf.toml: unknown table [sedes] (the tables are project, seed, seeds, test-seeds, seed-store, build; every setting is in a table)")
+    assert_equal(problem('name = "x"\n'), "E555 mf.toml: unknown key name (the tables are project, seed, seeds, test-seeds, seed-store, build; every setting is in a table)")
     assert_equal(problem('[project]\nname = "p"\nversion = "1.0.0"\ntomato = "1.0"\nlicence = "MIT"\n'), 'E558 mf.toml: unknown setting project.licence (the settings of [project] are name, version, tomato)')
     assert_true(problem('[seed]\nname = "a.example/x"\nversion = "1.0.0"\ntomato = "1.0"\nauthors = []\n').startswith('E558 mf.toml: unknown setting seed.authors'))
     assert_true(problem('[project]\nname = "p"\nversion = "1.0.0"\ntomato = "1.0"\n[seed-store]\nfolder = "v"\n').startswith('E558 mf.toml: unknown setting seed-store.folder'))
-    assert_true(problem('[limits]\nexp_bits = 4096\n[registry]\ndefault = "x"\n').startswith('E555 mf.toml: unknown table [registry]'))
+    assert_true(problem('[build]\nmode = "debug"\n[registry]\ndefault = "x"\n').startswith('E555 mf.toml: unknown table [registry]'))
+    assert_true(problem('[limits]\nexp_bits = 4096\n').startswith('E696 mf.toml: [limits] is not read any more'))
 
 @test.project_and_seed_are_exclusive
 def project_and_seed_are_exclusive():
@@ -356,7 +357,8 @@ def user_problem(text: str) -> str:
 @test.the_user_file_may_hold_a_default_build_mode
 def the_user_file_may_hold_a_default_build_mode():
     assert_equal(user_build_mode(''), '')
-    assert_equal(user_problem('[limits]\nexp_bits = 4096\n'), 'ok ')
+    assert_true(user_problem('[limits]\nexp_bits = 4096\n').startswith('E696 uc.toml: [limits] is not read any more'))
+    assert_equal(user_problem('[registry]\ndefault = "x"\n'), 'ok ')
     assert_equal(user_problem('[build]\nmode = "release"\n'), 'ok release')
     assert_equal(user_problem('[build]\nmode = "fast"\n'), 'E565 uc.toml: build.mode must be "debug" or "release", not "fast"')
     assert_true(user_problem('[build]\noutput = "x"\n').startswith('E558 uc.toml: unknown setting build.output'))

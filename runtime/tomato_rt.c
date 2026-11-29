@@ -11228,19 +11228,17 @@ int64_t tomato_bf_parse_cstr(const char *text, int position) {
  * The result is rounded correctly (fixed-point, with more places while the rounding is in doubt) when a fast path does not
  * apply. A plain argument with a plain result keeps the C library's result, so doubles behave as they did. */
 
-/* Limits on how large a result may be (D77f). exp, expm1, sinh, cosh and ** take time in the square of the number of bits of the result's
- * exponent (100,000 digits in the argument: 8 s); the f format writes every digit of the whole part, in time in the square of their
- * number. A result beyond these is an OverflowError (E528, E529), raised by the caller. The limits are the defaults below unless the
- * program sets them at its start (tomato_set_limits: the compiler writes the call when a tomato.toml or config.toml names other
- * values, docs/decisions.md D77g). The compiler checks the values (compiler/src/config.tom): they are above what a double can reach,
- * since a float that is a double is never checked. */
+/* Limits on how large a result may be (D77f, fixed by D161a). exp, expm1, sinh, cosh and ** take time in the square of the number of bits of the
+ * result's exponent (100,000 digits in the argument: 8 s); the f format writes every digit of the whole part, in time in the square of their
+ * number. A result beyond these is an OverflowError (E528, E529), raised by the caller. They are constants of the language, the same in every
+ * program on every machine: no file sets them (D77g's [limits] settings are gone). They are above what a double can reach, since a float that
+ * is a double is never checked. */
 #define BF_MAX_EXP_BITS 65536
 #define BF_MAX_FORMAT_DIGITS 100000
-static int64_t bf_max_exp_bits = BF_MAX_EXP_BITS, bf_max_format_digits = BF_MAX_FORMAT_DIGITS;
+static const int64_t bf_max_exp_bits = BF_MAX_EXP_BITS, bf_max_format_digits = BF_MAX_FORMAT_DIGITS;
 /* the exponent size that stopped the last ** (tomato_bf_pow_check answering 3): bf_max_exp_bits, or 2^31 for a power of two, whose result is
  * exact and quick up to the size the runtime can build; the message of E528 names it */
 static _Thread_local int64_t bf_pow_limit_bits = 0;
-void tomato_set_limits(int64_t exp_bits, int64_t format_digits) { bf_max_exp_bits = exp_bits; bf_max_format_digits = format_digits; }
 /* the message of E528 (kind 528) or E529 (529) with the limit in it, for the compiled code that raises it */
 void *tomato_limit_message(int32_t kind) {
     char text[160];

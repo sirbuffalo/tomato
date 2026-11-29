@@ -1,6 +1,6 @@
 # The startup numbers of docs/shell-to-tomato-plan.md section 2, measured through the command line only (any `tomato`: TOMATO or PATH; the
 # port of startup_times.sh, stage 6 of the plan).
-#   tomato run tests/cli_contract/startup_times.tom main [RUNS]     (RUNS: runs of each cheap row, default 20; the rows that compile and link use half)
+#   tomato run tests/cli_contract/startup_times.tom [RUNS]     (RUNS: runs of each cheap row, default 20; the rows that compile and link use half)
 # It prints a table: the median, with the minimum and maximum in brackets, in milliseconds, and the load average it ran at. It only reports
 # (the suite's timing check fails only above twice the budget); the numbers of a loaded host are labelled as such when they go into
 # docs/performance.md. The first run with an empty runtime cache is one run each (it compiles the C runtime). The floor row is `true`, the

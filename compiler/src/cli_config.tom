@@ -1,6 +1,6 @@
-# The settings files (docs/decisions.md D77g) and `tomato config [FILE]`. The command only finds the two files: a project's tomato.toml (the one
+# The settings files (docs/decisions.md D77g, D161a) and `tomato config [FILE]`. The command only finds the two files: a project's tomato.toml (the one
 # in the program's folder or the nearest parent) and the user's config.toml (${TOMATO_HOME:-$HOME/.tomato}/config.toml); the compiler reads
-# them (compiler/src/config.tom, manifest.tom) and writes the settings into the program, so a built program reads no file when it runs.
+# them (compiler/src/config.tom, manifest.tom); a built program reads no file when it runs. The limits on huge floats are fixed (D161a), so `tomato config` only shows them.
 import os
 import sys
 from ospath import isfile, dirname

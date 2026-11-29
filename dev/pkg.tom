@@ -7,7 +7,7 @@
 # as `preinstall` and `postinstall`.
 # The package is always unsigned here; dev/sign.tom signs and notarizes it (see docs/releasing.md).
 #
-#     tomato run dev/pkg.tom main      (macOS only; needs clang, lipo, pkgbuild, productbuild; run dev/build.tom first so latest.json lists the package)
+#     tomato run dev/pkg.tom      (macOS only; needs clang, lipo, pkgbuild, productbuild; run dev/build.tom first so latest.json lists the package)
 #
 #   TOMATO_RELEASE_OUT   where the files go (default release/out)
 import sys
@@ -27,7 +27,7 @@ def must(argv: list[str], what: str):
 def main(*args: tuple[str]):
     root = os.getcwd()
     if not ospath.isfile(root + '/VERSION') or not ospath.isfile(root + '/compiler/bootstrap/tomato.ll'):
-        sys.write_stderr('error: run it from the root of the repository: tomato run dev/pkg.tom main\n')
+        sys.write_stderr('error: run it from the root of the repository: tomato run dev/pkg.tom\n')
         sys.exit(1)
     if rt.out(['uname']) != 'Darwin':
         sys.write_stderr('error: the .pkg is built on a Mac\n')

@@ -9,9 +9,8 @@
 # a double the exponent has as many digits as it needs (1.000e+400), and f writes every digit of the whole part (D77d)
 !tomato_bf_format(x: float, precision: int, kind: int) -> str
 
-# whether f would write more digits before the point than the limit (1 yes; 100,000 unless the program was built with another
-# limits.format_digits in tomato.toml). That many take a second or more to build (the time grows with the square of their number), so f
-# stops with an OverflowError first (D77f, D77g). e and g write few digits and are not limited.
+# whether f would write more digits before the point than the limit (1 yes; the limit is the fixed 100,000, D161a). That many take a second or more to build (the time grows with the square of their number), so f
+# stops with an OverflowError first (D77f, D161a). e and g write few digits and are not limited.
 !tomato_bf_digits_check(x: float) -> int
 !tomato_limit_message(kind: int[length=32]) -> str
 

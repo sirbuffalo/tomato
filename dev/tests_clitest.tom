@@ -130,12 +130,12 @@ async def part2(r: Run, t: Test, proj: str):
 
 async def part3(r: Run, t: Test, proj: str):
     w = t.work
-    # FILE ENTRY INPUTS...: as tomato run FILE ENTRY INPUTS...
+    # FILE ENTRY INPUTS...: the entry is a word here (tomato run has --entry)
     os.write_text(w + '/tentries.tom', 'from testing import assert_equal\n\n@main\ndef main():\n    print("main ran")\n\n@check\ndef check(n: int, word: str = "w"):\n    print("check", n, word)\n    assert_equal(n, 4)\n')
     ent = w + '/tentries.tom'
     t.check('tomato test FILE ENTRY INPUTS: the entry runs with the inputs', 'ok   ' + ent + '\n    check 4 hi\ntomato test: 1 file, 1 passed, 0 failed, 0 skipped: ok\n0', with_rc(await go(r, t, proj, ['test', '-v', ent, 'check', '4', 'hi'])))
     os.write_text(w + '/tneg.tom', '@main\ndef main(n: int = 3):\n    assert n < 0\n')
-    t.check('tomato test FILE ENTRY -5: a word that starts with - after a file is an input, as for tomato run', 'ok   ' + w + '/tneg.tom\ntomato test: 1 file, 1 passed, 0 failed, 0 skipped: ok\n0', with_rc(await go(r, t, proj, ['test', w + '/tneg.tom', 'main', '-5'])))
+    t.check('tomato test FILE ENTRY -5: a word that starts with - after a file is an input', 'ok   ' + w + '/tneg.tom\ntomato test: 1 file, 1 passed, 0 failed, 0 skipped: ok\n0', with_rc(await go(r, t, proj, ['test', w + '/tneg.tom', 'main', '-5'])))
     # options are read only before the files: after a file or its entry every word is raw input, even --filter
     os.write_text(w + '/tinp.tom', '@main\ndef main(a: str = "", b: str = "", c: str = ""):\n    print(f"inputs {a} {b} {c}".strip())\n')
     inp = w + '/tinp.tom'
@@ -184,14 +184,14 @@ async def part5(r: Run, t: Test):
     tg = w + '/tg.tom'
     os.write_text(tg, "@greet\ndef hello():\n    print('hello')\n\n@greet.loud\ndef loud():\n    print('HELLO')\n\n@greet.quiet\ndef quiet():\n    print('hello...')\n\n@greetx\ndef other():\n    print('other')\n\n@bench_sort\ndef bench_sort():\n    print('bench_sort')\n\n@calc.add\ndef add(n: int = 2):\n    print(n + 1)\n\n@main\ndef main():\n    print('main')\n")
     where = r.root
-    t.check('entry greet runs @greet and every @greet.*, in the order written', 'hello\nHELLO\nhello...', (await go(r, t, where, ['run', tg, 'greet'])).text)
-    t.check('entry greet.loud runs only that function', 'HELLO', (await go(r, t, where, ['run', tg, 'greet.loud'])).text)
-    t.check('an entry that only starts with a reserved name is an ordinary entry', 'bench_sort', (await go(r, t, where, ['run', tg, 'bench_sort'])).text)
-    t.check('entry greet does not run @greetx (a dot, not a prefix)', 'other', (await go(r, t, where, ['run', tg, 'greetx'])).text)
-    t.check('entry calc selects one function, which takes its inputs', '6', (await go(r, t, where, ['run', tg, 'calc', '5'])).text)
-    t.check('entry calc.add runs it with the default input', '3', (await go(r, t, where, ['run', tg, 'calc.add'])).text)
+    t.check('entry greet runs @greet and every @greet.*, in the order written', 'hello\nHELLO\nhello...', (await go(r, t, where, ['run', '--entry', 'greet', tg])).text)
+    t.check('entry greet.loud runs only that function', 'HELLO', (await go(r, t, where, ['run', '--entry', 'greet.loud', tg])).text)
+    t.check('an entry that only starts with a reserved name is an ordinary entry', 'bench_sort', (await go(r, t, where, ['run', '--entry', 'bench_sort', tg])).text)
+    t.check('entry greet does not run @greetx (a dot, not a prefix)', 'other', (await go(r, t, where, ['run', '--entry', 'greetx', tg])).text)
+    t.check('entry calc selects one function, which takes its inputs', '6', (await go(r, t, where, ['run', '--entry', 'calc', tg, '5'])).text)
+    t.check('entry calc.add runs it with the default input', '3', (await go(r, t, where, ['run', '--entry', 'calc.add', tg])).text)
     t.check('the default entry is still @main', 'main', (await go(r, t, where, ['run', tg])).text)
-    t.check('a group runs in release mode too', 'hello\nHELLO\nhello...', (await go(r, t, where, ['run', '--mode', 'release', tg, 'greet'])).text)
+    t.check('a group runs in release mode too', 'hello\nHELLO\nhello...', (await go(r, t, where, ['run', '--entry', 'greet', '--mode', 'release', tg])).text)
     built = await go(r, t, where, ['build', tg, '--entry', 'greet.quiet', '-o', w + '/tg_quiet'])
     got = ''
     if built.status == 0:
@@ -202,16 +202,16 @@ async def part5(r: Run, t: Test):
     t.check('tomato build --entry greet.quiet writes a program that runs only that function', 'hello...', got)
     tdot = w + '/tdot.tom'
     os.write_text(tdot, 'from testing import assert_equal\n\n@test\ndef bare():\n    assert_equal(1, 1)\n\n@test.a.x\ndef a_x():\n    assert_equal(2, 2)\n\n@test.a.y\ndef a_y():\n    assert_equal(3, 3)\n\n@test.ab\ndef ab():\n    assert_equal(4, 4)\n\n@test.fails\ndef fails():\n    assert_equal(1, 2)\n')
-    s = await go(r, t, where, ['run', tdot, 'test'])
+    s = await go(r, t, where, ['run', '--entry', 'test', tdot])
     t.check('the entry test runs @test and every @test.*, in the order written', 'ok   bare\nok   a_x\nok   a_y\nok   ab\nFAIL fails\n     expected 2, got 1  (raised on line 21)\n4 passed, 1 failed, 0 skipped', s.text)
     t.check('that failing run exits 1', '1', str(s.status))
-    s = await go(r, t, where, ['run', tdot, 'test.a'])
+    s = await go(r, t, where, ['run', '--entry', 'test.a', tdot])
     t.check('the entry test.a runs @test.a.x and @test.a.y, not @test.ab', 'ok   a_x\nok   a_y\n2 passed, 0 failed, 0 skipped', s.text)
     t.check('a selected run that passes exits 0', '0', str(s.status))
-    s = await go(r, t, where, ['run', '--mode', 'release', tdot, 'test.fails'])
+    s = await go(r, t, where, ['run', '--entry', 'test.fails', '--mode', 'release', tdot])
     t.check('the entry test.fails runs that test alone, and exits 1', 'FAIL fails\n     expected 2, got 1\n0 passed, 1 failed, 0 skipped 1', s.text.rstrip('\n') + ' ' + str(s.status))
-    t.check('--filter works inside a selected entry', 'ok   a_y\n1 passed, 0 failed, 0 skipped', (await go(r, t, where, ['run', tdot, 'test.a', '--filter', 'y'])).text)
-    t.check('tomato run FILE test.ab is the same selection', 'ok   ab\n1 passed, 0 failed, 0 skipped', (await go(r, t, where, ['run', tdot, 'test.ab'])).text)
+    t.check('--filter works inside a selected entry', 'ok   a_y\n1 passed, 0 failed, 0 skipped', (await go(r, t, where, ['run', '--entry', 'test.a', tdot, '--filter', 'y'])).text)
+    t.check('tomato run FILE test.ab is the same selection', 'ok   ab\n1 passed, 0 failed, 0 skipped', (await go(r, t, where, ['run', '--entry', 'test.ab', tdot])).text)
     # tomato test FILE ENTRY with a dotted entry: one function (or a group) of a file, as a test
     t.check("tomato test FILE test.a: the entry is a group of the file's @test functions", 'ok   ' + tdot + '  (2 passed)\ntomato test: 1 file, 1 passed, 0 failed, 0 skipped: ok\n0', with_rc(await go(r, t, where, ['test', tdot, 'test.a'])))
     s = await go(r, t, where, ['test', tdot, 'test.fails'])

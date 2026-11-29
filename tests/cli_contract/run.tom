@@ -1,5 +1,5 @@
 # The CLI contract tests: a black-box suite of the `tomato` command, run against any `tomato`: the one in TOMATO, or the one on PATH.
-#   tomato run tests/cli_contract/run.tom main [-j N] [--fast] [--update] [--list] [CASE ...]
+#   tomato run tests/cli_contract/run.tom [-j N] [--fast] [--update] [--list] [CASE ...]
 # A CASE is a program of tests/cli_contract/cases (cases/init.tom is the case `init`; contract.tom is what they share); with none, every case
 # runs. A case starts the command and checks what a user sees (standard output, standard error, exit status, files written): it knows nothing
 # of how the command is made, so the same suite passed the shell script `native/tomato` (0.51) and passes the compiled Tomato program that
@@ -50,7 +50,7 @@ async def run_case(p: Plan, name: str) -> tuple[str, int]:
     for v in CLEARED.split(' '):
         argv += ['-u', v]
     argv += ['TOMATO=' + p.tomato, 'CONTRACT_DIR=' + p.here, 'W=' + w, 'CONTRACT_FAST=' + ('1' if p.fast else ''), 'CONTRACT_UPDATE=' + ('1' if p.update else ''), 'TOMATO_HOME=' + w + '/.tomato-home', 'TOMATO_BIN=' + w + '/.tomato-bin']
-    argv += [p.runner, 'run', '--no-warnings', src, 'main']
+    argv += [p.runner, 'run', '--no-warnings', src]
     out = p.work + '/out.' + name
     try:
         r = await sys.run_async(argv, True, w, None, '', False, p.timeout, stdin_file='/dev/null', stdout_file=out, stderr_to_stdout=True)   # allow: unstable
@@ -73,7 +73,7 @@ async def main(*args: tuple[str]):
     p = Plan()
     p.here = os.realpath('tests/cli_contract')                     # allow: unstable
     if not ospath.isfile(p.here + '/cases/contract.tom'):
-        fail_usage('run it from the root of the repository: tomato run tests/cli_contract/run.tom main')
+        fail_usage('run it from the root of the repository: tomato run tests/cli_contract/run.tom')
     jobs_text = getenv_or('CONTRACT_JOBS', '4')
     p.fast = getenv_or('CONTRACT_FAST', '') != ''
     listing = False
@@ -101,7 +101,7 @@ async def main(*args: tuple[str]):
         elif a == '--list':
             listing = True
         elif a.startswith('-'):
-            fail_usage('usage: tomato run tests/cli_contract/run.tom main [-j N] [--fast] [--update] [--list] [CASE ...]')
+            fail_usage('usage: tomato run tests/cli_contract/run.tom [-j N] [--fast] [--update] [--list] [CASE ...]')
         else:
             names.append(a[:len(a) - 4] if a.endswith('.tom') else a)
         i += 1

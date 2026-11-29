@@ -10,7 +10,7 @@ Tomato is a statically typed, reference-counted language with indentation syntax
 - **Numbers:** `int` has unlimited size (a number beyond 4.6 quintillion is a heap number that its variable, field or container owns, copies on assignment and frees when overwritten or dropped, D05av); fixed-width integers stop on overflow.
 - **Errors:** compile errors, warnings, runtime errors (with a call trace) and the repl share one format, described in `docs/errors.md`; on a terminal they are colored (`--color=auto|always|never`, `NO_COLOR`), with the same words as plain text.
 - **Update trust:** `tomato update` trusts HTTPS plus the checksum in `site/latest.json`; archives are not signed yet.
-- **Test:** `tomato run dev/test.tom main` (the whole suite, in Tomato; it needs a `tomato` on `PATH`, made with the one clang command of `compiler/bootstrap/README.md` and `./tomato install`, and clang. It runs the tests in parallel: `-j N` or `TOMATO_TEST_JOBS=N` sets how many at once, by default the smaller of 8 and a quarter of the cores, and `-j 1` runs them one after another; the output and the result are the same either way; `--fast` runs a smaller tier, `--times` shows the slowest tests, and `tests/README.md` has the rest. `tests/run.sh` is only the list of the tests that are not ported to Tomato yet and the bridge `dev/test.tom` runs them through; run alone it says so. The WebAssembly checks run in `jsc` on macOS or in `node` on Linux, via `native/jsc-on-node.js`, and are skipped when neither exists. `expect` is for the pty checks of the repl's line editor and of `terminal`). CI is GitHub Actions: `.github/workflows/tests.yml` runs it on macOS and `.github/workflows/pages.yml` deploys the website (independently of the tests); `.github/workflows/linux.yml` runs it on Ubuntu (clang, node, `expect`) with LeakSanitizer reporting leaks in the `-fsanitize=address` checks, which macOS cannot do. Run the Linux flavor locally with `ASAN_OPTIONS=detect_leaks=1 ASAN_SYMBOLIZER_PATH=$(command -v llvm-symbolizer) tomato run dev/test.tom main`.
+- **Test:** `tomato run dev/test.tom` (the whole suite, in Tomato; it needs a `tomato` on `PATH`, made with the one clang command of `compiler/bootstrap/README.md` and `./tomato install`, and clang. It runs the tests in parallel: `-j N` or `TOMATO_TEST_JOBS=N` sets how many at once, by default the smaller of 8 and a quarter of the cores, and `-j 1` runs them one after another; the output and the result are the same either way; `--fast` runs a smaller tier, `--times` shows the slowest tests, and `tests/README.md` has the rest. `tests/run.sh` is only the list of the tests that are not ported to Tomato yet and the bridge `dev/test.tom` runs them through; run alone it says so. The WebAssembly checks run in `jsc` on macOS or in `node` on Linux, via `native/jsc-on-node.js`, and are skipped when neither exists. `expect` is for the pty checks of the repl's line editor and of `terminal`). CI is GitHub Actions: `.github/workflows/tests.yml` runs it on macOS and `.github/workflows/pages.yml` deploys the website (independently of the tests); `.github/workflows/linux.yml` runs it on Ubuntu (clang, node, `expect`) with LeakSanitizer reporting leaks in the `-fsanitize=address` checks, which macOS cannot do. Run the Linux flavor locally with `ASAN_OPTIONS=detect_leaks=1 ASAN_SYMBOLIZER_PATH=$(command -v llvm-symbolizer) tomato run dev/test.tom`.
 
 ## Quick start
 
@@ -30,19 +30,19 @@ A project is a folder made by `tomato init`: `tomato.toml`, code in `src/` (the 
 ```
 $ mkdir hello && cd hello && tomato init
 $ tomato run                  # runs src/main.tom
-$ tomato run main             # an entry of src/main.tom, by name (a first word with no .tom and no / is an entry); inputs follow it
+$ tomato run --entry prime 17 # an entry of src/main.tom other than main (--entry NAME), with its input; inputs follow the file
 $ tomato build                # writes builds/hello
 $ builds/hello main           # the built program takes [ENTRY [INPUTS...]]
 ```
 
-Programs have no top-level code: statements go inside a function, and `@main` marks the one that starts the program. After an install, `~/.tomato/native/examples/` holds the sample programs (`tomato run ~/.tomato/native/examples/compiled.tom main 12`); the guide on the website tours the language.
+Programs have no top-level code: statements go inside a function, and `@main` marks the one that starts the program. After an install, `~/.tomato/native/examples/` holds the sample programs (`tomato run ~/.tomato/native/examples/compiled.tom 12`); the guide on the website tours the language.
 
 ## Layout
 
 | Folder | What it holds |
 | --- | --- |
 | `compiler/src/` | the lexer, parser, error reporting and compiler, written in Tomato |
-| `compiler/bootstrap/` | `tomato.ll`, the IR of the `tomato` program (`compiler/src/tomato.tom`: the command line and the compiler), so a machine with only clang builds it with one command (`compiler/bootstrap/README.md`); `tomato run dev/refresh.tom main` regenerates it |
+| `compiler/bootstrap/` | `tomato.ll`, the IR of the `tomato` program (`compiler/src/tomato.tom`: the command line and the compiler), so a machine with only clang builds it with one command (`compiler/bootstrap/README.md`); `tomato run dev/refresh.tom` regenerates it |
 | `runtime/` | the C runtime every program links with |
 | `std/` | the standard library, written in Tomato: `math`, `rational`, `itertools`, `cache` (LRU cache, `memoize`), `time`, `json` (JSON and MessagePack), `toml`, `bitarray`, `requests` (HTTP); the folder `builtin/` holds the names every file can use (`Error`, `RuntimeError` and the other error classes) and `errors.txt` the table of error ids |
 | `native/` | the two helpers that run the WebAssembly compiler in `jsc` or `node` (`tomato-jsc.js`, `jsc-on-node.js`); the repl is part of the `tomato` program (`compiler/src/cli_repl.tom`) |

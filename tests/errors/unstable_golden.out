@@ -1,0 +1,7 @@
+warning: 'golden' is an unstable feature (U8, the constant math.golden)
+ --> tests/errors/unstable_golden.tom:3:18
+  |
+3 | from math import golden, pi
+  |                  ^^^^^^
+  = help: it may change in any release, a patch release included: its name and its value may change, or it may go, in a minor release as well as a patch release
+  = help: see docs/provisional.md; to use it anyway and hide this, write '# allow: unstable' on this line

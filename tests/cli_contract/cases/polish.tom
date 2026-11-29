@@ -44,7 +44,7 @@ def main():
     # a dotted table makes its parent ([build.grp] for [build.grp.one]), which holds nothing and is not a typo
     c.write('app/tomato.toml', f'[project]\nname = "app"\nversion = "0.1.0"\ntomato = "{c.minv}"\n\n[build.grp.one]\nmode = "debug"\n')
     c.write('app/src/main.tom', '@main\ndef main():\n    print("app")\n\n@grp.one\ndef one():\n    print("one")\n')
-    c.run_check('run: [build.grp.one] for an entry grp.one is no warning, and its parent table is none either', '0', 'one', '', ['run', 'grp.one'], cwd='app')
+    c.run_check('run: [build.grp.one] for an entry grp.one is no warning, and its parent table is none either', '0', 'one', '', ['run', '--entry', 'grp.one'], cwd='app')
     c.write('app/src/main.tom', '@main\ndef main():\n    print("app")\n')
     c.write('app/tomato.toml', f'[project]\nname = "app"\nversion = "0.1.0"\ntomato = "{c.minv}"\n')
 

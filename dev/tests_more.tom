@@ -56,7 +56,7 @@ async def cli_contract(r: Run, t: Test):
     env['CONTRACT_FAST'] = '1' if r.fast else ''
     env['CONTRACT_JOBS'] = '1'
     out = t.work + '/contract.out'
-    rc = await host.redirect([r.shared + '/home/bin/tomato', 'run', '--no-warnings', 'tests/cli_contract/run.tom', 'main', name], out, r.root, env, r.cpu_of(t))
+    rc = await host.redirect([r.shared + '/home/bin/tomato', 'run', '--no-warnings', 'tests/cli_contract/run.tom', name], out, r.root, env, r.cpu_of(t))
     text = host.read_text_lossy(out)
     detail = ''
     failing = ''
@@ -156,7 +156,7 @@ async def foreign_reserved(r: Run, t: Test):
     t.check('foreign: std modules still use !tomato_ (release)', '3 [1,2]', (await tom(r, t, ['run', '--mode', 'release', 'stdok.tom'], None, '', d)).text)
     os.write_text(d + '/libc.tom', '!abs(x: int[length=32]) -> int[length=32]\n!strlen(s: str) -> int\n\n@main\ndef main():\n    print(!abs(-5))\n')
     t.check('foreign: a libc function is open to programs', '5', (await tom(r, t, ['run', 'libc.tom'], None, '', d)).text)
-    t.check('foreign: examples/mathlib with its .ll still works', '1.4142135623730951\n42\nTrue False\n1000000000', (await tom(r, t, ['run', '--llvm', 'examples/mathlib.ll', 'examples/mathlib.tom', 'main'], None, '', r.root)).text)
+    t.check('foreign: examples/mathlib with its .ll still works', '1.4142135623730951\n42\nTrue False\n1000000000', (await tom(r, t, ['run', '--llvm', 'examples/mathlib.ll', 'examples/mathlib.tom'], None, '', r.root)).text)
     version = os.read_text('VERSION').rstrip('\n')
     os.write_text(d + '/seed/tomato.toml', '[seed]\nname = "acme.example/res"\nversion = "0.1.0"\ntomato = "' + version + '"\ndescription = "x"\nlicense = "MIT"\n')
     os.write_text(d + '/seed/src/res.tom', '!tomato_getpid() -> int\nexport def p() -> int:\n    return 1\n')
@@ -187,9 +187,9 @@ async def stdout_full(r: Run, t: Test, rt_o: str):
     caught = await host.run_to([t.work + '/stdout_full_caught'], '/dev/full')
     t.check('stdout full: sys.flush and write_stdout raise IOError', 'caught E382: could not write to standard output: No space left on device\ncaught E382: could not write to standard output: No space left on device\ndone\nstatus 0', caught.stderr.rstrip('\n') + '\nstatus ' + str(caught.status))
 
-# runs the @test functions of a file (`tomato run FILE test`) and judges the last line
+# runs the @test functions of a file (`tomato run --entry test FILE`) and judges the last line
 async def judge_test_file(r: Run, t: Test, file: str, ok_name: str, bad_name: str, env: dict[str, str] | None, cwd: str):
-    res = await tom(r, t, ['run', file, 'test'], env, '', cwd)
+    res = await tom(r, t, ['run', '--entry', 'test', file], env, '', cwd)
     seen = last_line(res.text)
     if seen.endswith(' passed, 0 failed, 0 skipped'):
         t.ok(ok_name + ': ' + seen)

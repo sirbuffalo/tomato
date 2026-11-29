@@ -1,11 +1,11 @@
 # The generated tables of runtime/tomato_rt.c (the port of tools/gen_case_table.py, tools/gen_width_table.py and
 # tools/check_ctype_table.py; docs/shell-to-tomato-plan.md, stage 5, decision 8). tools/gen_ctype_table.c stays what it is.
 #
-#     tomato run dev/tables.tom main case [--check] FILE --ucd DIR     the case tables between the BEGIN/END GENERATED CASE TABLES markers
-#     tomato run dev/tables.tom main width [--check] FILE --ucd DIR    the width tables between the BEGIN/END GENERATED WIDTH TABLES markers
-#     tomato run dev/tables.tom main ctype FILE --ucd DIR              ctype_alpha_rows and ctype_digit_rows against the Unicode data
-#     tomato run dev/tables.tom main check-all [FILE] [--ucd DIR]      the three checks, `ok   ...` / `FAIL ...` lines (FILE: runtime/tomato_rt.c)
-#     tomato run dev/tables.tom main download --ucd DIR                fetches the four Unicode data files (curl) into DIR
+#     tomato run dev/tables.tom case [--check] FILE --ucd DIR     the case tables between the BEGIN/END GENERATED CASE TABLES markers
+#     tomato run dev/tables.tom width [--check] FILE --ucd DIR    the width tables between the BEGIN/END GENERATED WIDTH TABLES markers
+#     tomato run dev/tables.tom ctype FILE --ucd DIR              ctype_alpha_rows and ctype_digit_rows against the Unicode data
+#     tomato run dev/tables.tom check-all [FILE] [--ucd DIR]      the three checks, `ok   ...` / `FAIL ...` lines (FILE: runtime/tomato_rt.c)
+#     tomato run dev/tables.tom download --ucd DIR                fetches the four Unicode data files (curl) into DIR
 #
 # Without --check `case` and `width` rewrite the tables in FILE; with it they leave FILE alone and exit 1 when its tables are not the ones
 # this makes. Exit status 0: fine; 1: the tables differ (or a download failed); 2: it cannot say (no or wrong Unicode data, no markers,
@@ -53,13 +53,13 @@ const CP_END = 1114112     # 0x110000
 def usage() -> str:
     names = ', '.join(file_names())
     return ''.join([
-        'usage: tomato run dev/tables.tom main case [--check] FILE [--ucd DIR]\n',
-        '       tomato run dev/tables.tom main width [--check] FILE [--ucd DIR]\n',
-        '       tomato run dev/tables.tom main ctype FILE [--ucd DIR]\n',
-        '       tomato run dev/tables.tom main check-all [FILE] [--ucd DIR]\n',
-        '       tomato run dev/tables.tom main download [--ucd DIR]\n',
+        'usage: tomato run dev/tables.tom case [--check] FILE [--ucd DIR]\n',
+        '       tomato run dev/tables.tom width [--check] FILE [--ucd DIR]\n',
+        '       tomato run dev/tables.tom ctype FILE [--ucd DIR]\n',
+        '       tomato run dev/tables.tom check-all [FILE] [--ucd DIR]\n',
+        '       tomato run dev/tables.tom download [--ucd DIR]\n',
         f'DIR holds the Unicode {UNICODE} data files ({names}); it can come from TOMATO_UCD_DIR instead of --ucd.\n',
-        f'Get them with: tomato run dev/tables.tom main download --ucd DIR   (from {BASE_URL})\n'])
+        f'Get them with: tomato run dev/tables.tom download --ucd DIR   (from {BASE_URL})\n'])
 
 # The tool cannot say (status 2): the Unicode data is missing or is not version 16.0.0, a marker is missing, a file is unreadable.
 class Unsure(Error):
@@ -160,7 +160,7 @@ class Ucd:
         self.eaw = []
 
 def ucd_help(folder: str) -> str:
-    return f'get the Unicode {UNICODE} data with: tomato run dev/tables.tom main download --ucd {folder}   (from {BASE_URL})'
+    return f'get the Unicode {UNICODE} data with: tomato run dev/tables.tom download --ucd {folder}   (from {BASE_URL})'
 
 # The text of a data file, after checking that it is there and (for the files that say) that it is of version 16.0.0.
 def read_ucd(folder: str, name: str) -> str:
@@ -677,7 +677,7 @@ def run_check_all(o: Opts) -> int:
         try:
             r = regenerate(kind, path, o.ucd)
             if r[1] != r[0]:
-                problem = f'{path}: the {kind} tables are not what dev/tables.tom {kind} makes (rewrite with: tomato run dev/tables.tom main {kind} {path} --ucd {o.ucd})'
+                problem = f'{path}: the {kind} tables are not what dev/tables.tom {kind} makes (rewrite with: tomato run dev/tables.tom {kind} {path} --ucd {o.ucd})'
         catch Unsure as e:
             problem = e.message
         name = f'generated {kind} tables in {path} are what dev/tables.tom {kind} makes'

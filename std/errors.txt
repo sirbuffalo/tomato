@@ -538,9 +538,9 @@ CompileError a union cannot be a type argument written in a call
 CompileError unexpected byte order mark (U+FEFF), an invisible character
 ConfigError the configuration file {} cannot be read: {}
 ConfigError the configuration file {} is not valid TOML: {}
-ConfigError {}: limits must be a table ([limits]), not {}
-ConfigError {}: unknown setting limits.{} (the settings are exp_bits and format_digits)
-ConfigError {}: limits.{} must be a whole number from {} to {}, not {}
+ConfigError (retired: the [limits] settings are gone, E696 says so (D161a); never emitted; the id stays so that later ids do not move)
+ConfigError (retired: the [limits] settings are gone, E696 says so (D161a); never emitted; the id stays so that later ids do not move)
+ConfigError (retired: the [limits] settings are gone, E696 says so (D161a); never emitted; the id stays so that later ids do not move)
 ValueError sum() of an empty
 CompileError {}() needs a list of {}{}, but this is {}{}
 CompileError sort() needs a list of numbers or text, or of objects of a class with a method marked @lt, but this is {}
@@ -693,3 +693,4 @@ CompileError a value of type {} cannot be indexed
 CompileError '{}' is not an imported module, so '{}.{}' cannot be named here
 CompileError the default of a float input must be a plain number such as 2.5 or -1
 CompileError '{}' is reserved and cannot be used as an import alias
+ConfigError {}: [limits] is not read any more: the limits of results that are too large (E528, E529) are fixed numbers of the language now, {} bits of exponent and {} digits before the point, the same in every program; delete the [limits] table from this file

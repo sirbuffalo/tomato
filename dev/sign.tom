@@ -2,7 +2,7 @@
 # it ON a Mac that holds the Developer ID Installer identity and a stored notarytool login (the build Mac has neither; see
 # docs/releasing.md for the copy-to-a-signing-Mac procedure).
 #
-#     tomato run dev/sign.tom main IN.pkg OUT.pkg
+#     tomato run dev/sign.tom IN.pkg OUT.pkg
 #
 #   TOMATO_PKG_SIGN        installer identity   (default: Developer ID Installer: Davis McDowell (39BK8TGQ26))
 #   TOMATO_NOTARY_PROFILE  notarytool keychain profile (default: tomato-notary; created once with
@@ -38,7 +38,7 @@ def main(*args: tuple[str]):
         sys.write_stderr('error: signing needs a Mac\n')
         sys.exit(1)
     if len(words) != 2:
-        sys.write_stderr('usage: tomato run dev/sign.tom main IN.pkg OUT.pkg\n')
+        sys.write_stderr('usage: tomato run dev/sign.tom IN.pkg OUT.pkg\n')
         sys.exit(2)
     inp = words[0]
     outp = words[1]

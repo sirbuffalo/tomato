@@ -9,12 +9,11 @@
 #   [test-seeds]    the same forms, used only by `tomato test` in this folder (D94b); never read by whoever uses a seed
 #   [build]    mode = "debug" | "release", output = "path"; [build.ENTRY] for one entry (D92c); `target` is reserved
 #   [seed-store]    vendor = "folder"                where the project keeps its vendored seeds (read, not used yet)
-#   [limits]   read by config.tom
 #
-# Anything else is an error, a typo in a table or a key included. A file with neither [project] nor [seed] is the settings-only file
-# of D77g ([build], [limits]) and is read as a project's. Seeds are resolved elsewhere (seeds.tom); this file only reads and checks.
+# Anything else is an error, a typo in a table or a key included; a [limits] table (D77g) gets its own message, E696 (D161a: the limits are
+# fixed). A file with neither [project] nor [seed] is the settings-only file of D77g ([build]) and is read as a project's. Seeds are resolved elsewhere (seeds.tom); this file only reads and checks.
 from value import Value
-from config import ConfigError, read_toml, read_file, value_word, toml_text, is_table, is_array
+from config import ConfigError, read_toml, read_file, value_word, toml_text, is_table, is_array, limits_gone
 from modnames import planned_modules, reserved_modules
 
 # one requirement of one table: the seed's name, the form it was written in, and the table it is in
@@ -499,10 +498,10 @@ def vendor_problem(v: str) -> str:
     return ''
 
 export def top_names() -> list[str]:
-    return ['project', 'seed', 'seeds', 'test-seeds', 'seed-store', 'build', 'limits']
+    return ['project', 'seed', 'seeds', 'test-seeds', 'seed-store', 'build']
 
-# The manifest in the file at path, checked: ConfigError E539 to E541 and E555 to E568 say what is wrong, with the file's path
-# first. [limits] is left to config.tom.
+# The manifest in the file at path, checked: ConfigError E539, E540, E696 and E555 to E568 say what is wrong, with the file's path
+# first. A [limits] table is E696 (the limits are fixed, D161a).
 export def read_manifest(path: str) -> Manifest:
     doc = read_toml(path)
     m = Manifest()
@@ -510,6 +509,8 @@ export def read_manifest(path: str) -> Manifest:
     at = path.rfind('/')
     if at >= 0:
         m.dir = path[:at + 1]
+    if doc.has('limits'):
+        raise limits_gone(path)
     for key in doc.as_dict().keys():
         if key not in top_names():
             what = 'table' if is_table(doc[key]) else 'key'
@@ -564,6 +565,8 @@ export def user_build_mode(path: str) -> str:
     if path == '':
         return ''
     doc = read_toml(path)
+    if doc.has('limits'):
+        raise limits_gone(path)
     if not doc.has('build'):
         return ''
     t = doc['build']

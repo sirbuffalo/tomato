@@ -1,4 +1,5 @@
 from math import pi, tau, e
+from math import golden  # allow: unstable
 
 const rate = 0.5
 const limit = 10
@@ -14,6 +15,7 @@ def main():
     print(rate, limit, label, debug, floor)
     print(scaled(5.0), limit * 2, label + '!', not debug, floor - 1)
     print(pi, tau, e, tau == 2 * pi)
+    print(golden, golden * golden - golden)
     rate2 = rate + rate
     print(rate2)
     # a local variable of the same name hides the constant

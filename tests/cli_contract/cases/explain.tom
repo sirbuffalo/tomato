@@ -20,7 +20,7 @@ def main():
     c.run_check('explain pads the id to two digits', '0', 'error[E04]: IndexError: index out of range', '', ['explain', 'E004'])
     c.run_check('explain reads leading zeros of a long id and of a line', '0', 'error[E04]: IndexError: index out of range', '', ['explain', 'E0004:0003'])
     c.run_check('explain E04:12 with no file names the error only', '0', 'error[E04]: IndexError: index out of range', '', ['explain', 'E04:12'])
-    c.run_check('explain a high id the table knows', '0', '~error[E543]: ConfigError: ', '', ['explain', 'E543'])
+    c.run_check('explain a high id the table knows', '0', '~error[E696]: ConfigError: ', '', ['explain', 'E696'])
     c.run_check('explain an id the table does not list', '1', '', 'error[E9999]: an error the table does not list (it is not an id of this version)', ['explain', 'E9999'])
     c.run_check('explain a very long number is not listed either', '1', '', 'error[E4294967296]: an error the table does not list (it is not an id of this version)', ['explain', 'E4294967296'])
     # what is not an id: status 1, the text on standard error

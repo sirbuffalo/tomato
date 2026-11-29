@@ -244,10 +244,10 @@ async def cli_explain(r: Run, t: Test):
     t.check('explain accepts an ID with no source location', 'error[E350]: RuntimeError: stack overflow: a function calls itself too deeply', (await tom(r, t, ['explain', 'E350:0', dz], None, '', '', False)).text)
     bad_line = await tom(r, t, ['explain', 'E04:4abc', dz])
     t.check('explain rejects a malformed source line', '1', str(bad_line.status))
-    t.check('run with inputs', '17 True', (await tom(r, t, ['run', 'examples/args.tom', 'prime', '17'], None, '', '', False)).text)
-    t.check('run with inputs and *args', '8 2 True\nb\nc', (await tom(r, t, ['run', 'tests/programs/sys_args.tom', 'main', '7', 'b', 'c'], None, '', '', False)).text)
+    t.check('run with inputs', '17 True', (await tom(r, t, ['run', '--entry', 'prime', 'examples/args.tom', '17'], None, '', '', False)).text)
+    t.check('run with inputs and *args', '8 2 True\nb\nc', (await tom(r, t, ['run', 'tests/programs/sys_args.tom', '7', 'b', 'c'], None, '', '', False)).text)
     os.write_text(w + '/bigin.tom', '@main\ndef main(n: int = 3):\n    print(n)\n')
-    t.check('a big number given to an input with a default is freed', '99999999999999999999999', await out2(r, t, ['run', w + '/bigin.tom', 'main', '99999999999999999999999']))
+    t.check('a big number given to an input with a default is freed', '99999999999999999999999', await out2(r, t, ['run', w + '/bigin.tom', '99999999999999999999999']))
     version = (await tom(r, t, ['version'], None, '', '', False)).text
     t.check('--version is version', version, (await tom(r, t, ['--version'], None, '', '', False)).text)
     helped = (await tom(r, t, ['help'], None, '', '', False)).text.rstrip('\n')
@@ -397,7 +397,7 @@ async def cli_modes(r: Run, t: Test, part: str):
             else:
                 t.bad('weighted wasm run succeeds', got[1].rstrip('\n'))
 
-# ---- the @test files: `tomato run FILE test` ends with "N passed, 0 failed, 0 skipped" ----
+# ---- the @test files: `tomato run --entry test FILE` ends with "N passed, 0 failed, 0 skipped" ----
 
 # the last line of a text, as `tail -1` shows it
 export def last_line(text: str) -> str:
@@ -416,12 +416,12 @@ export def not_ok_lines(text: str, n: int) -> str:
             out.append(line)
     return head('\n'.join(out), n)
 
-# runs the @test functions of a file (`tomato run [--mode M] FILE test`) and judges the last line
+# runs the @test functions of a file (`tomato run --entry test [--mode M] FILE`) and judges the last line
 async def test_file(r: Run, t: Test, file: str, ok_name: str, bad_name: str, mode: str = '', cwd: str = '') -> bool:
     args = ['run']
     if mode != '':
         args = ['run', '--mode', mode]
-    res = await tom(r, t, args + [file, 'test'], None, '', cwd)
+    res = await tom(r, t, args + ['--entry', 'test', file], None, '', cwd)
     seen = last_line(res.text)
     if seen.endswith(' passed, 0 failed, 0 skipped'):
         t.ok(ok_name + ': ' + seen)
@@ -455,9 +455,9 @@ async def logic_manifest(r: Run, t: Test):
         for b in versions.split(' '):
             pairs.append(a + ':' + b)
     os.write_text(d + '/ref.tom', 'from semver import semver_cmp\n@main\ndef main(*pairs: tuple[str]):\n    out: list[str] = []\n    for p in pairs:\n        w = p.split(":")\n        out.append(str(semver_cmp(w[0], w[1])))\n    print(" ".join(out))\n')
-    want = await tom(r, t, ['run', 'ref.tom', 'main'] + pairs, None, '', d)
+    want = await tom(r, t, ['run', 'ref.tom'] + pairs, None, '', d)
     os.write_text(d + '/order.tom', 'from manifest import compare_versions\n@main\ndef main(*pairs: tuple[str]):\n    out: list[str] = []\n    for p in pairs:\n        w = p.split(":")\n        out.append(str(compare_versions(w[0], w[1])))\n    print(" ".join(out))\n')
-    got = await tom(r, t, ['run', 'order.tom', 'main'] + pairs, None, '', d)
+    got = await tom(r, t, ['run', 'order.tom'] + pairs, None, '', d)
     t.check("manifest: compare_versions agrees with dev/semver.tom's semver_cmp on every pair", want.text, got.text)
 
 async def logic_repledit(r: Run, t: Test):
@@ -693,27 +693,27 @@ async def spy_runtime_cache(r: Run, t: Test, part: str):
     want = '[a][b]'
     cache = w + '/cache'
     if part == '1':
-        t.check('runtime cache: a first run is right', want, (await run_h(r, t, tomato, ['run', w + '/echo.tom', 'main', 'a', 'b'], env)).text)
+        t.check('runtime cache: a first run is right', want, (await run_h(r, t, tomato, ['run', w + '/echo.tom', 'a', 'b'], env)).text)
         t.check('runtime cache: a first run compiles the runtime once and stores it', '1 1', f'{count_lines(w + "/compiles")} {len(cache_files(cache))}')
         ino = inodes(cache_files(cache))
-        t.check('runtime cache: a second run is right', want, (await run_h(r, t, tomato, ['run', w + '/echo.tom', 'main', 'a', 'b'], env)).text)
+        t.check('runtime cache: a second run is right', want, (await run_h(r, t, tomato, ['run', w + '/echo.tom', 'a', 'b'], env)).text)
         t.check('runtime cache: a second run is a hit (no compile, the file is not replaced)', '1 1 ' + ino, f'{count_lines(w + "/compiles")} {len(cache_files(cache))} {inodes(cache_files(cache))}')
         _b = await run_h(r, t, tomato, ['build', w + '/echo.tom', '-o', w + '/echo_d'], env)
         t.check('runtime cache: build uses the same entry', '1 1', f'{count_lines(w + "/compiles")} {len(cache_files(cache))}')
         t.check('runtime cache: a built program runs', want, await run_program(r, t, w + '/echo_d', ['main', 'a', 'b']))
-        t.check('runtime cache: release is another entry', want, (await run_h(r, t, tomato, ['run', '--mode', 'release', w + '/echo.tom', 'main', 'a', 'b'], env)).text)
+        t.check('runtime cache: release is another entry', want, (await run_h(r, t, tomato, ['run', '--mode', 'release', w + '/echo.tom', 'a', 'b'], env)).text)
         t.check('runtime cache: release compiled the runtime once more', '2 2', f'{count_lines(w + "/compiles")} {len(cache_files(cache))}')
-        _r = await run_h(r, t, tomato, ['run', '--mode', 'release', w + '/echo.tom', 'main', 'a', 'b'], env)
+        _r = await run_h(r, t, tomato, ['run', '--mode', 'release', w + '/echo.tom', 'a', 'b'], env)
         t.check('runtime cache: release hits too', '2 2', f'{count_lines(w + "/compiles")} {len(cache_files(cache))}')
     elif part == '2':
-        _r = await run_h(r, t, tomato, ['run', w + '/echo.tom', 'main', 'a', 'b'], env)       # (this part starts from one stored entry)
+        _r = await run_h(r, t, tomato, ['run', w + '/echo.tom', 'a', 'b'], env)       # (this part starts from one stored entry)
         c0 = count_lines(w + '/compiles')
         f0 = len(cache_files(cache))
         os.write_text(h + '/runtime/tomato_rt.c', '\n/* a change to the runtime */\n', True)
-        t.check('runtime cache: a changed runtime source is right', want, (await run_h(r, t, tomato, ['run', w + '/echo.tom', 'main', 'a', 'b'], env)).text)
+        t.check('runtime cache: a changed runtime source is right', want, (await run_h(r, t, tomato, ['run', w + '/echo.tom', 'a', 'b'], env)).text)
         t.check('runtime cache: a changed runtime source is a miss with its own entry', f'{c0 + 1} {f0 + 1}', f'{count_lines(w + "/compiles")} {len(cache_files(cache))}')
         env['FAKE_CLANG_VERSION'] = 'clang version 0.0 (fake)'
-        t.check('runtime cache: another clang version is a miss with its own entry', want, (await run_h(r, t, tomato, ['run', w + '/echo.tom', 'main', 'a', 'b'], env)).text)
+        t.check('runtime cache: another clang version is a miss with its own entry', want, (await run_h(r, t, tomato, ['run', w + '/echo.tom', 'a', 'b'], env)).text)
         t.check('runtime cache: another clang version compiled once more', f'{c0 + 2} {f0 + 2}', f'{count_lines(w + "/compiles")} {len(cache_files(cache))}')
     elif part == '3':
         # concurrent runs on an empty cache: all right, one entry, no leftover temporary file, and the entry is whole (the next run hits)
@@ -721,7 +721,7 @@ async def spy_runtime_cache(r: Run, t: Test, part: str):
         os.write_text(w + '/compiles', '')
         runs: list[task[Said]] = []
         for _k in range(8):
-            runs.append(start run_h(r, t, tomato, ['run', w + '/echo.tom', 'main', 'a', 'b'], env))  # allow: unstable
+            runs.append(start run_h(r, t, tomato, ['run', w + '/echo.tom', 'a', 'b'], env))  # allow: unstable
         bad_runs = 0
         for each in runs:
             said = await each
@@ -734,7 +734,7 @@ async def spy_runtime_cache(r: Run, t: Test, part: str):
                 temps += 1
         t.check('runtime cache: concurrent runs leave one entry and no temporary file', '1 0', f'{len(cache_files(cache))} {temps}')
         n0 = count_lines(w + '/compiles')
-        _r = await run_h(r, t, tomato, ['run', w + '/echo.tom', 'main', 'a', 'b'], env)
+        _r = await run_h(r, t, tomato, ['run', w + '/echo.tom', 'a', 'b'], env)
         t.check('runtime cache: the entry the concurrent runs left is whole (a hit)', str(n0), str(count_lines(w + '/compiles')))
     elif part == '4':
         _b = await run_h(r, t, tomato, ['build', w + '/echo.tom', '-o', w + '/echo_d'], env)
@@ -744,14 +744,14 @@ async def spy_runtime_cache(r: Run, t: Test, part: str):
         for k, v in env.items():
             env_off[k] = v
         env_off['TOMATO_CACHE'] = 'off'
-        t.check('runtime cache: TOMATO_CACHE=off still runs', want, (await run_h(r, t, tomato, ['run', w + '/echo.tom', 'main', 'a', 'b'], env_off)).text)
+        t.check('runtime cache: TOMATO_CACHE=off still runs', want, (await run_h(r, t, tomato, ['run', w + '/echo.tom', 'a', 'b'], env_off)).text)
         t.check('runtime cache: TOMATO_CACHE=off stores nothing', '0', str(len(cache_files(cache))))
         os.write_text(w + '/notdir', '')
         env_bad: dict[str, str] = {}
         for k, v in env.items():
             env_bad[k] = v
         env_bad['TOMATO_CACHE_DIR'] = w + '/notdir/x'
-        t.check('runtime cache: an unusable cache folder still runs', want, (await run_h(r, t, tomato, ['run', w + '/echo.tom', 'main', 'a', 'b'], env_bad)).text)
+        t.check('runtime cache: an unusable cache folder still runs', want, (await run_h(r, t, tomato, ['run', w + '/echo.tom', 'a', 'b'], env_bad)).text)
         _o = await run_h(r, t, tomato, ['build', w + '/echo.tom', '-o', w + '/e_off'], env_off)
         t.check('runtime cache: the program is the same with and without the cache', await run_program(r, t, w + '/e_off', ['main', 'a', 'b']), await run_program(r, t, w + '/echo_d', ['main', 'a', 'b']))
 

@@ -1,7 +1,7 @@
 # Sandbox tests of the release program: what happens when a run fails and is resumed (--resume, --from, --restart). The port of
 # tests/release_resume.sh (docs/shell-to-tomato-plan.md, section 10.2): the same 141 checks under the same names.
 #
-#     tomato run dev/release_resume.tom main WORKDIR
+#     tomato run dev/release_resume.tom WORKDIR
 #
 # It prints "ok   NAME" or "FAIL NAME" (and the reason under it), one per line, and exits 1 if any failed. `tomato` must be on PATH (it
 # builds dev/fakebin.tom, dev/release.tom and dev/sign.tom into WORKDIR). The tests of release/release.sh (tests/release_resume.sh) it replaced were
@@ -9,7 +9,7 @@
 #
 # Nothing real is touched. The "GitHub" origin is a bare repository in WORKDIR (git's url.insteadOf maps git@github.com:sirbuffalo/tomato.git
 # to it, ssh is replaced by a program that fails), the repository holds no tools of its own (a fake `tomato`, dev/fakebin.tom, answers
-# `tomato run dev/test.tom main` and the others), and a folder of stand-ins for gh, curl, codesign, pkgutil, xcrun and the other Mac
+# `tomato run dev/test.tom` and the others), and a folder of stand-ins for gh, curl, codesign, pkgutil, xcrun and the other Mac
 # tools comes first on the PATH of the program (TOMATO_RELEASE_TEST_BIN). Failures are injected by creating files in $FAKE/inject
 # (fail-tests, fail-build, fail-sign, fail-dmg, bad-notarization, gh-logged-out, fail-gh-create, fail-gh-create-partial,
 # fail-gh-download, reject-main, bad-hardening). A file named `signal` (or `signal-codesign`) holding INT, TERM or HUP makes the gh
@@ -629,13 +629,13 @@ def main(*args: tuple[str]):
         if w == '':
             w = a
     if w == '':
-        sys.write_stderr('usage: tomato run dev/release_resume.tom main WORKDIR\n')
+        sys.write_stderr('usage: tomato run dev/release_resume.tom WORKDIR\n')
         sys.exit(2)
     rt.mkdirs(w)
     w = ospath.abspath(w)
     root = ospath.abspath(os.getcwd())
     if not ospath.isfile(root + '/dev/release_resume.tom'):
-        sys.write_stderr('dev/release_resume.tom: run it from the root of the repository: tomato run dev/release_resume.tom main WORKDIR\n')
+        sys.write_stderr('dev/release_resume.tom: run it from the root of the repository: tomato run dev/release_resume.tom WORKDIR\n')
         sys.exit(2)
     r = Rig(root, w)
     tomato = os.getenv('TOMATO')

@@ -1,5 +1,5 @@
 # tier: full
-# `tomato test` and its words: FILE..., a folder, FILE ENTRY INPUTS... (as in tomato run), @test functions and the entry test, -v, --filter,
+# `tomato test` and its words: FILE..., a folder, FILE ENTRY INPUTS... (the entry is a word here, not --entry as in tomato run), @test functions and the entry test, -v, --filter,
 # --timeout, --mode, and the summary and status. (links a program per file; test_all.tom runs a whole folder)
 import os
 from contract import Case
@@ -23,7 +23,7 @@ def main():
     c.write('fold/_helper.tom', 'def h():\n    pass\n')
     c.run_check('test a folder: its *.tom files, in name order, a name starting with _ left out', '0', 'ok   fold/fn.tom  (2 passed)\nok   fold/inp.tom\nok   fold/ok.tom\ntomato test: 3 files, 3 passed, 0 failed, 0 skipped: ok', '', ['test', 'fold'])
     c.run_check('test a folder with a trailing slash is the same', '0', 'ok   fold/fn.tom  (2 passed)\nok   fold/inp.tom\nok   fold/ok.tom\ntomato test: 3 files, 3 passed, 0 failed, 0 skipped: ok', '', ['test', 'fold/'])
-    c.run_check('test FILE ENTRY INPUTS: the entry and its inputs, as for tomato run (-v shows what the program printed)', '0', 'ok   tests/inp.tom\n    got hello\ntomato test: 1 file, 1 passed, 0 failed, 0 skipped: ok', '', ['test', '-v', 'tests/inp.tom', 'main', 'hello'])
+    c.run_check('test FILE ENTRY INPUTS: the entry and its inputs (-v shows what the program printed)', '0', 'ok   tests/inp.tom\n    got hello\ntomato test: 1 file, 1 passed, 0 failed, 0 skipped: ok', '', ['test', '-v', 'tests/inp.tom', 'main', 'hello'])
     c.run_check('test FILE test.NAME: one @test function', '0', 'ok   tests/fn.tom  (1 passed)\ntomato test: 1 file, 1 passed, 0 failed, 0 skipped: ok', '', ['test', 'tests/fn.tom', 'test.one'])
     c.run_check('test FILE test: the entry test runs them all', '0', 'ok   tests/fn.tom  (2 passed)\ntomato test: 1 file, 1 passed, 0 failed, 0 skipped: ok', '', ['test', 'tests/fn.tom', 'test'])
     c.run_check('test FILE test INPUT: the entry test takes no inputs', '1', 'FAIL tests/fn.tom  (the entry test (the functions marked @test) takes no inputs)\ntomato test: 1 file, 0 passed, 1 failed, 0 skipped: FAILED', '', ['test', 'tests/fn.tom', 'test', 'x'])

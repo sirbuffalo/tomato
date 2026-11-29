@@ -1,9 +1,9 @@
-# The Tomato lexer as a command: tomato run compiler/src/lextool.tom show FILE
+# The Tomato lexer as a command: tomato run --entry show compiler/src/lextool.tom FILE
 from lexer import lex, describe
 
 @main
 def main():
-    print('usage: tomato run compiler/src/lextool.tom show FILE')
+    print('usage: tomato run --entry show compiler/src/lextool.tom FILE')
 
 @show
 def show(path: str):

@@ -86,7 +86,7 @@ that the compiled Tomato `tomato` that replaces it is held to them (the plan's b
 at the start and 67.6, 80.5 and 92.0 at the end, another user's jobs (left alone; the run was not delayed and not pinned). Tree: main at `5513952f`
 (v0.51, with the project layout, `run`, `build`, `test` and `[test-seeds]`), a fresh install from `install-native.sh` in a scratch folder, an
 empty hello-world `@main` program. Median of 20 runs (min / max in brackets; the rows that compile and link, 10 runs), measured with
-`TOMATO=... tomato run tests/cli_contract/startup_times.tom main 20` (it was `startup_times.sh`; its floor row is now `true` instead of `sh -c true`), which uses the command line only, so it measures any `tomato`:
+`TOMATO=... tomato run tests/cli_contract/startup_times.tom 20` (it was `startup_times.sh`; its floor row is now `true` instead of `sh -c true`), which uses the command line only, so it measures any `tomato`:
 
 | What | Time |
 | --- | --- |

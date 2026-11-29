@@ -27,7 +27,7 @@ def main():
     c.run_check('config: two words are a usage error', '2', '', '@help.txt', ['config', 'a.tom', 'b.tom'])
 
     # a project file: the nearest one upward, found from the folder of FILE or the current folder
-    c.write(p + '/tomato.toml', f'[project]\nname = "demo"\nversion = "0.3.0"\ntomato = "{c.minv}"\n\n[limits]\nexp_bits = 2048\nformat_digits = 1_000\n')
+    c.write(p + '/tomato.toml', f'[project]\nname = "demo"\nversion = "0.3.0"\ntomato = "{c.minv}"\n')
     c.run_check('config: a project file: its settings, and name, version and the Tomato it needs', '0', '@config_project.txt', '', ['config'], cwd=p)
     c.run_check('config FILE: the nearest tomato.toml is found from a parent folder', '0', '@config_project.txt', '', ['config', 'sub/deep/x.tom'], cwd=p)
     c.run_check('config: found from a subfolder of the project', '0', '@config_project.txt', '', ['config'], cwd=p + '/sub/deep')
@@ -35,23 +35,23 @@ def main():
     c.write(p + '/tomato.toml', f'[project]\nname = "demo"\nversion = "0.3.0"\ntomato = "{c.minv}"\n\n[build]\nmode = "release"\noutput = "out/app"\n[build.crash]\nmode = "debug"\n')
     c.run_check('config shows the [build] table and the [build.ENTRY] tables', '0', '@config_build.txt', '', ['config'], cwd=p)
 
-    # the user's file, and the project's file over it, setting by setting
-    c.write(c.home + '/config.toml', '[limits]\nexp_bits = 4096\nformat_digits = 7000\n')
+    # the user's file, and the project's file beside it
+    c.write(c.home + '/config.toml', '[build]\nmode = "debug"\n')
     c.remove(p + '/tomato.toml')
     c.run_check("config: the user's file alone", '0', '@config_user.txt', '', ['config'], cwd=p)
-    c.write(p + '/sub/tomato.toml', f'# a seed manifest\n[seed]\nname = "a.example/x"\nversion = "1.0.0"\ntomato = "{c.minv}"\n\n[limits]\nformat_digits = 9000\n\n[build]\nmode = "release"\n')
-    c.run_check("config: the project's setting wins over the user's, the others stay; a seed is named, its [build] is ignored", '0', '@config_seed.txt', '', ['config', 'sub/deep/x.tom'], cwd=p)
+    c.write(p + '/sub/tomato.toml', f'# a seed manifest\n[seed]\nname = "a.example/x"\nversion = "1.0.0"\ntomato = "{c.minv}"\n\n[build]\nmode = "release"\n')
+    c.run_check("config: both files are named; a seed is named, its [build] is ignored", '0', '@config_seed.txt', '', ['config', 'sub/deep/x.tom'], cwd=p)
     c.remove(p + '/sub/tomato.toml')
     c.remove(c.home + '/config.toml')
 
     # mistakes in the files are errors with an id, naming the file, status 1, on standard error (config reports them as run and build do)
-    bad_file(c, p, 'a limit below what a double reaches', '[limits]\nexp_bits = 100\n', 'project', f'error[E543]: {here}/tomato.toml: limits.exp_bits must be a whole number from 2048 to 2147483647, not 100')
-    bad_file(c, p, 'a limit above what the runtime can build', '[limits]\nformat_digits = 2147483648\n', 'project', f'error[E543]: {here}/tomato.toml: limits.format_digits must be a whole number from 1000 to 2147483647, not 2147483648')
-    bad_file(c, p, 'a limit that is not a number', '[limits]\nformat_digits = "many"\n', 'project', f'error[E543]: {here}/tomato.toml: limits.format_digits must be a whole number from 1000 to 2147483647, not "many"')
-    bad_file(c, p, 'an unknown limit', '[limits]\nexp_bit = 5000\n', 'project', f'error[E542]: {here}/tomato.toml: unknown setting limits.exp_bit (the settings are exp_bits and format_digits)')
-    bad_file(c, p, 'limits that is not a table', 'limits = 5\n', 'project', f'error[E541]: {here}/tomato.toml: limits must be a table ([limits]), not an integer')
+    # D161a: the limits are fixed numbers; a file that still has a [limits] table is refused with one message
+    gone = 'is not read any more: the limits of results that are too large (E528, E529) are fixed numbers of the language now, 65536 bits of exponent and 100000 digits before the point, the same in every program; delete the [limits] table from this file'
+    bad_file(c, p, 'a [limits] table in tomato.toml is refused', '[limits]\nexp_bits = 2048\nformat_digits = 1_000\n', 'project', f'error[E696]: {here}/tomato.toml: [limits] {gone}')
+    bad_file(c, p, 'an empty [limits] table too', '[limits]\n', 'project', f'error[E696]: {here}/tomato.toml: [limits] {gone}')
+    bad_file(c, p, 'limits written as a value too', 'limits = 5\n', 'project', f'error[E696]: {here}/tomato.toml: [limits] {gone}')
     bad_file(c, p, 'text that is not TOML names the file', '[limits\n', 'project', f'~error[E540]: the configuration file {here}/tomato.toml is not valid TOML: ')
-    bad_file(c, p, "a bad limit in the user's file names that file", '[limits]\nexp_bits = 5\n', 'user', f'error[E543]: {c.home}/config.toml: limits.exp_bits must be a whole number from 2048 to 2147483647, not 5')
+    bad_file(c, p, "a [limits] table in the user's file names that file", '[limits]\nexp_bits = 70000\n', 'user', f'error[E696]: {c.home}/config.toml: [limits] {gone}')
     # a manifest that needs a newer Tomato: config shows what it needs and is not an error; running a program of the project is (E562)
     c.write(p + '/tomato.toml', '[project]\nname = "x"\nversion = "0.1.0"\ntomato = "99.0"\n')
     c.write(p + '/sub/p.tom', '@main\ndef main():\n    print(1)\n')

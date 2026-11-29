@@ -1,7 +1,7 @@
-# JSON benchmark: tomato run benchmarks/json/jsonbench.tom main gen FILE N     writes a document of N records
-#                 tomato run benchmarks/json/jsonbench.tom main loads FILE     parses it
-#                 tomato run benchmarks/json/jsonbench.tom main dumps FILE     parses, writes compact text
-#                 tomato run benchmarks/json/jsonbench.tom main pretty FILE    parses, writes with indent=2
+# JSON benchmark: tomato run benchmarks/json/jsonbench.tom gen FILE N     writes a document of N records
+#                 tomato run benchmarks/json/jsonbench.tom loads FILE     parses it
+#                 tomato run benchmarks/json/jsonbench.tom dumps FILE     parses, writes compact text
+#                 tomato run benchmarks/json/jsonbench.tom pretty FILE    parses, writes with indent=2
 from json import loads, dumps
 
 def slurp(path: str) -> str:

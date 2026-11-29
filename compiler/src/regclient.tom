@@ -19,7 +19,7 @@ from index import Index, SeedRec, VersionRec, open_index, close_index, read_inde
 from os import write_text, read_text, makedirs, rename, copy        # allow: unstable
 from sys import run
 from hashlib import sha256_file        # allow: unstable
-from tarfile import extract, TarError
+from tarfile import extract, TarError        # allow: unstable
 from ospath import isfile, isdir, dirname
 
 def fail(code: int, text: str):
@@ -104,7 +104,7 @@ def bool_setting(path: str, t: Value, table: str, key: str) -> bool:
     return t[key].as_bool()
 
 # the registry tables and the aliases of the user's config.toml (a missing file is an empty configuration); the rest of the file is the business
-# of the other readers ([limits], [build]). The built-in registry is in the list unless the user's file has a [registries.tomato] of its own
+# of the other readers ([build]). The built-in registry is in the list unless the user's file has a [registries.tomato] of its own
 export def read_user_config() -> UserConfig:
     cfg = UserConfig()
     cfg.path = user_config_path()

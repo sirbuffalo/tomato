@@ -147,7 +147,7 @@ async def registry(r: Run, t: Test):
     c = Ctx(r, t, w)
     rg = r.root + '/tests/registry'
     # the seeds' repositories (deterministic commits: the ids in the checked-in index are the ones made here), and the index as a folder
-    _g = await tom(r, t, ['run', '--no-warnings', 'tests/registry/gen.tom', 'sources', w + '/src'], None, '', '', False)
+    _g = await tom(r, t, ['run', '--entry', 'sources', '--no-warnings', 'tests/registry/gen.tom', w + '/src'], None, '', '', False)
     serve(w, rg, 'index')
     host.make_dir(w + '/shim')
     os.write_text(w + '/shim/git', git_shim(w, real_git))
@@ -179,7 +179,7 @@ async def part1(c: Ctx, w: str, rg: str, key: str):
     th = c.th
     # the fixture itself: the commits are deterministic, and index/, index2/ and tree/ are what tests/registry/gen.tom writes
     t.check('fixture: the commits of the seed repositories are the ones the checked-in index names', host.read_text_lossy(rg + '/commits.txt'), host.read_text_lossy(w + '/src/commits.txt'))
-    _g = await tom(r, t, ['run', '--no-warnings', 'tests/registry/gen.tom', 'main', w + '/regen'], None, '', '', True)
+    _g = await tom(r, t, ['run', '--no-warnings', 'tests/registry/gen.tom', w + '/regen'], None, '', '', True)
     bad = ''
     for sub in ['index', 'index2', 'tree']:
         d = await host.run(['diff', '-r', w + '/regen/' + sub, rg + '/' + sub], r.root, None, r.cpu_of(t))
@@ -196,9 +196,9 @@ async def part1(c: Ctx, w: str, rg: str, key: str):
     has(c, 'registry: add NAME with no copy of the index says to update', 'error[E679]: the registry tomato has no local copy of its index yet', await ap(c, ['seed', 'add', 'acme/json5']))
     t.check('registry: nothing was fetched from the network for any of it', '0', str(count_nl(w + '/curl.log')))
     t.check('alias: none set', 'no aliases are set (tomato seed alias NAME OWNER/NAME)', await tm(c, ['seed', 'alias', '--list']))
-    os.write_text(th + '/config.toml', '# my settings\n[limits]\nexp_bits = 70000   # kept\n')
+    os.write_text(th + '/config.toml', '# my settings\n[build]\nmode = "release"   # kept\n')
     t.check('alias: set', 'alias j5 = acme/json5 in ' + th + '/config.toml', await tm(c, ['seed', 'alias', 'j5', 'acme/json5']))
-    t.check('alias: the file keeps its comments and its [limits] table, and gets the alias', '# my settings\n[limits]\nexp_bits = 70000   # kept\n\n[aliases]\nj5 = "acme/json5"', host.read_text_lossy(th + '/config.toml'))
+    t.check('alias: the file keeps its comments and its [build] table, and gets the alias', '# my settings\n[build]\nmode = "release"   # kept\n\n[aliases]\nj5 = "acme/json5"', host.read_text_lossy(th + '/config.toml'))
     t.check('alias: list', 'j5 = acme/json5', await tm(c, ['seed', 'alias']))
     t.check('alias: an alias is a bare name', 'error[E679]: "a/b" cannot be an alias: a seed name has lowercase letters, digits, underscores and hyphens only', await tm(c, ['seed', 'alias', 'a/b', 'acme/json5']))
     t.check('alias: it stands for a full name', 'error[E679]: "json5" is not a seed name: a seed name is owner/name with exactly one slash (an alias stands for a full owner/name)', await tm(c, ['seed', 'alias', 'k', 'json5']))
@@ -208,7 +208,7 @@ async def part1(c: Ctx, w: str, rg: str, key: str):
     # registry add: the settings are written, the head is fetched and checked, the pieces are checked against it, a bad one leaves nothing behind
     got = await say(c, ['seed', 'registry', 'add', 'fixture', w + '/idx', '--key', key], c.w)
     t.check('registry add: what it says', 'added the registry fixture (HERE/idx) to HERE/home/config.toml as the default\nregistry fixture: fetched the index at serial 7 (6 seeds; policy level 0: structural checks only)', got)
-    t.check("registry add: the settings file, after the aliases' table (its comments and [limits] are kept)", '# my settings\n[limits]\nexp_bits = 70000   # kept\n\n[aliases]\n\n[registry]\ndefault = "fixture"\n\n[registries.fixture]\nindex = "' + w + '/idx"\nkeys = ["' + key + '"]', host.read_text_lossy(th + '/config.toml'))
+    t.check("registry add: the settings file, after the aliases' table (its comments and [build] are kept)", '# my settings\n[build]\nmode = "release"   # kept\n\n[aliases]\n\n[registry]\ndefault = "fixture"\n\n[registries.fixture]\nindex = "' + w + '/idx"\nkeys = ["' + key + '"]', host.read_text_lossy(th + '/config.toml'))
     t.check('registry list', 'fixture (default)  ' + w + '/idx  index at serial 7; 1 key; honors reviewer yanks\ntomato  https://seeds.tomatolang.com/index  no local copy: tomato seed registry update; 0 keys; honors reviewer yanks; built in', await tm(c, ['seed', 'registry', 'list']))
     t.check('registry update: nothing new', 'registry fixture: already at serial 7 (6 seeds)', await tm(c, ['seed', 'registry', 'update']))
     t.check('the local copy: the tree, the serial and the signed head', 'config.toml|head.toml|names.toml|owners|policy.toml|seeds|serial|tree|yanks.toml', '|'.join(sorted(os.listdir(th + '/seeds/index/fixture/tree') + ['head.toml', 'serial', 'tree'])))

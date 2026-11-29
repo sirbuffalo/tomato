@@ -77,11 +77,11 @@ def single_quoted_keys_are_found():
 @test.a_bare_key_and_a_table_at_the_end_for_the_users_config
 def a_bare_key_and_a_table_at_the_end_for_the_users_config():
     # the user's config.toml (D131a): a new table goes after everything the file has, with a bare key; the file's comments and tables stay
-    text = '# my settings\n[limits]\nexp_bits = 70000   # kept\n'
+    text = '# my settings\n[build]\nmode = "release"   # kept\n'
     got = add_entry(text, 'aliases', 'j5', '"acme.example/json5"', True, True)
-    assert_equal(got, '# my settings\n[limits]\nexp_bits = 70000   # kept\n\n[aliases]\nj5 = "acme.example/json5"\n')
+    assert_equal(got, '# my settings\n[build]\nmode = "release"   # kept\n\n[aliases]\nj5 = "acme.example/json5"\n')
     got2 = add_entry(got, 'aliases', 'k', '"x.example/k"', True, True)
-    assert_equal(got2, '# my settings\n[limits]\nexp_bits = 70000   # kept\n\n[aliases]\nj5 = "acme.example/json5"\nk = "x.example/k"\n')
+    assert_equal(got2, '# my settings\n[build]\nmode = "release"   # kept\n\n[aliases]\nj5 = "acme.example/json5"\nk = "x.example/k"\n')
     got3 = add_entry(got2, 'registries.fixture', 'index', '"/x"', True, True)
     assert_equal(got3, got2 + '\n[registries.fixture]\nindex = "/x"\n')
 

@@ -24,7 +24,7 @@ def main():
     c.run_check('a warning, then the program', '0', '2', '@warning.txt', ['run', 'warn.tom'])
     c.run_check('--color=always paints a warning yellow', '0', '2', '@color_warning.txt', ['run', '--color=always', 'warn.tom'])
     c.run_check('--no-warnings hides it', '0', '2', '', ['run', '--no-warnings', 'warn.tom'])
-    c.run_check('--no-warnings may stand anywhere before the entry', '0', '2', '', ['run', 'warn.tom', '--no-warnings'])
+    c.run_check('--no-warnings may stand before the inputs, after the file too', '0', '2', '', ['run', 'warn.tom', '--no-warnings'])
     c.run_check('TOMATO_WARNINGS=off hides it', '0', '2', '', ['run', 'warn.tom'], env={'TOMATO_WARNINGS': 'off'})
     c.run_check('compile does not show the warning in the IR, nor anywhere else it prints', '0', '~define i32 @main', '', ['compile', 'warn.tom', '--no-warnings'])
     ir = c.run([c.tomato, 'compile', 'warn.tom']).stdout

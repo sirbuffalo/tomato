@@ -50,7 +50,7 @@ Davis wants to share Tomato code the way other languages share packages, with th
 - Users do not type long names every day: short names come from a local alias layer and, for a listed seed a reviewer gave one, from the
   registry; `tomato.lock` pins what was chosen.
 - The manifest is `tomato.toml` and the lockfile `tomato.lock`, with content hashes. Configuration in general is TOML
-  (the huge-float limits, D77g, are its first user: `[limits]` in `tomato.toml` and `config.toml`; section 13).
+  (the huge-float limits were its first user, D77g: `[limits]` in `tomato.toml` and `config.toml`, fixed constants since D161a; section 13).
 - Written policies: no squatting, a way to reclaim abandoned work, yank instead of delete (section 17).
 - **`tomato run` and `tomato build` never fetch** (D117a): only `tomato seed add`, `install` and `registry update` use the network, and a
   missing seed is an error that says to run `tomato seed install`. A single `.tom` file names its seeds in a header line,
@@ -1139,8 +1139,8 @@ can be run from a program with `sys.run` like any other command.
 
 ## 13. Configuration in TOML
 
-Davis wants configuration to be TOML throughout. The huge-float limits were the first user and are **built** (D77g in
-`docs/decisions.md`): the compiler reads `[limits]` (`exp_bits`, `format_digits`) from the two files below and writes the
+Davis wants configuration to be TOML throughout. The huge-float limits were the first user and were built as settings (D77g in
+`docs/decisions.md`; **D161a made them fixed constants, so the paragraph is history**): the compiler read `[limits]` (`exp_bits`, `format_digits`) from the two files below and writes the
 values into the program (so a native program reads no file when it runs; the browser has no files and uses the defaults),
 and `tomato config` shows what is in effect. The files are found by `native/tomato` (a walk up from the program's folder,
 then `${TOMATO_HOME:-$HOME/.tomato}/config.toml`), which only passes their paths on, as this section says. What D77g does

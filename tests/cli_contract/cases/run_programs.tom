@@ -54,16 +54,16 @@ def main():
     c.write('data.txt', 'line1\nline2\n')
 
     # File inputs: the word is a file the runner opens before the entry runs; - is standard input
-    c.run_check('run: a File input is opened and read', '0', 'line1\nline2\n', '', ['run', 'ent.tom', 'cat', 'data.txt'])
+    c.run_check('run: a File input is opened and read', '0', 'line1\nline2\n', '', ['run', '--entry', 'cat', 'ent.tom', 'data.txt'])
     c.write('.stdin', 'from stdin\n')
-    r = c.run([c.tomato, 'run', 'ent.tom', 'cat', '-'], stdin_file=c.path('.stdin'))
+    r = c.run([c.tomato, 'run', '--entry', 'cat', 'ent.tom', '-'], stdin_file=c.path('.stdin'))
     c.check('run: a File input of - is standard input', '0 from stdin', f"{r.status} {r.stdout.rstrip('\n')}")
-    c.run_check('run: a File input that cannot be opened is E592 naming the input', '1', '', "error[E592]: input 1 must be a file that can be read, but 'nosuch.txt' cannot be opened: No such file or directory", ['run', 'ent.tom', 'cat', 'nosuch.txt'])
+    c.run_check('run: a File input that cannot be opened is E592 naming the input', '1', '', "error[E592]: input 1 must be a file that can be read, but 'nosuch.txt' cannot be opened: No such file or directory", ['run', '--entry', 'cat', 'ent.tom', 'nosuch.txt'])
     # the program's own end: its exit status, its error text, in both modes
-    c.run_check('run: sys.exit(3) is the exit status of tomato run', '3', '', '', ['run', 'ent.tom', 'exit3'])
-    c.run_check('run: an uncaught error: text and the call, status 1', '1', '', 'error: ValueError: boom (raised on line 29)\n  at boom (line 29)', ['run', 'ent.tom', 'boom'])
-    c.run_check('run: after the entry, --mode release is two inputs, not options', '1', '', 'error[E352]: boom takes no inputs, but got 2\nusage: boom', ['run', 'ent.tom', 'boom', '--mode', 'release'])
-    c.run_check('run: --mode release before the entry', '1', '', 'error[E11]: ValueError: boom (line 29)', ['run', '--mode', 'release', 'ent.tom', 'boom'])
+    c.run_check('run: sys.exit(3) is the exit status of tomato run', '3', '', '', ['run', '--entry', 'exit3', 'ent.tom'])
+    c.run_check('run: an uncaught error: text and the call, status 1', '1', '', 'error: ValueError: boom (raised on line 29)\n  at boom (line 29)', ['run', '--entry', 'boom', 'ent.tom'])
+    c.run_check('run: from the first input on, --mode release is two more inputs, not options', '1', '', 'error[E352]: boom takes no inputs, but got 3\nusage: boom', ['run', '--entry', 'boom', 'ent.tom', 'x', '--mode', 'release'])
+    c.run_check('run: --mode release before the FILE', '1', '', 'error[E11]: ValueError: boom (line 29)', ['run', '--entry', 'boom', '--mode', 'release', 'ent.tom'])
     c.write('dz.tom', '@main\ndef main():\n    x = 0\n    print(5 // x)\n')
     c.run_check('run: a runtime error in debug mode: id, message and the function with its line', '1', '', 'error[E01]: division by zero\n  at main (line 4)', ['run', 'dz.tom'])
     c.run_check('run: the same in release mode', '1', '', 'error[E01]: division by zero (line 4)', ['run', 'dz.tom', '--mode', 'release'])
@@ -74,7 +74,7 @@ def main():
     c.run_check('run: code outside a function gets a hint', '1', '', '~put it inside a function marked @main', ['run', 'top.tom'])
     # standard input and the environment reach the program unchanged
     c.write('.stdin', 'abc\n')
-    r = c.run([c.tomato, 'run', 'ent.tom', 'stdin_lines'], stdin_file=c.path('.stdin'))
+    r = c.run([c.tomato, 'run', '--entry', 'stdin_lines', 'ent.tom'], stdin_file=c.path('.stdin'))
     c.check("run: the program reads tomato's standard input", '3', r.stdout.rstrip('\n'))
     c.write('env.tom', 'import os\n\n@main\ndef main():\n    print(os.getenv("CONTRACT_PROBE"))\n    print(os.getenv("TOMATO_COLOR"))\n')
     r = c.run([c.tomato, 'run', 'env.tom'], env={'CONTRACT_PROBE': 'seen'})

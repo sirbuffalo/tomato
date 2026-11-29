@@ -8,6 +8,15 @@ Scope: practical features and standard-library gaps. Compiler internals and lang
 
 ---
 
+## Planned for 1.1 (Davis's decisions of 2026-11-29; nothing here is frozen)
+
+Items that are decided but not part of 1.0, so the 1.x promise does not cover how they will be written (`docs/releasing.md`, Compatibility):
+
+- **A `with`-like statement (D159a, language design review 5.1).** A construct for resources, built on marker methods in the style of Python's context managers: a class marks a method `@open` (runs when the block is entered, and gives the value that `as` names) and a method `@close` (runs when the block ends, on every path), so that `with open(path) as f:` closes the file, and a lock or a user's own class works the same way. Not built in 1.0; the keyword's grammar, the marker names and their arguments (and what `@close` learns of an error) are open. Until then: `try`/`finally` around `f.close()`, or let the last reference go (D93a). Open point for Davis: `with` is not a keyword in 1.0, so a program that uses it as a name stops compiling when 1.1 makes it one; reserving the word now would avoid that.
+- **The sleep clock (D160a, review 6.1): real time natively, the deterministic clock opt-in.** `await sleep` and the `asyncio` timeouts run on real time (the clock of `time.monotonic()`); a deterministic clock, in which time moves only when every task is waiting, is available as an opt-in and is the default in `tomato test` and the browser. Decided but **not built**: the runtime still has D58c's logical clock natively. The switch that opts in is on the unstable list (U6), so its name and place may change in any release. This item changes the scheduler and the expected output of some async tests; Davis may want it before 1.0.
+
+---
+
 ## 1. Summary
 
 - Tomato's standard library is small and well made: `math`, `rational`, `itertools` (eager, list-based), `cache`, `bitarray`, `json` (+ MessagePack), `toml`, `time`, `requests` (11 files in `std/`, about 4,650 lines) `[V]`. The runtime has **no** environment, argv, exit, random, file-system, process or socket access beyond `open(path).read()/write()/close()` and one libcurl-based HTTP client `[V]`.

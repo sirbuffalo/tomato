@@ -1,5 +1,5 @@
 # An HTTP client: fetch pages with the requests library. Needs a network connection and libcurl (macOS has it; on Linux
-# install the libcurl package). Run it with: tomato run examples/http_get.tom main https://example.com
+# install the libcurl package). Run it with: tomato run examples/http_get.tom https://example.com
 import requests
 
 async def size_of(url: str) -> int:

@@ -29,10 +29,10 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: The test suite (dev/test.tom; needs only clang and the tomato just built)
         shell: bash   # with -o pipefail, so a failing run is a failing step even though its output is copied to a file
-        run: tomato run dev/test.tom main --times 2>&1 | tee "$RUNNER_TEMP/tests.log"
+        run: tomato run dev/test.tom --times 2>&1 | tee "$RUNNER_TEMP/tests.log"
       - name: Show what failed (the job log is visible only to repository admins; annotations and the summary are visible to everyone)
         if: failure()
-        run: tomato run dev/test.tom ci_report "$RUNNER_TEMP/tests.log"
+        run: tomato run --entry ci_report dev/test.tom "$RUNNER_TEMP/tests.log"
   site-check:
     # the quick checks of the website itself (the deploy workflow runs the same before publishing); the tool is a Tomato program, dev/site.tom,
     # so the compiler is built first from the checked-in IR (clang is on the runner)
@@ -44,4 +44,4 @@ jobs:
           clang -O1 -Wno-override-module -o tomato compiler/bootstrap/tomato.ll runtime/tomato_rt.c -pthread -lm -ldl   # the one command of compiler/bootstrap/README.md
           ./tomato install && rm tomato   # (installed in ~/.tomato; the checkout stays as git has it)
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - run: tomato run dev/site.tom main check
+      - run: tomato run dev/site.tom check

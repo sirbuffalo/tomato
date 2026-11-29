@@ -19,25 +19,29 @@ def main():
     c.write('hi.tom', '@main\ndef main():\n    print("hi")\n')
     c.write('ent.tom', '@main\ndef main(a: str, b: int = 3):\n    print(a, b)\n\n@greet.loud\ndef loud():\n    print("LOUD")\n')
     no_entry = 'error[E228]: no function is marked @nosuch\n  = help: write @nosuch on the line above the function that should start the program; the entries of this program are: main'
-    run_bogus = "error: unknown option '--bogus' for 'tomato run' (options go before the entry: the words after it are its inputs, read as they are; after -- no word is an option)"
+    run_bogus = "error: unknown option '--bogus' for 'tomato run' (options go before the inputs: after the FILE the first word that is not an option starts the inputs, read as they are; after -- no word is an option)"
+    one_input = 'error[E352]: main takes no inputs, but got 1\nusage: main'
 
     # --- run: what is a FILE, an ENTRY, an option
     c.run_check('run: no word and no project', '1', '', "error: there is no tomato.toml in this folder or a parent folder, so there is no project's src/main.tom to run: name a file (tomato run FILE.tom), or start a project here with tomato init", ['run'])
     c.run_check('run: a file that is not there', '1', '', 'error: cannot read nosuch.tom', ['run', 'nosuch.tom'])
     c.run_check('run: a path with a slash is a file even without .tom', '1', '', 'error: cannot read dir/nosuch', ['run', 'dir/nosuch'])
     c.run_check('run: an unknown option before the file', '2', '', run_bogus, ['run', '--bogus', 'hi.tom'])
-    c.run_check('run: an unknown option between the file and the entry', '2', '', run_bogus, ['run', 'hi.tom', '--bogus'])
-    c.run_check('run: a second file word is refused, naming the first', '1', '', "error: 'other.tom' looks like a file, but the file is already hi.tom: after it comes an entry name such as main (tomato run FILE [ENTRY [INPUTS...]])", ['run', 'hi.tom', 'other.tom'])
-    c.run_check('run: a second word with a slash is a file too', '1', '', "error: 'x/y' looks like a file, but the file is already hi.tom: after it comes an entry name such as main (tomato run FILE [ENTRY [INPUTS...]])", ['run', 'hi.tom', 'x/y'])
+    c.run_check('run: an unknown option after the file is an input, the program refuses it', '1', '', one_input, ['run', 'hi.tom', '--bogus'])
+    c.run_check('run: a second file word is an input, not another file', '1', '', one_input, ['run', 'hi.tom', 'other.tom'])
+    c.run_check('run: a second word with a slash is an input too', '1', '', one_input, ['run', 'hi.tom', 'x/y'])
     c.run_check('run: -o is a usage error (run writes no program)', '2', '', '@help.txt', ['run', '-o', 'out', 'hi.tom'])
     c.run_check('run: a bad --mode value', '1', '', "error[E282]: the mode must be debug or release, not 'bogus'", ['run', 'hi.tom', '--mode', 'bogus'])
     c.run_check('run: an empty --mode is refused, not read as no flag', '1', '', "error[E282]: the mode must be debug or release, not ''", ['run', 'hi.tom', '--mode', ''])
     c.run_check('run: the mode normal was renamed', '1', '', "error[E281]: the mode 'normal' was renamed to 'release': use --mode release (the old release mode is gone)", ['run', 'hi.tom', '--mode', 'normal'])
     c.run_check('run: a bad --color value', '2', '', "error: --color takes auto, always or never, not 'bogus'", ['run', '--color=bogus', 'hi.tom'])
     c.run_check('run: --color with a bad value (two words)', '2', '', "error: --color takes auto, always or never, not 'bogus'", ['run', '--color', 'bogus', 'hi.tom'])
-    c.run_check('run: --color after the file is an option too, before the entry', '2', '', "error: --color takes auto, always or never, not 'bogus'", ['run', 'hi.tom', '--color=bogus'])
-    c.run_check('run: after -- the next word is still the entry', '1', '', no_entry, ['run', 'hi.tom', '--', 'nosuch'])
-    c.run_check('run: no function is marked with the entry named', '1', '', no_entry, ['run', 'hi.tom', 'nosuch'])
+    c.run_check('run: --color after the file is an option too, before the inputs', '2', '', "error: --color takes auto, always or never, not 'bogus'", ['run', 'hi.tom', '--color=bogus'])
+    c.run_check('run: after -- the next word is an input, not an entry', '1', '', one_input, ['run', 'hi.tom', '--', 'nosuch'])
+    c.run_check('run: the old form FILE ENTRY INPUTS is refused, with the way to write it now', '2', '', "error: tomato run takes no entry word after the file: 'greet.loud' is an entry of ent.tom, so write tomato run --entry greet.loud ent.tom x y (the entry is --entry NAME, default main; to pass 'greet.loud' as an input, put -- before it)", ['run', 'ent.tom', 'greet.loud', 'x', 'y'])
+    c.run_check('run: the beginning of a dotted entry is an entry word too (D96a)', '2', '', "error: tomato run takes no entry word after the file: 'greet' is an entry of ent.tom, so write tomato run --entry greet ent.tom (the entry is --entry NAME, default main; to pass 'greet' as an input, put -- before it)", ['run', 'ent.tom', 'greet'])
+    c.run_check('run: the old word main is refused too, and the new form drops it', '2', '', "error: tomato run takes no entry word after the file: 'main' is an entry of ent.tom, so write tomato run ent.tom hello 7 (the entry is --entry NAME, default main; to pass 'main' as an input, put -- before it)", ['run', 'ent.tom', 'main', 'hello', '7'])
+    c.run_check('run: after -- an input named like an entry is an input', '0', 'greet 3', '', ['run', 'ent.tom', '--', 'greet'])
     c.run_check('run: --entry names the entry as well', '1', '', no_entry, ['run', '--entry', 'nosuch', 'hi.tom'])
 
     # --- compile: prints the IR, never links

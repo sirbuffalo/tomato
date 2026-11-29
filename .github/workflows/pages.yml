@@ -24,9 +24,9 @@ jobs:
           ./tomato install
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Quick checks of the website (they read files; nothing of the site is compiled or run)
-        run: tomato run dev/site.tom main check
+        run: tomato run dev/site.tom check
       - name: Assemble the site (copies the docs in; latest.json is committed with each release)
-        run: tomato run dev/site.tom main build
+        run: tomato run dev/site.tom build
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

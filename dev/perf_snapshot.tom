@@ -5,7 +5,7 @@
 # 1.0 slower), with the Linux x86-64 columns next to the Mac ones. The previous newest snapshot is marked "(earlier)"; running this twice
 # replaces its own section.
 #
-#     tomato run dev/perf_snapshot.tom main VERSION [DOC]       (DOC defaults to docs/performance.md; run it from the repository root)
+#     tomato run dev/perf_snapshot.tom VERSION [DOC]       (DOC defaults to docs/performance.md; run it from the repository root)
 #
 # The script's awk programs are plain functions here: secs_of, ratio_rows and join_rows keep the awk rules line by line (a table is read
 # from its heading to its first line that is not a row, fields are split at `|` and trimmed of spaces only). json values are read with
@@ -20,7 +20,7 @@ import rtool as rt
 # The name the section's first paragraph gives for the tool that wrote it (the script's own name in the old text).
 const WRITTEN_BY = 'dev/perf_snapshot.tom'
 
-const USAGE = 'usage: tomato run dev/perf_snapshot.tom main VERSION [DOC]'
+const USAGE = 'usage: tomato run dev/perf_snapshot.tom VERSION [DOC]'
 
 # ---- the awk helpers -----------------------------------------------------------------------------------------------------------
 

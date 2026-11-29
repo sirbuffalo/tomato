@@ -1,5 +1,5 @@
 # Reading a configuration file in TOML: `from toml import loads, load, dumps`.
-# `tomato run examples/config.tom main app.toml` reads that file; with no argument it uses the text below.
+# `tomato run examples/config.tom app.toml` reads that file; with no argument it uses the text below.
 from toml import loads, load, dumps, TOMLDecodeError
 from value import Str, Int
 

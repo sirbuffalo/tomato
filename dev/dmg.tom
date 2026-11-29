@@ -3,7 +3,7 @@
 # Application identity and the stored notarytool login, after dev/sign.tom. The image holds exactly one file, tomato-VERSION.pkg,
 # byte-identical to PKG.
 #
-#     tomato run dev/dmg.tom main PKG OUT.dmg
+#     tomato run dev/dmg.tom PKG OUT.dmg
 #
 #   TOMATO_APP_SIGN        identity that signs the image (default: Developer ID Application: Davis McDowell (39BK8TGQ26));
 #                          a disk image is signed with codesign and the Application certificate, not the Installer one
@@ -56,7 +56,7 @@ async def main(*args: tuple[str]):
         sys.write_stderr('error: the disk image is built on a Mac\n')
         sys.exit(1)
     if len(words) != 2:
-        sys.write_stderr('usage: tomato run dev/dmg.tom main PKG OUT.dmg\n')
+        sys.write_stderr('usage: tomato run dev/dmg.tom PKG OUT.dmg\n')
         sys.exit(2)
     pkg = words[0]
     outp = words[1]

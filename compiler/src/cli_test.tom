@@ -4,7 +4,7 @@
 # once (by this program, started again as `tomato build`, so a compiler that fails on one file stops only that file) and run as a process of
 # its own, so a sys.exit, a crash or a hang ends only that file. The words: one that ends in .tom or has a / is a file (a folder stands for
 # its *.tom files, except those whose name starts with _); a bare word before any file is an error (write x.tom). After a file, a word that
-# is not a file is the ENTRY to run in it, as `tomato run FILE ENTRY INPUTS...` (the entry may be a dotted @test.NAME), and the words after
+# is not a file is the ENTRY to run in it (a word here, where `tomato run` has --entry NAME) (the entry may be a dotted @test.NAME), and the words after
 # it are the inputs of that entry's function; with no ENTRY the file runs as a whole and takes no inputs.
 # With no word, every tests/*.tom. --filter TEXT keeps the files whose name contains TEXT; --timeout N stops a file that runs for more than
 # N seconds; -v also shows the output of the files that pass. One line for each file, then one line for CI; the status is 1 when any file

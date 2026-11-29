@@ -37,9 +37,9 @@ tomato test [OPTIONS] FILE...                      these files
 tomato test [OPTIONS] FILE ENTRY [INPUTS...]       one file, an entry of it, and the inputs of that entry's function
 ```
 
-**Options go first.** `tomato test` reads its options (below, and `--color`, `--no-warnings`) only **before the first file**; the first word that is not an option ends them, and everything after the file or its entry is read as it is, even a word that starts with `--`: `tomato test a.tom check --filter` runs `check` with the input `--filter`. An option after a file (`tomato test a.tom --filter x`) is an error that says so (it could only be an input, which needs an entry first). `--` ends the options earlier, and the next word is the first file. This is the rule of `tomato run FILE ENTRY INPUTS...` and of a built program (D94b item 6).
+**Options go first.** `tomato test` reads its options (below, and `--color`, `--no-warnings`) only **before the first file**; the first word that is not an option ends them, and everything after the file or its entry is read as it is, even a word that starts with `--`: `tomato test a.tom check --filter` runs `check` with the input `--filter`. An option after a file (`tomato test a.tom --filter x`) is an error that says so (it could only be an input, which needs an entry first). `--` ends the options earlier, and the next word is the first file. `tomato test` keeps the entry as a word after the file (`FILE ENTRY INPUTS...`), as a built program does (D94b item 6); `tomato run` has `--entry NAME` instead (D162a).
 
-How the words are read: a word that ends in `.tom` or contains a `/` is a file (a folder stands for its `*.tom` files, except those whose name starts with `_`). A word that is not a file is accepted only **right after a file**, as its `ENTRY`; every word after the entry is an input, as in `tomato run FILE ENTRY INPUTS...` (the same compile and the same way of passing the words). A bare word anywhere else is an error that suggests the file: `tomato test parse` says `write tomato test parse.tom (or tests/parse.tom)`; nothing is looked up in `tests/` by name.
+How the words are read: a word that ends in `.tom` or contains a `/` is a file (a folder stands for its `*.tom` files, except those whose name starts with `_`). A word that is not a file is accepted only **right after a file**, as its `ENTRY`; every word after the entry is an input (the same compile and the same way of passing the words as `tomato run --entry ENTRY FILE INPUTS...`). A bare word anywhere else is an error that suggests the file: `tomato test parse` says `write tomato test parse.tom (or tests/parse.tom)`; nothing is looked up in `tests/` by name.
 
 | Form | Runs |
 | --- | --- |
@@ -157,7 +157,7 @@ The whole values are left out when one is more than 60 characters (the lines abo
 ## What is left out, on purpose
 
 - **No async tests** (E520 for a function marked `@test`): an `async def` is not a function value (D63a). **No parameterized tests, fixtures or mocks**: a loop inside one test, and helper functions. **No `@setup`/`@teardown`**: set-up and clean-up are code in the file.
-- **No selector option**: one function (or a group) of a file with `@test.NAME` markers is the entry form `tomato test FILE test.NAME`, the same selection as `tomato run FILE test.NAME` (D96a).
+- **No selector option**: one function (or a group) of a file with `@test.NAME` markers is the entry form `tomato test FILE test.NAME`, the same selection as `tomato run --entry test.NAME FILE` (D96a).
 - **The layout, `tomato init` and `[test-seeds]`** are D94b (`docs/manifest.md`): `tomato init` writes `tests/example.tom`, a test in `tests/` imports the modules of `src/` by name, and `tomato test` builds each file with the option `--test-seeds`, so the seeds of `[test-seeds]` (and `[seeds]`) are found; a seed's own `[test-seeds]` is read only by `tomato test` in that seed. `tomato test` still reads the current folder's `tests/` only (not a project folder above it).
 - **No parallel runs and no report formats** (JUnit, TAP). The files' lines and the last line are the interface.
 

@@ -66,9 +66,9 @@ def starting(text: str, starts: list[str]) -> str:
 async def repl_1(r: Run, t: Test, part: str):
     w = t.work
     if part == '1':
-        res = await tom(r, t, ['run', 'echo.tom', 'main', '*', ''], None, '', w, False)
+        res = await tom(r, t, ['run', 'echo.tom', '*', ''], None, '', w, False)
         t.check('glob and empty inputs survive', '[*][]', res.text)
-        res = await tom(r, t, ['run', w + '/echo.tom', '--', 'main', '-o', '--entry'], None, '', '', False)
+        res = await tom(r, t, ['run', w + '/echo.tom', '--', '-o', '--entry'], None, '', '', False)
         t.check('-- passes flag-like inputs', '[-o][--entry]', res.text)
         # (a checkout: compiler/ and VERSION beside std/, with the program at its root, as the bootstrap command of compiler/bootstrap/README.md makes it)
         host.make_dir(w + '/co/compiler')

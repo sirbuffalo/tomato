@@ -4,7 +4,7 @@
 #
 #   uname sw_vers clang lipo productbuild hdiutil codesign security productsign pkgbuild xcrun spctl ssh pkgutil file curl gh
 #   pre-receive      the hook of the sandbox's bare repository
-#   tomato           `tomato run dev/NAME.tom main ARGS` for the tools of a release (test build pkg sign dmg site; freeze_errors runs the real tool), as the fake
+#   tomato           `tomato run dev/NAME.tom ARGS` for the tools of a release (test build pkg sign dmg site; freeze_errors runs the real tool), as the fake
 #                    repository's own scripts were: they log to $FAKE/calls.log and are failed by files in $FAKE/inject
 #
 # Failures are injected by creating files in $FAKE/inject (fail-tests, fail-build, fail-sign, fail-dmg, bad-notarization,
@@ -340,16 +340,22 @@ def t_freeze(args: list[str]):
             found = d + '/tomato'
     if found == '':
         sys.exit(127)
-    r = rt.run([found, 'run', tool] + args, None, env)
+    r = rt.run([found, 'run', '--entry', args[0], tool] + args[1:], None, env)
     sys.write_stdout(r.stdout)
     sys.write_stderr(r.stderr)
     sys.exit(r.status)
 
 def f_tomato(args: list[str]):
-    if len(args) >= 3 and args[0] == 'run' and args[1].endswith('.tom'):
-        tool = ospath.basename(args[1])
+    # tomato run [--entry NAME] dev/TOOL.tom [INPUTS...]
+    a = args[1:]
+    entry = 'main'
+    if len(a) >= 2 and a[0] == '--entry':
+        entry = a[1]
+        a = a[2:]
+    if len(args) >= 2 and args[0] == 'run' and len(a) >= 1 and a[0].endswith('.tom'):
+        tool = ospath.basename(a[0])
         tool = tool[:len(tool) - 4]
-        rest = args[3:]
+        rest = a[1:]
         if tool == 'test':
             t_test(rest)
         elif tool == 'build':
@@ -363,7 +369,7 @@ def f_tomato(args: list[str]):
         elif tool == 'site':
             t_site(rest)
         elif tool == 'freeze_errors':
-            t_freeze(args[2:])
+            t_freeze([entry] + rest)
         else:
             err('fakebin tomato: no such tool: ' + args[1])
             sys.exit(2)

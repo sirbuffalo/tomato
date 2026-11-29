@@ -24,12 +24,12 @@ its source by a `tomato` that was built from its source is the same file, byte f
 
 After a change to anything in `compiler/src/`, `std/` or the runtime, refresh the file (the suite fails while it is out of date):
 
-    tomato run dev/refresh.tom main
+    tomato run dev/refresh.tom
 
 It builds a `tomato` from the checked-in IR, compiles the sources with it, and repeats with the new IR until two in a row agree (the
 fixed point); that IR is written here. It needs a `tomato` to run it and builds with that one in parts (with the one clang command when the
 one it has cannot), so its result does not depend on which `tomato` runs it. The site's WebAssembly files are made from this IR too
-(`tomato run dev/wasm.tom main build`, with the WASI SDK).
+(`tomato run dev/wasm.tom build`, with the WASI SDK).
 
 Measured: the one command took 30 s on Linux x86-64 (clang 21, load about 10, 2026-11-28) and 13 s on an arm64 Mac (2026-11-27, load about
 8); `tomato build compiler/bootstrap/tomato.ll --jobs 8` took 6.5 s on the same Linux machine.

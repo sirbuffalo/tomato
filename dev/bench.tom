@@ -1,9 +1,9 @@
 # The benchmark tools, in Tomato (docs/shell-to-tomato-plan.md, stage 5): benchmarks/run.sh and benchmarks/count.sh over again.
 #
-#     tomato run dev/bench.tom main [--runs N] [--python-runs N] [--seed N] [--smoke] [--only a,b] [--langs a,b] [--out DIR]
+#     tomato run dev/bench.tom [--runs N] [--python-runs N] [--seed N] [--smoke] [--only a,b] [--langs a,b] [--out DIR]
 #                                   [--max-minutes N] [--site] [--tomatoc FILE]
-#     tomato run dev/bench.tom main count [--setup] [--runs N] [--only a,b] [--smoke] [--vm NAME] [--out FILE]
-#     tomato run dev/bench.tom count [...]        (the same as `main count`)
+#     tomato run --entry count dev/bench.tom [--setup] [--runs N] [--only a,b] [--smoke] [--vm NAME] [--out FILE]
+#     tomato run --entry count dev/bench.tom [...]        (the same as `main count`)
 #
 # Run it from the root of the repository. `main` with an option (or nothing) as its first word is run.sh: it builds every benchmark
 # in Tomato and in the other languages whose tools are installed (Go, Rust, C, C++, Java, C#, Swift, JavaScript, TypeScript, PHP and
@@ -32,8 +32,8 @@ import time
 import base64
 import rtool as rt
 
-const RUN_USAGE = 'usage: tomato run dev/bench.tom main [run] [--runs N] [--python-runs N] [--seed N] [--smoke] [--only a,b] [--langs a,b] [--out DIR] [--max-minutes N] [--site] [--tomatoc FILE]'
-const COUNT_USAGE = 'usage: tomato run dev/bench.tom main count [--setup] [--runs N] [--only a,b] [--smoke] [--vm NAME] [--out FILE]'
+const RUN_USAGE = 'usage: tomato run dev/bench.tom [run] [--runs N] [--python-runs N] [--seed N] [--smoke] [--only a,b] [--langs a,b] [--out DIR] [--max-minutes N] [--site] [--tomatoc FILE]'
+const COUNT_USAGE = 'usage: tomato run --entry count dev/bench.tom [--setup] [--runs N] [--only a,b] [--smoke] [--vm NAME] [--out FILE]'
 const RUN_DEFAULTS = 'with no argument nothing is run (the whole benchmark takes hours): `main run` runs it with the defaults, `main --smoke` a quick one'
 const ALL_LANGS = 'go rust python c cpp java csharp swift javascript typescript php'
 const RELEASE_MODE = 'release'
@@ -745,7 +745,7 @@ class Bench:
                             return 1
                     # numbers from a Tomato whose link-time optimisation was lost would be wrong ones (v0.51's Linux column was): refuse, except in a smoke run (a check of the harness)
                     if (l == 'tomato' or l == 'tomato-debug') and not self.smoke and 'warning: LTO link failed' in m.stderr:
-                        say(f'the Tomato build lost link-time optimisation ({b} {l}): fix the toolchain (tomato run dev/linux_setup.tom check_lto, dev/linux_setup.tom)')
+                        say(f'the Tomato build lost link-time optimisation ({b} {l}): fix the toolchain (tomato run --entry check_lto dev/linux_setup.tom, dev/linux_setup.tom)')
                         sys.write_stderr(m.stderr)
                         return 1
                     self.built.append(Built(b, l, m.wall, str(self.size_of(l, binary, b))))
@@ -1192,10 +1192,10 @@ class Count:
             if argc == 1:      # --setup alone just sets up
                 return 0
         if not have('limactl'):
-            sys.write_stderr('limactl not found: run tomato run dev/bench.tom main count --setup (see docs/performance.md)\n')
+            sys.write_stderr('limactl not found: run tomato run --entry count dev/bench.tom --setup (see docs/performance.md)\n')
             return 1
         if not self.vm_exists():
-            sys.write_stderr(f'no VM named {vm}: run tomato run dev/bench.tom main count --setup\n')
+            sys.write_stderr(f'no VM named {vm}: run tomato run --entry count dev/bench.tom --setup\n')
             return 1
         _r = rt.run(['limactl', 'start', vm])
         rt.mkdirs(ospath.dirname(self.out))
@@ -1283,7 +1283,7 @@ class Count:
                     sys.write_stderr(r.stdout + r.stderr)
                     # a Tomato that lost link-time optimisation would give wrong counts (v0.51's Linux column did): refuse, except in a smoke run
                     if not self.smoke and 'warning: LTO link failed' in r.stdout + r.stderr:
-                        say(f'the Tomato build lost link-time optimisation ({b}): fix the toolchain (tomato run dev/linux_setup.tom check_lto, dev/linux_setup.tom)')
+                        say(f'the Tomato build lost link-time optimisation ({b}): fix the toolchain (tomato run --entry check_lto dev/linux_setup.tom, dev/linux_setup.tom)')
                         return 1
                     built = r.status == 0
                 elif l == 'go':

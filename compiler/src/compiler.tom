@@ -13,7 +13,6 @@ from lint import lint_items, falls_through, builtin_names, builtin_class_names, 
 from modnames import std_modules
 from unstable import unstable_rows
 from deprecated import deprecated_rows
-from config import default_exp_bits, default_format_digits
 from utf8 import encode
 
 class NeedsEarlyCopy(Error):
@@ -1365,8 +1364,6 @@ class Mod:
     helper_count: int = 0
     main_path: str = ''           # the file name shown for the main program
     entry_alias: str = ''         # the name of the entry marker that compile_with looks for: the entry name, the full marker of the one function it selects, or that of a generated driver (entry_driver, D96a)
-    exp_bits: int = 65536         # the limits on huge results (D77g): bits of a result's exponent, digits of an f format; the entry point sets them when they are not the defaults
-    format_digits: int = 100000
     seed_files: dict[str, str] = {}    # the module map (design section 5): the file of each module of a seed the run uses, and the seed's label (`name version`)
     seed_labels: dict[str, str] = {}
     std_used: list[str] = []           # the modules that were read from the standard library (the only ones that may use the runtime's tomato_* functions with !)
@@ -5289,7 +5286,7 @@ class Gen:
         self.fail_with(bad, self.mod.error_class(self.mod.error_kind(message)), message, live, 0, ixs)
 
     def fail_with(self, bad: str, cls: str, message: str, live: list[Ex] = [], limit: int = 0, ixs: list[str] = []):
-        # limit: the id (528 or 529) of an error whose message has a configured limit in it (D77g): the runtime makes the text
+        # limit: the id (528 or 529) of an error whose message has the limit in it (D77g, fixed by D161a): the runtime makes the text
         # (tomato_limit_message) and message is not used
         if self.bail != '':
             self.bail_if(bad, live)           # the general copy raises the error
@@ -14306,7 +14303,7 @@ def entry_wrapper(info: FuncInfo, mod: Mod, symbol: str = '') -> str:
         prog = '%prog'
     else:
         out += 'define i32 @main(i32 %argc, ptr %argv) {\nentry:\n  %n = sub i32 %argc, 1\n'
-        out += set_limits_text(mod, True)
+        out += set_args_text()
     out += f'  call void @tomato_set_usage(ptr @.u.{sym}.entry, ptr @.u.{sym}.names, ptr @.u.{sym}.args, ptr {prog})\n'
     if info.has_varargs:
         out += f'  %ok = icmp sge i32 %n, {low}\n'
@@ -14422,15 +14419,9 @@ def entry_wrapper(info: FuncInfo, mod: Mod, symbol: str = '') -> str:
     out += '  call void @tomato_leak_check()\n  %rc = call i32 @tomato_exit_code()\n  ret i32 %rc\n}\n'
     return out
 
-def set_limits_text(mod: Mod, with_args: bool) -> str:
-    # the start of main: the command line for sys.argv, and the limits of D77g when they are not the defaults
-    out = ''
-    if with_args:
-        out += '  call void @tomato_set_args(i32 %argc, ptr %argv)\n'
-    if mod.exp_bits != default_exp_bits() or mod.format_digits != default_format_digits():
-        mod.declare('declare void @tomato_set_limits(i64, i64)')
-        out += f'  call void @tomato_set_limits(i64 {mod.exp_bits}, i64 {mod.format_digits})\n'
-    return out
+def set_args_text() -> str:
+    # the start of main: the command line for sys.argv
+    return '  call void @tomato_set_args(i32 %argc, ptr %argv)\n'
 
 def c_text(text: str) -> str:
     # an LLVM constant for a text of plain characters (the entry names), with its closing zero
@@ -14458,7 +14449,6 @@ def entries_main(names: list[str], mod: Mod, usages: list[str]) -> str:
     out += '@.opt.h = ' + c_text('-h') + '\n@.opt.help = ' + c_text('--help') + '\n'
     mod.declare('declare void @tomato_entries_help(ptr, ptr)')
     out += 'define i32 @main(i32 %argc, ptr %argv) {\nentry:\n'
-    out += set_limits_text(mod, False)
     out += '  %none = icmp sle i32 %argc, 1\n  br i1 %none, label %runmain, label %pick\nrunmain:\n'
     out += '  call void @tomato_set_args(i32 %argc, ptr %argv)\n'
     out += '  %rm = call i32 @tomato_entry.main(i32 %argc, ptr %argv)\n  ret i32 %rm\n'
@@ -15900,7 +15890,7 @@ def located(mod: Mod, message: str, line: int, col: int, module: str, end: int =
         return format_error(message, line, col, mod.sources[module], where, error_label(mod, message), end, region)
     return format_error(message, 0, 0, '', '', error_label(mod, message))
 
-export def compile_module(src: str, dir: str, std: str, entry_name: str, mode: str = 'debug', path: str = '', exp_bits: int = 65536, format_digits: int = 100000, seeds: list[str] = [], src_dir: str = '', all_entries: bool = False, embedded: dict[str, str] = {}) -> str:
+export def compile_module(src: str, dir: str, std: str, entry_name: str, mode: str = 'debug', path: str = '', seeds: list[str] = [], src_dir: str = '', all_entries: bool = False, embedded: dict[str, str] = {}) -> str:
     # LLVM IR for the program, or a Diagnostic whose message is the finished error text
     mod = Mod()
     result = ''
@@ -15909,8 +15899,6 @@ export def compile_module(src: str, dir: str, std: str, entry_name: str, mode: s
         mod = Mod()
         mod.preload = early
         mod.main_path = path
-        mod.exp_bits = exp_bits
-        mod.format_digits = format_digits
         mod.src_dir = src_dir
         mod.embedded = embedded
         mod.all_entries = all_entries
