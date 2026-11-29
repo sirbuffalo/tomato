@@ -1,0 +1,403 @@
+# The ported t_cli_seed_update of tests/run.sh: tomato seed verify, seed update (tag and branch, --dry-run, the question about new symbols) and the
+# git seed's path (a folder of a repository); local bare git repos only, no network. `run` does the test named by t.func and says whether it was one of these.
+import os
+import ospath
+import hashlib
+import host
+from suite import Test, Run, holds_in_order
+from tests_cli import cli_setup, tom
+from tests_seeds import git, norm, lines_of, first_line, indep_hash
+from tests_seedstore import Ctx, say, say_raw, cut, seed_toml, commit, bare, diff_marks, range_of, store_of, rm_f, HEAD
+
+export def names() -> list[str]:
+    return ['t_cli_seed_update']
+
+export async def run(r: Run, t: Test, rt_o: str) -> bool:
+    if t.func == 't_cli_seed_update':
+        if await cli_setup(r, t):
+            await seed_update(r, t)
+    else:
+        return False
+    return True
+
+# the field of a seed's entry in the lock (sed -n "/name = \"NAME\"/,/^seeds/p" | sed -n "s/^FIELD = \"\(.*\)\"/\1/p")
+export def lockfield(c: Ctx, name: str, field: str) -> str:
+    out: list[str] = []
+    for line in range_of(host.read_text_lossy(c.app + '/tomato.lock'), 'name = "' + name + '"', 'seeds', True):
+        if line.startswith(field + ' = "') and line.endswith('"'):
+            out.append(line[len(field) + 4:len(line) - 1])
+    return '\n'.join(out)
+
+# the check with the expected text's paths written as HERE
+def checkn(c: Ctx, name: str, expected: str, got: str):
+    c.t.check(name, norm(expected, c.here), got)
+
+export def last_lines(text: str, n: int) -> str:
+    lines = lines_of(text)
+    if len(lines) > n:
+        lines = lines[len(lines) - n:]
+    return '\n'.join(lines)
+
+# the lines of a text from the line number a to b (sed -n 'a,bp'), counted from 1
+export def line_range(text: str, a: int, b: int) -> str:
+    lines = lines_of(text)
+    return '\n'.join(lines[a - 1:b])
+
+def octal(n: int) -> str:
+    out = ''
+    while n > 0:
+        out = str(n % 8) + out
+        n = n // 8
+    return out
+
+export def count_has(text: str, word: str) -> int:
+    n = 0
+    for line in text.split('\n'):
+        if word in line:
+            n += 1
+    return n
+
+def same_two(c: Ctx, a: str, b: str, a2: str, b2: str) -> bool:
+    return host.same_file(a, b) and host.same_file(a2, b2)
+
+async def seed_update(r: Run, t: Test):
+    if host.which('git') is None:
+        ci = os.getenv('CI')
+        if ci is not None and ci != '':
+            t.bad('seed update: git is required in CI')
+        else:
+            t.text += 'skip: git is not installed, so the seed update tests did not run\n'
+        return
+    w = t.work + '/su'
+    host.make_dir(w)
+    host.make_dir(w + '/home')
+    c = Ctx(r, t, w)
+    a = c.app
+    env = c.env
+    # ---- the repositories: gs (tag v1 on 1.0.0, later moved), br (a branch), pin (no tag, no branch), mono (two seeds in folders of one repository)
+    _i = await host.run(['git', 'init', '-q', '-b', 'main', w + '/gs'], r.root, env, r.cpu_of(t))
+    host.make_dir(w + '/gs/src')
+    os.write_text(w + '/gs/tomato.toml', seed_toml('g.example/gs', '1.0.0'))
+    os.write_text(w + '/gs/src/gs.tom', 'export def hi() -> str:\n    return "hi 1.0"\n')
+    gc1 = await commit(c, w + '/gs', 'one')
+    _k = await git(r, t, env, w + '/gs', ['tag', 'v1'])
+    gh1 = indep_hash(w + '/gs')
+    await bare(c, w + '/gs', w + '/gs.git')
+    _i = await host.run(['git', 'init', '-q', '-b', 'main', w + '/br'], r.root, env, r.cpu_of(t))
+    host.make_dir(w + '/br/src')
+    os.write_text(w + '/br/tomato.toml', seed_toml('b.example/br', '0.1.0'))
+    os.write_text(w + '/br/src/br.tom', 'export def f() -> int:\n    return 1\n')
+    bc1 = await commit(c, w + '/br', 'one')
+    await bare(c, w + '/br', w + '/br.git')
+    _i = await host.run(['git', 'init', '-q', '-b', 'main', w + '/pin'], r.root, env, r.cpu_of(t))
+    host.make_dir(w + '/pin/src')
+    os.write_text(w + '/pin/tomato.toml', seed_toml('p.example/pin', '2.0.0'))
+    os.write_text(w + '/pin/src/pin.tom', 'export def p() -> int:\n    return 7\n')
+    pc1 = await commit(c, w + '/pin', 'one')
+    await bare(c, w + '/pin', w + '/pin.git')
+    _i = await host.run(['git', 'init', '-q', '-b', 'main', w + '/mono'], r.root, env, r.cpu_of(t))
+    host.make_dir(w + '/mono/seeds/a/src')
+    host.make_dir(w + '/mono/seeds/b/src')
+    host.make_dir(w + '/mono/other')
+    os.write_text(w + '/mono/seeds/a/tomato.toml', seed_toml('m.example/a', '1.0.0'))
+    os.write_text(w + '/mono/seeds/a/src/a.tom', 'export def a() -> str:\n    return "a from mono"\n')
+    os.write_text(w + '/mono/seeds/b/tomato.toml', seed_toml('m.example/b', '1.0.0'))
+    os.write_text(w + '/mono/seeds/b/src/b.tom', 'export def b() -> str:\n    return "b from mono"\n')
+    os.write_text(w + '/mono/seeds/a/tool.sh', '#!/bin/sh\necho tool\n')
+    os.chmod(w + '/mono/seeds/a/tool.sh', 493)               # allow: unstable
+    os.write_text(w + '/mono/README', 'not a seed\n')
+    os.symlink('../README', w + '/mono/other/link')          # allow: unstable
+    mc1 = await commit(c, w + '/mono', 'one')
+    await bare(c, w + '/mono', w + '/mono.git')
+    host.make_dir(a + '/src')
+    os.write_text(a + '/tomato.toml', HEAD)
+    os.write_text(a + '/src/main.tom', 'from gs import hi\n\n@main\ndef main():\n    print(hi())\n')
+    manifest_before = w + '/manifest.before'
+    lock_before = w + '/lock.before'
+    # ---- seed add --tag: the tag is looked up once; the manifest holds the commit and the tag
+    r1 = await say(c, ['seed', 'add', '--git', w + '/gs.git', '--tag', 'v1'])
+    checkn(c, 'seed add --tag: says which commit the tag is at', 'added g.example/gs 1.0.0 to [seeds] of tomato.toml (tag v1 is at ' + gc1[:12] + ')\ng.example/gs 1.0.0  ' + gh1 + '  (git HERE/gs.git ' + gc1[:12] + ')\nwrote tomato.lock (1 seed)', r1)
+    after_header = '\n'.join(lines_of(host.read_text_lossy(a + '/tomato.toml')))
+    seeds_lines = range_of(after_header, '[seeds]', '')
+    rest = '\n'.join(seeds_lines[1:])
+    checkn(c, 'seed add --tag: tomato.toml holds the commit and the tag', '"g.example/gs" = { git = "' + w + '/gs.git", rev = "' + gc1 + '", tag = "v1" }', norm(rest, c.here))
+    checkn(c, 'seed add --tag: the program uses the seed', 'hi 1.0', await say_raw(c, ['run']))
+    checkn(c, 'seed add --tag: a lock that needs no path is still version 1', 'version = 1', line_range(host.read_text_lossy(a + '/tomato.lock'), 2, 2))
+    verified = await say(c, ['seed', 'verify'])
+    checkn(c, 'seed verify: every copy matches the lock', 'ok       g.example/gs 1.0.0  store: ' + norm(store_of(c, gh1), c.here) + '\nverified 1 copy of 1 locked seed: all match tomato.lock\nrc=0', verified + '\nrc=0')
+    # ---- seed update: nothing to do, then the tag moves (an annotated tag, which has to be followed to its commit)
+    checkn(c, 'seed update: a tag that did not move changes nothing', 'g.example/gs: tag v1 is still at ' + gc1[:12] + '\ng.example/gs 1.0.0: unchanged\ntomato.lock is already up to date', await say(c, ['seed', 'update']))
+    os.write_text(w + '/gs/tomato.toml', seed_toml('g.example/gs', '1.1.0'))
+    os.write_text(w + '/gs/src/gs.tom', 'export def hi() -> str:\n    return "hi 1.1"\n')
+    gc2 = await commit(c, w + '/gs', 'two')
+    _k = await git(r, t, env, w + '/gs', ['tag', '-a', '-f', '-m', 'version 1.1', 'v1'])
+    gh2 = indep_hash(w + '/gs')
+    await bare(c, w + '/gs', w + '/gs.git')
+    os.copy(a + '/tomato.toml', manifest_before)         # allow: unstable
+    os.copy(a + '/tomato.lock', lock_before)             # allow: unstable
+    move = 'g.example/gs: tag v1 is now at ' + gc2[:12] + ' (was ' + gc1[:12] + ')\ng.example/gs: 1.0.0 -> 1.1.0\n  commit  ' + gc1[:12] + ' -> ' + gc2[:12] + '\n  hash    ' + gh1[:19] + '... -> ' + gh2[:19] + '...\n'
+    checkn(c, 'seed update --dry-run: shows the new commit, version and hash, and writes nothing', move + 'dry run: tomato.toml and tomato.lock are as they were\nthe seeds above would move; run without --dry-run to do it', await say(c, ['seed', 'update', '--dry-run']))
+    if same_two(c, manifest_before, a + '/tomato.toml', lock_before, a + '/tomato.lock'):
+        t.ok('seed update --dry-run: tomato.toml and tomato.lock are exactly as they were')
+    else:
+        t.bad('seed update --dry-run: tomato.toml and tomato.lock are exactly as they were')
+    checkn(c, 'seed update: a version bump asks nothing, moves the rev and writes the new hash', move + 'wrote tomato.lock (1 seed)', await say(c, ['seed', 'update']))
+    checkn(c, 'seed update: only the rev of the line changed, the tag stayed', '+"g.example/gs" = { git = "' + w + '/gs.git", rev = "' + gc2 + '", tag = "v1" }', norm(await diff_marks(c, manifest_before, a + '/tomato.toml', True), c.here))
+    checkn(c, 'seed update: the lock has the new commit and the hash of find, sort and sha256', gc2 + ' ' + gh2 + ' 1.1.0', lockfield(c, 'g.example/gs', 'commit') + ' ' + lockfield(c, 'g.example/gs', 'hash') + ' ' + lockfield(c, 'g.example/gs', 'version'))
+    checkn(c, 'seed update: the program uses the new version', 'hi 1.1', await say_raw(c, ['run']))
+    checkn(c, 'seed update: install --locked agrees with the new manifest and lock', 'tomato.lock is up to date', last_lines(await say_raw(c, ['seed', 'install', '--locked']), 1))
+    checkn(c, 'seed update: a second update has nothing to do', 'tomato.lock is already up to date', last_lines(await say_raw(c, ['seed', 'update']), 1))
+    # ---- a new foreign symbol asks again: with no terminal and no --yes the update changes nothing, and --yes accepts
+    os.write_text(w + '/gs/src/gs.tom', '!getpid() -> int\nexport def hi() -> str:\n    return "hi 1.2"\n')
+    os.write_text(w + '/gs/tomato.toml', seed_toml('g.example/gs', '1.2.0'))
+    gc3 = await commit(c, w + '/gs', 'three')
+    _k = await git(r, t, env, w + '/gs', ['tag', '-f', 'v1'])
+    await bare(c, w + '/gs', w + '/gs.git')
+    os.copy(a + '/tomato.toml', manifest_before)         # allow: unstable
+    os.copy(a + '/tomato.lock', lock_before)             # allow: unstable
+    checkn(c, 'seed update --dry-run: says that it would ask about the new symbol', '  hash    ' + gh2[:19] + '... -> ' + indep_hash(w + '/gs')[:19] + '...\n  new foreign symbols: getpid (the update would ask you to accept them)', line_range(await say(c, ['seed', 'update', '--dry-run']), 4, 5))
+    got = cut(await say(c, ['seed', 'update']), 200)
+    if 'error[E602]: HERE/app/tomato.toml: the seed g.example/gs 1.2.0 declares foreign symbols' in got and holds_in_order(got, ['error[E602]: HERE/app/tomato.toml: the seed g.example/gs 1.2.0 declares foreign symbols', 'this command cannot ask here']) and got.endswith('nothing was changed'):
+        t.ok('seed update: a new foreign symbol is asked about again (no terminal, no --yes: refused)')
+    else:
+        t.bad('seed update: a new foreign symbol is asked about again', got)
+    if same_two(c, manifest_before, a + '/tomato.toml', lock_before, a + '/tomato.lock'):
+        t.ok('seed update: a refused question leaves tomato.toml and tomato.lock exactly as they were')
+    else:
+        d = await host.run(['diff', manifest_before, a + '/tomato.toml'], r.root, None, r.cpu_of(t))
+        t.bad('seed update: a refused question leaves tomato.toml and tomato.lock exactly as they were', d.stdout.rstrip('\n'))
+    yes = last_lines(await say(c, ['seed', 'update', '--yes']), 3)
+    checkn(c, 'seed update --yes: accepts and records them', 'accepted with --yes; they are recorded in tomato.lock\nwrote tomato.lock (1 seed)', last_lines(yes, 2))
+    symbols = ''
+    for line in lines_of(host.read_text_lossy(a + '/tomato.lock')):
+        if line.startswith('symbols = ["') and line.endswith('"]'):
+            symbols += line[12:len(line) - 2] + '\n'
+    checkn(c, 'seed update --yes: the lock has the symbol and the new commit', 'getpid ' + gc3, symbols.rstrip('\n') + ' ' + lockfield(c, 'g.example/gs', 'commit'))
+    # ---- only the named seeds move; one that is pinned is said to be; a branch is followed
+    checkn(c, 'seed add --branch: the branch is looked up and its commit written', 'added b.example/br 0.1.0 to [seeds] of tomato.toml (branch main is at ' + bc1[:12] + ')', first_line(await say(c, ['seed', 'add', '--git', w + '/br.git', '--branch', 'main'])))
+    checkn(c, 'seed add --rev: a pinned seed (no tag, no branch)', 'added p.example/pin 2.0.0 to [seeds] of tomato.toml', first_line(await say(c, ['seed', 'add', '--git', w + '/pin.git', '--rev', pc1])))
+    os.write_text(w + '/br/src/br.tom', 'export def f() -> int:\n    return 2\n')
+    os.write_text(w + '/br/tomato.toml', seed_toml('b.example/br', '0.2.0'))
+    bc2 = await commit(c, w + '/br', 'two')
+    await bare(c, w + '/br', w + '/br.git')
+    os.write_text(w + '/gs/src/gs.tom', 'export def hi() -> str:\n    return "hi 1.3"\n')
+    os.write_text(w + '/gs/tomato.toml', seed_toml('g.example/gs', '1.3.0'))
+    _gc4 = await commit(c, w + '/gs', 'four')
+    _k = await git(r, t, env, w + '/gs', ['tag', '-f', 'v1'])
+    await bare(c, w + '/gs', w + '/gs.git')
+    os.copy(a + '/tomato.toml', manifest_before)         # allow: unstable
+    bh1 = lockfield(c, 'b.example/br', 'hash')
+    checkn(c, 'seed update NAME...: only the named seeds are looked at; a branch moves, a pinned seed is left', 'b.example/br: branch main is now at ' + bc2[:12] + ' (was ' + bc1[:12] + ')\np.example/pin: pinned to the commit ' + pc1[:12] + ', with no tag or branch to follow (add tag = "..." or branch = "..." to its line in tomato.toml, or: tomato seed add --git ' + w + '/pin.git --rev NEWCOMMIT)\nb.example/br: 0.1.0 -> 0.2.0\n  commit  ' + bc1[:12] + ' -> ' + bc2[:12] + '\n  hash    ' + bh1[:19] + '... -> ' + indep_hash(w + '/br')[:19] + '...\n  note: 0.2.0 is not on the compatible line of 0.1.0 (a new major version, or a new minor one below 1.0)\np.example/pin 2.0.0: unchanged\nwrote tomato.lock (3 seeds)', await say(c, ['seed', 'update', 'b.example/br', 'p.example/pin']))
+    checkn(c, 'seed update NAME...: g.example/gs was not named, so its rev did not move', gc3, lockfield(c, 'g.example/gs', 'commit'))
+    checkn(c, "seed update NAME...: and only the branch seed's line differs", '+"b.example/br" = { git = "' + w + '/br.git", rev = "' + bc2 + '", branch = "main" }', norm(await diff_marks(c, manifest_before, a + '/tomato.toml', True), c.here))
+    checkn(c, 'seed update: with no name every seed that follows a tag or branch moves', '1', str(count_has(await say(c, ['seed', 'update', '--yes']), 'is now at')))
+    checkn(c, 'seed update: a name that is not in the manifest is an error', 'error[E604]: nope.example/x is not in [seeds] or [test-seeds] of tomato.toml (the seeds there: g.example/gs, b.example/br, p.example/pin)', await say(c, ['seed', 'update', 'nope.example/x']))
+    host.make_dir(w + '/reg')
+    os.write_text(w + '/reg/tomato.toml', HEAD + '[seeds]\n"x.example/y" = "1.0.0"\n')
+    checkn(c, 'seed update: a registry seed with no registry set up says how to set one up', 'error[E571]: there is no registry set up, so a seed cannot be looked up by name\n  = help: tomato seed registry add NAME URL [--maintainer KEY] sets one up; or add the seed from where it lives: tomato seed add gh:USER/REPO --rev COMMIT, tomato seed add --git URL --rev COMMIT, or --path DIR', await say(c, ['seed', 'update'], w + '/reg'))
+    checkn(c, "seed update: a seed's own manifest is refused", 'error[E604]: HERE/gs/tomato.toml: seeds are updated in a [project], and this file is a seed (a package can use only registered seeds)', await say(c, ['seed', 'update'], w + '/gs'))
+    host.make_dir(w + '/empty')
+    os.write_text(w + '/empty/tomato.toml', HEAD)
+    none = await tom_status(c, ['seed', 'update'], w + '/empty')
+    checkn(c, 'seed update: a project with no seeds has nothing to update', 'the manifest lists no seeds: nothing to update\nrc=0', none)
+    # a refused question changes nothing in any seed (two seeds move, the second declares a symbol)
+    os.write_text(w + '/br/src/br.tom', '!sym_one() -> int\nexport def f() -> int:\n    return 3\n')
+    bc3 = await commit(c, w + '/br', 'three')
+    await bare(c, w + '/br', w + '/br.git')
+    os.write_text(w + '/gs/src/gs.tom', 'export def hi() -> str:\n    return "hi 1.4"\n')
+    gc5 = await commit(c, w + '/gs', 'five')
+    _k = await git(r, t, env, w + '/gs', ['tag', '-f', 'v1'])
+    await bare(c, w + '/gs', w + '/gs.git')
+    os.copy(a + '/tomato.toml', manifest_before)         # allow: unstable
+    os.copy(a + '/tomato.lock', lock_before)             # allow: unstable
+    _x = await say(c, ['seed', 'update'])
+    if same_two(c, manifest_before, a + '/tomato.toml', lock_before, a + '/tomato.lock'):
+        t.ok('seed update: when one of two moving seeds is refused, neither moves')
+    else:
+        t.bad('seed update: when one of two moving seeds is refused, neither moves')
+    _x = await say(c, ['seed', 'update', '--yes'])
+    checkn(c, 'seed update --yes: both moved after the answer', gc5 + ' ' + bc3, lockfield(c, 'g.example/gs', 'commit') + ' ' + lockfield(c, 'b.example/br', 'commit'))
+    # ---- a tag that does not exist, and names that git would read as options
+    _k = await git(r, t, env, w + '/gs', ['tag', '-d', 'v1'])
+    await bare(c, w + '/gs', w + '/gs.git')
+    got = cut(await say(c, ['seed', 'update', 'g.example/gs']), 120)
+    if got.startswith('error[E599]: fetching the tag v1 from '):
+        t.ok('seed update: a tag that the repository no longer has is an error from git (nothing is changed)')
+    else:
+        t.bad('seed update: a missing tag', got)
+    got = cut(await say(c, ['seed', 'add', '--git', w + '/gs.git', '--tag=-x']), 120)
+    if 'unknown option' in got:
+        t.ok('seed add: --tag=x is not a form (the option takes the next word)')
+    else:
+        t.bad('seed add: --tag=x is not a form', got)
+    checkn(c, 'seed add --tag: a name that starts with a hyphen is refused before git is started', 'error[E598]: HERE/app/tomato.toml: the tag "-x" of the seed at ' + w + '/gs.git cannot be used: a name cannot start with a hyphen (it would be read as an option of git)', await say(c, ['seed', 'add', '--git', w + '/gs.git', '--tag', '-x']))
+    got = cut(await say(c, ['seed', 'add', '--git', w + '/gs.git', '--tag', 'v1', '--rev', gc1]), 140)
+    if got.startswith('error: a git seed needs one of --rev COMMIT'):
+        t.ok('seed add: --rev and --tag together are refused')
+    else:
+        t.bad('seed add: --rev and --tag together', got)
+    # ---- the path of a seed in a repository that holds several
+    os.write_text(a + '/tomato.toml', HEAD)
+    rm_f(a + '/tomato.lock')
+    mah = indep_hash(w + '/mono/seeds/a')
+    mono = w + '/mono.git'
+    checkn(c, 'seed add --subdir: the seed is the folder of the repository', 'added m.example/a 1.0.0 to [seeds] of tomato.toml\nm.example/a 1.0.0  ' + mah + '  (git HERE/mono.git ' + mc1[:12] + ' path seeds/a)\nwrote tomato.lock (1 seed)', await say(c, ['seed', 'add', '--git', mono, '--rev', mc1, '--subdir', 'seeds/a']))
+    seeds_lines = range_of(host.read_text_lossy(a + '/tomato.toml'), '[seeds]', '')
+    checkn(c, 'seed add --subdir: tomato.toml has path', '"m.example/a" = { git = "' + w + '/mono.git", rev = "' + mc1 + '", path = "seeds/a" }', norm('\n'.join(seeds_lines[1:]), c.here))
+    checkn(c, 'seed add --subdir: the lock has path and is version 2 (version 1 cannot say it)', 'version = 2 seeds/a', line_range(host.read_text_lossy(a + '/tomato.lock'), 2, 2) + ' ' + lockfield(c, 'm.example/a', 'path'))
+    tool_mode = octal(os.stat(store_of(c, mah) + '/tool.sh').mode & 511)
+    checkn(c, 'seed add --subdir: the hash is that of the folder alone (find, sort, sha256), the mode of the tool kept', mah + ' 755', lockfield(c, 'm.example/a', 'hash') + ' ' + tool_mode)
+    _x = await say(c, ['seed', 'add', '--git', mono, '--rev', mc1, '--subdir', 'seeds/b'])
+    os.write_text(a + '/src/main.tom', 'from a import a\nfrom b import b\n\n@main\ndef main():\n    print(a())\n    print(b())\n')
+    checkn(c, 'seed add --subdir: two seeds of one repository, both used', 'a from mono\nb from mono', await say_raw(c, ['run']))
+    checkn(c, 'seed add --subdir: install --locked agrees', 'tomato.lock is up to date', last_lines(await say_raw(c, ['seed', 'install', '--locked']), 1))
+    checkn(c, 'seed update: a seed with a path and no tag is pinned (the path stays)', 'm.example/a: pinned to the commit ' + mc1[:12] + ', with no tag or branch to follow (add tag = "..." or branch = "..." to its line in tomato.toml, or: tomato seed add --git ' + w + '/mono.git --rev NEWCOMMIT)', first_line(await say(c, ['seed', 'update', 'm.example/a'])))
+    checkn(c, 'seed verify: seeds of one repository are two copies', 'verified 2 copies of 2 locked seeds: all match tomato.lock', last_lines(await say(c, ['seed', 'verify']), 1))
+    checkn(c, 'seed add --subdir: a folder with nothing in it', 'error[E600]: the seed at ' + w + '/mono.git (' + mc1[:12] + ') cannot be used: it has no files in the folder seeds/c (is that path right?)', await say(c, ['seed', 'add', '--git', mono, '--rev', mc1, '--subdir', 'seeds/c']))
+    checkn(c, 'seed add --subdir: a symbolic link inside the folder is refused (the one outside it, in another folder, is not looked at)', 'error[E600]: the seed at ' + w + '/mono.git (' + mc1[:12] + ') cannot be used: link is a symbolic link, which a seed cannot contain (it could point outside the seed)', await say(c, ['seed', 'add', '--git', mono, '--rev', mc1, '--subdir', 'other']))
+    checkn(c, 'seed add --subdir: a path that is a file, not a folder', 'error[E600]: the seed at ' + w + '/mono.git (' + mc1[:12] + ') cannot be used: README is a file (or a link or a submodule), not a folder', await say(c, ['seed', 'add', '--git', mono, '--rev', mc1, '--subdir', 'README']))
+    for bad_sub in ['../x', '/abs', 'seeds//a', 'seeds/a/', 'seeds/./a']:
+        got = cut(await say(c, ['seed', 'add', '--git', mono, '--rev', mc1, '--subdir', bad_sub]), 70)
+        if got.startswith('error[E598]: HERE/app/tomato.toml: the path "' + bad_sub + '" of the seed at') or got.startswith('error[E598]: the path "' + bad_sub + '" of the seed at'):
+            t.ok("seed add --subdir: '" + bad_sub + "' is refused before git is started")
+        else:
+            t.bad("seed add --subdir: '" + bad_sub + "' is refused", got)
+    # a path in tomato.toml that is not a git seed's: path with a rev but no git is a missing setting; tag and branch together are refused
+    os.copy(a + '/tomato.toml', a + '/tomato.toml.keep')         # allow: unstable
+    os.write_text(a + '/tomato.toml', HEAD + '[seeds]\n"m.example/a" = { rev = "' + mc1 + '", path = "seeds/a" }\n')
+    got = await say(c, ['seed', 'install'])
+    os.copy(a + '/tomato.toml.keep', a + '/tomato.toml')         # allow: unstable
+    checkn(c, 'tomato.toml: a rev and a path with no git is refused (a mix of the two forms)', 'error[E568]: HERE/app/tomato.toml:6: seeds."m.example/a" has path and also rev, tag or branch but no git: a path seed is only { path = "../folder" }, and a git seed needs git (its path is the folder of the repository)', got)
+    os.write_text(a + '/tomato.toml', HEAD + '[seeds]\n"m.example/a" = { git = "' + w + '/mono.git", rev = "' + mc1 + '", tag = "v1", branch = "main" }\n')
+    checkn(c, 'tomato.toml: a tag and a branch together are refused', 'error[E568]: HERE/app/tomato.toml:6: seeds."m.example/a" has tag and also branch: a seed follows one or the other', await say(c, ['seed', 'install']))
+    os.write_text(a + '/tomato.toml', HEAD + '[seeds]\n"m.example/a" = { git = "' + w + '/mono.git", rev = "' + mc1 + '", path = "seeds/a" }\n"m.example/b" = { git = "' + w + '/mono.git", rev = "' + mc1 + '", path = "seeds/b", tag = "-x" }\n')
+    checkn(c, 'tomato.toml: a tag that git would read as an option is refused', 'error[E598]: HERE/app/tomato.toml: the tag "-x" of the seed m.example/b cannot be used: a name cannot start with a hyphen (it would be read as an option of git)', await say(c, ['seed', 'install']))
+    # a build checks the path too: the lock says another path than the manifest
+    os.write_text(a + '/tomato.toml', HEAD + '[seeds]\n"m.example/a" = { git = "' + w + '/mono.git", rev = "' + mc1 + '", path = "seeds/a" }\n')
+    _x = await say(c, ['seed', 'install'])
+    os.write_text(a + '/tomato.toml', host.read_text_lossy(a + '/tomato.toml').replace('path = "seeds/a"', 'path = "seeds/b"'))
+    os.write_text(a + '/src/main.tom', 'from a import a\n\n@main\ndef main():\n    print(a())\n')
+    checkn(c, 'a build: the lock holds another path than tomato.toml, so run says install', 'error[E569]: HERE/app/tomato.toml: tomato.lock has the seed m.example/a from another source than the git URL and rev in tomato.toml\n  = help: run: tomato seed install', '\n'.join(lines_of(await say(c, ['run']))[:2]))
+    os.write_text(a + '/tomato.toml', host.read_text_lossy(a + '/tomato.toml').replace('path = "seeds/b"', 'path = "seeds/a"'))
+    # ---- the lock's format version
+    os.copy(a + '/tomato.lock', w + '/lock.v2')            # allow: unstable
+    os.write_text(a + '/tomato.lock', replace_line_start(host.read_text_lossy(a + '/tomato.lock'), 'version = 2', 'version = 3'))
+    checkn(c, 'tomato.lock: a version this Tomato does not know is refused (a newer Tomato wrote it)', 'error[E578]: HERE/app/tomato.lock: this lock is not version 1 or 2 (a newer Tomato wrote it?): run `tomato seed install` to write it again', first_line(await say(c, ['seed', 'verify'])))
+    os.write_text(a + '/tomato.lock', replace_line_start(host.read_text_lossy(a + '/tomato.lock'), 'version = 3', 'version = 1'))
+    checkn(c, 'tomato.lock: a git path in a version 1 lock is a damaged lock', 'error[E578]: HERE/app/tomato.lock: a git [[seed]] entry has a path, which only a lock of version 2 has: the lock is damaged, run `tomato seed install`', first_line(await say(c, ['seed', 'verify'])))
+    os.copy(w + '/lock.v2', a + '/tomato.lock')            # allow: unstable
+    checkn(c, 'tomato.lock: install --locked on a version 2 lock that is right', 'tomato.lock is up to date', last_lines(await say_raw(c, ['seed', 'install', '--locked']), 1))
+    # ---- seed verify finds a changed copy, a missing copy, an edited path seed, and a vendored copy
+    host.make_dir(w + '/loc/src')
+    os.write_text(w + '/loc/tomato.toml', seed_toml('acme.example/loc', '0.3.0'))
+    os.write_text(w + '/loc/src/loc.tom', 'export def local_name() -> str:\n    return "loc"\n')
+    _x = await say(c, ['seed', 'add', '--path', '../loc'])
+    mah = lockfield(c, 'm.example/a', 'hash')
+    lh = lockfield(c, 'acme.example/loc', 'hash')
+    nstore = norm(store_of(c, mah), c.here)
+    checkn(c, 'seed verify: a git seed in the store and a path seed, one line each', 'ok       acme.example/loc 0.3.0  path: HERE/loc\nok       m.example/a 1.0.0  store: ' + nstore + '\nverified 2 copies of 2 locked seeds: all match tomato.lock\nrc=0', (await say(c, ['seed', 'verify'])) + '\nrc=0')
+    _ch = await host.run(['chmod', '-R', 'u+w', store_of(c, mah)], r.root, None, r.cpu_of(t))
+    os.write_text(store_of(c, mah) + '/src/a.tom', 'x\n', True)
+    os.write_text(w + '/loc/src/loc.tom', 'x\n', True)
+    out = await tom_split(c, ['seed', 'verify'])
+    shown = out.replace(w, 'HERE/su')
+    checkn(c, 'seed verify: a changed store copy and an edited path folder are problems, every copy is listed, exit status 1', 'rc=1\nCHANGED  acme.example/loc 0.3.0: the path copy ' + w + '/loc has the content hash ' + indep_hash(w + '/loc') + ', but tomato.lock says ' + lh + '; the folder was edited after it was locked: run: tomato seed install\nCHANGED  m.example/a 1.0.0: the store copy ' + store_of(c, mah) + ' has the content hash ' + indep_hash(store_of(c, mah)) + ', but tomato.lock says ' + mah + '; run: tomato seed install (it fetches the seed again and replaces the damaged copy)\nerror[E606]: HERE/app/tomato.lock: verify found 2 problems in 2 locked seeds (2 copies checked)', shown)
+    host.rmtree(store_of(c, mah))
+    missing: list[str] = []
+    for line in lines_of((await tom_only_out(c, ['seed', 'verify']))):
+        if 'MISSING' in line:
+            missing.append(line)
+    checkn(c, 'seed verify: a seed that is not in the store is missing', 'MISSING  m.example/a 1.0.0: the store copy ' + nstore + ' is not there (run: tomato seed install)', norm('\n'.join(missing), c.here))
+    lines = lines_of(host.read_text_lossy(w + '/loc/src/loc.tom'))
+    os.write_text(w + '/loc/src/loc.tom', '\n'.join(lines[:len(lines) - 1]) + '\n')
+    _x = await say(c, ['seed', 'install'])
+    checkn(c, 'seed verify: install fetches the missing copy again, and the edit was undone (no change of the lock)', 'verified 2 copies of 2 locked seeds: all match tomato.lock', last_lines(await say(c, ['seed', 'verify']), 1))
+    # the vendor folder
+    os.write_text(a + '/tomato.toml', '[seed-store]\nvendor = "vendor"\n', True)
+    _x = await say(c, ['seed', 'vendor'])
+    checkn(c, 'seed verify: with [seed-store] vendor, the vendor copies are checked too', 'ok       acme.example/loc 0.3.0  path: HERE/loc\nok       acme.example/loc 0.3.0  vendor: HERE/app/vendor/acme.example/loc\nok       m.example/a 1.0.0  store: ' + nstore + '\nok       m.example/a 1.0.0  vendor: HERE/app/vendor/m.example/a\nverified 4 copies of 2 locked seeds: all match tomato.lock', await say(c, ['seed', 'verify']))
+    os.write_text(a + '/vendor/m.example/a/src/a.tom', 'x\n', True)
+    os.rename(a + '/vendor/acme.example/loc', w + '/loc.moved')
+    os.rename(w + '/loc', w + '/loc.away')
+    new_hash = indep_hash(a + '/vendor/m.example/a')
+    out = await tom_merged(c, ['seed', 'verify'])
+    out = out.replace(mah, 'MAH').replace(new_hash, 'NEW').replace(w, 'HERE/su')
+    checkn(c, 'seed verify: an edited vendor copy, a missing one, and a path folder that is gone (the vendor copy serves the build: skipped)', 'rc=1\nskipped  acme.example/loc 0.3.0: the folder HERE/loc is not here, and the build uses the vendor copy\nMISSING  acme.example/loc 0.3.0: the vendor copy HERE/app/vendor/acme.example/loc is not there (run: tomato seed vendor)\nok       m.example/a 1.0.0  store: ' + nstore.replace(mah, 'MAH') + '\nCHANGED  m.example/a 1.0.0: the vendor copy HERE/app/vendor/m.example/a has the content hash NEW, but tomato.lock says MAH; run: tomato seed vendor\nerror[E606]: HERE/app/tomato.lock: verify found 2 problems in 2 locked seeds (2 copies checked)', out)
+    os.rename(w + '/loc.away', w + '/loc')
+    os.rename(w + '/loc.moved', a + '/vendor/acme.example/loc')
+    # verify with no lock, and with a lock that has no seeds
+    host.make_dir(w + '/nolock')
+    os.write_text(w + '/nolock/tomato.toml', HEAD)
+    checkn(c, 'seed verify: no lock and no seeds is nothing to verify', 'there is no tomato.lock and the manifest lists no seeds: nothing to verify', await say_raw(c, ['seed', 'verify'], w + '/nolock'))
+    os.write_text(w + '/nolock/tomato.toml', HEAD + '[seeds]\n"acme.example/loc" = { path = "../loc" }\n')
+    checkn(c, 'seed verify: seeds in the manifest and no lock is an error that says install', 'error[E569]: HERE/nolock/tomato.toml: the manifest lists seeds, but there is no tomato.lock beside it\n  = help: run: tomato seed install', (await say(c, ['seed', 'verify'], w + '/nolock')).replace(w, 'HERE/su').replace('HERE/HERE/su', 'HERE/su'))
+    checkn(c, 'seed verify: takes no words', 'error: tomato seed verify takes no words (usage: tomato seed verify)', await say_raw(c, ['seed', 'verify', 'extra']))
+    # a seed listed in [seeds] and in [test-seeds] moves in both
+    _i = await host.run(['git', 'init', '-q', '-b', 'main', w + '/two'], r.root, env, r.cpu_of(t))
+    host.make_dir(w + '/two/src')
+    os.write_text(w + '/two/tomato.toml', seed_toml('t.example/two', '1.0.0'))
+    os.write_text(w + '/two/src/two.tom', 'export def two() -> int:\n    return 1\n')
+    _c = await commit(c, w + '/two', 'one')
+    _k = await git(r, t, env, w + '/two', ['tag', 'v1'])
+    await bare(c, w + '/two', w + '/two.git')
+    host.make_dir(w + '/app2')
+    os.write_text(w + '/app2/tomato.toml', HEAD)
+    _x = await say(c, ['seed', 'add', '--git', w + '/two.git', '--tag', 'v1'], w + '/app2')
+    _x = await say(c, ['seed', 'add', '--git', w + '/two.git', '--tag', 'v1', '--test'], w + '/app2')
+    os.write_text(w + '/two/src/two.tom', 'export def two() -> int:\n    return 2\n')
+    os.write_text(w + '/two/tomato.toml', seed_toml('t.example/two', '1.0.1'))
+    tc2 = await commit(c, w + '/two', 'two')
+    _k = await git(r, t, env, w + '/two', ['tag', '-f', 'v1'])
+    await bare(c, w + '/two', w + '/two.git')
+    _x = await say(c, ['seed', 'update'], w + '/app2')
+    commits = ''
+    for line in lines_of(host.read_text_lossy(w + '/app2/tomato.lock')):
+        if line.startswith('commit = "') and line.endswith('"'):
+            commits += line[10:len(line) - 1] + '\n'
+    t.check('seed update: a seed in [seeds] and [test-seeds] gets the new rev in both lines', '2 ' + tc2, str(count_has(host.read_text_lossy(w + '/app2/tomato.toml'), 'rev = "' + tc2 + '", tag = "v1"')) + ' ' + commits.rstrip('\n'))
+    # the bare-clone cache: a repository is kept as a bare clone under seeds/git, a second fetch adds only new objects, and a commit the clone holds needs no repository
+    tcdir = c.th + '/seeds/git/' + hashlib.sha256((w + '/two.git').encode()).hexdigest()[:40]
+    t.check('seed fetch: a bare clone is kept for the repository (a folder named by the hash of its URL)', 'yes', 'yes' if ospath.isfile(tcdir + '/HEAD') else '')
+    have = await host.run(['git', '--git-dir', tcdir, 'cat-file', '-e', tc2 + '^{commit}'], r.root, env, r.cpu_of(t))
+    t.check('seed fetch: the kept clone holds the commit that was fetched', 'yes', 'yes' if have.status == 0 else '')
+    host.rmtree(c.th + '/seeds/store')
+    os.rename(w + '/two.git', w + '/two.gone')
+    t.check('seed fetch: a second fetch of a commit already kept works with the repository gone (no network)', 'tomato.lock is up to date', last_lines(await say(c, ['seed', 'install', '--locked'], w + '/app2'), 1))
+    first_hash = ''
+    for line in lines_of(host.read_text_lossy(w + '/app2/tomato.lock')):
+        if line.startswith('hash = "') and line.endswith('"') and first_hash == '':
+            first_hash = line[8:len(line) - 1]
+    t.check('seed fetch: and the seed is back in the store, with the same hash', 'yes', 'yes' if ospath.isdir(store_of(c, first_hash)) else '')
+    os.rename(w + '/two.gone', w + '/two.git')
+    host.rmtree(c.th + '/seeds/store')
+    os.write_text(tcdir + '/HEAD', 'garbage\n')
+    t.check('seed fetch: a damaged kept clone is replaced and the fetch still works', 'tomato.lock is up to date', last_lines(await say(c, ['seed', 'install', '--locked'], w + '/app2'), 1))
+
+# a program of tomato in a folder: both streams and then rc=STATUS (`...; echo "rc=$?"`)
+async def tom_status(c: Ctx, args: list[str], cwd: str) -> str:
+    res = await tom(c.r, c.t, args, c.env, '', cwd)
+    return norm(res.text, c.here) + 'rc=' + str(res.status)
+
+# `tm $t ... > v.out 2> v.err; echo rc=$?; norm < v.out; norm < v.err`
+async def tom_split(c: Ctx, args: list[str]) -> str:
+    res = await tom(c.r, c.t, args, c.env, '', c.app, False, True)
+    return 'rc=' + str(res.status) + '\n' + norm(res.text, c.here) + norm(res.err, c.here)
+
+# `tm $t ... > v.out 2>&1; echo rc=$?; norm < v.out`
+async def tom_merged(c: Ctx, args: list[str]) -> str:
+    res = await tom(c.r, c.t, args, c.env, '', c.app)
+    return 'rc=' + str(res.status) + '\n' + norm(res.text, c.here)
+
+# standard output alone (`2>/dev/null`)
+async def tom_only_out(c: Ctx, args: list[str]) -> str:
+    res = await tom(c.r, c.t, args, c.env, '', c.app, False, True)
+    return res.text
+
+# the lines that start with `old` start with `new` instead (sed 's/^old/new/')
+def replace_line_start(text: str, old: str, new: str) -> str:
+    out: list[str] = []
+    for line in text.split('\n'):
+        if line.startswith(old):
+            line = new + line[len(old):]
+        out.append(line)
+    return '\n'.join(out)

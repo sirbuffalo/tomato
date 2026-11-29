@@ -304,7 +304,7 @@ async def nc(r: Run, t: Test, uh: str, args: list[str], cwd: str = '') -> str:
     return res.text.rstrip('\n')
 
 # the lines of a text that start with a word (grep '^WORD')
-def lines_starting(text: str, word: str) -> str:
+export def lines_starting(text: str, word: str) -> str:
     out: list[str] = []
     for line in lines_of(text):
         if line.startswith(word):

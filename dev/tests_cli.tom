@@ -13,7 +13,7 @@ from suite import Test, Run, tjsc, js_shell, holds_in_order, clangspy
 
 # the functions of tests/run.sh (t_NAME) that this module ports
 export def names() -> list[str]:
-    return ['t_cli_no_lto', 't_cli_require_lto', 't_cli_debug_link', 't_cli_runtime_cache', 't_cli_unstable', 't_cli_deprecated', 't_manedit_logic', 't_manifest_logic', 't_terminal_logic', 't_lineedit_logic', 't_repledit_logic', 't_lexer_spans', 't_todo_shell_logic', 't_terminal_pty', 't_todo_shell_pty', 't_repl_progress', 't_repl_echo', 't_cli_modes', 't_cli_release_like_debug', 't_cli_release_no_leak', 't_cli_build_keeps_source', 't_cli_inline_paths', 't_cli_explain', 't_cli_color', 't_cli_warnings', 't_cli_compile', 't_repl_interrupt', 't_progress_streams', 't_progress_break', 't_cli_embedded', 't_cli_repl_history']
+    return ['t_cli_no_lto', 't_cli_require_lto', 't_cli_debug_link', 't_cli_runtime_cache', 't_cli_unstable', 't_cli_deprecated', 't_manedit_logic', 't_manifest_logic', 't_terminal_logic', 't_lineedit_logic', 't_repledit_logic', 't_lexer_spans', 't_todo_shell_logic', 't_terminal_pty', 't_todo_shell_pty', 't_repl_progress', 't_repl_echo', 't_cli_modes', 't_cli_release_like_debug', 't_cli_release_no_leak', 't_cli_build_keeps_source', 't_cli_inline_paths', 't_cli_explain', 't_cli_color', 't_cli_warnings', 't_cli_compile', 't_repl_interrupt', 't_repl_signals', 't_progress_streams', 't_progress_break', 't_cli_embedded', 't_cli_repl_history']
 
 export async def run(r: Run, t: Test, rt_o: str) -> bool:
     part = '1'
@@ -78,6 +78,8 @@ export async def run(r: Run, t: Test, rt_o: str) -> bool:
         await pty_expect(r, t, 'tests/repl_interrupt.exp', 'repl interrupt test', 'repl: Ctrl-C stops the running piece and the session goes on')
     elif t.func == 't_cli_repl_history':
         await pty_expect(r, t, 'tests/repl_history.exp', 'repl pty test', 'repl: the line editor on a pty (recall and edit a block, Ctrl-C, paste, UTF-8, resize, the history file, the fallbacks)')
+    elif t.func == 't_repl_signals':
+        await pty_expect(r, t, 'tests/repl_signals.exp', 'repl signals test', 'repl: TERM and HUP end the session at the prompt and while a piece runs, a closed terminal does too, and nothing is left')
     elif t.func == 't_progress_streams':
         await progress_streams(r, t)
     elif t.func == 't_progress_break':

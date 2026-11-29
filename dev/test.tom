@@ -36,6 +36,9 @@ import tests_update
 import tests_repl
 import tests_atomic
 import tests_seeds
+import tests_seedstore
+import tests_seedupdate
+import tests_registry
 import highlighter_lists as hl
 import error_templates as et
 import ci_report as ci
@@ -104,7 +107,7 @@ async def run_legacy(r: Run, t: Test):
 
 # the modules that port tests: each says which t_NAME functions it does (names) and does one (run)
 def is_native(func: str) -> bool:
-    for lists in [tests_programs.names(), tests_wasm.names(), tests_build.names(), tests_boot.names(), tests_cli.names(), tests_projects.names(), tests_more.names(), tests_clitest.names(), tests_misc.names(), tests_local.names(), tests_update.names(), tests_repl.names(), tests_atomic.names(), tests_seeds.names()]:
+    for lists in [tests_programs.names(), tests_wasm.names(), tests_build.names(), tests_boot.names(), tests_cli.names(), tests_projects.names(), tests_more.names(), tests_clitest.names(), tests_misc.names(), tests_local.names(), tests_update.names(), tests_repl.names(), tests_atomic.names(), tests_seeds.names(), tests_seedstore.names(), tests_seedupdate.names(), tests_registry.names()]:
         for name in lists:
             if func == name:
                 return True
@@ -161,6 +164,12 @@ async def run_native(r: Run, t: Test):
             handled = await tests_atomic.run(r, t, rt_o)
         if not handled:
             handled = await tests_seeds.run(r, t, rt_o)
+        if not handled:
+            handled = await tests_seedstore.run(r, t, rt_o)
+        if not handled:
+            handled = await tests_seedupdate.run(r, t, rt_o)
+        if not handled:
+            handled = await tests_registry.run(r, t, rt_o)
         if not handled:
             t.bad(t.func, 'dev/test.tom lists this test as ported but no dev/tests_*.tom module runs it')
         if r.times:
