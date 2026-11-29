@@ -550,7 +550,7 @@ class Rel:
         # the website names the latest stable release, so a pre-release leaves site/config.js alone
         if not is_pre(v):
             replace_lines('site/config.js', 'window.TOMATO_VERSION = ".*"', 'window.TOMATO_VERSION = "' + v + '"')
-        for f in ['std/sys.tom', 'site/wasm/std/sys.tom']:   # sys.version() returns the version as text (tests/run.sh t_sys_version checks it against VERSION)
+        for f in ['std/sys.tom', 'site/wasm/std/sys.tom']:   # sys.version() returns the version as text (dev/test.tom t_sys_version checks it against VERSION)
             bump_sys_version(f, v)
         # a replacement that matched nothing would leave an old number in a file that the tests (which ran before) never see again
         ret = "    return '" + v + "'"

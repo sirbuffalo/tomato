@@ -648,7 +648,7 @@ def run_download(o: Opts) -> int:
     rt.say(f'the Unicode {UNICODE} data is in {o.ucd}')
     return 0
 
-# `ok   NAME` / `FAIL NAME` and the detail under it, indented by 5, as tests/run.sh prints them; returns whether it was fine
+# `ok   NAME` / `FAIL NAME` and the detail under it, indented by 5, as dev/test.tom prints them; returns whether it was fine
 def report(name: str, problem: str) -> bool:
     if problem == '':
         sys.write_stdout('ok   ' + name + '\n')

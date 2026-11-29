@@ -29,7 +29,7 @@ What must not change **[V]**: the "each line re-runs the whole session" model (t
 and the whole program is compiled and run again, `try_run` and `try_once`), the error format (`docs/errors.md`), `--color=auto|always|never`
 and `NO_COLOR` (`repl_color`, and the same rule in `native/tomato` and in the runtime's `use_color`), `:help`, `:quit`, `:load`, `:save`,
 `:reset`, `:program`, `:compile`, Ctrl-D leaving, `await input()` asking for answers one at a time, and plain line reading when
-standard input is not a terminal (the checks of `tests/run.sh` pipe their input).
+standard input is not a terminal (the checks of `dev/test.tom` pipe their input).
 
 ### The behaviour to build
 
@@ -89,7 +89,7 @@ All of it **[V]** unless marked.
 | Module resolution | `read_module`: a module next to the program, else `std/NAME.tom` | the editor program must sit next to `lexer.tom`, or `lexer.tom` must be copied beside it at build time |
 | Module state | none at module level (D49b: `const name = literal` only) and no `with`, no destructors | explicit objects; `try`/`finally` for restoring the terminal |
 | Function values | plain code pointers: named, non-capturing, not methods (D63a) | hooks are **interfaces** (a class with state implements them) rather than function values |
-| Tests | `@test` functions and `tomato test`; `tests/run.sh` pty tests with `expect` (skipped when `expect` is missing) | a fake terminal for the whole-editor tests (section 11) |
+| Tests | `@test` functions and `tomato test`; `dev/test.tom` pty tests with `expect` (skipped when `expect` is missing) | a fake terminal for the whole-editor tests (section 11) |
 | Browser | `site/wasm/runtime.wasm` is built from `tomato_rt.c` with the WASI SDK and compared byte for byte on release; native-only std calls raise `RuntimeError` there (`os`, `requests` precedent) | stubs for the new runtime functions, a rebuilt `runtime.wasm` |
 
 Two macOS facts that shaped the design:
@@ -446,7 +446,7 @@ other status is a failure, and the driver then falls back for the rest of the se
   `await input()` are read with plain `read -r` (cooked mode: the program's own prompt was already printed at column 0 by the
   driver, and the editor would erase it by redrawing from column 0).
 - **Not a terminal:** exactly today's path (`IFS= read -r`, the typed-block loop reading `...` lines until an empty one, no prompts printed). Same
-  output; every existing `tests/run.sh` check goes through it. If the helper is missing or fails (any status but 0, 10, 11), a terminal session falls back to
+  output; every existing `dev/test.tom` check goes through it. If the helper is missing or fails (any status but 0, 10, 11), a terminal session falls back to
   `read -r -e` without history (a degraded but working repl). The driver prints **one line** on standard error once ("the line editor is
   not available; using plain input"), so a broken editor is never silent; with the helper simply absent (a bare checkout without an
   install) it prints the same line.
@@ -484,7 +484,7 @@ other status is a failure, and the driver then falls back for the rest of the se
   with the leak report silenced instead.
   **The step is optional and must not stop the install**, which runs under `set -e`: it is written as
   `build_helper || echo "warning: the repl line editor could not be built: $reason; the repl will use plain input" >&2`, with clang's or
-  tomato's message kept and shown, not a silent skip. `tests/run.sh` checks that `$home/bin/tomato-repl-edit` exists and is executable
+  tomato's message kept and shown, not a silent skip. `dev/test.tom` checks that `$home/bin/tomato-repl-edit` exists and is executable
   after the install, so a helper that stops building fails the suite. Estimated 1 to 2 s plus the runtime object **[I]**.
 - **The tarball** (`release/build.sh`) adds `compiler/src/lexer.tom`, `hltomato.tom` and `repledit.tom` (a few hundred KB of
   text in all, no generated file) under `compiler/src/`; `std/*.tom` is already copied by wildcard. `tomato update` runs the new
@@ -504,7 +504,7 @@ other status is a failure, and the driver then falls back for the rest of the se
   for the build machine. The change is about ten lines in `pkg.sh` and a few in `install-native.sh` and `build.sh`; the pre-release
   audit also edits those files, so it goes in its own commit to ease merging.
 - **A machine with only clang** has everything: `tomatoc` from `compiler/bootstrap/tomatoc.ll`, then the helper from the shipped
-  `.tom` files. The rest of the tests (`tests/run.sh`) build the installed `tomato` already, so the helper is built by the same step
+  `.tom` files. The rest of the tests (`dev/test.tom`) build the installed `tomato` already, so the helper is built by the same step
   and the pty test uses it.
 
 ### Bootstrap

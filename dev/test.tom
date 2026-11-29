@@ -383,18 +383,6 @@ def report_times(r: Run, seconds: int):
 def line_wall(x: tuple[int, str]) -> int:
     return x[0]
 
-# the plan of this run in the form that is compared with the one of tests/run.sh: NUMBER, KIND, PLACE, SECTION, the function and its arguments (a temporary option)
-def dump_plan(fast: bool):
-    pl = plan.build(fast)
-    for t in pl.tests:
-        cmd = ''
-        if t.kind != 's':
-            parts = [t.func] + t.args
-            cmd = chr(31).join([x.replace('\n', '\\n') for x in parts])
-        print(f'{t.num}\t{t.kind}\t{t.place}\t{t.section}\t{cmd}')
-    for line in pl.skipped:
-        print('skip\t' + line)
-
 # ---- the entries ---------------------------------------------------------------------------------------------------------------
 
 @main
@@ -427,9 +415,6 @@ async def main(*args: tuple[str]):
         elif a == '--fast':
             fast = True
             i += 1
-        elif a == '--dump-plan':
-            dump_plan(fast or ('--fast' in given))
-            sys.exit(0)
         elif a == '--full':
             fast = False
             i += 1

@@ -133,8 +133,8 @@ the runtime is inlined into the program, and no leak report or exit-time cycle c
 - Warnings come from `compiler/src/lint.tom` (`lint_items` reads the syntax tree of one file and gives `Finding`s). The compiler
   formats them and appends them to the IR as `;! ` comment lines, which `tomato`, the repl and `site/wasm/tomato.js` take out
   and show. Add a check there, give it a kind word, keep it quiet when unsure, and make the repo's own code pass it.
-- The `unstable` warning is not made by `lint.tom` (it needs the names the compiler resolved): `warn_unstable` in `compiler/src/compiler.tom` reads `compiler/src/unstable.tom`, the one list of the unstable features. Add a feature there and in the table of `docs/provisional.md`; `tests/run.sh` (`t_unstable_features`) fails when the two differ. The `deprecated` warning (`warn_deprecated`) is the same kind of thing and reads `compiler/src/deprecated.tom`; `t_deprecated` checks it against std and the table "Deprecated names" above.
-- `tests/errors/NAME.tom` with the whole expected text in `NAME.out` (the error, or the warnings) is checked by `tests/run.sh`.
+- The `unstable` warning is not made by `lint.tom` (it needs the names the compiler resolved): `warn_unstable` in `compiler/src/compiler.tom` reads `compiler/src/unstable.tom`, the one list of the unstable features. Add a feature there and in the table of `docs/provisional.md`; `dev/test.tom` (`t_unstable_features`) fails when the two differ. The `deprecated` warning (`warn_deprecated`) is the same kind of thing and reads `compiler/src/deprecated.tom`; `t_deprecated` checks it against std and the table "Deprecated names" above.
+- `tests/errors/NAME.tom` with the whole expected text in `NAME.out` (the error, or the warnings) is checked by `dev/test.tom`.
 - Color is not the compiler's job: `tomato paint` (`paint` in `compiler/src/cli_term.tom`), `use_color` in `runtime/tomato_rt.c` and
   `tomatoErrors` in `site/site.js` implement the same table.
 
@@ -345,6 +345,6 @@ The steps, after `git merge main` reports a conflict in `std/errors.txt` (or, wi
 
 1. Take `main`'s version of the file: every line in `main`, in `main`'s order. Then append your lines, in your order, after its last line. A line you changed in the middle of the file is a mistake: put it back (a message is never edited in place, a retired error keeps its line: see above).
 2. Your lines now have new numbers: the old id plus the number of lines `main` added. Change each use of every old id to the new one, **highest first** so that a new id never collides with an old one still to be changed: `grep -rn "'E607'" std site/wasm/std runtime tests docs`, then edit the raises in `std/*.tom` (and the copies in `site/wasm/std/`), the ids written in `runtime/tomato_rt.c`, the expected outputs (`tests/errors/*.out`, `tests/expected/*.out`) and any documentation that names the id. A compile error needs no source change: its id is found from its template.
-3. Run the checks that notice a stale id: `tests/run.sh` (`t_error_raises` says which standard-library raise has no id for its class; the template check says which compile error has no line; the expected outputs name every id that moved).
+3. Run the checks that notice a stale id: `dev/test.tom` (`t_error_raises` says which standard-library raise has no id for its class; the template check says which compile error has no line; the expected outputs name every id that moved).
 
 When both branches add the same message (the same template), keep one line and point both uses to it. Do not "make room" by inserting a line in the middle of the file: every id after it would change meaning.

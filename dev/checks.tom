@@ -638,10 +638,9 @@ export def std_public_fields() -> list[Outcome]:
             detail += '  ' + e + '\n'
     return [_verdict(found == want, 'no std class that calls the runtime has an unlisted public field', detail.rstrip('\n'))]
 
-# The shell files the repository may still hold: none, but for tests/run.sh, which only the check of the plan on macOS still needs (stage 4 of
-# docs/shell-to-tomato-plan.md: the runner no longer starts it); when that is done it goes, and this list is empty (stage 6: no `.sh` file).
+# The shell files the repository may hold: none (stage 6 of docs/shell-to-tomato-plan.md: no `.sh` file).
 def _shell_files_allowed() -> list[str]:
-    return ['tests/run.sh']
+    return []
 
 # the files git has (tracked) whose name ends in .sh, or that start with a #! line naming a shell
 def _shell_files() -> list[str]:

@@ -1,5 +1,5 @@
 # The plan of the suite (docs/shell-to-tomato-plan.md, stage 4): which tests there are, in what order, in which heading, and when each is started. It is
-# what tests/run.sh registered with `section`, `spawn`, `spawn_first`, `spawn_free`, `spawn_cli`, `last` and `skip` (it kept the shell's names for
+# what dev/test.tom registered with `section`, `spawn`, `spawn_first`, `spawn_free`, `spawn_cli`, `last` and `skip` (it kept the shell's names for
 # what a call means): a test is (kind, place, function, arguments); a `t` test is started when there is a free job, a `l` one alone at the end; the
 # place says when it may start (`early` and `gate` first, `free`: needs nothing the compiler build makes, `long` and `first`: take long, `cli`: needs the
 # installed `tomato`, `rest`). The fast tier (`--fast`) leaves out the tests that are listed in the skip lines at the end of the run.
@@ -270,7 +270,7 @@ export def build(fast: bool) -> Plan:
         p.wasm_rt(['datetime_overflow', 'error[E407]: OverflowError: date value out of range', '1'])
         p.wasm_rt(['list_pop_empty', 'pop from an empty list', '1'])
         p.wasm_rt(['overflow', 'integer overflow', '1'])
-        p.wasm_rt(['dict_missing_key', 'the key is not there', '1'])
+        p.wasm_rt(['dict_missing_key', "the key 'b' is not there", '1'])
         p.wasm_rt(['caught', 'caught boom', '0'])
         p.wasm_rt(['async_lock_deadlock', 'task 1 is waiting at line 6 for a lock held since line 5', '1'])
         p.wasm_rt(['async_lock_deadlock_task', 'task 2 is waiting at line 4 for a lock held since line 9', '1'])
@@ -725,7 +725,7 @@ export def build(fast: bool) -> Plan:
     p.reg('t', 'rest', ['t_rt', 'async_unread', 'in a task nobody awaited', '1'])
     p.reg('t', 'rest', ['t_rt', 'async_lock_deadlock', 'task 1 is waiting at line 6 for a lock held since line 5', '1'])
     p.reg('t', 'rest', ['t_rt', 'async_lock_deadlock_task', 'task 2 is waiting at line 4 for a lock held since line 9', '1'])
-    p.reg('t', 'rest', ['t_rt', 'dict_missing_key', 'the key is not there', '1'])
+    p.reg('t', 'rest', ['t_rt', 'dict_missing_key', "the key 'b' is not there", '1'])
     p.reg('t', 'rest', ['t_rt', 'set_missing', 'the element is not there', '1'])
     p.reg('t', 'rest', ['t_rt', 'rational_zero', 'a rational cannot have a zero denominator', '1'])
     p.reg('t', 'rest', ['t_rt', 'progress_bar_live', 'live: 100%|####| 2/2', '0'])

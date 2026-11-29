@@ -274,7 +274,7 @@ by `terminal.sgr`: 24 bits as written; 256 colors: keyword `196`, text `29`; 16 
 - `tests/repledit_logic.tom`: the repl's validator, indenter and history rules, and `ReplCompleter` (the session's names, keywords,
   built-ins, modules, commands, and the places where it offers nothing); copied beside `repledit.tom`, `lexer.tom` and `hltomato.tom` to run.
 - `tests/todo_shell_logic.tom` and `tests/todo_shell_pty.exp`: the worked example (above).
-- `tests/run.sh` also checks that this sheet names everything `std/lineedit.tom` exports (and `docs/terminal-api.md` everything `std/terminal.tom` does).
+- `dev/test.tom` also checks that this sheet names everything `std/lineedit.tom` exports (and `docs/terminal-api.md` everything `std/terminal.tom` does).
 - `tests/hltomato_logic.tom` (the highlighter on a table of lines, the palette at every depth) and `tests/lexer_spans.tom` (`lex_spans`
   against `lex` over every file of the repository): D90a.
 - `tests/repl_history.exp`: the real repl with the built helper on a pty (see its header), including Tab completion; it fails, never

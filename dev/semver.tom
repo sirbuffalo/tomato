@@ -1,5 +1,5 @@
 # SemVer 2.0 precedence and the release version rules of dev/release.tom (the port of semver_cmp, version_ok and pick_version of
-# release/release.sh). The same comparison is in compiler/src/cli_term.tom (`tomato update`); tests/run.sh checks that the two agree
+# release/release.sh). The same comparison is in compiler/src/cli_term.tom (`tomato update`); dev/test.tom checks that the two agree
 # on a table of pairs. MAJOR.MINOR.PATCH by number, a missing part counting as 0 (the old 0.NN numbers are 0.NN.0); then a -PRERELEASE
 # is below the release itself, its dot-separated identifiers compared in turn (numbers by value and below words, words in ASCII order, a
 # longer list above its prefix: 1.0.0-alpha < 1.0.0-alpha.1 < 1.0.0-beta < 1.0.0-rc.2 < 1.0.0-rc.10 < 1.0.0); +BUILD is ignored.

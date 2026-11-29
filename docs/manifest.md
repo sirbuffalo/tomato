@@ -177,7 +177,7 @@ tomato seed hash [FOLDER]        print the content hash, sha256:..., of a folder
   The key in `[seeds]` (or `[test-seeds]`) must be the seed's own name (E573). A seed that itself lists `[seeds]` cannot be installed yet (E574).
 - **The content hash** (design section 6, seed hash v1) is `sha256:` and the sha256 of the lines `sha256-of-file  mode  path`
   (mode `755` when the owner's execute bit is set, else `644`, as git records it; paths sorted bytewise) of every file under the folder except a `.git` folder and a top-level `builds/` folder (D94b); a symbolic link is
-  refused (E576). `tests/run.sh` computes the same with `find`, `sort` and `sha256sum`.
+  refused (E576). `dev/test.tom` computes the same with `find`, `sort` and `sha256sum`.
 - **`tomato.lock`** (next to the manifest, committed) holds `version = 1` and a `[[seed]]` for every seed of both tables, sorted by
   name: `name`, `version` (the seed's own), `source = "path"` with `path` (as written) or `"git"` with `git`, `commit` and, for a seed in a folder of its repository, `path`, `hash`, `modules`, `symbols` (only when the seed declares foreign symbols), `seeds = []`, and `test_only = true`
   only for a seed `[seeds]` does not list (design section 3; it replaced `entries`, D94b). An `index = "NAME"` line at the top names the registry the `source = "registry"` seeds came from. **The format version** is `version = 1`, and `version = 2` only when an entry has a git `path`

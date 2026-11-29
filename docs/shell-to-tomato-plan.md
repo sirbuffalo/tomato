@@ -444,9 +444,11 @@ get the std additions and the binary early; stages 4 to 6 are for the project it
   toolchain, registry and reserved-name tests (`dev/tests_more.tom`), and `project` and `test` (`tests_projects.tom`, `tests_clitest.tom`). Still
   shell: the seed tests, update, atomic, repl, the registry command, the local-server and timed-input tests, the macOS-only package tests. The workflows still call `run.sh` (they switch with the last slice, when the acceptance above is
   met on both systems).
-- Status (ninth slice, 2026-11-29): every test is a Tomato function (`dev/tests_*.tom`), and the list of tests is `dev/plan.tom` (the registrations
-  of `run.sh`, with the same numbers, kinds, places, headings and skip lines: the two were printed and compared for the full and the fast
-  tier, with and without node, with and without `WASI_SDK`, on Linux). `dev/test.tom` starts no shell and no `tests/run.sh`; the workflows call it.
+- Status (ninth and tenth slice, 2026-11-29): every test is a Tomato function (`dev/tests_*.tom`), and the list of tests is `dev/plan.tom` (the
+  registrations of `run.sh`, with the same numbers, kinds, places, headings and skip lines: the two were printed and compared for the full and
+  the fast tier, with and without node, with and without `WASI_SDK`, on Linux; the macOS-only conditions, `pkgbuild` and jsc, were not compared:
+  Davis chose to delete without that check). `tests/run.sh` is deleted, `_shell_files_allowed()` is empty, `dev/test.tom` starts no shell; the
+  workflows call it.
 
 **Stage 5: the release tools.**
 - `dev/release.tom` (the 13 steps, state, resume), `pkg`, `sign`, `dmg`, `build`, `site`, `perf-snapshot`, `bench`, `linux-setup`, the
@@ -488,8 +490,7 @@ get the std additions and the binary early; stages 4 to 6 are for the project it
 - *Second slice (2026-11-28, D147a): no shell in the tools.* std sends a program's streams to files (`stdout_file`, `stderr_to_stdout`, ...), so
   `dev/host.tom` and the seed store start no `sh`; the CLI contract (`tests/cli_contract/run.tom`, `cases/*.tom`: 536 checks, the same names as
   the shell runner gave), the registry fixtures (`tests/registry/gen.tom`, the same bytes) and `startup_times` are Tomato; the five small
-  checks of `tests/` are gone; the workflows run `dev/test.tom`. The one `.sh` file left is `tests/run.sh`, the bridge of stage 4: the list of
-  tests and the tests not ported yet are in it, so a full run still starts `sh tests/run.sh`. `t_no_shell` fails for any other shell file, and
+  checks of `tests/` are gone; the workflows run `dev/test.tom`. The one `.sh` file left was `tests/run.sh`, the bridge of stage 4 (deleted in the tenth slice). `t_no_shell` fails for any other shell file, and
   `t_no_sh_path` builds, runs the contract and makes the registry fixture with a PATH that has no shell. When stage 4 ports the rest,
   `tests/run.sh` is deleted, `_shell_files_allowed()` in `dev/checks.tom` becomes empty, and the acceptance is met.
 
