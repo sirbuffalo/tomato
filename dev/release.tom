@@ -21,7 +21,8 @@ def usage() -> str:
         '             is not newer than VERSION by SemVer precedence. A pre-release is published as a GitHub pre-release and in',
         '             site/latest-pre.json; site/latest.json and site/config.js keep naming the latest stable release',
         '  test       dev/test.tom (tomato run dev/test.tom main) with the WASI SDK (so the wasm files are rebuilt and compared too)',
-        '  bump       VERSION, site/config.js and std/sys.tom (sys.version)',
+        '  bump       VERSION, site/config.js and std/sys.tom (sys.version); for 1.0.0 only (not a pre-release of it), also the freeze of',
+        '             the error table: dev/freeze_errors.tom freeze writes std/errors_frozen.txt, and its check must say ok (D142a)',
         '  linux      the same tests and benchmarks (plus callgrind instruction counts) on a Linux x86-64 machine over ssh, from the',
         '             commit being released (before the bump); results go to benchmarks/results/linux-x86_64/. A test FAILURE there stops the',
         '             release; an unreachable host, missing tools or failed Linux benchmarks only warn',
@@ -286,7 +287,7 @@ class Rel:
             if line == '':
                 continue
             f = line[3:]
-            if f == 'VERSION' or f == 'std/sys.tom' or f.startswith('site/') or f.startswith('benchmarks/results/') or f == 'docs/performance.md':
+            if f == 'VERSION' or f == 'std/sys.tom' or f == 'std/errors_frozen.txt' or f.startswith('site/') or f.startswith('benchmarks/results/') or f == 'docs/performance.md':
                 continue
             bad.append(f)
         return bad
@@ -562,6 +563,24 @@ class Rel:
         if not is_pre(v):
             what = ', site/config.js'
         self.note(f'VERSION{what} and std/sys.tom now say {v}')
+        if v == '1.0.0':
+            self.freeze_errors()
+
+    # The 1.0.0 release freezes the error table (docs/releasing.md, Compatibility; D142a): from this commit on no line of std/errors.txt
+    # may change or move. The tool refuses (and freezes nothing) when a line already frozen changed or went. It runs in the bump step, so
+    # the tests ran on the unfrozen tree (count 0, which any table passes) and the build, the commit and the tag carry the frozen one.
+    # Only exactly 1.0.0: a pre-release of it (1.0.0-rc.1) and the later releases leave the file alone (a later release may run the tool
+    # again by hand to cover the errors added since).
+    def freeze_errors(self):
+        r = rt.run(['tomato', 'run', 'dev/freeze_errors.tom', 'freeze'])
+        rt.write(self.logs + '/freeze-errors.log', r.stdout + r.stderr)
+        if r.status != 0:
+            sys.write_stderr(r.stdout + r.stderr)
+            rt.die('dev/freeze_errors.tom freeze failed (nothing was frozen)')
+        c = rt.run(['tomato', 'run', 'dev/freeze_errors.tom', 'check'])
+        if c.status != 0 or c.stdout.strip() != 'ok':
+            rt.die('the frozen error table does not check out: ' + (c.stdout + c.stderr).strip())
+        self.note(r.stdout.strip())
 
     async def step_bench(self):
         rt.banner('bench', 'benchmarks')
@@ -984,7 +1003,7 @@ class Rel:
             cenv['GIT_AUTHOR_EMAIL'] = email
             cenv['GIT_COMMITTER_EMAIL'] = email
         if self.porcelain() != '':
-            if not rt.ok(['git', 'add', '-A', 'VERSION', 'std/sys.tom', 'site', 'benchmarks/results', 'docs/performance.md'], None, cenv):
+            if not rt.ok(['git', 'add', '-A', 'VERSION', 'std/sys.tom', 'std/errors_frozen.txt', 'site', 'benchmarks/results', 'docs/performance.md'], None, cenv):
                 rt.die('git add failed')
             c = rt.run(['git', 'commit', '-q', '-m', f'Release Tomato {v}', '-m', f'Signed and notarized package sha256 {total}, disk image sha256 {dsum}.'], None, cenv)
             if c.status != 0:

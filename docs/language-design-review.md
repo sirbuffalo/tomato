@@ -1,9 +1,31 @@
 # Language design review before 1.0.0
 
-Status: recommendations only, written by the second pre-release audit (2026-11-26, on the tree after commit `b6de3d67` plus
-that audit's fixes). Nothing here is decided: every language and API choice is Davis's. Each item gives the problem with
-evidence from this repository (a program that was run, or a file and line), the proposed change, what it costs, and a
-priority:
+Status (reconciled 2026-11-29): the review itself is recommendations, written by the second pre-release audit (2026-11-26, on
+the tree after commit `b6de3d67` plus that audit's fixes); every language and API choice is Davis's. Since then Davis has
+decided most of the items that block 1.0, and each item below says so in its heading. The compatibility-promise items
+(everything marked "Blocks 1.0", and the rows of "Decisions to make, ranked") stand like this:
+
+| Item | State | Where it is settled |
+|---|---|---|
+| 1.1 the exemption for `docs/provisional.md`; the unstable list U1 to U6; the frozen language rules; the std removal rule | decided | D109a, D116a, D126a; `docs/releasing.md` (Compatibility), `docs/provisional.md`, `docs/provisional-triage.md` |
+| 1.2 the error promise (ids, classes, wording) | decided | D117a, D142a (the append-only table); `docs/releasing.md` |
+| 1.3 release-mode error output | decided, built | D34c |
+| 1.4 builtin shadowing | decided, built | D108a |
+| 1.6 the `!` C interface | decided, built | D112a |
+| 2.1 the `@` namespace; 2.2 `x is T` | decided, built | D107a, D113a; D23i |
+| 2.3 and 10 the std names that would freeze | decided, built | D122a |
+| 4.1 the error class tree | decided, built | D114a |
+| 8.1 `bytes` | decided, built | D17e |
+| 9.1 module names | decided, built | D115a |
+| 5.1 `File` after `close()` | **open**: built as the implementer's default, not confirmed by Davis | D93a; `TODO.md` |
+| 6.1 the sleep clock | **open**: no decision beyond D58c, which the review questions | `TODO.md` |
+| 7.1 D77g's limits | **open**: built with defaults, not confirmed by Davis | D77g; `TODO.md` |
+| 11.1 `tomato run` inputs | **open**: D28a and D94b keep `tomato run FILE ENTRY INPUTS`; the review's `--entry` form is not decided | D28a; `TODO.md` |
+
+A "Blocks 1.0" item that is still open when 1.0.0 is cut is a promise nobody decided: `docs/provisional-triage.md`
+(judgment 12) says it must go on the unstable list in that case, and that is Davis's call, not made here (his principle:
+freeze less rather than more). Items marked "Do soon" and "Maybe" only add, and are not part of the promise. The
+original text of each item (the problem, the proposal, the cost) is kept as written. The items are:
 
 - **Blocks 1.0**: once 1.0.0 is out, D84a promises that a program working on one 1.0.x release works the same on all of
   them, so this has to be settled first or the fix waits for 1.1 (with a "Breaking changes" entry) or 2.0.
@@ -236,7 +258,7 @@ knowledge)*. Keep `x in T` for 1.0.x only if programs need a transition, with a 
 **Cost.** The parser and the narrowing code (D55a) learn the new spelling. Every test and example that uses `in Type`
 changes. Doing it after 1.0 means supporting both for a whole major version.
 
-### 2.3 `@static` methods, and the std API that avoids them (Blocks 1.0 for the std names)
+### 2.3 `@static` methods, and the std API that avoids them (Blocks 1.0 for the std names) — the std names decided and built, D122a (2026-11-27)
 
 **Decided 2026-11-27 and built (D122a):** the std names stay free functions, `date_fromisoformat`, `time_fromisoformat`, `datetime_fromisoformat`, `datetime_strptime`, `date_today`, `datetime_now` and `datetime_combine`, and no method of the same job is added; one documented style. A program that writes `date.fromisoformat(...)` gets E115 with a help line naming the free functions. A real `@static` stays a separate language question (the proposal below).
 
@@ -387,7 +409,7 @@ A `catch` clause names classes, so renaming or re-parenting one after 1.0 is a b
 
 ## 5. Memory and resources
 
-### 5.1 A `File` is a bare C stream: closing it twice reads freed memory (Blocks 1.0; default built, see D93a)
+### 5.1 A `File` is a bare C stream: closing it twice reads freed memory (Blocks 1.0; default built, see D93a) — OPEN: Davis has to confirm the default (TODO.md)
 
 > **Status (2026-11-26).** Davis has not decided this one. The implementer built the proposal below as a default (D93a in
 > `docs/decisions.md`, "default chosen by the implementer, easy to change"): `File` is a counted object holding the stream
@@ -435,7 +457,7 @@ and needs no tuning. Two decisions remain open and deserve one sentence each in 
 
 ## 6. Concurrency
 
-### 6.1 The logical clock of `await sleep` (Blocks 1.0: decide)
+### 6.1 The logical clock of `await sleep` (Blocks 1.0: decide) — OPEN: not decided (TODO.md); D58c is the behaviour today
 
 **Problem.** D58c makes time logical: a sleeper wakes on a clock that moves only when every task is waiting. Natively,
 the process also really waits until real time catches up. That gives the same output order on every machine, which
@@ -467,7 +489,7 @@ it with 6.1.
 
 ## 7. Numbers
 
-### 7.1 Floats of any size, and limits that depend on a config file (Blocks 1.0: confirm D77g)
+### 7.1 Floats of any size, and limits that depend on a config file (Blocks 1.0: confirm D77g) — OPEN: D77g is built with defaults, not confirmed (TODO.md)
 
 **Problem.** `float` has an exponent of any size (D77a). That is unusual, and it is carefully built: the audit
 checked `//`, `%`, the formats and the library against exact fractions. Three consequences belong in the promise.
@@ -589,7 +611,7 @@ What is in std is broad and mostly modelled on Python, which is a good default. 
 
 ## 11. Tooling
 
-### 11.1 `tomato run FILE ENTRY INPUTS` needs the entry name to pass any input (Blocks 1.0: decide)
+### 11.1 `tomato run FILE ENTRY INPUTS` needs the entry name to pass any input (Blocks 1.0: decide) — OPEN: not decided (TODO.md); D28a is the behaviour today
 
 **Problem.** `tomato run prog.tom 5` gives `error[E228]: no function is marked @5`. To pass an input, a program must be
 run as `tomato run prog.tom main 5`, and every shell script that runs a Tomato program carries the extra `main`. `tomato
@@ -621,19 +643,19 @@ In the order I would take them, with my recommendation for each. The first eight
 
 1. **The compatibility promise's exceptions (1.1, 1.2).** Promote most `docs/provisional.md` rows to decided, keep a
    short named unstable list, and state that error ids and classes are stable while message text is not. *Decided and written (D109a, D117a, D126a): the language is frozen in 1.x, std may lose a module or function only after a minor release deprecated it, and the unstable list has 6 features.*
-2. **Release-mode error output (1.3).** Print the class and message of every uncaught error in release mode.
+2. **Release-mode error output (1.3).** Print the class and message of every uncaught error in release mode. *Decided and built (D34c).*
 3. **Builtins versus user names (1.4).** A module's own definitions shadow builtins. *Decided by Davis on 2026-11-27 and built (D108a).*
 4. **The `@` namespace and the type test (2.1, 2.2).** Entry points other than `main` as `@entry`; type tests as
    `x is T` (2.2 decided and built, D23i).
 5. **`bytes` (8.1).** A `bytes` type before 1.0, or at least `list[uint[length=8]]` in every binary std signature (decided and built: D17e).
-6. **`File` safety (5.1).** A closed flag, an idempotent `close()`, close on the last reference (built as a default, D93a, for Davis to confirm or change); `with` soon after.
+6. **`File` safety (5.1).** A closed flag, an idempotent `close()`, close on the last reference (built as a default, D93a, for Davis to confirm or change); `with` soon after. *Open: not confirmed (TODO.md).*
 7. **Module names (9.1).** Reserve std's future names, warn when a project file shadows std, add `import ... as`. *Decided by Davis on 2026-11-27 and built (D115a).*
 8. **The `!` C interface (1.6).** Decided and built (D112a): open for any symbol except `tomato_*`, which only `std/` may use.
 9. **The error class tree (4.1; decided and built, D114a).** One `TimeoutError` and `ConnectionError` that module errors subclass; bare `raise`
    rethrows.
-10. **The sleep clock (6.1).** Real time natively, with the logical clock as the test and browser mode.
-11. **`tomato run` inputs (11.1).** `--entry NAME` as `build` has, inputs positional.
-12. **D77g's limits (7.1).** Fixed constants, or project-file-only settings.
+10. **The sleep clock (6.1).** Real time natively, with the logical clock as the test and browser mode. *Open: not decided (TODO.md).*
+11. **`tomato run` inputs (11.1).** `--entry NAME` as `build` has, inputs positional. *Open: not decided (TODO.md).*
+12. **D77g's limits (7.1).** Fixed constants, or project-file-only settings. *Open: D77g is built, not confirmed (TODO.md).*
 13. **std names that would freeze (2.3, 10).** *Decided 2026-11-27, built: D122a.* Free functions confirmed; `math.pow` and
     friends removed; `testing._run_all` unexported; one value type for `json` and `toml`.
 

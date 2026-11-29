@@ -156,7 +156,14 @@ def matches_only(r: Run, t: Test) -> bool:
     return False
 
 # --only runs the tests whose name holds one of the words; the compiler is built whatever else is run, and the install (t_install) whenever a chosen
-# test needs the installed `tomato` (the command-line tests, place 'cli'): without it each of them fails with "tomato: not found"
+# test needs the installed `tomato` (the command-line tests, place 'cli', and the tests that build a dev tool with it through tool_bin):
+# without it each of them fails with "tomato: not found" (or "dev/build.tom did not build")
+def uses_tool_bin(func: str) -> bool:
+    for name in ['t_release_build', 't_benchmark', 't_cli_update', 't_cli_update_versions', 't_update_swap', 't_wasm_rebuild', 't_wasm_sections']:
+        if func == name:
+            return True
+    return False
+
 def wanted(r: Run, t: Test) -> bool:
     if len(r.only) == 0 or t.place == 'gate':       # (the compiler is built whatever else is run)
         return True
@@ -164,7 +171,7 @@ def wanted(r: Run, t: Test) -> bool:
         return True
     if t.func == 't_install':
         for o in r.tests:
-            if o.kind != 's' and o.place == 'cli' and matches_only(r, o):
+            if o.kind != 's' and (o.place == 'cli' or uses_tool_bin(o.func)) and matches_only(r, o):
                 return True
     return False
 

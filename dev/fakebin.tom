@@ -4,7 +4,7 @@
 #
 #   uname sw_vers clang lipo productbuild hdiutil codesign security productsign pkgbuild xcrun spctl ssh pkgutil file curl gh
 #   pre-receive      the hook of the sandbox's bare repository
-#   tomato           `tomato run dev/NAME.tom main ARGS` for the tools of a release (test build pkg sign dmg site), as the fake
+#   tomato           `tomato run dev/NAME.tom main ARGS` for the tools of a release (test build pkg sign dmg site; freeze_errors runs the real tool), as the fake
 #                    repository's own scripts were: they log to $FAKE/calls.log and are failed by files in $FAKE/inject
 #
 # Failures are injected by creating files in $FAKE/inject (fail-tests, fail-build, fail-sign, fail-dmg, bad-notarization,
@@ -321,6 +321,30 @@ def t_site(args: list[str]):
             out += line + '\n'
         rt.replace_file('site/config.js', out[:len(out) - 1])
 
+# dev/freeze_errors.tom is run for real (the one of the repository under test, TOMATO_TEST_REPO): the freeze is the point of the test
+def t_freeze(args: list[str]):
+    calls_log('freeze ' + words(args))
+    repo = os.getenv('TOMATO_TEST_REPO')
+    if repo is None or repo == '':
+        err('fakebin: TOMATO_TEST_REPO is not set')
+        sys.exit(2)
+    tool = str(repo) + '/dev/freeze_errors.tom'
+    # (compiling it needs the real clang, not the stand-in that comes first on this PATH)
+    env: dict[str, str] = {}
+    path = os.getenv('TOMATO_TEST_REAL_PATH')
+    if path is not None:
+        env['PATH'] = path
+    found = ''
+    for d in env.get('PATH', '').split(':'):
+        if found == '' and ospath.isfile(d + '/tomato'):
+            found = d + '/tomato'
+    if found == '':
+        sys.exit(127)
+    r = rt.run([found, 'run', tool] + args, None, env)
+    sys.write_stdout(r.stdout)
+    sys.write_stderr(r.stderr)
+    sys.exit(r.status)
+
 def f_tomato(args: list[str]):
     if len(args) >= 3 and args[0] == 'run' and args[1].endswith('.tom'):
         tool = ospath.basename(args[1])
@@ -338,6 +362,8 @@ def f_tomato(args: list[str]):
             t_dmg(rest)
         elif tool == 'site':
             t_site(rest)
+        elif tool == 'freeze_errors':
+            t_freeze(args[2:])
         else:
             err('fakebin tomato: no such tool: ' + args[1])
             sys.exit(2)

@@ -21,7 +21,7 @@ import ospath
 import re
 import rtool as rt
 
-const EXPECTED = 141
+const EXPECTED = 150
 
 class Rig:
     root: str = ''
@@ -135,6 +135,7 @@ class Rig:
         env['TMPDIR'] = sb + '/tmp'
         env['TOMATO_RELEASE_TEST_BIN'] = self.bin
         env['TOMATO_TEST_REAL_PATH'] = self.real_path
+        env['TOMATO_TEST_REPO'] = self.root
         env['FAKE'] = sb + '/fake'
         env['BARE'] = sb + '/bare.git'
         env['HOME'] = sb
@@ -151,6 +152,26 @@ class Rig:
         os.write_text(f'{sb}/out.{self.run_n}', self.output)
         os.write_text(sb + '/out', self.output)
         self.rc = r.status
+
+    # makes the sandbox's origin one that has not released 1.0.0 yet: VERSION 0.99.0, no tag v1.0.0, and std/errors.txt (TABLE) with
+    # std/errors_frozen.txt (FROZEN, one line)
+    def before_1_0_0(self, table: str, frozen: str) -> bool:
+        sb = self.sb
+        wk = sb + '/pre'
+        rt.rmtree(wk)
+        rt.rmtree(self.sb + '/fake/releases/v1.0.0')
+        env = self.env_for_git(sb, sb + '/gitconfig')
+        env['FAKE'] = sb + '/fake'
+        if rt.run(['git', 'clone', '-q', sb + '/bare.git', wk], None, env).status != 0:
+            return False
+        for f in ['VERSION', 'std/sys.tom', 'site/wasm/std/sys.tom', 'site/config.js', 'site/latest.json']:
+            rt.write(wk + '/' + f, rt.read_or(wk + '/' + f).replace('1.0.0', '0.99.0'))
+        rt.write(wk + '/std/errors.txt', table)
+        rt.write(wk + '/std/errors_frozen.txt', frozen)
+        for st in [['git', 'add', '-A'], ['git', 'commit', '-q', '-m', 'fake tomato 0.99.0'], ['git', 'push', '-q', 'origin', 'HEAD:main']]:
+            if rt.run(st, wk, env).status != 0:
+                return False
+        return rt.run(['git', '--git-dir=' + sb + '/bare.git', 'tag', '-d', 'v1.0.0'], None, env).status == 0
 
     def script_argv(self) -> list[str]:
         return [self.w + '/script/release']
@@ -251,6 +272,7 @@ class Rig:
         rt.write(seed + '/site/wasm/std/sys.tom', sysver)
         rt.write(seed + '/site/config.js', 'window.TOMATO_VERSION = "1.0.0";\n')
         rt.write(seed + '/site/latest.json', '{\n  "version": "1.0.0"\n}\n')
+        rt.write(seed + '/std/errors_frozen.txt', '0 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n')
         rt.write(seed + '/docs/performance.md', '# performance\n')
         rt.write(seed + '/benchmarks/results/results.md', 'x\n')
         rt.write(seed + '/.gitignore', 'release/out/\n')
@@ -288,6 +310,27 @@ def check_all(r: Rig):
     r.eqi('dry run: gh made no release and uploaded nothing', 0, r.calls('gh release (create|upload)'))
     r.ne('dry run: the release commit exists in the clone', r.base_main, r.cl(['rev-parse', 'HEAD']))
     r.eq('dry run: the commit is the one recorded', r.stget('commit_sha'), r.cl(['rev-parse', 'HEAD']))
+
+    # ---------------------------------------------------------------- 1b. the 1.0.0 release freezes the error table (D142a)
+    r.eqi('dry run: no error table was frozen (only 1.0.0 freezes)', 0, r.calls('^freeze'))
+    r.sandbox('freeze')
+    if not r.before_1_0_0('IndexError index out of range\nKeyError missing key\nValueError bad value\n', '0 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n'):
+        r.fail('freeze: the origin before 1.0.0 could not be made')
+    r.rel(['--dry-run', '--version', '1.0.0'])
+    r.eqi('freeze: the 1.0.0 dry run finishes', 0, r.rc)
+    r.eqi('freeze: the freeze ran once', 1, r.calls('^freeze freeze$'))
+    r.eq('freeze: a dry run leaves the frozen file of origin as it was', '0 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', r.bare(['show', 'main:std/errors_frozen.txt']).strip())
+    got = r.cl(['show', 'HEAD:std/errors_frozen.txt']).strip()
+    r.eq('freeze: the release commit freezes the three lines', '3', got.split(' ')[0])
+    r.eqi('freeze: the frozen hash is the sha256 of the table', 64, len(got.split(' ')[1]) if ' ' in got else 0)
+    # a frozen line that changed: the tool refuses and the release stops at the bump, with nothing frozen
+    r.sandbox('freeze_edited')
+    if not r.before_1_0_0('IndexError index out of range\nKeyError missing key\n', '3 ' + 'ab' * 32 + '\n'):
+        r.fail('freeze: the origin before 1.0.0 could not be made')
+    r.rel(['--dry-run', '--version', '1.0.0'])
+    r.nei('freeze: a table smaller than the frozen count stops the release', 0, r.rc)
+    r.eq('freeze: ... at the bump step', 'bump', r.stget('failed_step'))
+    r.has_check('nothing was frozen', 'freeze: ... and the message says nothing was frozen', r.output)
 
     # ---------------------------------------------------------------- 2. a real run: the tested commit is the tagged commit's parent
     r.sandbox('real')
