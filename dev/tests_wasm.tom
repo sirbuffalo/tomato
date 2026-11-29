@@ -256,7 +256,10 @@ async def native_wasm_rebuild(r: Run, t: Test):
         return
     orig = t.work + '/wasm_orig'
     os.copytree('site/wasm', orig)            # allow: unstable
-    env: dict[str, str] = {}
+    # Use the suite's temp filesystem and check that both the rename and copy paths clean up their scratch files.
+    tmp = t.work + '/wasm_tmp'
+    os.mkdir(tmp)
+    env = {'TMPDIR': tmp}
     sdk = os.getenv('WASI_SDK')
     if sdk is not None:
         env['WASI_SDK'] = sdk
@@ -276,6 +279,7 @@ async def native_wasm_rebuild(r: Run, t: Test):
         t.ok('wasm files rebuild identically')
     else:
         t.bad('wasm files rebuild identically', found + 'the rebuilt files are now in site/wasm; docs/releasing.md (The wasm files) says what each kind of difference means')
+    t.check('wasm build cleans its temporary folder', '', '\n'.join(sorted(os.listdir(tmp))))
 
 def replace_first(text: str, old: str, new: str) -> str:
     i = text.find(old)

@@ -180,8 +180,10 @@ def build_in(root: str, out: str, sdk: str, sysroot: str, tmp: str) -> int:
     if st != 0:
         return st
     for f in ['tomatoc', 'runtime']:
+        src = tmp + '/' + f + '.wasm'
+        dst = out + '/' + f + '.wasm'
         # host-dependent compiler-rt functions (by name, from the name section) and any build folder of the SDK's own sources
-        bad = bad_symbols(os.read_bytes(tmp + '/' + f + '.wasm'))
+        bad = bad_symbols(os.read_bytes(src))
         if len(bad) > 0:
             shown = ''
             for s in bad:
@@ -189,7 +191,11 @@ def build_in(root: str, out: str, sdk: str, sysroot: str, tmp: str) -> int:
             sys.write_stderr(f'{BUILD_NAME}: {f}.wasm links code whose bytes differ between the macOS and Linux WASI SDKs: {shown}\n')
             sys.write_stderr('  so the build would not be the same on every host; avoid what pulls it in (see the comment at the top of this script)\n')
             return 1
-        os.rename(tmp + '/' + f + '.wasm', out + '/' + f + '.wasm')
+        try:
+            os.rename(src, dst)
+        catch IOError:
+            # TMPDIR can be on another filesystem. The copy replaces dst atomically and the build removes tmp.
+            os.copy(src, dst)  # allow: unstable
     rt.rmtree(out + '/std')
     rt.mkdirs(out + '/std')
     sources: list[str] = []

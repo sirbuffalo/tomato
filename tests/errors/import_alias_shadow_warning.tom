@@ -1,5 +1,5 @@
-from math import sqrt as print
+from math import sqrt as len
 
 @main
 def main():
-    print(4.0)
+    len(4.0)

@@ -20,7 +20,7 @@ on an older install moves to 1.0.0 as usual.
 
 ### Breaking changes
 
-- A module cannot be imported under a name the language provides: `import json as Error`, `import math as print`, `as self`, `as ValueError` are the error E690 (D153a); the alias was bound and then ignored (`raise Error('x')` still raised the built-in), with a false "imported but never used" warning. `from math import sqrt as print` is still allowed (a module's own name wins, D108a) and now warns `shadow`.
+- A module cannot be imported under a name the language provides: `import json as Error`, `import math as print`, `as self`, `as ValueError` are the error E690 (D153a); the alias was bound and then ignored (`raise Error('x')` still raised the built-in), with a false "imported but never used" warning. Explicit `from` aliases named `print`, `range`, `Sized`, `Error`, or another built-in error class give E695 at the alias (D155a).
 - A parameter default of the wrong type is E324 where it is written (`def g(a: str = 5)`, D153a); it was found only by a call that used the default, so a function nobody called compiled.
 - A `bool` (and a fixed-width number) read where no assignment reached it is `False` (0) in every build (D153a, completing D137a); it was whatever the optimiser made of an uninitialised slot (`True` in the audit's program).
 - An import alias that is the name of a built-in type (`from math import sqrt as int`, `import math as str`, `as None`) is the error E608 (D135a); it was accepted and the alias ignored.

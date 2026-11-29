@@ -1,0 +1,6 @@
+error[E695]: 'range' is reserved and cannot be used as an import alias
+ --> tests/errors/import_alias_symbol_range.tom:1:26
+  |
+1 | from math import sqrt as range
+  |                          ^^^^^
+  = help: choose another name after 'as'

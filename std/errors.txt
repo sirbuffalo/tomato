@@ -692,3 +692,4 @@ CompileError len() takes a text, a list, a tuple, a set, a dict or bytes, but th
 CompileError a value of type {} cannot be indexed
 CompileError '{}' is not an imported module, so '{}.{}' cannot be named here
 CompileError the default of a float input must be a plain number such as 2.5 or -1
+CompileError '{}' is reserved and cannot be used as an import alias

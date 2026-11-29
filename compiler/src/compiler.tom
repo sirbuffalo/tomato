@@ -9,7 +9,7 @@
 from parser import Node, Val, parse, path_text, is_operator_marker, ParseError, val_node, val_nodes, vn, mk, vs, vz, vlist, vtuple, vnodes, vb
 from lexer import LexError, parse_format_spec
 from diag import Diagnostic, format_error, closest, first_quoted
-from lint import lint_items, falls_through, builtin_names, builtin_class_names, catch_name_read, mark_unset_reads
+from lint import lint_items, falls_through, builtin_names, builtin_class_names, reserved_symbol_alias, catch_name_read, mark_unset_reads
 from modnames import std_modules
 from unstable import unstable_rows
 from deprecated import deprecated_rows
@@ -566,9 +566,8 @@ def value_help(ty: str, general: str, how: str) -> str:
         return f"a {shown(ty)} holds a JSON or TOML value of any kind: {how}\nthe as_bool, as_int, as_float, as_str, as_list and as_dict methods raise ValueTypeError when it is another kind"
     return general
 
-# the names a module cannot be imported under (`import json as Error`): a name the language provides and the program may still call or
-# write bare, so a module alias with it would be bound and then ignored (fifth audit 9). The module's own function, class or `from m
-# import f as print` can still take a built-in function's name (D108a); only a module's name is a prefix that no bare use can reach.
+# The names a module cannot be imported under (`import json as Error`). A module alias binds a prefix, so a bare use of the name would
+# still resolve to the built-in (D153a). Explicit symbol aliases reserve a smaller set (D155a).
 def kept_module_alias(name: str) -> bool:
     return reserved_type_name(name) or name == 'None' or name == 'self' or name in builtin_names() or name in builtin_class_names()
 
@@ -15527,6 +15526,8 @@ def build_scopes(mod: Mod, items: list[TopItem], imports: list[ImportInfo]):
                 bound = ii.aliases[k]
                 if reserved_type_name(bound) or bound == 'None':
                     raise alias_of_type(bound, ii.line, ii.alias_cols[k])
+                if reserved_symbol_alias(bound):
+                    raise CompileError(f"'{bound}' is reserved and cannot be used as an import alias\nchoose another name after 'as'", ii.line, ii.alias_cols[k])
             where = ii.name_cols[k]
             if bound != nm:
                 where = ii.alias_cols[k]

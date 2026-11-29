@@ -1,0 +1,5 @@
+from math import sqrt as ValueError
+
+@main
+def main():
+    pass

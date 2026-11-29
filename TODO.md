@@ -29,8 +29,6 @@
 
 - Rerun the line-editor half of tests/repl_signals.exp and the final build on Davis's Mac, and delete its scratch folder
   `expect tests/repl_signals.exp` passes its plain-input half on the Mac and both halves on Linux; the line-editor half and the final sources were not run there because his Mac went offline (fifth audit, D151a). Run it when the Mac is online (build from source into a scratch folder with HOME, PATH and TMPDIR overridden, never his real `~/.tomato`), then delete `/tmp/tomato-fifth-mac` there (about 100 MB).
-- Give `dev/wasm.tom build` a copy fallback when the temporary folder is on another file system than the worktree
-  `os.rename` fails with 'Invalid cross-device link' there, so the build needs `TMPDIR` on the same file system as the worktree (found while regenerating `site/wasm` in the fifth-audit CLI task).
 
 - Decide what the website REPL's :program displays
   Browser remainder of fourth-audit P24, rechecked in the sixth audit. Enter x = 1, x + 1, then :program. The browser exposes _core_print. Decide whether to show the input as typed or match the native REPL's runnable program.

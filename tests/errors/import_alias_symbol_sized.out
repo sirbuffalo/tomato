@@ -1,0 +1,6 @@
+error[E695]: 'Sized' is reserved and cannot be used as an import alias
+ --> tests/errors/import_alias_symbol_sized.tom:1:26
+  |
+1 | from math import sqrt as Sized
+  |                          ^^^^^
+  = help: choose another name after 'as'

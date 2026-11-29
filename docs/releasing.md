@@ -116,6 +116,8 @@ The script does exactly this; the rest of this page describes the pieces.
 
 Checked on Linux x86-64: the Linux build equals the macOS-built files of 812244d with their debug sections removed, byte for byte, and two Linux builds from different checkout paths (one with a space), SDK locations, `HOME`, `TMPDIR`, locale, time zone and umask are identical.
 
+`TMPDIR` may be on a different filesystem from `site/wasm`. If the rename fails, the build copies the artifact atomically into place, preserving its permissions, and cleans up the temporary build directory. To exercise that path, run the suite with `WASI_SDK` set and `TMPDIR` on a different filesystem from the checkout. The Wasm rebuild check compares both artifacts byte for byte and checks that the temporary folder is empty.
+
 When the check fails, it prints the sections that differ, for each file (`tomato run dev/wasm.tom main sections OLD.wasm NEW.wasm` does the same by hand; with one file it lists the sections with their offsets, sizes and checksums):
 
 - `code`, `data`, `name`, `export` and the like differ: the sources changed and the committed files were not rebuilt, or a change linked something host-dependent that the guard does not know. Rebuild with `dev/wasm.tom build` and commit; if a Linux and a Mac build of the same commit still differ there, rebuild on the Mac and commit that (the Mac is the release host), then add what differs to `dev/wasm.tom build`'s guard.
