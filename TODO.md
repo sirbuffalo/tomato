@@ -46,3 +46,5 @@
   Decide 1 handle per key as the tool's default, 5 names per owner, the 90-day hold and "listed first". Then build the recovery (a new key with the delay and the old key's veto) and the release of a handle, with the rest of `maintain` (`name`, `unname`, `unhandle`, `yank`).
 - Fix `t_release_build` in `tests/run.sh`
   It still expects `native/tomato` and `install-native.sh` in the release archive after `native/tomato` was deleted on `main` (two checks fail on `main` as well).
+- Check the repl on a Mac
+  The line editor on a real terminal, and the jsc WebAssembly fallback with no C compiler (`wasm/` files are still installed for it). The repl driver and editor moved into the `tomato` program in stage 3 (D145a) and were tested on Linux only.
