@@ -244,8 +244,8 @@ async def cli_build_tables(r: Run, t: Test):
         t.bad('build tables: tomato test --mode release still runs', said)
     # output
     os.write_text(toml, head_text + '[build]\noutput = "out/app"\n[build.crash]\noutput = "/dev/null/never"\n')
-    got = (await noconf(r, t, uh, ['build', prog])).text.rstrip('\n')
-    t.check("build tables: [build] output is relative to the manifest's folder and its folder is made", 'wrote ' + here + '/out/app', got.replace(w + '/bproj', here))
+    got = (await noconf(r, t, uh, ['build', prog], True, w)).text.rstrip('\n')
+    t.check("build tables: [build] output is relative to the manifest's folder and its folder is made", 'wrote bproj/out/app', got)
     t.check('build tables: the program is there and runs', '1', await run_out(r, t, p + '/out/app', []))
     host.rmtree(p + '/out')
     t.check('build tables: -o wins over output', 'wrote other_app', (await noconf(r, t, uh, ['build', prog, '-o', w + '/other_app'], True, w)).text)

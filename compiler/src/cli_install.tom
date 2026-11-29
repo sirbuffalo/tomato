@@ -292,7 +292,8 @@ export def install_tree(s: Settings, src: Source, th: str, bindir: str):
     try:
         try:
             os.makedirs(th, True)
-            os.makedirs(bindir, True)
+            if not is_native_bin(native, bindir):
+                os.makedirs(bindir, True)
         catch IOError as e:
             die(s, f'cannot make {e.message}')
         if isdir(bindir + '/tomato') and not islink(bindir + '/tomato'):
@@ -348,10 +349,24 @@ def kept_name(bindir: str) -> str:
         i += 1
     return n
 
+def is_native_bin(native: str, bindir: str) -> bool:
+    target = native + '/bin'
+    if bindir == target:
+        return True
+    try:
+        return real_path(bindir) == real_path(target)
+    catch IOError:
+        return False
+
 # `bindir`/tomato is a link to the install. An existing `tomato` that is not our link (somebody else's program, script or link) is kept as
 # tomato.old (or tomato.old.2, ...) rather than overwritten. A link that already goes to this install is left alone: the package install
 # keeps /usr/local/bin root-owned, so `tomato update` must not need to write there.
 export def link_command(s: Settings, native: str, bindir: str):
+    if is_native_bin(native, bindir):
+        # The executable is already on the requested path. Replacing it would make a link to itself.
+        print(f'tomato is at {bindir}/tomato')
+        show_path_hint(bindir)
+        return
     cmd = bindir + '/tomato'
     target = native + '/bin/tomato'
     try:
@@ -370,6 +385,9 @@ export def link_command(s: Settings, native: str, bindir: str):
     catch IOError as e:
         die(s, f'cannot link {cmd}: {e.message}')
     print(f'linked {cmd}')
+    show_path_hint(bindir)
+
+def show_path_hint(bindir: str):
     path = os.getenv('PATH')
     on_path = False
     if path is not None:

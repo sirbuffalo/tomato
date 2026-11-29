@@ -100,6 +100,17 @@ async def native_install(r: Run, t: Test):
         code = res.status
     os.write_text(r.shared + '/install.tmp', str(code) + '\n')
     os.rename(r.shared + '/install.tmp', r.shared + '/install.rc')
+    if code == 0:
+        env: dict[str, str] = {}
+        env['TOMATO_HOME'] = t.work + '/self'
+        bin = env['TOMATO_HOME'] + '/native/bin'
+        env['TOMATO_BIN'] = bin
+        inst = await host.run([r.shared + '/pkg/tomato', 'install'], r.root, env, r.cpu_of(t))
+        if inst.status != 0 or ospath.islink(bin + '/tomato') or not ospath.isfile(bin + '/tomato'):
+            t.bad('install: TOMATO_BIN can be the installed binary directory', inst.stdout + inst.stderr)
+        else:
+            version = await host.run([bin + '/tomato', 'version'], r.root, env, r.cpu_of(t))
+            t.check('install: TOMATO_BIN can be the installed binary directory', '0 False', f'{version.status} {ospath.exists(env["TOMATO_HOME"] + "/previous")}')
 
 # the tests (t_NAME) that this module has
 export def names() -> list[str]:

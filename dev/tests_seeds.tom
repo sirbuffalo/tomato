@@ -564,11 +564,7 @@ async def seeds(r: Run, t: Test):
     os.chmod(w + '/h3/z.txt', 428)                  # allow: unstable
     t.check('seeds: a group or other execute bit alone is mode 644, as git records it', first, await nc(r, t, uh, ['seed', 'hash', '.'], w + '/h3'))
     t.check('seeds: the hash covers nested files, modes, byte order and leaves .git out', indep_hash(w + '/h'), await nc(r, t, uh, ['seed', 'hash', w + '/h']))
-    got = await nc(r, t, uh, ['seed', 'hash'])
-    if got.startswith('sha256:'):
-        t.ok("seeds: hash of no argument is the current folder's")
-    else:
-        t.bad("seeds: hash of no argument is the current folder's", got)
+    t.check("seeds: hash of no argument is the current folder's", indep_hash(w + '/h'), await nc(r, t, uh, ['seed', 'hash'], w + '/h'))
     t.check('seeds: hash of a missing folder', 'error[E572]: ' + w + '/nope is not a folder', await nc(r, t, uh, ['seed', 'hash', w + '/nope']))
     t.check('seeds: an unknown seed command', "error: unknown seed command 'frob' (run 'tomato help'; the commands here are install, add, remove, update, verify, vendor, check, hash, outdated, tree, why, search, info, registry, alias, unalias, request-handle and maintain)", await nc(r, t, uh, ['seed', 'frob']))
 

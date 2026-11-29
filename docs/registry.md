@@ -120,7 +120,7 @@ seeds when the registry's local copy exists and says so; they never stop a build
 
 `WORD` is `NAME` or `NAME@VERSION` (`@1.2.0`: that exact version, yanked or not). A word with a slash is a full name, an owner (a domain or a
 **handle**) and a seed. A word without one is, in this order: **your alias**, **the registry's short name** (granted by a maintainer's signed `[[name]]`),
-else an error that lists the seeds of that name in the index (exit status 1, not the 2 the design says: every `tomato seed` error is 1) so you can
+else a lookup error (exit status 1) that lists the seeds of that name in the index so you can
 pick one by its full name. `add` prints what it is about to do before it writes anything, never asks except about foreign symbols (as for git seeds),
 writes the **full name** and the chosen version as the minimum into `[seeds]` (`[test-seeds]` with `--test`; a lower version never lowers a
 higher minimum on the same line), and locks. The summary is:
