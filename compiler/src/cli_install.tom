@@ -75,10 +75,7 @@ export def install_command(s: Settings, words: list[str], home: str, version: st
 # (the program and VERSION are checked on their own), so a package that carries less than this one knows installs what it has
 def file_items(root: str) -> list[tuple[str, str]]:
     items: list[tuple[str, str]] = []
-    for f in ['tomato_rt.c', 'tomato_inline.ll']:
-        items.append((f'{root}/runtime/{f}', f'runtime/{f}'))
     items.append((root + '/VERSION', 'VERSION'))
-    items.append((root + '/native/tomato-repl', 'bin/tomato-repl'))
     for f in ['tomatoc.wasm', 'runtime.wasm', 'wasi.js', 'llvm.js', 'tomato.js']:
         items.append((f'{root}/site/wasm/{f}', f'wasm/{f}'))
     items.append((root + '/native/tomato-jsc.js', 'wasm/tomato-jsc.js'))
@@ -189,17 +186,16 @@ def populate(src: Source, stage: str, with_edit: bool):
     os.makedirs(stage + '/bin')
     copy_file(src.binary, stage + '/bin/tomato')
     make_link('tomato', stage + '/bin/tomatoc')                  # the compiler command of the scripts that still call one
-    os.makedirs(stage + '/runtime')
     os.makedirs(stage + '/wasm')
     for it in file_items(root):
         if isfile(it[0]):
             copy_file(it[0], stage + '/' + it[1])
-    put_dir(root + '/std', stage + '/std')
+    # std/ and runtime/ are in the program itself (stage 3c); the repl's WebAssembly path (macOS, no C compiler) reads its own copy of std
     put_dir(root + '/std', stage + '/wasm/std')
     put_dir(root + '/examples', stage + '/examples')
     # the website's WebAssembly build is only used by the repl while it matches this compiler (it cannot be rebuilt without the WASI SDK)
     mark = root + '/site/wasm/SOURCE.sha256'
-    ir = root + '/compiler/bootstrap/tomatoc.ll'
+    ir = root + '/compiler/bootstrap/tomato.ll'
     rt = root + '/runtime/tomato_rt.c'
     if isfile(mark) and isfile(ir) and isfile(rt):
         h = sha256(os.read_bytes(ir))
@@ -207,26 +203,6 @@ def populate(src: Source, stage: str, with_edit: bool):
         lines = os.read_text(mark).split('\n')
         if len(lines) > 0 and lines[0] == h.hexdigest():
             os.write_text(stage + '/wasm/current', '')
-
-# The repl's line editor (compiler/src/repledit.tom, with the lexer and the highlighter beside it), built with the staged tomato. It is optional:
-# when it cannot be built the install goes on and the repl uses plain input, with a warning that keeps the reason.
-def build_repl_edit(src: Source, stage: str, work: str):
-    ed = work + '/edit'
-    sources = [src.root + '/compiler/src/' + f for f in ['repledit.tom', 'lexer.tom', 'hltomato.tom']]
-    for f in sources:
-        if not isfile(f):
-            return
-    print('building the repl line editor ...')
-    sys.flush()
-    os.makedirs(ed)
-    for f in sources:
-        copy_file(f, ed + '/' + basename(f))
-    r = run_nested([stage + '/bin/tomato', 'build', ed + '/repledit.tom', '--entry', 'main', '-o', stage + '/bin/tomato-repl-edit', '--mode', 'release'], {})
-    if r.status != 0:
-        for line in tail_lines(r.stdout + r.stderr, 5):
-            sys.write_stderr(line + '\n')
-        rmtree(stage + '/bin/tomato-repl-edit')
-        sys.write_stderr('warning: the repl line editor could not be built (the reason is above); the repl will use plain input\n')
 
 export def tail_lines(text: str, n: int) -> list[str]:
     lines = text.strip().split('\n')
@@ -275,12 +251,12 @@ export def package_binary(s: Settings, root: str, work: str) -> str:
     if isfile(pre):
         print(f'installing the prebuilt tomato for {platform_key()} ...')
         return pre
-    ir = root + '/compiler/bootstrap/tomatoc.ll'
+    ir = root + '/compiler/bootstrap/tomato.ll'
     rt = root + '/runtime/tomato_rt.c'
     if not isfile(ir) or not isfile(rt):
         die(s, f'this release has no prebuilt tomato for {platform_key()}, and its package holds no IR to build one from')
     require_clang(s)
-    print('building tomato from compiler/bootstrap/tomatoc.ll (about a minute) ...')
+    print('building tomato from compiler/bootstrap/tomato.ll (about a minute) ...')
     sys.flush()
     out = work + '/tomato'
     argv = ['clang', '-O1', '-Wno-override-module', '-o', out, ir, rt, '-pthread', '-lm'] + system_libs()
@@ -314,7 +290,6 @@ export def install_tree(s: Settings, src: Source, th: str, bindir: str):
             populate(src, stage, True)
         catch IOError as e:
             die(s, f'cannot write the new install in {th}: {e.message}')
-        build_repl_edit(src, stage, work)
         smoke_test(s, stage, src.version, work)
         check_signals()
         lies = ''

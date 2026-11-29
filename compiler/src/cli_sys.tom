@@ -8,6 +8,7 @@ import signal                                                    # allow: unstab
 from hashlib import sha256_file as std_sha256_file               # allow: unstable
 from tarfile import extract, TarError                            # allow: unstable
 import requests                                                  # allow: unstable
+import asyncio
 from ospath import isfile, isdir, islink, dirname, getmtime
 from secrets import token_hex
 
@@ -25,6 +26,13 @@ export def home_dir() -> str:
         return d
     up = dirname(d)
     return up if up != '' else '/'
+
+# What compile_ir is given as the standard library: the std/ folder beside the program when there is one (a checkout, where a change of std is
+# seen at once, and a copy of an install made for a test), else 'embedded:', the copy of std/ that this program holds (3c of the plan).
+export def std_arg(home: str) -> str:
+    if isfile(home + '/std/sys.tom'):
+        return home + '/std/'
+    return 'embedded:'
 
 # ---- programs on the PATH -----------------------------------------------------------------------------------------------------------
 
@@ -235,3 +243,17 @@ export def run_nested(argv: list[str], env: dict[str, str]) -> sys.RunResult:
     if r.interrupted != 0:                                       # allow: unstable
         raise sys.Interrupted(r.interrupted)                     # allow: unstable
     return r
+
+# Runs every program at the same time (each with its output kept) and gives their results in the same order: a program that cannot be
+# started is a result with status 127 and the reason as its standard error. A watched signal stops them all (sys.Interrupted).
+export async def run_all(argvs: list[list[str]]) -> list[sys.RunResult]:
+    running: list[task[sys.RunResult]] = []
+    for argv in argvs:
+        running.append(start started(argv))                     # allow: unstable
+    return await asyncio.gather(running)
+
+async def started(argv: list[str]) -> sys.RunResult:
+    try:
+        return await sys.run_async(argv)                         # allow: unstable
+    catch IOError as e:
+        return sys.RunResult(127, 0, '', e.message + '\n')

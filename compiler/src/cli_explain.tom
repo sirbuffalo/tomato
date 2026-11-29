@@ -1,6 +1,7 @@
 # `tomato explain CODE [FILE]`: an error id such as E04 (or E04:12, the id and line of a release build's error line): the class and message of
 # the error kind from std/errors.txt, and with a FILE and a line the source line, laid out like a compiler error.
 import os
+import embedded_std
 from ospath import isfile
 from cli_term import Settings, die, CliExit
 from cli_help import help_text
@@ -50,7 +51,7 @@ export def explain(s: Settings, words: list[str], home: str):
             die(s, bad)
     entry = ''
     try:
-        table = text_lines(os.read_text(home + '/std/errors.txt'))
+        table = text_lines(os.read_text(home + '/std/errors.txt') if isfile(home + '/std/errors.txt') else embedded_std.files()['std/errors.txt'])
         if len(kind) <= 9 and int(kind) <= len(table):
             entry = table[int(kind) - 1]
     catch IOError:

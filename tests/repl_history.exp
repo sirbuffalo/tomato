@@ -1,10 +1,9 @@
-# Drives the real `tomato repl` with its line editor (tomato-repl-edit, TOMATO_REPL_EDIT) on a pseudo-terminal, through a shell (no Python):
+# Drives the real `tomato repl` with its line editor (repledit.tom, in the tomato program since stage 3b) on a pseudo-terminal, through a shell (no Python):
 # a block typed with auto-indent, recalled whole by the up arrow and edited in place (a middle line changed, a line added, a line
 # deleted), Ctrl-C, a bracketed paste, a UTF-8 line, a resize, Ctrl-D; Tab completion (the session's names, keywords, modules, commands); the history file in its plain ⏎ format holding only what was
-# typed; the terminal's settings (`stty -g`) the same after the session as before; and the fallbacks: a helper that fails (exit 1) or
-# is killed (SIGTERM) gives a one-line note and plain input, and TERM=dumb gives plain input with no note.
-# Usage: TOMATO_REPL_EDIT=HELPER expect tests/repl_history.exp   (needs `tomato` on PATH; the last line printed is `ok` or `FAIL: ...`)
-# It fails, never skips, when the helper is missing. TOMATO_REPL_TRANSCRIPT=FILE also writes the session, as the terminal got it, to FILE.
+# typed; the terminal's settings (`stty -g`) the same after the session as before; and the fallbacks: an editor that is not available
+# (TOMATO_REPL_EDIT set) gives a one-line note and plain input, and TERM=dumb gives plain input with no note.
+# Usage: expect tests/repl_history.exp   (needs `tomato` on PATH; the last line printed is `ok` or `FAIL: ...`) TOMATO_REPL_TRANSCRIPT=FILE also writes the session, as the terminal got it, to FILE.
 # No fixed sleeps: every key is sent only after the editor has drawn the prompt it answers (the editor turns bracketed paste on,
 # ESC[?2004h, once its terminal is raw, and then draws the first frame), so a loaded machine only makes the session slower.
 set timeout 180
@@ -12,11 +11,6 @@ encoding system utf-8
 match_max 200000
 log_user 0
 proc fail {msg} { global work; puts "FAIL: $msg"; catch {exec rm -rf $work}; exit 1 }
-if {![info exists env(TOMATO_REPL_EDIT)] || ![file executable $env(TOMATO_REPL_EDIT)]} {
-  puts "FAIL: the line editor (TOMATO_REPL_EDIT) is missing: [expr {[info exists env(TOMATO_REPL_EDIT)] ? $env(TOMATO_REPL_EDIT) : {not set}}]"
-  exit 1
-}
-set edit $env(TOMATO_REPL_EDIT)
 set work [exec mktemp -d]
 if {[info exists env(TOMATO_REPL_TRANSCRIPT)]} { log_file -a -noappend $env(TOMATO_REPL_TRANSCRIPT) }
 set env(HOME) $work
@@ -342,26 +336,16 @@ plain 10 "TERM=xterm-256color NO_COLOR=" "--color=never" "--color=never"
 plain 11 "TERM=xterm-256color NO_COLOR= TOMATO_COLOR=never" "" "TOMATO_COLOR=never"
 
 # ---- the fallbacks ---------------------------------------------------------------------------------------------------------
-# a helper that fails: a one-line note, then plain input (readline) for the rest of the session; only exit 10 leaves
-set fake $work/failing-editor
-exec sh -c "printf '#!/bin/sh\\nexit 1\\n' > $fake; chmod +x $fake"
-start_repl 2 "TOMATO_REPL_EDIT=$fake"
-want {the line editor is not available; using plain input\r\n} "the note for a failing editor"
+# an editor that is not available (TOMATO_REPL_EDIT names a file that is not there): a one-line note, then plain input for the rest of the session;
+# only :quit leaves. (The editor is in the program now, so there is no helper process to fail or to kill.)
+start_repl 2 "TOMATO_REPL_EDIT=/nonexistent"
+want {the line editor is not available; using plain input\r\n} "the note for an editor that is not available"
 want {>>> } "the plain prompt"
 send "print(5)\r"
 want {[\r\n]5\r\n} "plain input runs"
 want {>>> } "the plain prompt again"
 send ":quit\r"
-ended 2 "a failing editor"
-# the editor killed by SIGTERM while it reads: the same note, and the terminal given back
-start_repl 3 "TOMATO_HISTORY=$work/hist3"
-prompt "before the kill"
-set pid [exec pgrep -f -- "--history $work/hist3"]
-exec kill -TERM $pid
-want {the line editor is not available; using plain input\r\n} "the note for a killed editor"
-want {>>> } "the plain prompt after the kill"
-send ":quit\r"
-ended 3 "a killed editor"
+ended 2 "an editor that is not available"
 # TERM=dumb: plain input, and no note
 start_repl 4 "TERM=dumb"
 expect {

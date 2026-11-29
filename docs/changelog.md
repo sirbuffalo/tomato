@@ -178,6 +178,12 @@ for when Enter submits, the indent of a new line and colors (`Validator`, `Inden
   install. Ctrl-C no longer leaves temporary folders behind. The install that was replaced is kept as `~/.tomato/previous`:
   `tomato update --rollback` goes back to it (D145a). The update downloads and unpacks with std (`requests.download`, gzip and
   tar), so it needs the system libcurl, not the `curl` program.
+- `tomato build --jobs N` compiles a program in N parts at the same time and links them (for a large program: the `tomato` program's
+  35 MB of IR builds in about 7 s with 8 parts instead of 30 s; in release mode the parts are linked without link-time optimization), and
+  `tomato build` and `tomato run` take a FILE that ends in `.ll`, LLVM IR such as `tomato compile` prints, and link it as it is. A
+  program that `tomato run` starts finds the `tomato` that started it in `TOMATO` (D147a).
+- The bootstrap file is `compiler/bootstrap/tomato.ll` (it was `tomatoc.ll`): one `clang` command builds a working `tomato` from a checkout
+  or a release archive on any system with clang, and nothing else is needed (D147a).
 - `tomato config` shows the settings in effect and the files they come from.
 - `~/.tomato/config.toml` may hold `[build] mode = "release"` (or `"debug"`), the default of every build on the machine; a project's
   `[build]` and the `--mode` flag win (D99a). `tomato seed check` warns about a `[build.ENTRY]` that names no entry (`[build.mian]`).

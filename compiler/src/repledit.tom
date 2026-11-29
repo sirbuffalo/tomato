@@ -1,12 +1,6 @@
-# tomato-repl-edit: the line editor of `tomato repl` (native/tomato-repl runs it once per prompt). It reads one piece of Tomato from the
-# terminal with the std library `lineedit`, with the repl's rules for when Enter runs the piece and how a new line is indented, and its
-# history file, and prints the piece on standard output.
-#
-#   tomato-repl-edit [--history FILE] [--session FILE] [--color=auto|always|never]
-#     exit 0:  the piece is on standard output (empty when Enter was pressed on an empty prompt)
-#     exit 10: end of input (Ctrl-D on an empty prompt)
-#     exit 11: Ctrl-C (the driver shows a new prompt)
-#     any other status: the editor failed (no terminal, a crash); the driver falls back to plain input
+# The line editor of `tomato repl` (compiler/src/cli_repl.tom calls edit_piece once per prompt; it was the separate program tomato-repl-edit
+# until stage 3b of docs/shell-to-tomato-plan.md folded it into the `tomato` program). It reads one piece of Tomato from the terminal with
+# the std library `lineedit`, with the repl's rules for when Enter runs the piece and how a new line is indented, and its history file.
 #
 # The history file is $TOMATO_HISTORY, else ~/.tomato/repl_history_v2 (or --history): plain text, one entry per line, the lines of a
 # block joined by ⏎ (U+23CE), the newest 1000 kept; the format of the repl before this editor, so either one reads the other's file.
@@ -19,11 +13,9 @@
 # The text is colored while it is typed (hltomato.tom, on the tolerant mode of the compiler's own lexer) when the terminal has colors:
 # --color=always or never decides, else TOMATO_COLOR, NO_COLOR, TERM=dumb and the terminal's own depth (COLORTERM, TERM) do.
 #
-# It sits next to lexer.tom (the compiler's own lexer, which also says whether brackets are still open) and hltomato.tom, and is built
-# by install-native.sh from a copy of the three files (`tomato build repledit.tom --entry main --mode release`); it is not part of the compiler.
+# It sits next to lexer.tom (the compiler's own lexer, which also says whether brackets are still open) and hltomato.tom.
 import os
 import ospath
-import sys
 import terminal
 import lineedit
 from lineedit import Editor, Validator, Indenter, Completer, Completion
@@ -246,32 +238,12 @@ def read_session(path: str) -> str:
     catch IOError as _e:
         return ''
 
-def usage():
-    sys.write_stderr('usage: tomato-repl-edit [--history FILE] [--session FILE] [--color=auto|always|never]\n')
-    sys.exit(2)
-
-@main
-def main(*args: tuple[str]):
-    path = ''
-    session = ''
-    color = 'auto'
-    i = 0
-    while i < len(args):
-        a = args[i]
-        if a == '--history' and i + 1 < len(args):
-            path = args[i + 1]
-            i += 1
-        elif a == '--session' and i + 1 < len(args):
-            session = args[i + 1]
-            i += 1
-        elif a.startswith('--color='):
-            color = a[8:]
-            if color != 'auto' and color != 'always' and color != 'never':
-                usage()
-        else:
-            usage()
-        i += 1
-    path = history_path(path)
+# Reads one piece of Tomato at the terminal: gives (status, text). status 0: the piece (empty when Enter was pressed on an empty prompt);
+# 10: end of input (Ctrl-D on an empty prompt); 11: Ctrl-C (the driver shows a new prompt); anything else: the editor failed (no terminal, a
+# crash) and the driver falls back to plain input. `history` is the history file ('' for the default), `session` the text of the repl's
+# program (for the names Tab completes), `color` auto, always or never, `modules` the names of the standard modules.
+export def edit_piece(history: str, session: str, color: str, modules: list[str]) -> tuple[int, str]:
+    path = history_path(history)
     entries: list[str] = []
     try:
         entries = lineedit.read_history(path, JOINER)
@@ -281,10 +253,7 @@ def main(*args: tuple[str]):
     ed.history = lineedit.History(entries, LIMIT)
     ed.validator = ReplValidator()
     ed.indenter = ReplIndenter()
-    std = os.getenv('TOMATO_STD')
-    if std is None:
-        std = ''
-    ed.completer = ReplCompleter(read_session(session), module_names(std))
+    ed.completer = ReplCompleter(session, modules)
     term = terminal.open()
     colors = terminal.color_depth(color, term.fd)
     term.colors = colors
@@ -300,9 +269,9 @@ def main(*args: tuple[str]):
     finally:
         term.close()
     if result.status == 'eof':
-        sys.exit(EXIT_EOF)
+        return (EXIT_EOF, '')
     if result.status == 'interrupt':
-        sys.exit(EXIT_INTERRUPT)
+        return (EXIT_INTERRUPT, '')
     newest = ''
     if len(entries) > 0:
         newest = entries[len(entries) - 1]
@@ -311,4 +280,4 @@ def main(*args: tuple[str]):
             lineedit.append_history(path, result.text, JOINER, LIMIT)
         catch IOError as _e:
             pass
-    sys.write_stdout(result.text + '\n')
+    return (0, result.text)

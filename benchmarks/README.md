@@ -48,7 +48,7 @@ tomato run dev/bench.tom main --site          # also copies the JSON to site/ben
 tomato run dev/bench.tom main --max-minutes 60 # stop scheduling runs after 60 minutes and save completed results
 ```
 
-It needs `clang` (it builds Tomato from this checkout, using `compiler/bootstrap/tomatoc.ll`, `measure.c`, the timing helper, and
+It needs `clang` (it builds Tomato from this checkout, using `compiler/bootstrap/tomato.ll`, `measure.c`, the timing helper, and
 the C and C++ programs). The other languages are skipped when their tools are missing: `go`, `rustc` (and `cargo`, for
 `bigint`), `javac` and `java`, `dotnet` 10 or newer, `swiftc`, `node` (22.6 or newer for TypeScript), `php` and `python3`.
 Inputs are in `sizes.txt` (columns: smoke input, full input, input for `count.sh`). Tomato is built twice with `tomato build --entry main` (a program that takes just main's inputs, as `./fib 30`),

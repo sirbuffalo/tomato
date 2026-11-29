@@ -1,6 +1,6 @@
 # Builds release/out/tomato-VERSION.pkg: a macOS installer that needs no build step at install time. The port of release/pkg.sh
 # (docs/shell-to-tomato-plan.md, stage 5). It ships a universal (arm64 + x86_64) tomato (the command and the compiler in one program;
-# bin/tomatoc is a link to it) and repl line editor (tomato-repl-edit), installs into /usr/local/lib/tomato/native (the same layout
+# bin/tomatoc is a link to it), installs into /usr/local/lib/tomato/native (the same layout
 # `tomato install` makes, so `tomato update` keeps working) and links
 # /usr/local/bin/tomato. Programs still need clang to compile (Xcode command line tools). The package's own installer steps
 # (keep a foreign `tomato`, hand the folder to the console user) are the universal program dev/pkg_scripts.tom, built here and installed
@@ -26,7 +26,7 @@ def must(argv: list[str], what: str):
 @main
 def main(*args: tuple[str]):
     root = os.getcwd()
-    if not ospath.isfile(root + '/VERSION') or not ospath.isfile(root + '/compiler/bootstrap/tomatoc.ll'):
+    if not ospath.isfile(root + '/VERSION') or not ospath.isfile(root + '/compiler/bootstrap/tomato.ll'):
         sys.write_stderr('error: run it from the root of the repository: tomato run dev/pkg.tom main\n')
         sys.exit(1)
     if rt.out(['uname']) != 'Darwin':
@@ -66,9 +66,9 @@ def build(root: str, work: str):
     lib = payload + '/usr/local/lib/tomato/native'
     # the universal program, built from the checked-in IR (bin/tomatoc, which the install makes, is a link to it)
     rt.mkdirs(work + '/package')
-    universal(root, work, 'tomato', root + '/compiler/bootstrap/tomatoc.ll', ['-O1'], work + '/package/tomato')
+    universal(root, work, 'tomato', root + '/compiler/bootstrap/tomato.ll', ['-O1'], work + '/package/tomato')
     # a package folder: this checkout, with that program in it, installed by `tomato install` into the payload (the usual install layout, which
-    # is what `tomato update` replaces); the install builds the repl line editor for this Mac only, replaced by the universal one below
+    # is what `tomato update` replaces)
     for f in ['VERSION', 'std', 'compiler', 'runtime', 'examples', 'native', 'site']:
         rt.symlink(root + '/' + f, work + '/package/' + f)
     env: dict[str, str] = {}
@@ -76,25 +76,11 @@ def build(root: str, work: str):
     env['TOMATO_BIN'] = work + '/unused'
     must_env([work + '/package/tomato', 'install'], env, 'tomato install')
     rt.rmtree(work + '/unused')
-    # the repl's line editor, universal too: its IR once (the IR names no target), with the universal tomatoc just made, then per architecture
-    # with the runtime, as for tomatoc. Fatal here, unlike in `tomato install` (where it is optional): a package never ships without it, or
-    # with it for one architecture only
-    rt.mkdirs(work + '/repledit')
-    for f in ['repledit.tom', 'lexer.tom', 'hltomato.tom']:
-        rt.copy(root + '/compiler/src/' + f, work + '/repledit/')
-    ir = rt.run([lib + '/bin/tomatoc', work + '/repledit/repledit.tom', 'main', lib + '/std/', 'release'])
-    if ir.status != 0:
-        raise rt.Fatal('compiling the repl line editor failed: ' + ir.stderr.strip())
-    rt.write(work + '/repledit.ll', ir.stdout)
-    universal(root, work, 'repledit', work + '/repledit.ll', ['-O2', '-DTOMATO_RELEASE'], lib + '/bin/tomato-repl-edit')
-    archs = rt.out_all(['lipo', '-archs', lib + '/bin/tomato-repl-edit'])
-    if archs != 'x86_64 arm64' and archs != 'arm64 x86_64':
-        raise rt.Fatal('the repl line editor in the package is not universal: ' + archs)
     rt.symlink('../lib/tomato/native/bin/tomato', payload + '/usr/local/bin/tomato')
     # installer steps: keep a foreign `tomato`, and hand the folder to the person installing so `tomato update` needs no sudo (a universal
     # program, installed under both names)
     rt.mkdirs(work + '/scripts')
-    ir2 = rt.run([lib + '/bin/tomatoc', root + '/dev/pkg_scripts.tom', 'main', lib + '/std/', 'release'])
+    ir2 = rt.run([lib + '/bin/tomatoc', root + '/dev/pkg_scripts.tom', 'main', 'embedded:', 'release'])
     if ir2.status != 0:
         raise rt.Fatal('compiling the installer steps failed: ' + ir2.stderr.strip())
     rt.write(work + '/pkg_scripts.ll', ir2.stdout)

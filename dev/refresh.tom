@@ -1,0 +1,100 @@
+# Rebuilds compiler/bootstrap/tomato.ll, the IR of the `tomato` program, from compiler/src/ with the program the file already holds, and
+# checks that the result is a fixed point (docs/shell-to-tomato-plan.md, stage 6; it replaces compiler/bootstrap/refresh.sh):
+#
+#     tomato run dev/refresh.tom main [--jobs N]        (from the root of the checkout; any working tomato runs it)
+#
+# The checked-in IR builds a tomato (c0), which compiles the current sources; when that is exactly the checked-in file, the file is current
+# and nothing is written. Otherwise the new IR builds the next tomato, which compiles the sources again, until two IRs in a row agree (the
+# first pass may still print text of the old sources, such as a renamed path in a comment); that IR is written. Each tomato is built with
+# `tomato build IR --jobs N` (the IR in N parts at once; the runtime is this checkout's) by the tomato that runs this (TOMATO, which
+# `tomato run` sets, else the one on the PATH), and with the one clang command of compiler/bootstrap/README.md when there is none or it
+# cannot do that (an older one). Started under the name `tomatoc` (a link), the
+# program is the compiler command: tomatoc FILE ENTRY STD prints the IR of FILE.
+import sys
+import os
+import ospath
+import signal
+from bootstrap import running_tomato, checkout_tomato, parts_build, one_clang, default_jobs, fell_back
+
+const IR = 'compiler/bootstrap/tomato.ll'
+
+class Failed(Error):
+    pass
+
+def say(text: str):
+    sys.write_stdout(text + '\n')
+    sys.flush()
+
+# folder/tomato built from ir, and the link folder/tomatoc
+def build(root: str, tomato: str, ir: str, folder: str, jobs: int):
+    os.makedirs(folder, True)
+    out = folder + '/tomato'
+    r = sys.RunResult(1, 0, '', '')
+    if tomato != '':
+        r = sys.run(parts_build(tomato, ir, out, jobs))
+    if r.status != 0 or fell_back(r.stderr) or not ospath.isfile(out):
+        if tomato != '':
+            sys.write_stderr(r.stderr)
+        say(f'(building {ir} in parts did not work; building it with one clang command)')
+        r = sys.run(one_clang(root, ir, out))
+        if r.status != 0:
+            raise Failed(f'cannot build tomato from {ir}:\n{r.stderr}')
+    os.symlink('tomato', folder + '/tomatoc')                    # allow: unstable
+
+# the IR that the tomatoc of `folder` makes of the sources, written to `out`
+def compile_sources(folder: str, out: str):
+    r = sys.run([folder + '/tomatoc', 'compiler/src/tomato.tom', 'main', 'std/'])
+    if r.status != 0:
+        raise Failed('the compiler does not compile compiler/src/tomato.tom:\n' + r.stderr)
+    os.write_text(out, r.stdout)
+
+@main
+def main(*args: tuple[str]):
+    root = os.getcwd()
+    if not ospath.isfile(root + '/' + IR) or not ospath.isfile(root + '/compiler/src/tomato.tom'):
+        sys.write_stderr('error: run it from the root of the checkout: tomato run dev/refresh.tom main\n')
+        sys.exit(2)
+    jobs = default_jobs()
+    words: list[str] = []
+    for a in args:
+        words.append(a)
+    if len(words) == 2 and words[0] == '--jobs' and words[1].isdigit() and int(words[1]) > 0:
+        jobs = int(words[1])
+    elif len(words) != 0:
+        sys.write_stderr('usage: tomato run dev/refresh.tom main [--jobs N]\n')
+        sys.exit(2)
+    signal.watch()                                               # allow: unstable
+    tmp = os.mkdtemp('tomato-refresh-')                          # allow: unstable
+    status = 1
+    try:
+        status = refresh(root, tmp, jobs)
+    catch Failed as e:
+        sys.write_stderr('error: ' + e.message.rstrip('\n') + '\n')
+    finally:
+        os.rmtree(tmp, missing_ok=True)                          # allow: unstable
+    sys.exit(status)
+
+def refresh(root: str, tmp: str, jobs: int) -> int:
+    found = running_tomato()
+    tomato = checkout_tomato(found, root, tmp + '/t') if found != '' else ''
+    say(f'building tomato from {IR} ({jobs} parts) ...')
+    build(root, tomato, IR, tmp + '/c0', jobs)
+    prev = tmp + '/c0'
+    last = IR
+    for n in range(1, 5):
+        ir = f'{tmp}/ir{n}.ll'
+        say('compiling compiler/src/tomato.tom with it ...')
+        compile_sources(prev, ir)
+        if os.read_bytes(ir) == os.read_bytes(last):
+            if n == 1:
+                say(f'{IR} is up to date')
+            else:
+                os.copy(ir, IR)                                  # allow: unstable
+                say(f'{IR} refreshed')
+            return 0
+        say(f'the IR changed: building the next tomato from it ({jobs} parts) ...')
+        build(root, tomato, ir, f'{tmp}/c{n}', jobs)
+        prev = f'{tmp}/c{n}'
+        last = ir
+    sys.write_stderr('error: the new compiler does not reproduce itself\n')
+    return 1

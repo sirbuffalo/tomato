@@ -1327,6 +1327,7 @@ class Mod:
     # what every function of the program shares
     mode: int = 1                 # error output: 1 debug (full text), 2 release (short codes) (D34b)
     errors: list[str] = []        # the messages of std/errors.txt: the code of a message is its line number (release mode)
+    embedded: dict[str, str] = {}   # the files of std/ held in the program that compiles (the `tomato` program): when not empty, std is read from it
     strings: list[str] = []       # the text constants, in the order they are numbered
     string_index: dict[str, int] = {}
     byte_consts: list[str] = []   # the bytes constants (b'...'), as hex digits, in the order they are numbered
@@ -14835,11 +14836,69 @@ def builtin_parts() -> list[str]:
 def builtin_modules() -> list[str]:
     return ['bitarray', 'bytearray']
 
-def std_path(std: str, name: str) -> str:
-    # the file of a standard library module
+def std_rel(name: str) -> str:
+    # the file of a standard library module, relative to std/
     if name in builtin_modules():
-        return f'{std}builtin/{name}.tom'
-    return f'{std}{name}.tom'
+        return f'builtin/{name}.tom'
+    return f'{name}.tom'
+
+# The text of a file of std/ (rel: `sys.tom`, `builtin/text.tom`, `errors.txt`): from the folder std, or, when the compiler runs inside the
+# `tomato` program that holds a copy of std (std = 'embedded:' in driver.compile_ir, stage 3c of the shell-to-Tomato plan), from that copy.
+# An IOError when it is not there, as opening a file gives.
+def std_text(mod: Mod, std: str, rel: str) -> str:
+    if len(mod.embedded) > 0:
+        key = 'std/' + rel
+        if key in mod.embedded:
+            return mod.embedded[key]
+        raise IOError(f'cannot read {key}: it is not in the standard library held in the program', 'E505')
+    g = open(std + rel)
+    text = g.read()
+    g.close()
+    return text
+
+# The Tomato text of the module `embedded_std` that the `tomato` program imports (compiler/src/driver.tom): `files()` gives the text of every
+# file of std/ and of runtime/ as the compiler reads it, so the program carries them. It exists only while a program is compiled, written here from the std folder
+# it reads, or from the copy the compiling program holds (a `tomato build` of the compiler by an install); nothing in std/ names it.
+def embedded_source(mod: Mod, std: str) -> str:
+    keys: list[str] = []
+    paths: list[str] = []
+    for n in std_modules():
+        keys.append('std/' + std_rel(n))
+        paths.append(std + std_rel(n))
+    keys.append('std/errors.txt')
+    paths.append(std + 'errors.txt')
+    for part in builtin_parts():
+        keys.append(f'std/builtin/{part}.tom')
+        paths.append(f'{std}builtin/{part}.tom')
+    for f in ['tomato_rt.c', 'tomato_inline.ll']:
+        keys.append('runtime/' + f)
+        paths.append(f'{std}../runtime/{f}')
+    out: list[str] = ['# the files of std/ and runtime/, written by compiler.tom (embedded_source) when this program is compiled\n', 'export def files() -> dict[str, str]:\n', '    d: dict[str, str] = {}\n']
+    hexd = '0123456789abcdef'
+    for i in range(len(keys)):
+        text = ''
+        if len(mod.embedded) > 0:                 # compiled by a program that holds std itself (`tomato build` of the compiler from an install)
+            text = mod.embedded[keys[i]]
+        else:
+            h = open(paths[i])
+            text = h.read()
+            h.close()
+        data = text.encode()
+        piece: list[str] = []
+        for b in data:
+            if b == 10:
+                piece.append('\\n')
+            elif b == 92:
+                piece.append('\\\\')
+            elif b == 39:
+                piece.append("\\'")
+            elif b >= 32 and b < 127:
+                piece.append(chr(b))
+            else:
+                piece.append('\\x' + hexd[b // 16] + hexd[b % 16])
+        out.append("    d['" + keys[i] + "'] = b'" + ''.join(piece) + "'.decode()\n")
+    out.append('    return d\n')
+    return ''.join(out)
 
 # a module of the project (next to the program or in src/) with the name of a module of a seed the run uses: which one an import means
 # would depend on where it is looked for first, so it is an error naming both (the same as a seed's module with a standard module's name)
@@ -15030,9 +15089,10 @@ def read_module(mod: Mod, dir: str, std: str, name: str, line: int) -> str:
                 raise CompileError(f"cannot read the file {mod.seed_files[name]} of the seed {mod.seed_labels[name]}\nrun: tomato seed install, or check the seed's folder", line)
             return text
         try:
-            g = open(std_path(std, name))
-            text = g.read()
-            g.close()
+            if name == 'embedded_std':
+                text = embedded_source(mod, std)
+            else:
+                text = std_text(mod, std, std_rel(name))
             mod.std_used.append(name)
         catch IOError:
             help = f'looked for {name}.tom next to the program and in the standard library'
@@ -15400,9 +15460,7 @@ def entry_driver(mod: Mod, src: str, entry_name: str) -> str:
     return text
 
 def compile_with(mod: Mod, src: str, dir: str, std: str, entry_name: str, mode: str) -> str:
-    table = open(f'{std}errors.txt')
-    mod.errors = table.read().split('\n')
-    table.close()
+    mod.errors = std_text(mod, std, 'errors.txt').split('\n')
     src = entry_driver(mod, src, entry_name)
     entry_name = mod.entry_alias
     if mode == 'release':
@@ -15417,9 +15475,7 @@ def compile_with(mod: Mod, src: str, dir: str, std: str, entry_name: str, mode: 
         # (an item does not record its part, so a compile error inside a built-in, a bug in the built-ins, prints without a place)
         where = f'builtin/{part}'
         mod.loading = where
-        base = open(f'{std}{where}.tom')
-        base_text = base.read()
-        base.close()
+        base_text = std_text(mod, std, where + '.tom')
         mod.sources[where] = base_text
         items += [top_item(b, 'builtin') for b in val_nodes(parse(base_text).fields[0])]
     mod.loading = ''
@@ -15612,7 +15668,7 @@ def located(mod: Mod, message: str, line: int, col: int, module: str, end: int =
         return format_error(message, line, col, mod.sources[module], where, error_label(mod, message), end, region)
     return format_error(message, 0, 0, '', '', error_label(mod, message))
 
-export def compile_module(src: str, dir: str, std: str, entry_name: str, mode: str = 'debug', path: str = '', exp_bits: int = 65536, format_digits: int = 100000, seeds: list[str] = [], src_dir: str = '', all_entries: bool = False) -> str:
+export def compile_module(src: str, dir: str, std: str, entry_name: str, mode: str = 'debug', path: str = '', exp_bits: int = 65536, format_digits: int = 100000, seeds: list[str] = [], src_dir: str = '', all_entries: bool = False, embedded: dict[str, str] = {}) -> str:
     # LLVM IR for the program, or a Diagnostic whose message is the finished error text
     mod = Mod()
     result = ''
@@ -15624,6 +15680,7 @@ export def compile_module(src: str, dir: str, std: str, entry_name: str, mode: s
         mod.exp_bits = exp_bits
         mod.format_digits = format_digits
         mod.src_dir = src_dir
+        mod.embedded = embedded
         mod.all_entries = all_entries
         for seed_line in seeds:
             seed_parts = seed_line.split('\t')

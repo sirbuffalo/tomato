@@ -5,7 +5,7 @@
 #     tomato run dev/wasm.tom main sections OLD.wasm NEW.wasm    exit 0 if the files are byte-identical, else the sections that differ, exit 1
 #
 # `build` builds the files the website runs in the browser (committed, so Pages needs no toolchain):
-#   tomatoc.wasm  the compiler written in Tomato (compiler/bootstrap/tomatoc.ll) plus the C runtime
+#   tomatoc.wasm  the compiler written in Tomato (compiler/bootstrap/tomato.ll) plus the C runtime
 #   runtime.wasm  the C runtime alone, exporting the tomato_* functions the IR interpreter (llvm.js) calls
 # It needs WASI SDK 24 (https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-24) for any host, and its output is byte-identical
 # on every host (macOS arm64 and Linux x86-64 are checked), so wasm built on Linux passes the Mac release check "wasm files rebuild
@@ -166,7 +166,7 @@ def build(root: str) -> int:
 def build_in(root: str, out: str, sdk: str, sysroot: str, tmp: str) -> int:
     cc = [sdk + '/bin/clang', '--target=wasm32-wasi', '--sysroot=' + sysroot]
     rtc = root + '/runtime/tomato_rt.c'
-    ll = root + '/compiler/bootstrap/tomatoc.ll'
+    ll = root + '/compiler/bootstrap/tomato.ll'
     ll_bytes = os.read_bytes(ll)
     os.write_bytes(tmp + '/tomatoc.ll', rename_main(ll_bytes))
     st = rt.run_shown(cc + ['-O1', '-Wno-override-module', '-x', 'ir', tmp + '/tomatoc.ll', '-x', 'c', rtc, '-lm', '-Wl,--strip-debug',

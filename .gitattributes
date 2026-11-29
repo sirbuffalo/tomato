@@ -3,7 +3,7 @@
 *.tom linguist-language=Python
 
 # Generated output: keep it out of the language statistics and diffs.
-compiler/bootstrap/tomatoc.ll linguist-generated=true linguist-vendored=true -diff
+compiler/bootstrap/tomato.ll linguist-generated=true linguist-vendored=true -diff
 site/docs/*.md linguist-generated=true
 
 # Other LLVM IR (bootstrap or hand-kept).

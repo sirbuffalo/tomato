@@ -5,39 +5,45 @@ import os
 import ospath
 import host
 from suite import Test, Run, shared_path, warning_lines, first_lines
+from bootstrap import running_tomato, checkout_tomato, parts_build, one_clang, fell_back
+
+const IR = 'compiler/bootstrap/tomato.ll'
 
 # the compiler everything else uses: the tomato program shared/c0/tomato (from the bootstrap IR) and shared/c1/tomato (built by c0), each with
 # a link `tomatoc` beside it (started under that name the program is the compiler command: tomatoc FILE ENTRY STD prints the IR of FILE); gives 0,
 # or 1 when it could not be made
 async def native_compiler_build(r: Run, t: Test) -> int:
-    # the IR is compiled while the runtime object is made (or fetched from the cache), then they are linked: the same program as one clang command
-    ir = start host.run([r.root + '/compiler/bootstrap/build-object.sh', r.shared + '/c0.o'], r.root)  # allow: unstable
-    rt_o = await shared_path(r, 'rt_o.path')
-    built = await ir
-    errors = built.stderr
-    if built.status == 0:
-        os.write_text(r.shared + '/c0.o.done', '')
-    else:
-        os.write_text(r.shared + '/c0.o.failed', '')
-    # build-object.sh falls back to one clang process when the parallel build fails; that works, so the suite would stay green and only slow: fail it here
-    if 'the split build failed' in errors:
-        t.bad('the bootstrap IR compiles in parallel parts', first_lines(errors, 5))
-    else:
-        t.ok('the bootstrap IR compiles in parallel parts')
+    # c0 is built by the tomato that runs the suite with `tomato build IR --jobs 8` (the IR in eight parts at once, linked with this checkout's
+    # runtime); with none, or when that fails, by the one clang command of compiler/bootstrap/README.md, which works and is slower, so the
+    # suite fails the check that the parts build works and goes on
+    c0 = r.shared + '/c0/tomato'
     os.makedirs(r.shared + '/c0', True)
     os.makedirs(r.shared + '/c1', True)
     os.symlink('tomato', r.shared + '/c0/tomatoc')                       # allow: unstable
     os.symlink('tomato', r.shared + '/c1/tomatoc')                       # allow: unstable
-    linked = False
-    if ospath.exists(r.shared + '/c0.o.done'):
-        c = await host.run(['clang', '-O1', '-w', '-o', r.shared + '/c0/tomato', r.shared + '/c0.o', rt_o, '-pthread', '-lm'] + host.system_libs(), r.root, None, r.cpu_of(t))
-        errors += c.stderr
-        linked = c.status == 0
-    if linked:
+    found = running_tomato()
+    errors = 'no tomato to build with (TOMATO is not set and there is no tomato on the PATH)'
+    if found != '':
+        made = checkout_tomato(found, r.root, r.shared + '/boot')
+        b = await host.run(parts_build(made, IR, c0, 8), r.root, None, r.cpu_of(t))
+        errors = b.stderr
+        if b.status != 0 or fell_back(b.stderr):
+            if ospath.exists(c0):
+                os.remove(c0)
+    if ospath.exists(c0):
+        t.ok('the bootstrap IR compiles in parallel parts')
+    else:
+        t.bad('the bootstrap IR compiles in parallel parts', first_lines(errors, 5))
+        c = await host.run(one_clang(r.root, IR, c0), r.root, None, r.cpu_of(t))
+        errors = c.stderr
+    if ospath.isfile(c0):
+        os.write_text(r.shared + '/c0.o.done', '')
         t.ok('builds from the bootstrap IR')
     else:
+        os.write_text(r.shared + '/c0.o.failed', '')
         t.bad('builds from the bootstrap IR', first_lines(errors, 5))
         return 1
+    rt_o = await shared_path(r, 'rt_o.path')
     rc = await host.redirect([r.shared + '/c0/tomatoc', 'compiler/src/tomato.tom', 'main', 'std/'], r.shared + '/ir1.ll', r.root, None, r.cpu_of(t), None, '', t.work + '/ctool.err')
     if rc == 0:
         t.ok('compiles its own source')
@@ -45,7 +51,7 @@ async def native_compiler_build(r: Run, t: Test) -> int:
         t.bad('compiles its own source', host.read_text_lossy(t.work + '/ctool.err').rstrip('\n'))
     # c1 is c0 compiled from ir1.ll: when ir1.ll is the checked-in IR (the normal case, and what t_fixed_point checks) that is the very
     # program c0 already is, so it is not built a second time (half a minute); when it is not, c1 is built, and the tests use it
-    if host.same_file(r.shared + '/ir1.ll', 'compiler/bootstrap/tomatoc.ll'):
+    if host.same_file(r.shared + '/ir1.ll', 'compiler/bootstrap/tomato.ll'):
         _x = await host.run(['cp', r.shared + '/c0/tomato', r.shared + '/c1/tomato'])
     else:
         _x = await host.run(['clang', '-O1', '-w', '-o', r.shared + '/c1/tomato', r.shared + '/ir1.ll', rt_o, '-pthread', '-lm'] + host.system_libs(), r.root, None, r.cpu_of(t))
@@ -61,10 +67,10 @@ async def native_fixed_point(r: Run, t: Test):
         t.ok('stage 2 reproduces itself (fixed point)')
     else:
         t.bad('stage 2 reproduces itself (fixed point)')
-    if host.same_file(ir2, 'compiler/bootstrap/tomatoc.ll'):
-        t.ok('compiler/bootstrap/tomatoc.ll is current')
+    if host.same_file(ir2, 'compiler/bootstrap/tomato.ll'):
+        t.ok('compiler/bootstrap/tomato.ll is current')
     else:
-        t.bad('compiler/bootstrap/tomatoc.ll is current', 'run compiler/bootstrap/refresh.sh')
+        t.bad('compiler/bootstrap/tomato.ll is current', 'run: tomato run dev/refresh.tom main')
     marked = warning_lines(host.marked_lines(r.shared + '/ir1.ll'), 6)
     if len(marked) > 0:
         t.bad("the compiler's own source compiles without warnings", '\n'.join(marked))

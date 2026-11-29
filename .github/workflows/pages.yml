@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v6
       - name: Install tomato (the site tools are Tomato programs, dev/site.tom; one clang command builds tomato from the checked-in IR, then it installs itself)
         run: |
-          clang -O1 -Wno-override-module -o tomato compiler/bootstrap/tomatoc.ll runtime/tomato_rt.c -pthread -lm -ldl   # the one command of compiler/bootstrap/README.md
+          clang -O1 -Wno-override-module -o tomato compiler/bootstrap/tomato.ll runtime/tomato_rt.c -pthread -lm -ldl   # the one command of compiler/bootstrap/README.md
           ./tomato install
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Quick checks of the website (they read files; nothing of the site is compiled or run)

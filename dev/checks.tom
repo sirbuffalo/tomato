@@ -7,6 +7,7 @@ import os
 import ospath
 import host
 import freeze_errors
+from bootstrap import running_tomato
 
 export class Outcome:
     passed: bool = True
@@ -144,7 +145,7 @@ export def versions() -> list[Outcome]:
     out.append(_check('VERSION matches std/sys.tom (sys.version)', version, last))
     out.append(_check('site/config.js matches site/latest.json', _versions_in('site/latest.json', '"version"', ':'), _versions_in('site/config.js', 'TOMATO_VERSION', '=')))
     # the checksum of the two files read one after the other
-    combined = host.sha256_concat(['compiler/bootstrap/tomatoc.ll', 'runtime/tomato_rt.c'])
+    combined = host.sha256_concat(['compiler/bootstrap/tomato.ll', 'runtime/tomato_rt.c'])
     recorded: list[str] = []
     if ospath.exists('site/wasm/SOURCE.sha256'):
         recorded = _lines('site/wasm/SOURCE.sha256')
@@ -369,7 +370,8 @@ export def std_sheets() -> list[Outcome]:
 # skip when there are no files (a failure in CI). This gives its lines as outcomes.
 export def generated_tables() -> list[Outcome]:
     out: list[Outcome] = []
-    r = sys.run(['tomato', 'run', 'dev/tables.tom', 'main', 'check-all', 'runtime/tomato_rt.c'])
+    tomato = running_tomato()                  # (the tomato that runs the suite, not an older one that may be on the PATH)
+    r = sys.run([tomato if tomato != '' else 'tomato', 'run', 'dev/tables.tom', 'main', 'check-all', 'runtime/tomato_rt.c'])
     if r.status != 0 and r.stdout.strip() == '':
         out.append(Outcome(False, 'generated tables', (r.stderr + r.stdout).strip()))
         return out
@@ -559,3 +561,79 @@ export def deprecated_list() -> list[Outcome]:
     if have != doc:
         bad_list += ' the rows of compiler/src/deprecated.tom (' + have + ') and the table Deprecated names in docs/errors.md (' + doc + ') differ;'
     return [_verdict(bad_list == '', 'the deprecated list: compiler/src/deprecated.tom names existing items and agrees with docs/errors.md', bad_list)]
+
+# A class of std that calls the runtime (a `!tomato_*` function in one of its methods) and has a public field not on this list fails (the
+# port of tests/std_public_fields.sh). Such a field can be overwritten by any program, so the runtime call that reads it must stay safe for
+# every value (fourth audit, blocker 5: `bytearray`'s `buf` and `n` were public, and `a.n = 100000; a[99999] = 7` wrote past its buffer;
+# they are `private` now, D12q). A new class that gets here is either made `private` or, when the runtime function checks what it is given,
+# added to the list with the reason. FILE:CLASS: FIELDS, each field public on purpose and safe for any value:
+#   bitarray: words, n          the runtime call is a bit count of one number (`tomato_popcount`), whatever it holds; the lists are checked
+#   progress_bar: ...           the runtime calls write text to a terminal; the fields are read and written by checked Tomato code
+#   Socket, Server, DatagramSocket: fd, ...   a descriptor number: the runtime calls only pass it to the system, which refuses a wrong one
+#   PipeReader: name, piped     the runtime's handle (`h`) is private
+#   tarfile _Reader, _Writer: h, path, fixed_mtime   module-private classes (not exported, so no program can make or reach one); the runtime checks every handle it is given
+#   Process: pid, ...           a process number, passed to the system (`h`, `fd_in` are private)
+#   Terminal: fd, colors        a descriptor number, as for a socket
+#   value.Str, value.Dict: v, fields   the runtime call quotes a text
+def _public_fields_allowed() -> list[str]:
+    return ['std/builtin/bitarray.tom:bitarray: words n', 'std/itertools.tom:progress_bar: items total count label width', 'std/socket.tom:Socket: fd peer_host peer_port', 'std/socket.tom:Server: fd host port', 'std/socket.tom:DatagramSocket: fd host port', 'std/sys.tom:PipeReader: name piped', 'std/sys.tom:Process: pid stdout stderr status signal', 'std/tarfile.tom:_Reader: h path', 'std/tarfile.tom:_Writer: h path fixed_mtime', 'std/terminal.tom:Terminal: fd colors', 'std/value.tom:Str: v', 'std/value.tom:Dict: fields']
+
+def _ident_char(c: str) -> bool:
+    return (c >= 'A' and c <= 'Z') or (c >= 'a' and c <= 'z') or (c >= '0' and c <= '9') or c == '_'
+
+# the public fields of the classes of one file that call the runtime, as FILE:CLASS: FIELDS
+def _public_fields(path: str) -> list[str]:
+    found: list[str] = []
+    cls = ''
+    calls = 0
+    pub = ''
+    lines = os.read_text(path).split('\n')
+    lines.append('')
+    for i in range(len(lines) + 1):
+        line = lines[i] if i < len(lines) else 'end'      # (a last line that ends the last class)
+        starts_class = line.startswith('class ') or line.startswith('export class ')
+        if starts_class or (line != '' and line[0] != ' ' and line[0] != '\t' and line[0] != '#'):
+            if cls != '' and calls > 0 and pub != '':
+                found.append(f'{path}:{cls}:{pub}')
+            cls = ''
+            calls = 0
+            pub = ''
+            if starts_class:
+                rest = line[len('export class '):] if line.startswith('export ') else line[len('class '):]
+                j = 0
+                while j < len(rest) and _ident_char(rest[j]):
+                    j += 1
+                cls = rest[:j]
+            continue
+        if cls == '':
+            continue
+        if line.startswith('    ') and len(line) > 4 and (_ident_char(line[4]) and not (line[4] >= '0' and line[4] <= '9')):
+            j = 4
+            while j < len(line) and _ident_char(line[j]):
+                j += 1
+            if line[j:].startswith(': '):
+                pub += ' ' + line[4:j]
+                continue
+        if '!tomato_' in line:
+            calls += 1
+    return found
+
+export def std_public_fields() -> list[Outcome]:
+    found: list[str] = []
+    for folder in ['std', 'std/builtin']:
+        for f in sorted(os.listdir(folder)):
+            if f.endswith('.tom') and ospath.isfile(folder + '/' + f):
+                for e in _public_fields(folder + '/' + f):
+                    if e not in found:
+                        found.append(e)
+    found = sorted(found)
+    want = sorted(_public_fields_allowed())
+    detail = ''
+    if found != want:
+        detail = 'classes of std that call the runtime and have public fields differ from _public_fields_allowed() in dev/checks.tom:\nfound:\n'
+        for e in found:
+            detail += '  ' + e + '\n'
+        detail += 'expected:\n'
+        for e in want:
+            detail += '  ' + e + '\n'
+    return [_verdict(found == want, 'no std class that calls the runtime has an unlisted public field', detail.rstrip('\n'))]

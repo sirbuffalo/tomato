@@ -76,7 +76,7 @@ export async def run(r: Run, t: Test, rt_o: str) -> bool:
     elif t.func == 't_shell_portability':
         await native_sh_script(r, t, 'tests/shell_portability.sh', 'no shipped shell script has a case inside a command substitution (bash 3.2)', 'shell portability')
     elif t.func == 't_std_public_fields':
-        await native_sh_script(r, t, 'tests/std_public_fields.sh', 'no std class that calls the runtime has an unlisted public field', 'std public fields')
+        t.outcomes(checks.std_public_fields())
     elif t.func == 't_error_templates':
         native_error_templates(t)
     elif t.func == 't_highlighter_lists':

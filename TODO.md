@@ -14,16 +14,12 @@
   `sys.spawn`, file operations (`copytree`, `exchange`, `walk`, ...), `signal`, `os.cpu_count`/`loadavg`/`cache_dir`, `requests.download`, `hashlib.sha256_file`, and gzip and tar written in Tomato (Davis, 2026-11-27: not the system `tar`; item I is sized in the plan by its parts, with no time estimate). Stage 0 (the CLI contract tests in `tests/cli_contract/`) comes first. Part of the gate on 1.0.0.
 - Shell-to-Tomato stage 2: the `tomato` CLI as entries, shipped as one binary with the compiler (`tomato.ll`)
   Plan section 12. One IR (Davis, 2026-11-27); Linux x86-64 and arm64 glibc tarballs built on glibc 2.34 (the writer's choice of floor, to confirm). Needs stage 1. Gate on 1.0.0.
-- Shell-to-Tomato stage 3: install, update, `doctor`, the repl driver (3b) and std embedded in the binary (3c)
-  Plan section 12. Embedding std and the runtime source is decided (Davis); folding in the repl editor (decision 3) and recording the atomic install as a D-number (decision 10) are still open and recommended. Needs stage 2. Gate on 1.0.0.
 - Shell-to-Tomato stage 4: the test runner in Tomato (`dev/test.tom`) replaces `tests/run.sh`
   Plan section 10.1 and 12. Needs stage 1. Gate on 1.0.0.
 - Shell-to-Tomato stage 5: the release tools in Tomato, built; what is left is the real dry run
   `dev/release.tom` and the other tools are written and tested (plan, stage 5 status); `release/*.sh`, `site/*.sh`, `benchmarks/*.sh` and `tools/*.py` are gone. Left: the real `--dry-run` with signing and notarization on the signing Mac (the item above; it also exercises the Linux step, `--host`, `bench count` in Lima and the macOS order of the benchmark shuffle, none of which could run on Linux), and whether macOS's `installer` runs the compiled `preinstall`/`postinstall` (it was built and run by hand only). Gate on 1.0.0.
 - Shell-to-Tomato stage 6: the bootstrap (`tomato.ll`, one clang command, no `.sh` file left in the repository)
   Plan section 7 and 12. Last stage; its acceptance gates the 1.0.0 tag (`docs/releasing.md`). The split build (decision 9) is recommended as `tomato build --jobs` and still open.
-- Add a Windows-not-1.0 line and the one-command build to the download page when stage 6 lands
-  The page already says Windows has no native build (done with D130a); the one-command build from `tomato.ll` for other systems is added once `tomato.ll` exists.
 - Check the shell-to-Tomato plan's open Mac points on a Mac
   Time the first-run cost of a freshly installed signed binary, check that `renamex_np` with `RENAME_SWAP` swaps two folders atomically, and check that `pkgbuild` accepts compiled executables as package scripts. All three are marked "to verify" in `docs/shell-to-tomato-plan.md`.
 - Run the new `sys_async` test on macOS
@@ -37,7 +33,7 @@
 - Switch tests.yml and linux.yml to dev/test.tom (build a tomato first) and delete tests/run.sh, ci_report.sh, error_templates.sh, highlighter_lists.sh once acceptance is met on macOS and Linux (full tier on macOS too)
   The fast tier on Linux and macOS and the full tier on Linux matched `run.sh` name for name in the first slice; the macOS full tier and the wall-time and interrupt checks of the plan's stage 4 acceptance are still open.
 - Remove the `k-` key owner from `tomato seed check`
-  `tomato seed check` still accepts a `k-` key owner (`publishable_owner` in `compiler/src/seeds.tom`, and the text of E580), which contradicts D117a (owners are git-host owners, no key-only owners). Remove it, reword E580's template, and remove or change the tests that expect a `k-` owner to pass. It changes the compiler, so `compiler/bootstrap/tomatoc.ll` and `site/wasm/*.wasm` must be regenerated.
+  `tomato seed check` still accepts a `k-` key owner (`publishable_owner` in `compiler/src/seeds.tom`, and the text of E580), which contradicts D117a (owners are git-host owners, no key-only owners). Remove it, reword E580's template, and remove or change the tests that expect a `k-` owner to pass. It changes the compiler, so `compiler/bootstrap/tomato.ll` and `site/wasm/*.wasm` must be regenerated.
 - Decide whether a union may hold None with two other types (E458), so that `sys.run(timeout=5)` and `os.utime(path, 5)` can work
   `sys.run`/`run_async` `timeout` and `os.utime` `mtime` are `float | None`, so a whole number is E324 ("write 5.0", D134a); `float | int | None` is a union of None with two other types, which E458 refuses. The other whole-number edges of std (`Cache`/`Memo` `ttl`, `Terminal.read_key`, `assert_close`, `requests.download`) take `int | float` now (D143a). A language question for Davis.
 - Run the os_exchange test on a Mac volume that is not APFS

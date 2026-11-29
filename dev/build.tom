@@ -42,7 +42,7 @@ def archive_time(root: str) -> int:
     return int(ospath.getmtime(root + '/VERSION'))
 
 # the file that the 0.51 shell command's update runs (it has the same text in release/build.sh)
-const HOP = '#!/bin/sh\nset -e\nhere="$(cd "$(dirname "$0")" && pwd)"\nbin="$here/prebuilt/$(uname -s | tr \'A-Z\' \'a-z\')-$(uname -m)/tomato"\nif [ ! -x "$bin" ] || ! "$bin" version >/dev/null 2>&1; then\n  command -v clang >/dev/null || { echo "clang is required (on a Mac: xcode-select --install)" >&2; exit 1; }\n  echo "building tomato from compiler/bootstrap/tomatoc.ll ..."\n  clang -O1 -Wno-override-module -o "$here/tomato" "$here/compiler/bootstrap/tomatoc.ll" "$here/runtime/tomato_rt.c" -pthread -lm $([ "$(uname)" = Linux ] && echo -ldl)\n  bin="$here/tomato"\nfi\nexec "$bin" install\n'
+const HOP = '#!/bin/sh\nset -e\nhere="$(cd "$(dirname "$0")" && pwd)"\nbin="$here/prebuilt/$(uname -s | tr \'A-Z\' \'a-z\')-$(uname -m)/tomato"\nif [ ! -x "$bin" ] || ! "$bin" version >/dev/null 2>&1; then\n  command -v clang >/dev/null || { echo "clang is required (on a Mac: xcode-select --install)" >&2; exit 1; }\n  echo "building tomato from compiler/bootstrap/tomato.ll ..."\n  clang -O1 -Wno-override-module -o "$here/tomato" "$here/compiler/bootstrap/tomato.ll" "$here/runtime/tomato_rt.c" -pthread -lm $([ "$(uname)" = Linux ] && echo -ldl)\n  bin="$here/tomato"\nfi\nexec "$bin" install\n'
 
 # the words of TOMATO_RELEASE_PREBUILT
 def prebuilt_given() -> list[str]:
@@ -64,7 +64,7 @@ def valid_plat(plat: str) -> bool:
 @main
 def main(*args: tuple[str]):
     root = os.getcwd()
-    if not ospath.isfile(root + '/VERSION') or not ospath.isfile(root + '/compiler/bootstrap/tomatoc.ll'):
+    if not ospath.isfile(root + '/VERSION') or not ospath.isfile(root + '/compiler/bootstrap/tomato.ll'):
         sys.write_stderr('error: run it from the root of the repository: tomato run dev/build.tom main\n')
         sys.exit(1)
     url_arg = ''
@@ -96,7 +96,7 @@ def build(root: str, url_arg: str):
     if ospath.exists(outd) and len(rt.names(outd)) > 0 and not ospath.isfile(outd + '/latest.json'):
         raise rt.Fatal(f'{outd} is not empty and not release output; refusing to delete it')
     rt.rmtree(outd)
-    for d in ['native', 'runtime', 'std', 'compiler/bootstrap', 'compiler/src', 'site/wasm']:
+    for d in ['native', 'runtime', 'std', 'compiler/bootstrap', 'site/wasm']:
         rt.mkdirs(f'{stage}/{d}')
     put(root, stage, ['VERSION'], '')
     # The one hop (docs/shell-to-tomato-plan.md, stage 2; D145a): a 0.51 install runs the shell `tomato update`, which unpacks the archive with
@@ -105,7 +105,7 @@ def build(root: str, url_arg: str):
     # installing. From the release that this archive installs on, `tomato update` is the Tomato one and never reads this file.
     rt.write(stage + '/install-native.sh', HOP)
     rt.chmod_x([stage + '/install-native.sh'])
-    put(root, stage, ['native/tomato-repl', 'native/tomato-jsc.js'], 'native')
+    put(root, stage, ['native/tomato-jsc.js'], 'native')
     for p in prebuilt_given():
         at = p.find('=')
         plat = p[:at] if at >= 0 else ''
@@ -124,8 +124,7 @@ def build(root: str, url_arg: str):
     std_files.append('std/errors.txt')
     put(root, stage, std_files, 'std')
     rt.copy_tree(root + '/std/builtin', stage + '/std/builtin')
-    put(root, stage, ['compiler/bootstrap/tomatoc.ll', 'compiler/bootstrap/split.awk', 'compiler/bootstrap/build-object.sh'], 'compiler/bootstrap')
-    put(root, stage, ['compiler/src/repledit.tom', 'compiler/src/lexer.tom', 'compiler/src/hltomato.tom'], 'compiler/src')   # the repl's line editor, which `tomato install` builds
+    put(root, stage, ['compiler/bootstrap/tomato.ll'], 'compiler/bootstrap')
     rt.copy_tree(root + '/examples', stage + '/examples')
     tarball = f'{outd}/tomato-{version}.tar.gz'
     # std's tarfile and gzip (not the system tar): the same folder and the same time give the same archive, byte for byte. The time is

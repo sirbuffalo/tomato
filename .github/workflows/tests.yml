@@ -36,7 +36,7 @@ jobs:
       - uses: actions/checkout@v6
       - name: Install tomato
         run: |
-          clang -O1 -Wno-override-module -o tomato compiler/bootstrap/tomatoc.ll runtime/tomato_rt.c -pthread -lm -ldl   # the one command of compiler/bootstrap/README.md
+          clang -O1 -Wno-override-module -o tomato compiler/bootstrap/tomato.ll runtime/tomato_rt.c -pthread -lm -ldl   # the one command of compiler/bootstrap/README.md
           ./tomato install
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: tomato run dev/site.tom main check

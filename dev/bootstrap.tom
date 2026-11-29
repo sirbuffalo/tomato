@@ -1,0 +1,47 @@
+# Building the `tomato` program from an IR file of this checkout (compiler/bootstrap/tomato.ll, or what a compiler made of compiler/src/):
+# what dev/refresh.tom and the suite's compiler build share (docs/shell-to-tomato-plan.md, stage 6). The build is `tomato build IR --jobs N`,
+# the IR compiled in N parts at the same time (compiler/src/cli_parts.tom); the build it must be equal to, and the one a machine with only
+# clang has, is the one clang command of compiler/bootstrap/README.md (one_clang below).
+import sys
+import os
+import ospath
+
+# The tomato that runs this program: `tomato run` says which in TOMATO; else the one on the PATH; '' when there is none.
+export def running_tomato() -> str:
+    given = os.getenv('TOMATO')
+    if given is not None and given != '' and ospath.isfile(given):
+        return given
+    found = os.which('tomato')                                   # allow: unstable
+    return found if found is not None else ''
+
+# A copy of the tomato `tomato`, in `folder`, with this checkout's std/ and runtime/ beside it (links) and its VERSION: a
+# build it makes links this checkout's runtime, not the one an installed tomato holds. Gives the path of the copy.
+export def checkout_tomato(tomato: str, root: str, folder: str) -> str:
+    os.makedirs(folder, True)
+    exe = folder + '/tomato'
+    os.copy(tomato, exe)                                         # allow: unstable
+    for d in ['std', 'runtime']:
+        if not ospath.exists(folder + '/' + d):
+            os.symlink(root + '/' + d, folder + '/' + d)         # allow: unstable
+    os.copy(root + '/VERSION', folder + '/VERSION')              # allow: unstable
+    return exe
+
+# The command that builds `out` from `ir` in `jobs` parts with the tomato `tomato` (a copy made by checkout_tomato).
+export def parts_build(tomato: str, ir: str, out: str, jobs: int) -> list[str]:
+    return [tomato, 'build', ir, '--jobs', str(jobs), '-o', out]
+
+# The one clang command of compiler/bootstrap/README.md, for `ir` and this checkout's runtime.
+export def one_clang(root: str, ir: str, out: str) -> list[str]:
+    return ['clang', '-O1', '-Wno-override-module', '-o', out, ir, root + '/runtime/tomato_rt.c', '-pthread', '-lm'] + system_libs()
+
+# -ldl on Linux (the runtime loads libcurl with dlopen, and an older glibc keeps dlopen in libdl)
+export def system_libs() -> list[str]:
+    return ['-ldl'] if sys.platform() == 'linux' else []
+
+# How many parts: one per processor, from 2 to 16 (more parts than that save little and cost the declarations every part repeats).
+export def default_jobs() -> int:
+    return max(2, min(16, os.cpu_count()))                       # allow: unstable
+
+# The text a build said that names the split falling back to one module (`tomato build --jobs` says it on standard error).
+export def fell_back(stderr: str) -> bool:
+    return 'building it as one module' in stderr

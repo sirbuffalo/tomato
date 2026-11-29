@@ -1,0 +1,103 @@
+# The tests of stage 6 of docs/shell-to-tomato-plan.md (the bootstrap), which only this runner has: `tomato build --jobs N` (the program in
+# parts, compiler/src/cli_parts.tom), a FILE.ll linked as it is, and the `tomato` program built from its source by itself giving the very same
+# program again. `run` does the test named by t.func and says whether it was one of these.
+import os
+import sys
+import ospath
+import host
+from suite import Test, Run
+
+export def names() -> list[str]:
+    return ['t_build_jobs', 't_cli_reproduces']
+
+export async def run(r: Run, t: Test) -> bool:
+    if t.func == 't_build_jobs':
+        await build_jobs(r, t)
+    elif t.func == 't_cli_reproduces':
+        await cli_reproduces(r, t)
+    else:
+        return False
+    return True
+
+def env_of(r: Run) -> dict[str, str]:
+    env: dict[str, str] = {}
+    env['TOMATO_HOME'] = r.shared + '/home'
+    env['TOMATO_BIN'] = r.shared + '/home/bin'
+    return env
+
+async def wait_install(r: Run, t: Test) -> bool:
+    i = 0
+    while not ospath.exists(r.shared + '/install.rc'):
+        await sleep(0.05)
+        i += 1
+        if i > 12000:
+            t.bad('tomato install did not finish')
+            return False
+    return True
+
+# a program with many functions, globals of each shape the emitter writes (text constants, class tables, the error state) and calls
+# between them, so that a split puts callers and callees in different parts
+const PROGRAM = 'const COUNT = 3\nconst NAMES = "abc"\n\nclass Box:\n    n: int = 0\n\ndef twice(x: int) -> int:\n    return x * 2\n\ndef label(i: int) -> str:\n    return f"item {NAMES[i]}: {twice(i)}"\n\ndef total(xs: list[int]) -> int:\n    s = 0\n    for x in xs:\n        s += twice(x)\n    return s\n\n@main\ndef main():\n    b = Box()\n    for i in range(COUNT):\n        print(label(i))\n        b.n += i\n    print(total([1, 2, 3, 1000000000000000000000]), b.n)\n'
+const WANT = 'item a: 0\nitem b: 2\nitem c: 4\n2000000000000000000012 3\n'
+
+# runs a program that a build wrote (a result with status 127 when there is none)
+async def run_built(exe: str, w: str, args: list[str] = []) -> sys.RunResult:
+    if not ospath.isfile(exe):
+        return sys.RunResult(127, 0, '', exe + ' was not built\n')
+    return await host.run([exe] + args, w)
+
+async def build_jobs(r: Run, t: Test):
+    if not await wait_install(r, t):
+        return
+    tom = r.shared + '/home/bin/tomato'
+    w = t.work
+    os.write_text(w + '/p.tom', PROGRAM)
+    for mode in ['debug', 'release']:
+        b = await host.run([tom, 'build', 'p.tom', '--jobs', '4', '--mode', mode, '-o', 'p_' + mode], w, env_of(r))
+        ran = await run_built(w + '/p_' + mode, w)
+        name = f'build --jobs 4 ({mode}): the program in four parts runs as it does whole'
+        if b.status == 0 and ran.stdout == WANT and 'one module' not in b.stderr:
+            t.ok(name)
+        else:
+            t.bad(name, b.stderr + ran.stdout + ran.stderr)
+    # the IR that `tomato compile` prints, built as it is, in parts and whole
+    c = await host.run([tom, 'compile', 'p.tom'], w, env_of(r))
+    os.write_text(w + '/p.ll', c.stdout)
+    for jobs in ['1', '3']:
+        b = await host.run([tom, 'build', 'p.ll', '--jobs', jobs], w, env_of(r))
+        ran = await run_built(w + '/builds/p', w)
+        t.check(f'build p.ll --jobs {jobs}: LLVM IR is linked as it is (builds/p)', 'wrote builds/p\n' + WANT, b.stdout + ran.stdout)
+    rr = await host.run([tom, 'run', 'p.ll'], w, env_of(r))
+    t.check('run p.ll: runs the IR', WANT, rr.stdout)
+    # the program `tomato run` starts is told which tomato started it
+    os.write_text(w + '/who.tom', 'import os\n@main\ndef main():\n    print(os.getenv("TOMATO"))\n')
+    who = await host.run([tom, 'run', 'who.tom'], w, env_of(r))
+    t.check('run: the program gets TOMATO, the tomato that started it', os.realpath(tom) + '\n', who.stdout)    # allow: unstable
+    bad = await host.run([tom, 'build', 'p.tom', '--jobs', '0'], w, env_of(r))
+    t.check('build --jobs 0 is a usage error', "2 error: --jobs needs a whole number from 1 to 256, not '0'", str(bad.status) + ' ' + bad.stderr.split('\n')[0])
+    cl = await host.run([tom, 'compile', 'p.ll'], w, env_of(r))
+    t.check('compile p.ll says it is IR already', '1 error: p.ll is LLVM IR already (tomato build and tomato run link it as it is)', str(cl.status) + ' ' + cl.stderr.rstrip('\n'))
+    en = await host.run([tom, 'build', 'p.ll', '--entry', 'main'], w, env_of(r))
+    t.check('build p.ll --entry: refused (IR is linked as it is)', '1', str(en.status))
+
+# the acceptance of stage 6: the tomato program built from its source by the compiler built from the bootstrap IR (c1), and built again by
+# that program, is the same file; and the program works
+async def cli_reproduces(r: Run, t: Test):
+    if not await wait_install(r, t):
+        return
+    w = t.work
+    c1 = r.shared + '/home/bin/tomato'
+    os.makedirs(w + '/b', True)
+    os.makedirs(w + '/c', True)
+    first = await host.run([c1, 'build', 'compiler/src/tomato.tom', '--entry', 'main', '--jobs', '8', '-o', w + '/b/tomato'], r.root, env_of(r), r.cpu_of(t))
+    if first.status != 0:
+        t.bad('tomato builds itself from its source (tomato build compiler/src/tomato.tom)', first.stderr)
+        return
+    t.ok('tomato builds itself from its source (tomato build compiler/src/tomato.tom)')
+    again = await host.run([w + '/b/tomato', 'build', 'compiler/src/tomato.tom', '--entry', 'main', '--jobs', '8', '-o', w + '/c/tomato'], r.root, env_of(r), r.cpu_of(t))
+    if again.status == 0 and host.same_file(w + '/b/tomato', w + '/c/tomato'):
+        t.ok('the tomato it built builds the same program again (byte for byte)')
+    else:
+        t.bad('the tomato it built builds the same program again (byte for byte)', again.stderr)
+    v = await run_built(w + '/c/tomato', r.root, ['version'])
+    t.check('the program it built runs', 'Tomato v' + os.read_text('VERSION').strip() + ' (compiler written in Tomato)\n', v.stdout)

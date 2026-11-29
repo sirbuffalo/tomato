@@ -1,23 +1,1106 @@
-# `tomato repl [FILE ...]` (also `tomato shell`): type Tomato one piece at a time. The repl is still the bash script bin/tomato-repl of the
-# install (docs/shell-to-tomato-plan.md, section 9: it moves into this program in stage 3b); this starts it with the terminal and tells it
-# where the compiler, the runtime, std and the line editor are.
+# `tomato repl [FILE ...]` (also `tomato shell`): type Tomato one piece at a time. It needs only the Tomato compiler and clang. This is the
+# driver that was native/tomato-repl (bash and awk) before stage 3b of docs/shell-to-tomato-plan.md; the line editor is repledit.tom, called
+# in this process.
+#
+# A function or class defined in the repl cannot read your variables: statements run inside main() as locals, while definitions are module
+# level. Pass what a function needs as arguments.
+# An error shows the piece you typed: what is wrong, --> repl:LINE:COL, your line and a caret (the format of docs/errors.md).
+# Every piece you enter is added to the session. The session is a program (your definitions, then your statements), and each time it is
+# compiled (in this process) and run from the top; only the output that is new is shown, so earlier lines do not print twice. A bare
+# expression shows its value. Because the whole session re-runs, a line with a side effect outside the program (writing a file, say)
+# happens again with every later line.
+#
+# Defining a function, class or interface again replaces the earlier one (a recalled def, edited, or :load of a file you changed). The
+# session runs again from the top, so everything that used the old definition uses the new one, including the values that earlier lines
+# made (an object of an old class is built again by the new class). If an earlier line or definition does not work with the new one (a
+# parameter or a field that is gone, say), the new definition is refused with that error and the old one stays. A redefinition shows no
+# output of its own: what the earlier lines printed was shown when they ran. A variable declared again (`x: int = 2`, with any type) is
+# the same: the new declaration takes the place of the earlier one in the session (not the end of it), the old value is dropped, and the
+# earlier lines that used the variable run again with the new one. If one of them does not work with it (the type changed, say), or the
+# new line itself is wrong, it is refused with that error and the old variable and its value are still there.
+#
+# The session runs as a native program: the runtime is compiled to an object once (kept in the cache folder that `tomato run` uses), and
+# each line then costs one in-process compile plus a quick unoptimized link. Real files, the environment, processes, real sleeping, sockets
+# and progress bars all work, as on Linux (D133). Where no native program can be had (no working C compiler) a Mac runs the session in the
+# website's WebAssembly build through its jsc (wasm/tomato-jsc.js), which has an in-memory file system, no processes and a clock that does
+# not wait: the repl says so once.
 import os
-from cli_term import Settings, die
-from cli_sys import run_in_foreground
+import sys
+import terminal
+from ospath import isfile
+from diag import Diagnostic
+from driver import compile_ir
+from modnames import std_modules
+from repledit import edit_piece
+from cli_term import Settings, paint
+from cli_sys import std_arg, mkdtemp, rmtree, exe_path, watch_signals, check_signals
+from cli_rtcache import runtime_object, runtime_sources
+from cli_toolchain import system_libs
 
-export def repl_command(s: Settings, words: list[str], home: str) -> int:
-    edit = os.getenv('TOMATO_REPL_EDIT')
-    env = {
-        'TOMATO_REPL_EDIT': edit if edit is not None and edit != '' else home + '/bin/tomato-repl-edit',
-        'TOMATO_CMD': home + '/bin/tomato',
-        'TOMATO_TOMATOC': home + '/bin/tomatoc',
-        'TOMATO_RUNTIME': home + '/runtime/tomato_rt.c',
-        'TOMATO_STD': home + '/std/',
-        'TOMATO_WASM': home + '/wasm',
-        'TOMATO_JSC_JS': home + '/wasm/tomato-jsc.js',
-    }
+def help_lines() -> list[str]:
+    return [
+    'tomato repl [FILE ...]: type Tomato one piece at a time. It needs only the Tomato compiler and clang.',
+    '',
+    'A function or class defined in the repl cannot read your variables: statements run inside main() as locals, while',
+    'definitions are module level. Pass what a function needs as arguments.',
+    'An error shows the piece you typed: what is wrong, --> repl:LINE:COL, your line and a caret (the format of docs/errors.md).',
+    'Every piece you enter is added to the session. The session is a program (your definitions, then your statements), and',
+    'each time it is compiled with tomato and run from the top; only the output that is new is shown, so earlier lines do',
+    'not print twice. A bare expression shows its value. Because the whole session re-runs, a line with a side effect',
+    'outside the program (writing a file, say) happens again with every later line.',
+    '',
+    'Defining a function, class or interface again replaces the earlier one (a recalled def, edited, or :load of a file you changed). The',
+    'session runs again from the top, so everything that used the old definition uses the new one, including the values that earlier lines',
+    'made (an object of an old class is built again by the new class). If an earlier line or definition does not work with the new one (a',
+    'parameter or a field that is gone, say), the new definition is refused with that error and the old one stays. A redefinition shows',
+    'no output of its own: what the earlier lines printed was shown when they ran. A variable declared again (`x: int = 2`, with any type)',
+    'is the same: the new declaration takes the place of the earlier one in the session (not the end of it), the old value is dropped, and',
+    'the earlier lines that used the variable run again with the new one. If one of them does not work with it (the type changed, say),',
+    'or the new line itself is wrong, it is refused with that error and the old variable and its value are still there.',
+    '',
+    'Editing: Up and Down recall earlier pieces, a block as a whole; the arrows move within it and between its lines. Enter runs the',
+    'piece when it is complete (a block ends at an empty line; an open bracket goes on to the next line), Tab completes a name (keywords,',
+    'built-ins, what the session uses, standard modules after import, :commands) or indents, Ctrl-C cancels what is typed, and stops a piece that is',
+    'running (an endless loop, say) without leaving the session. The',
+    'code is colored as you type it (keywords red, texts green, ...) on a terminal with colors: --color=always|never, TOMATO_COLOR and',
+    'NO_COLOR decide, as for the error colors.',
+    '',
+    '  :load FILE     add a file\'s definitions and statements      :program   show the session as one program',
+    '  :save FILE     write the session program to FILE            :compile   print the session\'s LLVM IR',
+    '  :reset         forget everything                            :help      this text',
+    '  :quit          leave (also leave(), exit(), quit() and Ctrl-D)',
+]
+
+# a declaration of the session: its number (the order), the name it defines ('-N' for an import and the like) and its lines
+class Decl:
+    seq: int = 0
+    key: str = ''
+    lines: list[str] = []
+
+# one declaration of a piece before it is numbered: the name it defines ('-' for none) and its lines
+class Chunk:
+    key: str = '-'
+    lines: list[str] = []
+
+# a definition the compiler refused: its kind and the error
+class Refused:
+    kind: str = ''
+    msg: str = ''
+
+class State:
+    tmp: str = ''
+    version: str = ''
+    std: str = ''
+    fast: int = 0                      # 1 native, 2 the WebAssembly build through jsc, 0 `tomato run`
+    rt_o: str = ''
+    jsc: str = ''
+    wasmdir: str = ''
+    jsc_js: str = ''
+    repl_color: bool = False
+    color_mode: str = 'auto'
+    interactive: bool = False
+    use_edit: bool = False
+    history: str = ''
+    decls: list[Decl] = []
+    stmts: list[str] = []
+    shown: str = ''
+    inputs: list[str] = []
+    failed: dict[str, Refused] = {}
+    seq: int = 0
+    # the candidate being tried
+    stmts_try: list[str] = []
+    inputs_try: list[str] = []
+    out: str = ''
+    errtext: str = ''
+    run_rc: int = 0
+    new_text: str = ''
+    decl_lines: list[str] = []
+    stmt_lines: list[str] = []
+    chunks: list[Chunk] = []
+    decl_base: int = 0
+    decl_n: int = 0
+    prev_base: int = 0
+    prev_n: int = 0
+    stmt_base: int = 0
+    stmt_n: int = 0
+    redef: list[str] = []
+    redecl: str = ''
+    rl: int = 0
+    orig_line: str = ''                # the redeclared variable's line as typed (cb.orig)
+    keep: list[str] = []
+    has_keep: bool = False
+    where: str = ''
+    inplace: bool = True
+    retry: bool = False
+    failed_now: bool = False
+    intr: bool = False                 # Ctrl-C came (while a piece ran or was compiled)
+    held: list[str] = []
+    mode: int = 0                      # error output: 0 shown, 1 held (for the retry), 2 dropped
+    plain_note_done: bool = False
+
+# ---- output ------------------------------------------------------------------------------------------------------------------------
+
+def say(text: str):
+    print(text)
+
+# red errors when standard error is a terminal (TOMATO_COLOR=always or never, and NO_COLOR, decide too; see `tomato help`)
+def err(st: State, text: str):
+    if st.mode == 2:
+        return
+    body = paint(text) if st.repl_color else text
+    if st.mode == 1:
+        st.held.append(body)
+        return
+    sys.flush()
+    sys.write_stderr(body + '\n')
+
+# a Ctrl-C that has come is noted (INT); TERM and HUP end the session (the exception goes up to the command, which ends with 128 plus the signal)
+def poll(st: State):
     try:
-        return run_in_foreground(['bash', home + '/bin/tomato-repl'] + words, env)
+        check_signals()
+    catch sys.Interrupted as e:
+        if e.number == 2:
+            st.intr = True
+        else:
+            raise e
+
+def starts_blank(l: str) -> bool:
+    return l.strip() == ''
+
+# ---- splitting a piece into declarations and statements -----------------------------------------------------------------------------------
+
+def ident_end(l: str, start: int) -> int:
+    i = start
+    while i < len(l) and (l[i].isalpha() or l[i] == '_' or (i > start and l[i].isdigit())):
+        i += 1
+    return i
+
+# a top-level line that starts a declaration: def, class, interface, from, import or export and a space or (, `async def `, `@`, `!`, or `NAME implements `
+def is_decl(l: str) -> bool:
+    for w in ['def', 'class', 'interface', 'from', 'import', 'export']:
+        if l.startswith(w) and len(l) > len(w) and (l[len(w)] == ' ' or l[len(w)] == '('):
+            return True
+    if l.startswith('async def '):
+        return True
+    if l.startswith('@') or l.startswith('!'):
+        return True
+    e = ident_end(l, 0)
+    return e > 0 and l[e:].startswith(' implements ')
+
+# the declarations and the statements of a piece: a line indented, empty or a comment belongs to what came before; the line after an @ is a declaration
+def split_piece(text: str) -> tuple[list[str], list[str]]:
+    d: list[str] = []
+    b: list[str] = []
+    cur = ''
+    afterat = False
+    for l in text.split('\n'):
+        if len(l) > 0 and (l[0] == ' ' or l[0] == '\t') or starts_blank(l) or l.startswith('#'):
+            if cur == 'd':
+                d.append(l)
+            elif cur == 'b':
+                b.append(l)
+            continue
+        if afterat:
+            d.append(l)
+            afterat = False
+            continue
+        if is_decl(l):
+            cur = 'd'
+            d.append(l)
+            if l.startswith('@'):
+                afterat = True
+        else:
+            cur = 'b'
+            b.append(l)
+    return (d, b)
+
+# the name a declaration line defines: the function, class or interface after `export` and `async`, else '-'
+def key_of(line: str) -> str:
+    l = line
+    if l.startswith('export '):
+        l = l[7:].lstrip(' ')
+    if l.startswith('async '):
+        l = l[6:].lstrip(' ')
+    for w in ['def ', 'class ', 'interface ']:
+        if l.startswith(w):
+            rest = l[len(w):].lstrip(' ')
+            e = 0
+            while e < len(rest) and (rest[e].isalpha() or rest[e].isdigit() or rest[e] == '_'):
+                e += 1
+            if e > 0:
+                return rest[:e]
+    return '-'
+
+# the declarations of a piece, one chunk each: a top-level line starts one, the lines under it belong to it, `@` lines go with the next def
+def decl_chunks(lines: list[str]) -> list[Chunk]:
+    out: list[Chunk] = []
+    afterat = False
+    for line in lines:
+        top = not (len(line) > 0 and (line[0] == ' ' or line[0] == '\t') or starts_blank(line) or line.startswith('#'))
+        at = line.startswith('@')
+        if top and not afterat:
+            c = Chunk()
+            c.key = '-' if at else key_of(line)
+            out.append(c)
+            afterat = at
+        elif top:
+            out[len(out) - 1].key = key_of(line)
+            afterat = False
+        if len(out) > 0:
+            out[len(out) - 1].lines.append(line)
+    return out
+
+# ---- the session as a program ------------------------------------------------------------------------------------------------------------
+
+def redefined(st: State, d: Decl) -> bool:
+    return d.key in st.redef
+
+def has_word_space(line: str, word: str) -> bool:
+    at = line.find(word + ' ')
+    while at >= 0:
+        if at == 0 or not (line[at - 1].isalpha() or line[at - 1].isdigit() or line[at - 1] == '_'):
+            return True
+        at = line.find(word + ' ', at + 1)
+    return False
+
+# the session runs inside one function; it must be async when a statement awaits, starts a task or loops over statuses
+def main_kw(stmts: list[str]) -> str:
+    for l in stmts:
+        if has_word_space(l, 'await') or has_word_space(l, 'async') or has_word_space(l, 'start'):
+            return 'async def'
+    return 'def'
+
+def defines_print(st: State) -> bool:
+    for d in st.decls:
+        for l in d.lines:
+            for p in ['def print', 'async def print']:
+                if l.startswith(p) and (len(l) == len(p) or not (l[len(p)].isalpha() or l[len(p)].isdigit() or l[len(p)] == '_')):
+                    return True
+    return False
+
+# the session as one program, as lines (the echo of a bare expression is kept as _core_print(...) inside the session and shown as print(...),
+# what was typed, unless the session defines print)
+def program_lines(st: State) -> list[str]:
+    out: list[str] = []
+    for d in st.decls:
+        if not redefined(st, d):
+            out += d.lines
+            out.append('')
+    out.append('@main')
+    out.append(main_kw(st.stmts) + ' tomato_repl_main():')
+    if len(st.stmts) > 0:
+        plain = defines_print(st)
+        for l in st.stmts:
+            if not plain and l.startswith('_core_print('):
+                out.append('    print(' + l[12:])
+            else:
+                out.append('    ' + l)
+    else:
+        out.append('    pass')
+    return out
+
+# ---- running a candidate -------------------------------------------------------------------------------------------------------------------
+
+def clean_err(text: str) -> str:
+    out: list[str] = []
+    for l in text.split('\n'):
+        if l.startswith('  at ') or l.startswith('  ... and '):
+            continue
+        at = l.find(' (raised on line ')
+        if at >= 0:
+            j = at + 17
+            k = j
+            while k < len(l) and l[k].isdigit():
+                k += 1
+            if k > j and k < len(l) and l[k] == ')':
+                l = l[:at] + l[k + 1:]
+        out.append(l)
+    return '\n'.join(out)
+
+# Runs a candidate (declaration lines and statement lines) on top of the session, once. run_rc is the program's exit code. The answers given
+# to input so far are its standard input (one per line), and TOMATO_INPUT_ASK makes it stop with 75 when it wants one more.
+def try_once(st: State, decl: list[str], stmts: list[str]) -> bool:
+    st.stmts_try = st.stmts + stmts
+    st.decl_lines = decl
+    st.stmt_lines = stmts
+    prev = 0
+    for d in st.decls:
+        if not redefined(st, d):
+            prev += len(d.lines) + 1
+    st.decl_base = prev + 1
+    st.decl_n = 0
+    total = prev
+    if len(decl) > 0:
+        st.decl_n = len(decl)
+        total = prev + st.decl_n + 1
+    st.prev_n = len(st.stmts)
+    st.prev_base = total + 3
+    st.stmt_base = st.prev_base + st.prev_n
+    st.stmt_n = len(stmts)
+    lines: list[str] = []
+    for d in st.decls:
+        if not redefined(st, d):
+            lines += d.lines
+            lines.append('')
+    if len(decl) > 0:
+        lines += decl
+        lines.append('')
+    lines.append('@main')
+    lines.append(main_kw(st.stmts_try) + ' tomato_repl_main():')
+    if len(st.stmts_try) > 0:
+        for l in st.stmts_try:
+            lines.append('    ' + l)
+    else:
+        lines.append('    pass')
+    prog = st.tmp + '/try.tom'
+    os.write_text(prog, '\n'.join(lines) + '\n')
+    answers = ''.join([a + '\n' for a in st.inputs_try])
+    poll(st)
+    if st.fast == 2:
+        return run_jsc(st, prog, answers)
+    if st.fast == 1:
+        ir = ''
+        try:
+            ir = compile_ir(prog, 'main', st.std, 'debug', '', '', '', st.version)
+        catch Diagnostic as d:
+            st.errtext = d.message.replace(st.tmp + '/', '')
+            st.out = ''
+            st.run_rc = 1
+            poll(st)
+            return False
+        poll(st)
+        if st.intr:
+            st.run_rc = 130
+            return False
+        os.write_text(st.tmp + '/try.ll', ir)
+        link = run_kept(['clang', '-O0', '-w', '-o', st.tmp + '/try', st.tmp + '/try.ll', st.rt_o, '-pthread', '-lm'] + system_libs())
+        if link.status != 0:
+            st.errtext = link.stderr
+            st.out = ''
+            st.run_rc = 1
+            return False
+        poll(st)
+        if st.intr:
+            st.run_rc = 130
+            return False
+        return run_program(st, [st.tmp + '/try'], answers)
+    return run_program(st, [exe_path(), 'run', prog, '--no-warnings'], answers)
+
+def run_kept(argv: list[str]) -> sys.RunResult:
+    try:
+        return sys.run(argv, forward=False)
     catch IOError as e:
-        die(s, f'cannot start the repl: {e.message}')
-    return 1
+        return sys.RunResult(127, 0, '', e.message + '\n')
+
+# a program of the session run with its answers as standard input; Ctrl-C reaches it from the terminal too (it ends with 130), and this command
+# only notes it, to go on at the prompt
+def run_program(st: State, argv: list[str], answers: str) -> bool:
+    sys.flush()
+    r = sys.RunResult(127, 0, '', '')
+    try:
+        r = sys.run(argv, capture=True, env={'TOMATO_INPUT_ASK': '1'}, stdin=answers, forward=False)
+    catch IOError as e:
+        r = sys.RunResult(127, 0, '', e.message + '\n')
+    if r.interrupted == 2:
+        st.intr = True
+    elif r.interrupted != 0:
+        raise sys.Interrupted(r.interrupted)       # allow: unstable
+    st.out = r.stdout
+    st.errtext = clean_err(r.stderr)
+    st.run_rc = r.status
+    return r.status == 0
+
+# the session through jsc and the website's WebAssembly build: rc comes back in a `~rc N` line of standard error
+def run_jsc(st: State, prog: str, answers: str) -> bool:
+    os.write_text(st.tmp + '/inputs.try', answers)
+    r = run_kept([st.jsc, st.jsc_js, '--', st.wasmdir, 'run', prog, st.tmp + '/inputs.try', 'ask'])
+    rc = ''
+    keep: list[str] = []
+    for l in r.stderr.split('\n'):
+        if l.startswith('~rc '):
+            rc = l[4:]
+        elif not l.startswith('Could not open file: '):
+            keep.append(l)
+    st.errtext = clean_err('\n'.join(keep))
+    st.out = r.stdout
+    if rc == '75' and len(st.out) > 0:         # jsc added a newline after the prompt
+        st.out = st.out[:len(st.out) - 1]
+    st.run_rc = int(rc) if rc.isdigit() else 1
+    return rc == '0'
+
+# the part of the output that is not in the previous output
+def new_output(st: State, prev: str):
+    if len(prev) > 0 and st.out.startswith(prev):
+        st.new_text = st.out[len(prev):]
+    else:
+        st.new_text = st.out
+    sys.write_stdout(st.new_text)
+
+# the line editor draws its prompt from the start of the line: end a last line the program left open (print(x, end=''))
+def end_open_line(st: State):
+    if st.use_edit and len(st.new_text) > 0 and st.new_text[len(st.new_text) - 1] != '\n':
+        print('')
+
+# one line of what was typed: from the terminal (editor off), or from standard input; None at the end
+async def read_line(st: State, prompt: str) -> str | None:
+    sys.flush()
+    try:
+        return await input(prompt if st.interactive else '')
+    catch EOFError:
+        return None
+
+# Run the candidate; each time the program wants input there is no answer for, show what it printed so far (ending with its prompt), read
+# the answer and run it again with that answer added (the earlier answers are replayed, so nothing asks twice).
+async def try_run(st: State, decl: list[str], stmts: list[str]) -> bool:
+    st.inputs_try = st.inputs[:]
+    shown_try = st.shown
+    asked = False
+    while True:
+        ok = try_once(st, decl, stmts)
+        if st.intr or st.run_rc == 130:
+            st.intr = True
+            shown_try = st.shown
+            return False
+        if st.run_rc == 75:
+            asked = True
+            new_output(st, shown_try)
+            shown_try = st.out
+            got = await read_line(st, '')
+            if got is None:
+                if st.intr:
+                    print('')
+                    return False
+                print('')
+                st.errtext = ''
+                st.shown = shown_try
+                return False
+            line: str = got if got is not None else ''
+            st.inputs_try.append(line)
+            if not st.interactive:
+                say(line)
+            shown_try += line + '\n'
+            continue
+        if asked:
+            st.shown = shown_try
+        return ok
+
+# ---- showing an error against what was typed ----------------------------------------------------------------------------------------------
+
+def sp(n: int) -> str:
+    return ' ' * n if n > 0 else ''
+
+def is_header(l: str) -> bool:
+    s = l.lstrip(' ')
+    if not s.startswith('--> '):
+        return False
+    parts = s.split(':')
+    return len(parts) >= 3 and parts[len(parts) - 1].isdigit() and parts[len(parts) - 2].isdigit()
+
+# The compiler names a line and column of the generated program; this maps them back to the piece just entered (its definitions, or its
+# statements, which the session indents four spaces) and shows that piece's own text, in the same format as `tomato run`: error, --> repl:LINE:COL,
+# the source line, a caret. Sets st.where to in-definition or in-session.
+def friendly_lines(st: State) -> list[str]:
+    st.where = ''
+    ls = st.errtext.split('\n')
+    if len(ls) > 0 and ls[len(ls) - 1] == '':
+        ls.pop()
+    h = -1
+    for i in range(len(ls)):
+        if is_header(ls[i]):
+            h = i
+            break
+    mapped = False
+    ul = 0
+    uc = 0
+    src = ''
+    name = ''
+    pad = ''
+    carets = ''
+    if h >= 0:
+        loc = ls[h].lstrip(' ')[4:]
+        parts = loc.split(':')
+        line_no = int(parts[len(parts) - 2])
+        col = int(parts[len(parts) - 1])
+        source: list[str] = []
+        if st.decl_n > 0 and line_no >= st.decl_base and line_no < st.decl_base + st.decl_n:
+            source = st.decl_lines
+            ul = line_no - st.decl_base + 1
+            uc = col
+            mapped = True
+            st.where = 'in-definition'
+        elif line_no >= st.stmt_base and line_no < st.stmt_base + st.stmt_n:
+            source = st.stmt_lines
+            ul = line_no - st.stmt_base + 1
+            uc = col - 4
+            mapped = True
+        elif line_no >= st.prev_base and line_no < st.prev_base + st.prev_n:
+            ul = line_no - st.prev_base + 1
+            uc = col - 4
+            mapped = True
+            if st.rl > 0 and ul == st.rl:
+                source = [st.orig_line]
+                ul = 1
+            else:
+                source = st.stmts
+                name = 'session'
+                st.where = 'in-session'
+        if mapped:
+            if ul >= 1 and ul <= len(source):
+                src = source[ul - 1]
+            if src.startswith('_core_print('):
+                src = 'print(' + src[12:]
+                uc -= 6
+            if uc < 1:
+                uc = 1
+            car = ls[h + 3] if h + 3 < len(ls) else ''
+            w = car.count('^')
+            if w < 1:
+                w = 1
+            pad = sp(len(str(ul)))
+            carets = '^' * w
+    out: list[str] = []
+    for i in range(len(ls)):
+        if h >= 0 and i >= h and i <= h + 3:
+            if not mapped:
+                continue
+            if i == h:
+                out.append(pad + '--> ' + ('repl' if name == '' else name) + ':' + str(ul) + ':' + str(uc))
+            elif i == h + 1:
+                out.append(pad + ' |')
+            elif i == h + 2:
+                out.append(str(ul) + ' | ' + src)
+            else:
+                out.append(pad + ' | ' + sp(uc - 1) + carets)
+            continue
+        x = ls[i]
+        if h >= 0 and mapped:
+            x = fix_help(x, pad + ' = help:')
+        elif h >= 0:
+            x = fix_help(x, '  = help:')
+        out.append(x)
+    return out
+
+# a line `   = help: ...` with its leading spaces replaced by `head`
+def fix_help(x: str, head: str) -> str:
+    s = x.lstrip(' ')
+    if s.startswith('= help:'):
+        return head + s[7:]
+    return x
+
+def friendly(st: State):
+    for l in friendly_lines(st):
+        err(st, l)
+
+# ---- keeping and refusing ----------------------------------------------------------------------------------------------------------------
+
+def commit(st: State, decl: list[str]):
+    st.stmts = st.stmts_try[:]
+    if len(decl) > 0:
+        kept: list[Decl] = []
+        for d in st.decls:
+            if not redefined(st, d):
+                kept.append(d)
+        st.decls = kept
+        for c in st.chunks:
+            st.seq += 1
+            key = c.key
+            if key == '-':
+                key = '-' + str(st.seq)
+            if key in st.failed:
+                st.failed.remove(key)
+            d = Decl()
+            d.seq = st.seq
+            d.key = key
+            d.lines = c.lines[:]
+            st.decls.append(d)
+    st.shown = st.out
+    st.inputs = st.inputs_try[:]
+
+# the output of a candidate that is kept or refused. A redefinition runs the earlier lines again with the new definition, so the part of the
+# output that is "new" cannot be told from them: it shows nothing. A piece with no statements shows nothing either.
+def show_new(st: State):
+    if len(st.redef) > 0 or st.redecl != '' or len(st.stmt_lines) == 0:
+        return
+    new_output(st, st.shown)
+    end_open_line(st)
+
+# A definition that the compiler refused is not in the session, so a later use of its name says it is not defined and may suggest a nearby
+# variable: failed keeps each refused definition until the name is defined or the session is reset.
+def failed_hint(st: State):
+    for name in st.failed:
+        f = st.failed[name]
+        for l in st.errtext.split('\n'):
+            if l.startswith('error') and f"'{name}' is not defined" in l:
+                err(st, f"hint: the {f.kind} '{name}' was not defined: its definition was refused with {f.msg}")
+                break
+
+def failed_note(st: State):
+    if len(st.decl_lines) == 0 or len(st.chunks) == 0 or st.intr:
+        return
+    if st.where != 'in-definition':
+        return
+    msg = ''
+    for l in st.errtext.split('\n'):
+        if l.startswith('error'):
+            msg = l[:300]
+            break
+    if msg == '':
+        return
+    for c in st.chunks:
+        if c.key == '-':
+            continue
+        present = False
+        for d in st.decls:
+            if d.key == c.key:
+                present = True
+        if present:
+            continue
+        first = c.lines[0] if len(c.lines) > 0 else ''
+        if first.startswith('export '):
+            first = first[7:]
+        if first.startswith('async '):
+            first = first[6:]
+        kind = 'definition'
+        if first.startswith('def '):
+            kind = 'function'
+        elif first.startswith('class '):
+            kind = 'class'
+        elif first.startswith('interface '):
+            kind = 'interface'
+        r = Refused()
+        r.kind = kind
+        r.msg = msg
+        st.failed[c.key] = r
+
+# a refused candidate: the compiler's error against what was typed; for a redefinition, also why the old definition is still there
+def refused(st: State):
+    # a redeclaration refused in place is tried again at the end of the session (retry, see submit); its message is kept for when that fails too
+    if st.redecl != '' and st.inplace and not st.intr:
+        st.retry = True
+        st.mode = 1
+        st.held = []
+        refused_body(st)
+        st.mode = 0
+    else:
+        refused_body(st)
+
+def refused_body(st: State):
+    st.failed_now = True
+    if st.intr:
+        st.intr = False
+        print('')
+        err(st, 'interrupted (the piece was stopped; the session is as it was)')
+    else:
+        show_new(st)
+        friendly(st)
+        if st.where == 'in-definition' and ("is not defined" in st.errtext):
+            err(st, 'hint: a function or class defined here cannot read repl variables; pass them as arguments')
+        failed_hint(st)
+        failed_note(st)
+        if len(st.redef) > 0 and st.where != 'in-definition':
+            err(st, 'hint: the earlier lines of the session run again with the new ' + ', '.join(st.redef) + ', and one of them does not work with it; the earlier definition is kept')
+        if st.redecl != '' and st.where == 'in-session':
+            err(st, f'hint: the earlier lines of the session run again with the new declaration of {st.redecl}, and one of them does not work with it; the earlier declaration is kept')
+    if st.has_keep:
+        st.stmts = st.keep[:]       # a redeclared variable that is refused: the old declaration stays, with its value
+    st.has_keep = False
+    st.keep = []
+    st.redecl = ''
+    st.rl = 0
+    st.redef = []                   # the session is as it was: program and the completer see the earlier definition again
+
+# ---- submitting a piece ------------------------------------------------------------------------------------------------------------------
+
+# `NAME: TYPE = ...` : the name, or ''
+def typed_declaration(line: str) -> str:
+    e = ident_end(line, 0)
+    if e == 0:
+        return ''
+    k = e
+    while k < len(line) and line[k] == ' ':
+        k += 1
+    if k < len(line) and line[k] == ':' and line.find('=', k) >= 0:
+        return line[:e]
+    return ''
+
+# does the line (a statement of the session) start with `NAME` and then `:` or `=` that is not `==`?
+def declares(line: str, name: str) -> bool:
+    if not line.startswith(name):
+        return False
+    k = len(name)
+    while k < len(line) and line[k] == ' ':
+        k += 1
+    if k >= len(line):
+        return False
+    if line[k] == ':':
+        return True
+    return line[k] == '=' and k + 1 < len(line) and line[k + 1] != '='
+
+# an assignment (`x = 1`, `x: int = 1`, `x += 1`), as against a bare expression
+def is_assignment(l: str) -> bool:
+    e = ident_end(l, 0)
+    if e == 0:
+        return False
+    k = e
+    while k < len(l) and l[k] == ' ':
+        k += 1
+    pos = k
+    if k < len(l) and l[k] == ':':
+        eq = l.find('=', k + 1)
+        if eq < 0 or eq == k + 1:
+            return False
+        pos = eq
+    if l[pos:pos + 2] == '//' or l[pos:pos + 2] == '**':
+        pos += 2
+    elif pos < len(l) and l[pos] in '-+*/%&|^':
+        pos += 1
+    if pos >= len(l) or l[pos] != '=':
+        return False
+    pos += 1
+    while pos < len(l) and l[pos] == ' ':
+        pos += 1
+    return pos < len(l) and l[pos] != '='
+
+def starts_with_keyword(l: str) -> bool:
+    for w in ['print', 'for', 'while', 'if', 'elif', 'else', 'try', 'catch', 'finally', 'raise', 'assert', 'return', 'pass', 'break', 'continue']:
+        if l.startswith(w):
+            rest = l[len(w):]
+            if rest == '' or rest[0] == ' ' or rest[0] == '(' or rest[0] == ':':
+                return True
+    return False
+
+# Submits a piece; a redeclared variable replaces its declaration where it stood. That fails when the new line needs a variable declared after
+# the old one (`x: int = y * 10`) or an earlier line does not fit it: then it is tried at the end of the session (the way it was before the
+# in-place rule), which works for the first case; when that fails too, the error of the in-place attempt is shown.
+async def submit(st: State, text: str):
+    st.inplace = True
+    st.retry = False
+    st.failed_now = False
+    st.intr = False
+    await submit_piece(st, text)
+    if st.retry:
+        st.inplace = False
+        st.retry = False
+        st.failed_now = False
+        saved_held = st.held[:]
+        st.mode = 2
+        await submit_piece(st, text)
+        st.mode = 0
+        if st.failed_now:
+            for l in saved_held:
+                sys.flush()
+                sys.write_stderr(l + '\n')
+        st.inplace = True
+
+async def submit_piece(st: State, text: str):
+    st.failed_now = False
+    parts = split_piece(text)
+    cd = parts[0]
+    cb = parts[1]
+    st.decl_lines = cd
+    st.has_keep = False
+    st.keep = []
+    # a redeclared variable replaces its earlier declaration where it stood (rl: its line in the session). The rest of the piece (its other
+    # statements) is run after the declaration, like a mixed piece with a redefinition: only its own output is shown.
+    st.redecl = ''
+    st.rl = 0
+    if len(cb) > 0:
+        name = typed_declaration(cb[0])
+        exists = False
+        if name != '':
+            for l in st.stmts:
+                if declares(l, name):
+                    exists = True
+        if name != '' and exists and not st.inplace:           # at the end: the old declaration goes, the new one is added
+            st.keep = st.stmts[:]
+            st.has_keep = True
+            st.stmts = [l for l in st.keep if not declares(l, name)]
+        elif name != '' and exists:
+            st.keep = st.stmts[:]
+            st.has_keep = True
+            st.orig_line = cb[0]
+            out: list[str] = []
+            done = False
+            for i in range(len(st.keep)):
+                l = st.keep[i]
+                if declares(l, name):
+                    if not done:
+                        out.append(cb[0])
+                        done = True
+                        st.rl = i + 1
+                    continue
+                out.append(l)
+            st.stmts = out
+            st.redecl = name
+            cb = cb[1:]
+    st.stmt_lines = cb
+    # a name that is defined again replaces its earlier definition (see redef); the new definition goes first, alone, so a mixed piece's output
+    # is only its own statements
+    st.redef = []
+    st.chunks = []
+    if len(cd) > 0:
+        st.chunks = decl_chunks(cd)
+        for c in st.chunks:
+            if c.key == '-':
+                continue
+            for d in st.decls:
+                if d.key == c.key:
+                    st.redef.append(c.key + '')
+                    break
+    if (len(st.redef) > 0 or st.redecl != '') and len(cb) > 0:
+        if await try_run(st, cd, []):
+            commit(st, cd)
+            st.redef = []
+            st.redecl = ''
+            st.rl = 0
+            st.has_keep = False
+            st.keep = []
+            cd = []
+            st.decl_lines = []
+            st.chunks = []
+        else:
+            refused(st)
+            return
+    if len(cd) == 0 and len(cb) > 0:
+        first = cb[0]
+        # a bare expression shows its value
+        if not starts_with_keyword(first) and not is_assignment(first) and len(cb) == 1 and not first.endswith(':'):
+            ce = ['_core_print(' + first + ')']
+            if await try_run(st, cd, ce):
+                new_output(st, st.shown)
+                end_open_line(st)
+                commit(st, cd)
+                return
+            if st.intr:
+                refused(st)
+                return
+    if await try_run(st, cd, cb):
+        show_new(st)
+        commit(st, cd)
+        st.redef = []
+        st.redecl = ''
+        st.rl = 0
+        st.has_keep = False
+        st.keep = []
+    else:
+        refused(st)
+
+async def load_file(st: State, path: str):
+    if not isfile(path):
+        err(st, f'error: cannot read {path}')
+        return
+    text = os.read_text(path)
+    if text.endswith('\n'):
+        text = text[:len(text) - 1]
+    # A file with its own @main would clash with the @main the repl generates: drop the marker and call that function, so loading a program runs it.
+    ls = text.split('\n')
+    entry = ''
+    for i in range(len(ls)):
+        if ls[i].rstrip(' \t') == '@main':
+            if i + 1 < len(ls):
+                nxt = ls[i + 1]
+                if nxt.startswith('async def '):
+                    nxt = nxt[10:]
+                elif nxt.startswith('def '):
+                    nxt = nxt[4:]
+                at = nxt.find('(')
+                entry = nxt[:at] if at >= 0 else nxt
+            break
+    if entry != '':
+        kept = [l for l in ls if l.rstrip(' \t\n') != '@main']
+        await submit(st, '\n'.join(kept))
+        await submit(st, entry + '()')
+    else:
+        await submit(st, text)
+
+# is a bracket of the text still open? (quotes and comments are skipped; a rough count, as the editor's own is)
+def bracket_open(text: str) -> bool:
+    depth = 0
+    for line in text.split('\n'):
+        q = ''
+        i = 0
+        while i < len(line):
+            c = line[i]
+            if q != '':
+                if c == '\\':
+                    i += 1
+                elif c == q:
+                    q = ''
+                i += 1
+                continue
+            if c == '#':
+                break
+            if c == '"' or c == "'":
+                q = c
+                i += 1
+                continue
+            if c in '([{':
+                depth += 1
+            elif c in ')]}':
+                depth -= 1
+            i += 1
+    return depth > 0
+
+def program_text(st: State) -> str:
+    return '\n'.join(program_lines(st)) + '\n'
+
+def plain_note(st: State):
+    sys.flush()
+    sys.write_stderr('the line editor is not available; using plain input\n')
+
+# ---- the command ------------------------------------------------------------------------------------------------------------------------
+
+export async def repl_command(s: Settings, words: list[str], home: str, version: str) -> int:
+    st = State()
+    st.version = version
+    st.std = std_arg(home)
+    st.tmp = mkdtemp('tomato-repl-')
+    watch_signals()
+    try:
+        return await session(s, st, words, home)
+    finally:
+        rmtree(st.tmp)
+
+async def session(s: Settings, st: State, words: list[str], home: str) -> int:
+    # the session runs with standard error captured (its errors are shown by the repl), so a progress bar draws on the terminal instead
+    if terminal.is_tty(2):
+        os.putenv('TOMATO_PROGRESS_TTY', '1')
+    # red errors when standard error is a terminal (TOMATO_COLOR=always or never, and NO_COLOR, decide too); the programs the session runs write
+    # plain text, which friendly and err then paint
+    mode = os.getenv('TOMATO_COLOR')
+    mode = mode if mode is not None and mode != '' else 'auto'
+    no = os.getenv('NO_COLOR')
+    term = os.getenv('TERM')
+    if mode == 'always':
+        st.repl_color = True
+    elif mode == 'never':
+        st.repl_color = False
+    else:
+        st.repl_color = (no is None or no == '') and (term is None or term != 'dumb') and terminal.is_tty(2)
+    st.color_mode = mode if mode == 'always' or mode == 'never' else 'auto'
+    os.putenv('TOMATO_COLOR', 'never')
+    # where the session runs: native when the runtime can be compiled, else the WebAssembly build through jsc, else a `tomato run` per line
+    sources = runtime_sources(home, st.tmp)
+    obj = runtime_object(st.tmp, 'o', sources[0], ['-O0', '-pthread', '-w'])
+    if obj != '':
+        st.rt_o = obj
+        st.fast = 1
+    jsc_env = os.getenv('TOMATO_JSC')
+    st.jsc = jsc_env if jsc_env is not None and jsc_env != '' else '/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc'
+    st.wasmdir = home + '/wasm'
+    st.jsc_js = home + '/wasm/tomato-jsc.js'
+    if st.fast == 0 and isfile(st.jsc) and isfile(st.wasmdir + '/tomatoc.wasm') and isfile(st.wasmdir + '/current') and isfile(st.jsc_js):
+        st.fast = 2
+        sys.write_stderr('note: no C compiler could be used, so this session runs in the WebAssembly build: it has no real files, environment or processes (and sleep does not wait). Install the compiler (on a Mac: xcode-select --install) and start the repl again.\n')
+    st.interactive = terminal.is_tty(0)
+    h = os.getenv('TOMATO_HISTORY')
+    st.history = h if h is not None else ''
+    # the line editor is used when standard input is a terminal and TERM is not dumb; TOMATO_REPL_EDIT set to anything (the tests set it to a file
+    # that is not there) turns it off, with a note, as an editor that is not available
+    if st.interactive and (term is None or term != 'dumb'):
+        given = os.getenv('TOMATO_REPL_EDIT')
+        if given is not None and given != '':
+            plain_note(st)
+        else:
+            st.use_edit = True
+    for f in words:
+        await load_file(st, f)
+    if st.interactive:
+        say('Tomato repl (each line re-runs the whole session, so file writes repeat). :help for commands, :quit or Ctrl-D to leave.')
+    modules = std_modules()
+    modules.sort()
+    while True:
+        poll(st)
+        text = ''
+        if st.use_edit:
+            res = (1, '')
+            os.putenv('TOMATO_COLOR', st.color_mode)         # (the editor reads it; the programs of the session get never)
+            try:
+                res = edit_piece(st.history, program_text(st), st.color_mode, modules)
+            catch sys.Interrupted as e:
+                os.putenv('TOMATO_COLOR', 'never')
+                raise e
+            catch Error as _e:
+                res = (1, '')
+            os.putenv('TOMATO_COLOR', 'never')
+            if res[0] == 0:
+                text = res[1]
+            elif res[0] == 10:
+                break
+            elif res[0] == 11:
+                continue
+            else:
+                st.use_edit = False
+                plain_note(st)
+                continue
+        else:
+            st.intr = False
+            got = await read_line(st, '>>> ')
+            if got is None:
+                if st.interactive:
+                    print('')
+                break
+            text = got if got is not None else ''
+        if '\n' not in text:
+            if text == '':
+                continue
+            if text in [':quit', ':q', ':exit', 'leave()', 'exit()', 'quit()']:
+                break
+            if text == ':help':
+                for l in help_lines():
+                    say(l)
+                continue
+            if text == ':reset':
+                st.decls = []
+                st.stmts = []
+                st.shown = ''
+                st.inputs = []
+                st.failed = {}
+                say('session cleared')
+                continue
+            if text == ':program':
+                sys.write_stdout(program_text(st))
+                continue
+            if text == ':compile':
+                os.write_text(st.tmp + '/p.tom', program_text(st))
+                try:
+                    sys.write_stdout(compile_ir(st.tmp + '/p.tom', 'main', st.std, 'debug', '', '', '', st.version))
+                catch Diagnostic as d:
+                    sys.flush()
+                    sys.write_stderr(d.message + '\n')
+                continue
+            if text.startswith(':save '):
+                saved = text[6:]
+                try:
+                    os.write_text(saved, program_text(st))
+                    say(f'wrote {saved}')
+                catch IOError as e:
+                    why = e.message[e.message.rfind(': ') + 2:] if ': ' in e.message else e.message
+                    err(st, f'error: cannot write {saved}: {why}')
+                continue
+            if text.startswith(':load '):
+                await load_file(st, text[6:])
+                continue
+            if text.startswith(':'):
+                cmd = text.split(' ')[0]
+                err(st, f'error: unknown command {cmd} (try :help)')
+                continue
+        if not st.use_edit:
+            # an open bracket goes on to the next line (the editor does this itself)
+            while bracket_open(text):
+                more = await read_line(st, '... ')
+                if more is None:
+                    break
+                text = text + '\n' + (more if more is not None else '')
+            if text.endswith(':') or text.startswith('@'):
+                # a block: read lines until an empty one; each line starts with the previous line's indent (four more after a colon)
+                while True:
+                    more2 = await read_line(st, '... ')
+                    if more2 is None:
+                        break
+                    line2: str = more2 if more2 is not None else ''
+                    if line2.strip(' ') == '':
+                        break
+                    text = text + '\n' + line2
+        await submit(st, text)
+    return 0

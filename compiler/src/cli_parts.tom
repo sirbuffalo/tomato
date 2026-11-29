@@ -1,0 +1,138 @@
+# `tomato build --jobs N`: the IR of a program cut into N modules that clang compiles at the same time, then linked as one program
+# (docs/shell-to-tomato-plan.md, decision 9; it replaces compiler/bootstrap/split.awk and build-object.sh). The IR itself is not changed:
+# the parts hold, between them, every function once, and each part declares what the others define.
+#
+# What a part holds: every line outside a function (declarations of the runtime, types, attributes, comments) as it is; a function either
+# whole (in the part it was given to) or as a `declare` of it (in every other part); and a global either as its definition (in part 0, a
+# `private` constant becoming an ordinary one, so the other parts can refer to it) or as an `external` declaration of it. The emitter's IR
+# has exactly these shapes; a line of another shape (a function that does not end, a global whose type is not read) is refused, and the
+# build is then made from the whole IR, so the split never makes a program that differs from the one-module build.
+#
+# Functions are given out in their order, each to the part that has the fewest lines so far, so the parts take about the same time.
+
+# The IR cut into `parts` modules (fewer when it has fewer functions than that, at least one), or an empty list when it has a shape the split
+# does not know.
+export def split_ir(ir: str, parts: int) -> list[str]:
+    lines = ir.split('\n')
+    if len(lines) > 0 and lines[-1] == '':
+        lines.pop()
+    # the functions: the line each starts on and its length in lines
+    starts: list[int] = []
+    sizes: list[int] = []
+    start = -1
+    for i in range(len(lines)):
+        line = lines[i]
+        if line.startswith('define '):
+            if start >= 0:
+                return []
+            start = i
+            starts.append(i)
+        elif start >= 0 and line == '}':
+            sizes.append(i - start)
+            start = -1
+    if start >= 0 or len(starts) == 0:
+        return []
+    n = max(1, min(parts, len(starts)))
+    owner: list[int] = []
+    load: list[int] = [0] * n
+    for size in sizes:
+        best = 0
+        for j in range(1, n):
+            if load[j] < load[best]:
+                best = j
+        owner.append(best)
+        load[best] += size
+    out: list[list[str]] = []
+    for _ in range(n):
+        out.append([])
+    f = -1
+    inside = False
+    for line in lines:
+        if inside:
+            out[owner[f]].append(line)
+            if line == '}':
+                inside = False
+            continue
+        if line.startswith('define '):
+            f += 1
+            inside = True
+            decl = 'declare ' + line[7:]
+            if decl.endswith(' {'):
+                decl = decl[:len(decl) - 2]
+            for j in range(n):
+                if j == owner[f]:
+                    out[j].append(line)
+                else:
+                    out[j].append(decl)
+            continue
+        if line.startswith('@') and ' = ' in line:
+            defined = line
+            k = line.find(' = private constant ')
+            if k >= 0:
+                defined = line[:k] + ' = constant ' + line[k + 20:]
+            ext = external_of(defined)
+            if ext == '':
+                return []
+            out[0].append(defined)
+            for j in range(1, n):
+                out[j].append(ext)
+            continue
+        for j in range(n):
+            out[j].append(line)
+    texts: list[str] = []
+    for part in out:
+        texts.append('\n'.join(part) + '\n')
+    return texts
+
+# `@NAME = external global TYPE` (or constant) for the line `@NAME = global TYPE VALUE` (or constant), or '' when the line is not of that
+# shape: TYPE is ptr, an integer type, or a bracketed [...] or {...} type (they may nest).
+export def external_of(line: str) -> str:
+    eq = line.find(' = ')
+    if eq <= 1 or ' ' in line[:eq]:
+        return ''
+    rest = line[eq + 3:]
+    kind = ''
+    if rest.startswith('global '):
+        kind = 'global'
+    elif rest.startswith('constant '):
+        kind = 'constant'
+    else:
+        return ''
+    ty = type_at(rest, len(kind) + 1)
+    if ty == '':
+        return ''
+    return line[:eq] + ' = external ' + kind + ' ' + ty
+
+# the LLVM type that starts at text[i] and is followed by a space ('' when there is none)
+def type_at(text: str, i: int) -> str:
+    if i >= len(text):
+        return ''
+    c = text[i]
+    j = i
+    if c == '[' or c == '{':
+        depth = 0
+        while j < len(text):
+            d = text[j]
+            if d == '[' or d == '{':
+                depth += 1
+            elif d == ']' or d == '}':
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        if j >= len(text):
+            return ''
+        j += 1
+    elif text[i:].startswith('ptr'):
+        j = i + 3
+    elif c == 'i':
+        j = i + 1
+        while j < len(text) and text[j] >= '0' and text[j] <= '9':
+            j += 1
+        if j == i + 1:
+            return ''
+    else:
+        return ''
+    if j >= len(text) or text[j] != ' ':
+        return ''
+    return text[i:j]

@@ -452,10 +452,6 @@ async def logic_repledit(r: Run, t: Test):
     _a = await test_file(r, t, w + '/repledit_logic.tom', 'repl editor: the validator, the indenter and the history rules', 'repl editor: the validator, the indenter and the history rules')
     host.copy_files(['tests/hltomato_logic.tom'], w)
     _b = await test_file(r, t, w + '/hltomato_logic.tom', 'repl editor: the highlighter and the palette', 'repl editor: the highlighter and the palette')
-    built = 'no'
-    if ospath.isfile(r.shared + '/home/native/bin/tomato-repl-edit'):
-        built = 'yes'
-    t.check('tomato install built the repl line editor', 'yes', built)
     # standard input that is not a terminal never uses the editor, even when one is named (this one would fail)
     failing = host.which('false')
     if failing is None:

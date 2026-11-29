@@ -4,11 +4,11 @@
 # and run from an install (native/bin/tomato, with std/, runtime/ and VERSION in native/) or from the root of a checkout (std/ beside it).
 #
 # The contract of the command (its words, texts, exit statuses and files) is tests/cli_contract: it was written against the shell script
-# that this program replaced (native/tomato, 0.51), and this program passes it unchanged. compiler/bootstrap/tomatoc.ll is this program's IR. Statuses: 0 done, 1 an error with a message, 2 a usage error (the help on standard error); a
+# that this program replaced (native/tomato, 0.51), and this program passes it unchanged. compiler/bootstrap/tomato.ll is this program's IR. Statuses: 0 done, 1 an error with a message, 2 a usage error (the help on standard error); a
 # program that `tomato run` ran gives its own status.
 #
 # Started under the name `tomatoc` (bin/tomatoc is a link to it), the program is the old compiler command instead, for the scripts that still
-# call it (the repl, compiler/bootstrap/refresh.sh, release/pkg.sh, the benchmarks): tomatoc FILE [ENTRY [STD [MODE [PROJECT [USER [FLAGS]]]]]]
+# call it (dev/refresh.tom and the suite, which compile the sources as tomatoc FILE main std/): tomatoc FILE [ENTRY [STD [MODE [PROJECT [USER [FLAGS]]]]]]
 # prints the IR (ENTRY --config prints the settings report and --seed runs a seed command, see as_tomatoc).
 import os
 import sys
@@ -122,7 +122,7 @@ async def command(all_words: list[str]) -> int:
         config(s, words, version)
         return 0
     if cmd == 'run' or cmd == 'build' or cmd == 'compile':
-        return build_command(s, cmd, words, home, version)
+        return await build_command(s, cmd, words, home, version)
     if cmd == 'test':
         return await test_command(s, words, home, version)
     if cmd == 'seed':
@@ -134,7 +134,7 @@ async def command(all_words: list[str]) -> int:
     if cmd == 'doctor':
         return doctor(s, words, home, version)
     if cmd == 'repl' or cmd == 'shell':
-        return repl_command(s, words, home)
+        return await repl_command(s, words, home, version)
     sys.write_stderr(f"error: unknown command '{cmd}'\nrun 'tomato help' for the commands\n")
     return 2
 

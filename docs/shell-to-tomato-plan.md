@@ -411,13 +411,13 @@ get the std additions and the binary early; stages 4 to 6 are for the project it
   **3c: embed `std/` and the runtime source in the binary** (decision 4), after 3 and 3b work: the install holds the
   binary, `examples/` and `VERSION`; the runtime is written to the cache by hash on first use; a test runs `tomato` with the folders
   of std moved away.
-- *Status (2026-11-28): slice A built, 3b and 3c not yet (D145a).* `tomato install`, `tomato update` (in process, with std's download, gzip and
+- *Status (2026-11-28): built, D145a: 3, 3b and 3c.* `tomato install`, `tomato update` (in process, with std's download, gzip and
   tar; `previous`; `--rollback`; the new program is started before the swap and refused when it does not work) and `tomato doctor`
   (compiler, link, LTO, folders, libcurl; the fix line per system) are in the program; `install-native.sh` is deleted from the
   repository, and `release/build.sh` writes the ten-line hop file that a 0.51 shell update runs into the archive of the first release
   that has this program (the earlier text of this plan that kept it for a release after a shell 1.0 is superseded: 1.0.0 is the first
-  release with the Tomato program, so it is needed once, in that archive). `native/tomato-repl` and the editor helper are still files
-  (3b), and std and the runtime are still folders in the install (3c). Open plan decisions 3, 6, 8, 9 and 10 were taken as recommended
+  release with the Tomato program, so it is needed once, in that archive). The repl driver and its line editor are in the program (3b: `native/tomato-repl` and `tomato-repl-edit` are gone), and std and the
+  runtime source are in the program (3c; the install is the program, `examples/`, `VERSION` and `wasm/`). Open plan decisions 3, 6, 8, 9 and 10 were taken as recommended
   and are listed in D145a. Checked on Linux only (no Mac of Davis's was connected): the Mac checks of the acceptance below are open.
 - Acceptance: `doctor` and the first run with no compiler, a compiler that cannot link and one without LTO, on both systems,
   with the exact fix line for macOS and each named distro; the update and install tests of `run.sh` (`t_atomic_*` and the `t_cli*` update cases: interrupt at each point,
@@ -473,6 +473,14 @@ get the std additions and the binary early; stages 4 to 6 are for the project it
   fixed point holds; `tomato build cli/tomato.tom` from that binary gives the same binary; a checkout with no `sh` on PATH
   builds and tests. The repository then holds no `.sh` file (`git ls-files | grep -E '\.sh$'` is empty, and a test says so).
 - **This acceptance, with the dry run of stage 5, is the gate of the 1.0.0 tag** (`docs/releasing.md`).
+- *Status (2026-11-28, D147a), first slice: the bootstrap is built.* `compiler/bootstrap/tomato.ll` is the IR (renamed from `tomatoc.ll`), the README and
+  the download page carry the one command, `tomato build --jobs N` is the split (`compiler/src/cli_parts.tom`; a FILE that ends in `.ll` is IR,
+  linked as it is, so `tomato build compiler/bootstrap/tomato.ll --jobs 8` builds the program in 6.5 s against 31 s for one clang process),
+  `tomato run dev/refresh.tom main` is the refresh, and `build-object.sh`, `split.awk` and `refresh.sh` are deleted. Measured on Linux: the
+  one command's `tomato` (at the root of a checkout) passes the CLI contract, 522 of 522; the fixed point holds; the program built from its
+  source by such a program builds itself again byte for byte (`t_cli_reproduces`). Still to do for the acceptance: the other `.sh` files
+  (`tests/run.sh` and its bridge, `tests/cli_contract/`, `tests/registry/`, the three small checks), the workflows on `dev/test.tom`, and the
+  run with no `sh` on PATH (the runner's `dev/host.tom` and the seed store still start `sh -c`).
 
 ## 13. Davis's decisions
 

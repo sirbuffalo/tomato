@@ -18,7 +18,7 @@
 #   --smoke        the tiny inputs of sizes.txt, and only a check that all versions print the same thing
 #   --max-minutes  stop timing after N minutes; the runs that finished are kept ("partial": true)
 #   --site         also copy results.json to site/benchmarks.json
-#   --tomatoc F    use this compiler binary (built from compiler/bootstrap/tomatoc.ll) instead of building one
+#   --tomatoc F    use this compiler binary (built from compiler/bootstrap/tomato.ll) instead of building one
 #
 # The timing helper is benchmarks/measure.c, built with clang as run.sh built it. The shuffle is run.sh's: awk's srand(seed) and rand()
 # of the BSD awk of macOS (which the release is made on) are random() of the BSD C library, a 31-word additive feedback generator seeded
@@ -358,7 +358,7 @@ def repo_root() -> str:
         return ''
     return root
 
-# the Tomato compiler of this checkout in a folder of its own: run.sh and count.sh built it from compiler/bootstrap/tomatoc.ll
+# the Tomato compiler of this checkout in a folder of its own: run.sh and count.sh built it from compiler/bootstrap/tomato.ll
 def make_home(root: str, work: str, tomatoc: str) -> str:
     home = work + '/tomato'
     rt.mkdirs(home + '/bin')
@@ -370,7 +370,7 @@ def make_home(root: str, work: str, tomatoc: str) -> str:
             return ''
     else:
         libs = ['-ldl'] if sys.platform() == 'linux' else []
-        status = rt.run_shown(['clang', '-O1', '-w', '-o', home + '/bin/tomato', root + '/compiler/bootstrap/tomatoc.ll', root + '/runtime/tomato_rt.c', '-pthread', '-lm'] + libs)
+        status = rt.run_shown(['clang', '-O1', '-w', '-o', home + '/bin/tomato', root + '/compiler/bootstrap/tomato.ll', root + '/runtime/tomato_rt.c', '-pthread', '-lm'] + libs)
         if status != 0:
             return ''
     try:
@@ -1051,7 +1051,7 @@ const VM_UNPACK = 'rm -rf "$HOME/tomato-count" && mkdir "$HOME/tomato-count" && 
 
 # The VM has no `tomato`, only clang: build the compiler of the checkout (as the guest half does again for its own use) and run the
 # guest half of this program with it. "$@" are the options of the guest half.
-const VM_BOOT = 'set -e; cd "$HOME/tomato-count"; h="$HOME/tomato-count/.boot"; rm -rf "$h"; mkdir -p "$h/bin"; clang -O1 -w -o "$h/bin/tomato" compiler/bootstrap/tomatoc.ll runtime/tomato_rt.c -pthread -lm $([ "$(uname)" = Linux ] && echo -ldl); ln -s tomato "$h/bin/tomatoc"; cp -R runtime std VERSION "$h/"; exec "$h/bin/tomato" run dev/bench.tom main count "$@"'
+const VM_BOOT = 'set -e; cd "$HOME/tomato-count"; h="$HOME/tomato-count/.boot"; rm -rf "$h"; mkdir -p "$h/bin"; clang -O1 -w -o "$h/bin/tomato" compiler/bootstrap/tomato.ll runtime/tomato_rt.c -pthread -lm $([ "$(uname)" = Linux ] && echo -ldl); ln -s tomato "$h/bin/tomatoc"; cp -R runtime std VERSION "$h/"; exec "$h/bin/tomato" run dev/bench.tom main count "$@"'
 
 class Counted:
     b: str = ''
