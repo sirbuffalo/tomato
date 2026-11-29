@@ -14,7 +14,7 @@ export class Test:
     kind: str = ''        # s: a heading, t: a test, l: a test that must be run alone, after the others
     place: str = ''       # free, long, first, early, gate, cli or rest: when it is started
     section: str = ''
-    func: str = ''        # the function of tests/run.sh (t_NAME)
+    func: str = ''        # the test function (t_NAME)
     args: list[str] = []
     text: str = ''        # what it printed
     done: bool = False
@@ -90,7 +90,6 @@ export class Row:
 export class Run:
     root: str = ''
     shared: str = ''
-    script: str = ''
     jobs: int = 1
     cores: int = 1
     fast: bool = False
@@ -106,14 +105,12 @@ export class Run:
     tool_locks: dict[str, asyncio.Lock] = {}  # dev/NAME.tom built once for the whole run (tool_bin): a lock for each
     tool_paths: dict[str, str] = {}
     stopping: bool = False    # an interrupt came: nothing more is printed while the runner stops its children and cleans up
-    legacy: bool = False      # --legacy: run every test through tests/run.sh (to compare a port with the function it replaced)
     only: list[str] = []      # --only: run just the tests whose function (t_NAME) holds one of these words (for working on a test)
 
     @init
     def make(self, root: str, shared: str, jobs: int, cores: int, fast: bool, times: bool):
         self.root = root
         self.shared = shared
-        self.script = root + '/tests/run.sh'
         self.jobs = jobs
         self.cores = cores
         self.fast = fast
@@ -127,21 +124,6 @@ export class Run:
         self.tool_paths = {}
         self.rows = []
         self.only = []
-
-    # tests/run.sh is started as the bridge: what it should do, and the folder it shares
-    def bridge(self, what: str) -> dict[str, str]:
-        env: dict[str, str] = {}
-        env['TOMATO_TEST_BRIDGE'] = what
-        env['TOMATO_TEST_SHARED'] = self.shared
-        return env
-
-    def flags(self) -> list[str]:
-        out = ['-j', '1']
-        if self.fast:
-            out.append('--fast')
-        if self.times:
-            out.append('--times')
-        return out
 
     # for the CPU time of a test, when --times asks for it
     def cpu_of(self, t: Test) -> list[int] | None:
@@ -161,40 +143,6 @@ export def words(text: str) -> list[str]:
     for w in text.replace('\t', ' ').replace('\n', ' ').split(' '):
         if w != '':
             out.append(w)
-    return out
-
-# What the shell's `eval` reads out of a line of words each in single quotes, as tests/run.sh registers them
-export def unquote_words(line: str) -> list[str]:
-    out: list[str] = []
-    cur = ''
-    have = False
-    i = 0
-    n = len(line)
-    while i < n:
-        c = line[i]
-        if c == "'":
-            j = line.find("'", i + 1)
-            if j < 0:
-                j = n
-            cur += line[i + 1:j]
-            have = True
-            i = j + 1
-        elif c == '\\' and i + 1 < n:
-            cur += line[i + 1]
-            have = True
-            i += 2
-        elif c == ' ':
-            if have:
-                out.append(cur)
-                cur = ''
-                have = False
-            i += 1
-        else:
-            cur += c
-            have = True
-            i += 1
-    if have:
-        out.append(cur)
     return out
 
 export async def await_file(path: str) -> bool:

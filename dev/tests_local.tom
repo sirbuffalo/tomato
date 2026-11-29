@@ -8,7 +8,7 @@ import time
 from suite import Test, Run, compile_ir, link, need_install, tool_bin, tool_log, tomato_env, start_httpd, stop_httpd, shared_path, own_warnings, warning_lines
 from tests_cli import tom, head
 
-# the functions of tests/run.sh (t_NAME) that this module ports
+# the tests (t_NAME) that this module has
 export def names() -> list[str]:
     return ['t_fd_wait', 't_tty_slots', 't_socket_many', 't_socket_lookup_async', 't_input_concurrent', 't_input_timer', 't_input_fair', 't_pkg_scripts', 't_release_versions', 't_release_resume', 't_release_build', 't_benchmark', 't_requests', 't_release_pkg']
 

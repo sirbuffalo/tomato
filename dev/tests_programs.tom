@@ -466,7 +466,7 @@ async def native_release_error_line(r: Run, t: Test):
             t.bad('release ASan: ' + name + ' prints the class, the message and the line', err[:300])
         t.check('release ASan: ' + name + ' is one line, no trace, status 1', '1 1', f'{lines} {rc}')
 
-# the functions of tests/run.sh (t_NAME) that this module ports
+# the tests (t_NAME) that this module has
 export def names() -> list[str]:
     return ['t_unstable_features', 't_deprecated', 't_exit_status', 't_no_entropy', 't_example', 't_program', 't_program_asan', 't_asan', 't_neg', 't_error_text', 't_rt', 't_gap', 't_reserved_all', 't_module_names', 't_input', 't_input_traffic', 't_input_ask', 't_bigfloat', 't_bigdiv', 't_bigmul', 't_bigdec', 't_sort_fallback', 't_lock_gc', 't_release_asan', 't_release_leak', 't_release_error_line']
 

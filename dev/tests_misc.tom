@@ -34,7 +34,7 @@ def native_highlighter_lists(t: Test):
     else:
         t.bad('highlighters', '\n'.join(found))
 
-# the functions of tests/run.sh (t_NAME) that this module ports
+# the tests (t_NAME) that this module has
 export def names() -> list[str]:
     return ['t_sys_version', 't_docs_in_sync', 't_versions', 't_error_raises', 't_errors_append_only', 't_builtin_folder', 't_std_modules', 't_reserved_names', 't_std_sheets', 't_generated_tables', 't_wasm_site_errors', 't_wasm_site_editor', 't_shell_portability', 't_std_public_fields', 't_error_templates', 't_highlighter_lists']
 
@@ -54,7 +54,11 @@ export async def run(r: Run, t: Test, rt_o: str) -> bool:
     elif t.func == 't_std_modules':
         t.outcomes(checks.std_modules())
     elif t.func == 't_reserved_names':
-        t.outcomes(checks.reserved_names(os.read_text('tests/run.sh')))
+        text = ''
+        for name in sorted(os.listdir('dev')):
+            if name.startswith('tests_') and name.endswith('.tom'):
+                text += os.read_text('dev/' + name)
+        t.outcomes(checks.reserved_names(text))
     elif t.func == 't_std_sheets':
         t.outcomes(checks.std_sheets())
     elif t.func == 't_generated_tables':

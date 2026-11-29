@@ -5,16 +5,11 @@
 #     tomato run dev/test.tom error_templates
 #     tomato run dev/test.tom highlighter_lists
 #
-# `main` is tests/run.sh over again: the same tiers (--fast, or TOMATO_TEST_FAST=1), the same -j (TOMATO_TEST_JOBS=N; the default is
-# half the cores, at most 64, less when the machine is busy), --times (TOMATO_TEST_TIMES=1), the same lines in the same order whatever
-# -j is, the same count and exit status. The tests are started longest first and printed in their place, as there.
-#
-# While the move is going on, the list of tests is still made by tests/run.sh: it registers them (`TOMATO_TEST_BRIDGE=plan`), this
-# program starts and orders them, and runs a test itself when it has been ported (the modules dev/tests_*.tom, each with `names()` and
-# `run`, share dev/suite.tom: the Test and Run classes and the helpers); every other one is
-# run by tests/run.sh, one process each (`TOMATO_TEST_BRIDGE=job`), with the folder this program shares with it. A ported test prints
-# the very lines its old function printed, so the output of the two runners can be compared line for line. When the last test is
-# ported, the list moves here and tests/run.sh goes.
+# `main` runs the whole suite: the tiers (--fast, or TOMATO_TEST_FAST=1), -j (TOMATO_TEST_JOBS=N; the default is half the cores, at most 64,
+# less when the machine is busy), --times (TOMATO_TEST_TIMES=1), --only WORDS (the tests whose name holds a word, to work on one); the lines
+# come in the same order whatever -j is, and so do the count and the exit status. The tests are started longest first and printed in their
+# place. dev/plan.tom is the list of tests (what is there, in which heading, when it may start); the modules dev/tests_*.tom hold the tests
+# (each with `names()` and `run`, over dev/suite.tom: the Test and Run classes and the helpers).
 import sys
 import os
 import ospath
@@ -38,13 +33,14 @@ import tests_atomic
 import tests_seeds
 import tests_seedstore
 import tests_seedupdate
+import plan
 import tests_registry
 import highlighter_lists as hl
 import error_templates as et
 import ci_report as ci
-from suite import Test, Run, Row, words, env_flag, unquote_words, shared_path
+from suite import Test, Run, Row, words, env_flag, shared_path
 
-const USAGE = 'usage: tomato run dev/test.tom main [-j N] [--fast] [--times] [--only WORDS] [--legacy]   (or TOMATO_TEST_JOBS=N, TOMATO_TEST_FAST=1, TOMATO_TEST_TIMES=1)'
+const USAGE = 'usage: tomato run dev/test.tom main [-j N] [--fast] [--times] [--only WORDS]   (or TOMATO_TEST_JOBS=N, TOMATO_TEST_FAST=1, TOMATO_TEST_TIMES=1)'
 
 
 class Total:
@@ -57,32 +53,29 @@ class Total:
 # ---- the plan ------------------------------------------------------------------------------------------------------------------
 
 async def load_plan(r: Run):
-    res = await host.run(['sh', r.script] + r.flags(), r.root, r.bridge('plan'))
-    if res.status != 0:
-        sys.write_stderr('dev/test.tom: tests/run.sh could not list the tests:\n' + res.stderr + res.stdout)
-        if host.which('sh') is None:
-            sys.write_stderr('(there is no sh on PATH: the list of tests and the tests not ported yet are still in tests/run.sh, the bridge of stage 4 of docs/shell-to-tomato-plan.md; what runs with no shell: tests/cli_contract/run.tom, tests/registry/gen.tom, dev/refresh.tom)\n')
-        sys.exit(1)
-    for line in res.stdout.split('\n'):
-        if line == '':
-            continue
-        parts = line.split('\t')
-        if parts[0] == 'skip':
-            r.skipped.append(parts[1])
-            continue
-        t = Test(int(parts[0]), parts[1], parts[2], parts[3])
-        if t.kind != 's':
-            w = unquote_words(os.read_text(r.shared + '/cmd.' + parts[0]))
-            t.func = w[0]
-            t.args = w[1:]
-        if t.num != len(r.tests) + 1:
-            sys.write_stderr('dev/test.tom: the plan is out of order at ' + parts[0] + '\n')
-            sys.exit(1)
-        r.tests.append(t)
+    pl = plan.build(r.fast)
+    r.tests = pl.tests
+    r.skipped = pl.skipped
 
-# makes the runtime objects (while the compiler is built), as tests/run.sh does at its start
+# the runtime objects, made while the compiler is built: the plain one for the programs of the tests ($shared/rt_o.path), the one with AddressSanitizer
+# (rt_asan.path, empty when this clang cannot build it: the tests then say so) and the bitcode one that `tomato run` links in release mode. They
+# are kept in the cache that `tomato run` uses (the same folder and key), so the installed command finds them there; without a usable one, the C file
+# itself is linked, as it always was.
+async def make_object(r: Run, name: str, ext: str, flags: list[str], fallback_to_source: bool):
+    got = await host.rtcache_object(r.root, r.shared, ext, r.root + '/runtime/tomato_rt.c', flags)
+    if got == '' and fallback_to_source:
+        got = r.root + '/runtime/tomato_rt.c'
+    if name != '':
+        os.write_text(r.shared + '/' + name + '.tmp', got + '\n')
+        os.rename(r.shared + '/' + name + '.tmp', r.shared + '/' + name + '.path')
+
 async def prepare(r: Run):
-    _res = await host.run(['sh', r.script, '-j', '1'], r.root, r.bridge('prep'))
+    a = start make_object(r, 'rt_o', 'o', ['-O1', '-pthread', '-w'], True)           # allow: unstable
+    b = start make_object(r, 'rt_asan', 'o', ['-O1', '-pthread', '-w', '-g', '-fsanitize=address'], False)           # allow: unstable
+    c = start make_object(r, '', 'bc', ['-O2', '-flto', '-DTOMATO_RELEASE', '-pthread'], False)           # allow: unstable
+    await a
+    await b
+    await c
 
 # ---- running a test ------------------------------------------------------------------------------------------------------------
 
@@ -90,28 +83,6 @@ def pump(r: Run):
     while not r.stopping and r.next_print < len(r.tests) and r.tests[r.next_print].done:
         sys.write_stdout(r.tests[r.next_print].text)
         r.next_print += 1
-
-# a test of tests/run.sh, run by it
-async def run_legacy(r: Run, t: Test):
-    env = r.bridge('job')
-    env['TOMATO_TEST_JOB'] = str(t.num)
-    env['TOMATO_TEST_CMD'] = os.read_text(r.shared + '/cmd.' + str(t.num))
-    env['TOMATO_TEST_SECTION'] = t.section
-    res = await host.run(['sh', r.script] + r.flags(), r.root, env)
-    t.text += res.stdout + res.stderr
-    t.rc = res.status
-    if res.signal != 0 or res.status > 128:      # killed by a signal
-        t.text += f'FAIL job died before it finished (status {res.status})\n'
-        t.failed += 1
-
-
-# the modules that port tests: each says which t_NAME functions it does (names) and does one (run)
-def is_native(func: str) -> bool:
-    for lists in [tests_programs.names(), tests_wasm.names(), tests_build.names(), tests_boot.names(), tests_cli.names(), tests_projects.names(), tests_more.names(), tests_clitest.names(), tests_misc.names(), tests_local.names(), tests_update.names(), tests_repl.names(), tests_atomic.names(), tests_seeds.names(), tests_seedstore.names(), tests_seedupdate.names(), tests_registry.names()]:
-        for name in lists:
-            if func == name:
-                return True
-    return False
 
 # the ones that do not link a program with the runtime do not wait for it
 def needs_runtime(func: str) -> bool:
@@ -201,10 +172,8 @@ async def execute(r: Run, t: Test):
     try:
         if not wanted(r, t):
             pass
-        elif is_native(t.func) and not r.legacy:
-            await run_native(r, t)
         else:
-            await run_legacy(r, t)
+            await run_native(r, t)
     catch sys.Interrupted as e:
         await shutdown(r, e.number)
     catch Error as e:
@@ -257,7 +226,7 @@ async def launch(r: Run, t: Test) -> task[int]:
     await r.slots.acquire()
     return start job(r, t)  # allow: unstable
 
-# ---- the order: what tests/run.sh's run_all does ---------------------------------------------------------------------------------
+# ---- the order: the longest tests first ---------------------------------------------------------------------------------
 
 def of_place(r: Run, place: str) -> list[Test]:
     out: list[Test] = []
@@ -343,15 +312,6 @@ async def run_all(r: Run) -> int:
 
 # ---- the end of the run: the count and --times ------------------------------------------------------------------------------------
 
-def count_lines(path: str) -> int:
-    if not ospath.exists(path):
-        return 0
-    n = 0
-    for line in os.read_text(path).split('\n'):
-        if line != '':
-            n += 1
-    return n
-
 def row_wall(x: Row) -> int:
     return x.wall
 
@@ -378,15 +338,6 @@ def pad(n: int, width: int) -> str:
     while len(text) < width:
         text = ' ' + text
     return text
-
-# the times that the tests of tests/run.sh wrote (one line each: milliseconds, section, label, CPU milliseconds)
-def read_times(r: Run):
-    path = r.shared + '/times'
-    if r.times and ospath.exists(path):
-        for line in os.read_text(path).split('\n'):
-            parts = line.split('\t')
-            if len(parts) >= 4:
-                r.rows.append(Row(int(parts[0]), parts[1], parts[2], int(parts[3])))
 
 def report_times(r: Run, seconds: int):
     rows = r.rows
@@ -432,6 +383,18 @@ def report_times(r: Run, seconds: int):
 def line_wall(x: tuple[int, str]) -> int:
     return x[0]
 
+# the plan of this run in the form that is compared with the one of tests/run.sh: NUMBER, KIND, PLACE, SECTION, the function and its arguments (a temporary option)
+def dump_plan(fast: bool):
+    pl = plan.build(fast)
+    for t in pl.tests:
+        cmd = ''
+        if t.kind != 's':
+            parts = [t.func] + t.args
+            cmd = chr(31).join([x.replace('\n', '\\n') for x in parts])
+        print(f'{t.num}\t{t.kind}\t{t.place}\t{t.section}\t{cmd}')
+    for line in pl.skipped:
+        print('skip\t' + line)
+
 # ---- the entries ---------------------------------------------------------------------------------------------------------------
 
 @main
@@ -443,7 +406,6 @@ async def main(*args: tuple[str]):
     times = env_flag('TOMATO_TEST_TIMES')
     fast = env_flag('TOMATO_TEST_FAST')
     only_words: list[str] = []
-    legacy = False
     i = 0
     given: list[str] = []
     for a0 in args:
@@ -465,11 +427,11 @@ async def main(*args: tuple[str]):
         elif a == '--fast':
             fast = True
             i += 1
+        elif a == '--dump-plan':
+            dump_plan(fast or ('--fast' in given))
+            sys.exit(0)
         elif a == '--full':
             fast = False
-            i += 1
-        elif a == '--legacy':
-            legacy = True
             i += 1
         elif a == '--only':
             if i + 1 >= len(given):
@@ -508,7 +470,7 @@ async def main(*args: tuple[str]):
     if wasm is None or not wasm.isdigit() or wasm == '0':
         os.putenv('TOMATO_WASM_TIMEOUT_MS', '30000')
     root = ospath.abspath(os.getcwd())
-    if not ospath.isfile(root + '/tests/run.sh'):
+    if not ospath.isfile(root + '/dev/test.tom'):
         sys.write_stderr('dev/test.tom: run it from the root of the repository: tomato run dev/test.tom main\n')
         sys.exit(2)
     started = time.time()
@@ -519,7 +481,6 @@ async def main(*args: tuple[str]):
     os.putenv('TMPDIR', shared + '/tmp')
     r = Run(root, shared, jobs, cores, fast, times)
     r.only = only_words
-    r.legacy = legacy
     rc = 0
     passes = 0
     fails = 0
@@ -530,9 +491,6 @@ async def main(*args: tuple[str]):
         prep = start prepare(r)  # allow: unstable
         rc = await run_all(r)
         await prep
-        passes = count_lines(shared + '/passed')      # the ones tests/run.sh ran count in files of the shared folder
-        fails = count_lines(shared + '/failed')
-        read_times(r)
     catch sys.Interrupted as e:
         await shutdown(r, e.number)
     finally:
@@ -547,7 +505,7 @@ async def main(*args: tuple[str]):
     print(f'{passes} passed, {fails} failed')
     if fast:                         # the tests the fast tier did not run
         print()
-        print(f'fast tier: {len(r.skipped)} tests were not run (tests/run.sh with no flag runs them all):')
+        print(f'fast tier: {len(r.skipped)} tests were not run (with no flag the whole suite runs):')
         for line in r.skipped:
             print(line)
     if times:

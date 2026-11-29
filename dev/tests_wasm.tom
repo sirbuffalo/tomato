@@ -279,7 +279,7 @@ def replace_first(text: str, old: str, new: str) -> str:
         return text
     return text[:i] + new + text[i + len(old):]
 
-# the functions of tests/run.sh (t_NAME) that this module ports
+# the tests (t_NAME) that this module has
 export def names() -> list[str]:
     return ['t_wasm_program', 't_wasm_neg', 't_wasm_rt', 't_wasm_config', 't_wasm_unstable', 't_wasm_browser', 't_wasm_sockets', 't_wasm_repl_import', 't_wasm_test_entry', 't_wasm_seeds_line', 't_wasm_play_repl', 't_wasm_sections', 't_wasm_missing', 't_wasm_rebuild']
 

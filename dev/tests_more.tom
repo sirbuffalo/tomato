@@ -8,7 +8,7 @@ import host
 from suite import Test, Run, compile_ir, holds_in_order
 from tests_cli import cli_setup, tom, last_line, not_ok_lines, spy_env
 
-# the functions of tests/run.sh (t_NAME) that this module ports
+# the tests (t_NAME) that this module has
 export def names() -> list[str]:
     return ['t_cli_contract', 't_cli_reserved_seeds', 't_foreign_reserved', 't_stdout_full', 't_registry_logic', 't_cli_toolchain_logic', 't_sha256_file_speed', 't_cli_doctor', 't_cli_program']
 

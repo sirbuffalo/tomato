@@ -1,0 +1,828 @@
+# The plan of the suite (docs/shell-to-tomato-plan.md, stage 4): which tests there are, in what order, in which heading, and when each is started. It is
+# what tests/run.sh registered with `section`, `spawn`, `spawn_first`, `spawn_free`, `spawn_cli`, `last` and `skip` (it kept the shell's names for
+# what a call means): a test is (kind, place, function, arguments); a `t` test is started when there is a free job, a `l` one alone at the end; the
+# place says when it may start (`early` and `gate` first, `free`: needs nothing the compiler build makes, `long` and `first`: take long, `cli`: needs the
+# installed `tomato`, `rest`). The fast tier (`--fast`) leaves out the tests that are listed in the skip lines at the end of the run.
+import os
+import ospath
+import host
+from suite import Test
+
+# the lines of a file (the last empty one that its final line end makes left out)
+def file_lines(path: str) -> list[str]:
+    out = os.read_text(path).split('\n')
+    if len(out) > 0 and out[len(out) - 1] == '':
+        out.pop()
+    return out
+
+# the lines of a file that do not start with # (grep -v '^#')
+def uncommented(path: str) -> list[str]:
+    out: list[str] = []
+    for line in file_lines(path):
+        if not line.startswith('#'):
+            out.append(line)
+    return out
+
+# the words of a text, as the shell splits an unquoted variable
+def words(text: str) -> list[str]:
+    out: list[str] = []
+    for w in text.replace('\t', ' ').replace('\n', ' ').split(' '):
+        if w != '':
+            out.append(w)
+    return out
+
+# `read -r name entry rest`: the first two words of a line and what is left of it (without the spaces around it)
+def three_words(line: str) -> list[str]:
+    text = line.lstrip(' \t')
+    out: list[str] = []
+    for i in range(2):
+        j = 0
+        while j < len(text) and text[j] != ' ' and text[j] != '\t':
+            j += 1
+        out.append(text[:j])
+        text = text[j:].lstrip(' \t')
+    out.append(text.rstrip(' \t'))
+    return out
+
+# the first word of each line of a file that is not a comment, and not empty (grep -v '^#' | awk 'NF { print $1 }')
+def first_words(path: str) -> list[str]:
+    out: list[str] = []
+    for line in file_lines(path):
+        if line.startswith('#'):
+            continue
+        w = words(line)
+        if len(w) > 0:
+            out.append(w[0])
+    return out
+
+# the files that a pattern with one * names, in order (the shell's glob)
+def files(pattern: str) -> list[str]:
+    found = os.glob(pattern)           # allow: unstable
+    found.sort()
+    return found
+
+def first_line_of(path: str) -> str:
+    return os.read_text(path).split('\n')[0]
+
+# `$(cat FILE)`
+def cat_of(path: str) -> str:
+    return os.read_text(path).rstrip('\n')
+
+export class Plan:
+    tests: list[Test] = []
+    skipped: list[str] = []
+    section_name: str = ''
+    fast: bool = False
+    have_js: bool = False       # a JavaScript shell to run the WebAssembly checks: macOS's jsc, or node
+    wasi: bool = False          # the WASI SDK is there: the wasm files are rebuilt
+    fast_wasm: str = ''
+
+    @init
+    def make(self, fast: bool, have_js: bool, wasi: bool):
+        self.fast = fast
+        self.have_js = have_js
+        self.wasi = wasi
+        self.tests = []
+        self.skipped = []
+
+    # a test (function and arguments) takes the next number in the output
+    def reg(self, kind: str, place: str, w: list[str]):
+        t = Test(len(self.tests) + 1, kind, place, self.section_name)
+        t.func = w[0]
+        t.args = w[1:]
+        self.tests.append(t)
+
+    # a heading, in its place
+    def section(self, name: str):
+        self.section_name = name
+        self.tests.append(Test(len(self.tests) + 1, 's', 'rest', name))
+
+    # a test that the fast tier does not run (listed at the end, under the short name of its section)
+    def skip(self, name: str):
+        sec = self.section_name
+        if sec.startswith('== '):
+            sec = sec[3:]
+        i = sec.find(' (')
+        if i >= 0:
+            sec = sec[:i]
+        i = sec.find(' ==')
+        if i >= 0:
+            sec = sec[:i]
+        self.skipped.append('  ' + sec + ': ' + name)
+
+    # a test that the WebAssembly runs: in the fast tier only the few of the list
+    def wasm_wanted(self, key: str) -> bool:
+        if (' ' + key + ' ') in (' ' + self.fast_wasm + ' '):
+            return True
+        if not self.fast:
+            return True
+        self.skip('wasm ' + key[2:])
+        return False
+
+    def wasm_program(self, w: list[str]):
+        if self.wasm_wanted('p:' + w[0]):
+            self.reg('t', 'free', ['t_wasm_program', w[0]])
+
+    def wasm_neg(self, w: list[str]):
+        if self.wasm_wanted('n:' + w[0]):
+            self.reg('t', 'free', ['t_wasm_neg'] + w)
+
+    def wasm_rt(self, w: list[str]):
+        if self.wasm_wanted('r:' + w[0]):
+            self.reg('t', 'free', ['t_wasm_rt'] + w)
+
+    # PATH:ARGUMENT: a program built with AddressSanitizer
+    def asan(self, spec: str, fast_asan: str):
+        name = ospath.basename(spec.partition(':')[0])
+        if self.fast and (' ' + name + ' ') not in (' ' + fast_asan + ' '):
+            self.skip('asan ' + name)
+            return
+        self.reg('t', 'first', ['t_asan', spec])
+
+# is there a JavaScript shell for the WebAssembly checks: macOS's jsc, else node
+export def js_available() -> bool:
+    mac = '/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc'
+    if ospath.isfile(mac):
+        return True
+    return host.which('node') is not None
+
+export def build(fast: bool) -> Plan:
+    wasi_sdk = os.getenv('WASI_SDK')
+    p = Plan(fast, js_available(), wasi_sdk is not None and wasi_sdk != '')
+    sysname = os.uname().sysname       # allow: unstable
+    p.section('== compiler ==')
+    p.reg('t', 'early', ['t_install'])
+    p.reg('t', 'gate', ['t_compiler_build'])
+    p.reg('t', 'first', ['t_fixed_point'])
+    p.reg('t', 'cli', ['t_build_jobs'])
+    p.reg('t', 'free', ['t_no_shell'])
+    p.reg('t', 'cli', ['t_no_sh_path'])
+    if p.fast:
+        p.skip('the tomato program builds itself twice and gets the same file')
+    else:
+        p.reg('t', 'first', ['t_cli_reproduces'])
+    p.section('== examples ==')
+    for line in uncommented('tests/examples.txt'):
+        ex = three_words(line)
+        p.reg('t', 'rest', ['t_example', ex[0], ex[1], ex[2]])
+    fast_asan = ' bare_raise bare_raise_async at_neg_rmul float_ownership loop_lifetime fast_paths loop_nests shapes objects cycle gc_cycles containers modules native_sort function_values lambdas sort_stable str_fast alloc_pool text_index json_accept json_fuzz msgpack_basic bigint_ownership bigint_unwind toml_valid toml_api value_shared json_files msgpack_file_basics open_errors mixed_tuples compact_lists temp_unwind async_tasks async_cancel async_sync socket_local socket_udp error_path_release error_classes time_module web_modules datetime_arith csv_module re_api re_limits sys_args sys_run sys_async os_tree signal_cleanup hashlib_file gzip_basic tarfile_roundtrip os_files file_lines file_loop_close file_closed file_drop_loop string_io assert_ok testing_lib testing_diff '
+    asan_specs1 = 'tests/programs/error_tree: tests/programs/bare_raise: tests/programs/bare_raise_async: tests/programs/at_neg_rmul: tests/programs/angle_lists: tests/programs/loop_lifetime: tests/programs/fast_paths: tests/programs/loop_nests: examples/shapes: examples/objects:4 tests/programs/cycle: tests/programs/gc_cycles: tests/programs/containers: tests/programs/modules: tests/programs/borrow_elision: tests/programs/native_sort: tests/programs/function_values: tests/programs/lambdas: tests/programs/sort_stable: tests/programs/sort_errors: tests/programs/sort_key_cmp: tests/programs/sort_cmp_native: tests/programs/sort_field: tests/programs/str_fast: tests/programs/alloc_pool: tests/programs/text_index: tests/programs/fstring_fuse: tests/programs/cache_lru: tests/programs/cache_multi: tests/programs/memoize: tests/programs/bit_types: tests/programs/int_shift: tests/programs/big_shift: tests/programs/int_bitwise_big: tests/programs/bit_chunks: tests/programs/json_strict: tests/programs/json_accept: tests/programs/json_dumps: tests/programs/json_access: tests/programs/json_depth: tests/programs/json_utf8: tests/programs/json_fuzz: tests/programs/msgpack_basic: tests/programs/msgpack_errors: tests/programs/msgpack_fuzz: tests/programs/bigint_ownership: tests/programs/bigint_ops: tests/programs/bigint_frames: tests/programs/bigint_unwind: tests/programs/big_numbers: tests/programs/big_mul: tests/programs/big_decimal: tests/programs/big_karatsuba: tests/programs/big_ntt: tests/programs/big_division: tests/programs/int_bitwise_runs: tests/programs/big_bad_text: tests/programs/int64_convert: tests/programs/unlimited_int: tests/programs/toml_valid: tests/programs/toml_invalid: tests/programs/toml_api:WORK tests/programs/value_shared: tests/programs/json_files:WORK tests/programs/msgpack_files:WORK tests/programs/msgpack_file_basics:WORK tests/runtime/msgpack_full_disk: tests/programs/open_errors: tests/programs/unicode_case: tests/programs/unicode_case_full: tests/programs/unicode_class: tests/programs/mixed_tuples: tests/programs/tuple_type_args: tests/programs/union_show: tests/programs/optional_values: tests/programs/optional_lookups: tests/programs/optional_narrowing: tests/programs/optional_narrowing_flow: tests/programs/optional_narrowing_assign: tests/programs/optional_compound_assign: tests/programs/union_narrowing_nests: tests/programs/union_narrowing_elif: tests/programs/type_is: tests/programs/type_is_nests: tests/programs/type_is_class: tests/programs/type_is_class_nests: tests/programs/optional_error_paths: tests/programs/toml_big: tests/programs/compact_lists: tests/programs/compact_fuzz: tests/programs/temp_unwind: tests/programs/text_dict_methods: tests/programs/dict_literal_inference: tests/programs/dict_keys_any: tests/programs/dict_keys_objects: tests/programs/dict_keys_forms: tests/programs/dict_keys_cycles: tests/programs/tuple_for: tests/programs/list_methods: tests/programs/utf8_invalid: tests/programs/async_tasks: tests/programs/async_cancel: tests/programs/async_sleep: tests/programs/async_toolkit: tests/programs/async_sync: tests/programs/async_queue_drop: tests/programs/async_gc_release: tests/programs/socket_local: tests/programs/socket_udp: tests/programs/socket_fair: tests/programs/error_path_release: tests/programs/int_ranges: tests/programs/range_wide: tests/programs/int_to_float: tests/programs/float_any_size: tests/programs/float_floor_mod: tests/programs/float_ownership: tests/programs/float_loops: tests/programs/float_keys: tests/programs/float_nests: tests/programs/float_library: tests/programs/fast_ranges: tests/runtime/error_classes: tests/programs/time_module: tests/programs/url_parse: tests/programs/url_quote: tests/programs/html_escape: tests/programs/base64_codec: tests/programs/hex_codec: tests/programs/web_modules: tests/programs/html_fuzz: tests/programs/web_large: tests/programs/datetime_arith: tests/programs/datetime_format: tests/programs/datetime_parse: tests/runtime/datetime_errors: tests/programs/csv_module: tests/programs/textwrap_module: tests/programs/statistics_module: tests/programs/union_narrowing_and: tests/programs/union_narrowing_expr: tests/programs/optional_container_text: tests/programs/unset_variable: tests/programs/unset_bool: tests/programs/iterable_conversions: tests/programs/union_subclass_narrowing:'
+    asan_specs2 = 'tests/programs/sys_args:7  tests/programs/os_env: tests/programs/os_files:WORK tests/programs/sys_run:WORK tests/programs/sys_async:WORK tests/programs/ospath_text: tests/programs/file_lines:WORK tests/programs/file_loop_close:WORK tests/programs/file_modes:WORK tests/programs/file_closed:WORK tests/programs/file_drop_loop:WORK tests/programs/bytes_files:WORK tests/programs/os_tree:WORK tests/programs/os_exchange:WORK tests/programs/hashlib_file:WORK tests/programs/sys_tee:WORK tests/programs/signal_cleanup:WORK tests/programs/signal_flush:WORK tests/programs/gzip_basic:WORK tests/programs/tarfile_roundtrip:WORK tests/programs/string_io: tests/programs/re_api: tests/programs/re_limits: tests/programs/hashlib_vectors: tests/programs/struct_ints: tests/programs/struct_floats: tests/programs/struct_float_sweep: tests/programs/wave2_bytes: tests/programs/hmac_vectors: tests/programs/round_divmod_any_all: tests/programs/text_methods_more: tests/programs/math_more: tests/programs/fstring_specs: tests/runtime/text_math_caught: tests/programs/assert_ok: tests/programs/testing_lib: tests/programs/testing_diff: tests/programs/bytes_type: tests/programs/list_method_raise: tests/programs/bytes_gaps: tests/programs/bytearray_type: tests/programs/bytearray_names: tests/programs/text_split_words: tests/programs/bytes_sized_iterable: tests/programs/bytearray_inplace: tests/programs/catch_scope: tests/programs/interface_text:'
+    asan_paths = ' '
+    for spec in words(asan_specs1 + ' ' + asan_specs2):
+        asan_paths += spec.partition(':')[0] + ' '
+    p.section('== decided rules (programs) ==')
+    for name in uncommented('tests/programs.txt'):
+        name = name.strip()
+        if (' tests/programs/' + name + ' ') in asan_paths and (not p.fast or (' ' + name + ' ') in fast_asan):
+            p.reg('t', 'first', ['t_program_asan', name])
+        else:
+            p.reg('t', 'rest', ['t_program', name])
+    p.section("== memory (AddressSanitizer and the runtime's leak check) ==")
+    for spec in words(asan_specs1):
+        p.asan(spec, fast_asan)
+    p.section('== memory: round, text methods, math additions and f-string specs ==')
+    for spec in words(asan_specs2):
+        p.asan(spec, fast_asan)
+    p.section('== memory: floats of any size (the C runtime; the compiler uses them in the programs float_any_size and float_ownership) ==')
+    p.reg('t', 'rest', ['t_bigfloat'])
+    p.reg('t', 'rest', ['t_bigdiv'])
+    p.reg('t', 'rest', ['t_bigmul'])
+    p.reg('t', 'rest', ['t_bigdec', ''])
+    p.reg('t', 'rest', ['t_bigdec', '-DDEC_BASE_LIMBS=8 -DDEC_RECIP_LIMBS=1 -DDEC_PARSE_DIGITS=19'])
+    p.section('== release mode (AddressSanitizer; the same output as debug mode) ==')
+    for name in ['fast_paths', 'loop_nests', 'float_loops', 'float_nests', 'int_ranges', 'int_fast_paths', 'small_int_loops', 'int_boundary', 'temp_unwind', 'native_sort', 'compact_lists', 'containers', 'raise_paths', 'raise_dead', 'file_closed', 'sys_run', 'sys_async', 'optional_narrowing_flow', 'optional_narrowing_assign', 'optional_compound_assign', 'union_narrowing_nests', 'union_narrowing_elif', 'type_is', 'type_is_nests', 'type_is_class', 'type_is_class_nests', 'shadow_functions', 'shadow_classes', 'bare_raise', 'bare_raise_async', 'shadow_locals', 'shadow_core', 'bytes_type', 'bytearray_type', 'catch_scope']:
+        if p.fast and name not in ['fast_paths', 'loop_nests', 'float_loops', 'float_nests', 'int_ranges', 'containers', 'raise_paths', 'raise_dead', 'file_closed']:
+            p.skip('release ' + name)
+            continue
+        if name in ['fast_paths', 'loop_nests', 'float_loops', 'float_nests', 'raise_paths', 'raise_dead', 'sys_run', 'sys_async', 'optional_compound_assign', 'union_narrowing_nests']:
+            p.reg('t', 'first', ['t_release_asan', name, 'leaks'])
+        else:
+            p.reg('t', 'first', ['t_release_asan', name])
+    p.reg('t', 'first', ['t_release_leak'])
+    p.reg('t', 'rest', ['t_release_error_line'])
+    p.reg('t', 'first', ['t_lock_gc'])
+    p.section('== sort: the heapsort fallback gives the same results ==')
+    p.reg('t', 'rest', ['t_sort_fallback'])
+    p.section('== descriptor wait lifecycle ==')
+    p.reg('t', 'rest', ['t_fd_wait'])
+    p.reg('t', 'rest', ['t_tty_slots'])
+    p.section('== sockets: more waiting tasks than descriptors the process may open ==')
+    p.reg('t', 'rest', ['t_socket_many'])
+    if sysname == 'Linux':
+        p.reg('t', 'rest', ['t_socket_lookup_async'])
+    p.reg('t', 'rest', ['t_sha256_file_speed'])
+    p.section('== requests (tests/http_server.c is a local server: no internet needed) ==')
+    for part in ['1', '2', '3', '4']:
+        p.reg('t', 'long', ['t_requests', part])
+    p.section('== the same programs through WebAssembly (site/wasm, the website and repl path) ==')
+    have_js = p.have_js
+    fast_wasm = ' p:angles p:at_neg_rmul p:containers p:compact_fuzz p:open_errors p:modules p:numbers_rules p:iter_protocol p:async_tasks p:async_sync p:bigint_ops p:function_values p:sort_stable p:text_dict_methods p:time_module p:int_ranges p:web_modules p:datetime_parse p:random_basic p:secrets_basic p:re_api p:os_browser p:os_new_browser p:ospath_text p:assert_ok n:type_mismatch n:private_field n:bad_return r:divide_by_zero r:index r:error_classes r:caught r:stack_overflow r:async_lock_deadlock r:overflow r:datetime_errors r:trace_calls r:random_randint_empty r:exit_status '
+    p.fast_wasm = fast_wasm
+    if have_js:
+        for name in ['optional_interface', 'import_as', 'trig_radians', 'wave2_bytes', 'hashlib_browser', 'hmac_vectors', 'struct_ints', 'struct_floats', 'angles', 'angle_lists', 'at_neg_rmul', 'containers', 'compact_lists', 'compact_fuzz', 'open_errors', 'msgpack_file_basics', 'unicode_case', 'list_methods', 'finally', 'inheritance', 'fixed_width', 'text_and_maps', 'modules', 'numbers_rules', 'range_value', 'iter_protocol', 'async_tasks', 'async_toolkit', 'async_sync', 'async_queue_drop', 'generics', 'bigint_ops', 'bigint_ownership', 'bigint_frames', 'bigint_unwind', 'big_karatsuba', 'big_division', 'function_values', 'lambdas', 'sort_stable', 'sort_errors', 'sort_key_cmp', 'cache_lru', 'cache_multi', 'memoize', 'bit_types', 'bit_names', 'builtin_layout', 'text_dict_methods', 'dict_literal_inference', 'dict_keys_any', 'dict_keys_objects', 'dict_keys_forms', 'dict_keys_cycles', 'tuple_for', 'unicode_class', 'mixed_tuples', 'union_show', 'optional_values', 'optional_lookups', 'optional_narrowing', 'optional_narrowing_flow', 'optional_narrowing_assign', 'optional_compound_assign', 'union_narrowing_nests', 'union_narrowing_elif', 'type_is', 'type_is_nests', 'type_is_class', 'type_is_class_nests', 'type_in_old', 'optional_error_paths', 'shadow_functions', 'shadow_print', 'shadow_library', 'shadow_classes', 'shadow_std', 'shadow_locals', 'shadow_core', 'bare_raise', 'bare_raise_async', 'time_module', 'int_ranges', 'range_wide', 'int_to_float', 'fast_ranges', 'tuple_type_args', 'url_parse', 'url_quote', 'html_escape', 'base64_codec', 'hex_codec', 'web_modules', 'datetime_arith', 'datetime_format', 'datetime_parse', 'csv_module', 'textwrap_module', 'statistics_module', 're_api', 'ospath_text', 'os_browser', 'os_new_browser', 'terminal_browser', 'string_io', 'assert_ok', 'testing_lib', 'testing_diff', 'float_any_size', 'float_floor_mod', 'float_ownership', 'float_loops', 'float_keys', 'float_nests', 'float_library', 'float_limits', 'bytes_type', 'bytes_gaps', 'bytearray_type', 'bytearray_names', 'text_split_words', 'bytes_sized_iterable', 'bytearray_inplace', 'catch_scope', 'interface_text', 'union_narrowing_and', 'union_narrowing_expr', 'optional_container_text', 'unset_variable', 'unset_bool', 'iterable_conversions', 'union_subclass_narrowing']:
+            p.wasm_program([name])
+        p.reg('t', 'free', ['t_wasm_browser'])
+        p.reg('t', 'free', ['t_wasm_unstable'])
+        p.reg('t', 'free', ['t_wasm_sockets'])
+        p.wasm_neg(['foreign_runtime_decl', 'belongs to the runtime and cannot be used here'])
+        p.wasm_neg(['type_mismatch', "cannot use '+' with int and str"])
+        p.wasm_neg(['shadow_type_function', "'str' is the name of a built-in type, so it cannot be defined here"])
+        p.wasm_neg(['shadow_len_own_signature', "argument 1 of 'len' (the parameter 'x') has type str, but int is expected"])
+        p.wasm_neg(['shadow_local_param_called', "'len' is a variable, not a function, so it cannot be called"])
+        p.wasm_neg(['shadow_type_param', "'str' is the name of a built-in type, so a variable cannot have it"])
+        p.wasm_neg(['bytearray_private_field', "the field 'n' is private to class 'bytearray.bytearray'"])
+        p.wasm_neg(['bytearray_private_method', "the method '_room' is private to class 'bytearray.bytearray'"])
+        p.wasm_neg(['catch_name_after_try', "the name 'e' belongs to a catch block that has ended, so it has no value here"])
+        p.wasm_neg(['fixed_range', '300 does not fit in uint[length=8]'])
+        p.wasm_neg(['float_length_32', 'float has no length'])
+        p.wasm_neg(['float_length_key', 'float has no length'])
+        p.wasm_neg(['private_field', "the field 'x' is private to class 'C'"])
+        p.wasm_neg(['entry_reserved_bench', 'uses a name the language reserves'])
+        p.wasm_neg(['entry_reserved_operator_dotted', 'uses a name the language reserves'])
+        p.wasm_neg(['type_arg_count', "'list' does not take several types here"])
+        p.wasm_neg(['type_in_unknown', 'this type is not supported here'])
+        p.wasm_neg(['is_int_values', "cannot use 'is' with int and int"])
+        p.wasm_neg(['is_unrelated_classes', 'they can never be the same object'])
+        p.wasm_neg(['is_not_exit_assign', 'is known to be int after the check above'])
+        p.wasm_neg(['is_class_wrong_field', "'Dog' has no field 'lives'"])
+        p.wasm_neg(['bad_return', 'the returned value has type str, but int is expected'])
+        p.wasm_neg(['bytes_literal_non_ascii', 'a bytes literal holds only ASCII characters'])
+        p.wasm_rt(['bytes_decode_invalid', 'invalid UTF-8: the byte 0xc3 at position 1', '1'])
+        p.wasm_neg(['bytes_literal_capital_b', 'a bytes literal starts with a lower case b, not B'])
+        p.wasm_neg(['bytearray_bytes_mix', 'the value has type bytearray, but bytes is expected'])
+        p.wasm_rt(['bytearray_byte_range', 'a byte must be a whole number from 0 to 255, but this is 256', '1'])
+        p.wasm_neg(['trig_needs_angle', "argument 1 of 'sin' (the parameter 'a') has type float, but math.Angle is expected"])
+        p.wasm_neg(['math_pow_moved', 'math has no pow: write base ** exponent'])
+        p.wasm_neg(['math_abs_moved', 'is built in, and math no longer has its own'])
+        p.wasm_neg(['math_max_qualified', 'is built in, and math no longer has its own'])
+        p.wasm_neg(['datetime_static_method', 'the datetime module makes these values with free functions, not methods'])
+        p.wasm_neg(['testing_run_all_private', "module 'testing' does not export '_run_all'"])
+        p.wasm_rt(['divide_by_zero', 'division by zero', '1'])
+        p.wasm_rt(['optional_int_none', 'None where a value is needed', '1'])
+        p.wasm_rt(['index', 'error[E04]: index 5 is out of range for a list of 1 item', '1'])
+        p.wasm_rt(['csv_unclosed_quote', 'a quoted CSV field is not closed', '1'])
+        p.wasm_rt(['statistics_empty', 'statistics needs at least one data point', '1'])
+        p.wasm_rt(['error_classes', cat_of('tests/runtime/error_classes.out'), '0'])
+        p.wasm_rt(['error_class_uncaught', 'error[E04]: index 5 is out of range for a list of 1 item', '1'])
+        p.wasm_rt(['error_std_uncaught', 'error[E51]:', '1'])
+        p.wasm_rt(['datetime_errors', cat_of('tests/runtime/datetime_errors.out'), '0'])
+        p.wasm_rt(['datetime_overflow', 'error[E407]: OverflowError: date value out of range', '1'])
+        p.wasm_rt(['list_pop_empty', 'pop from an empty list', '1'])
+        p.wasm_rt(['overflow', 'integer overflow', '1'])
+        p.wasm_rt(['dict_missing_key', 'the key is not there', '1'])
+        p.wasm_rt(['caught', 'caught boom', '0'])
+        p.wasm_rt(['async_lock_deadlock', 'task 1 is waiting at line 6 for a lock held since line 5', '1'])
+        p.wasm_rt(['async_lock_deadlock_task', 'task 2 is waiting at line 4 for a lock held since line 9', '1'])
+        p.wasm_rt(['stack_overflow', 'stack overflow', '1'])
+        p.wasm_rt(['tan_quarter', 'tan is not defined at 90 deg', '1'])
+        p.wasm_rt(['caught_domain', 'caught sqrt needs a number that is not negative', '0'])
+        for name in ['round_divmod_any_all', 'text_methods_more', 'math_more', 'fstring_specs']:
+            p.wasm_program([name])
+        p.wasm_rt(['partition_empty', 'partition needs a separator that is not empty', '1'])
+        p.wasm_rt(['divmod_zero', 'division by zero', '1'])
+        p.wasm_rt(['factorial_negative', 'factorial needs a number that is not negative, but got -1', '1'])
+        p.wasm_rt(['text_math_caught', cat_of('tests/runtime/text_math_caught.out'), '0'])
+        p.wasm_neg(['fstring_text_sign', 'a format spec for text cannot have a sign'])
+        p.wasm_neg(['round_bad_type', 'round() takes an int or a float, but this is str'])
+        p.wasm_rt(['exp_large', '1.970071114017047e+434', '0'])
+        p.wasm_rt(['trace_calls', 'at half (line 10)', '1'])
+        p.wasm_rt(['bare_raise_line', 'error: ValueError: bad value (raised on line 13)', '1'])
+        p.wasm_rt(['url_bad_ipv6', 'Invalid IPv6 URL', '1'])
+        p.wasm_rt(['base64_bad_padding', 'misplaced padding', '1'])
+        p.wasm_rt(['hex_bad_digit', 'a hex text holds only the digits', '1'])
+        p.wasm_rt(['exit_status', 'pending', '3'])
+        p.wasm_neg(['assert_not_bool', 'a condition has type int, but bool is expected'])
+        p.wasm_neg(['std_float_none_int_none', "argument 'timeout' of 'run' has type int | None, but float | None is expected"])
+        p.wasm_rt(['assert_failed', 'error[E519]: AssertionError: x should be 4, but is 3 (raised on line 3)', '1'])
+        p.reg('t', 'free', ['t_wasm_test_entry'])
+        p.reg('t', 'free', ['t_wasm_config'])
+        p.reg('t', 'free', ['t_wasm_seeds_line'])
+        p.reg('t', 'free', ['t_wasm_site_errors'])
+        p.reg('t', 'free', ['t_wasm_repl_import'])
+        p.reg('t', 'free', ['t_wasm_play_repl'])
+        p.reg('t', 'free', ['t_wasm_site_editor'])
+    else:
+        p.reg('t', 'free', ['t_wasm_missing'])
+    p.reg('t', 'free', ['t_highlighter_lists'])
+    p.reg('t', 'free', ['t_std_public_fields'])
+    p.reg('t', 'free', ['t_shell_portability'])
+    p.reg('t', 'cli', ['t_progress_streams'])
+    p.reg('t', 'cli', ['t_progress_break'])
+    p.reg('t', 'cli', ['t_repl_echo'])
+    p.reg('t', 'cli', ['t_repl_progress'])
+    p.reg('t', 'cli', ['t_repl_interrupt'])
+    p.reg('t', 'cli', ['t_repl_signals'])
+    p.section('== command line ==')
+    p.reg('t', 'early', ['t_cli_update'])
+    p.reg('t', 'cli', ['t_cli_modes', '1'])
+    p.reg('t', 'cli', ['t_cli_modes', '2'])
+    p.reg('t', 'cli', ['t_cli_modes', '3'])
+    p.reg('t', 'cli', ['t_cli_modes', '4'])
+    p.reg('t', 'cli', ['t_cli_modes', '5'])
+    p.reg('t', 'cli', ['t_cli_modes', '6'])
+    for name in ['int_boundary', 'big_numbers', 'bitwise', 'floor_divide_power', 'containers', 'cycle', 'list_ops', 'compound_ops', 'fixed_width', 'numbers_rules']:
+        if p.fast and name not in ['int_boundary', 'containers', 'cycle']:
+            p.skip('release mode runs ' + name + ' like debug')
+            continue
+        p.reg('t', 'cli', ['t_cli_release_like_debug', name])
+    p.reg('t', 'cli', ['t_cli_release_no_leak'])
+    p.reg('t', 'cli', ['t_cli_build_keeps_source'])
+    p.reg('t', 'free', ['t_cli_update_versions'])
+    p.reg('t', 'free', ['t_atomic_install'])
+    p.reg('t', 'free', ['t_atomic_update'])
+    p.reg('t', 'free', ['t_update_swap'])
+    p.reg('t', 'cli', ['t_cli_doctor'])
+    p.reg('t', 'cli', ['t_cli_embedded'])
+    p.reg('t', 'cli', ['t_cli_toolchain_logic'])
+    p.reg('t', 'free', ['t_release_versions'])
+    p.reg('t', 'free', ['t_release_resume'])
+    p.reg('t', 'free', ['t_release_build'])
+    p.reg('t', 'free', ['t_pkg_scripts'])
+    p.reg('t', 'cli', ['t_cli_no_lto'])
+    p.reg('t', 'cli', ['t_cli_require_lto'])
+    p.reg('t', 'cli', ['t_cli_debug_link'])
+    for name in ['int_fast_paths', 'int_boundary', 'bitwise', 'floor_divide_power', 'big_numbers', 'numbers_rules', 'small_int_loops', 'fast_paths', 'compound_ops', 'fixed_width']:
+        if p.fast and name not in ['int_fast_paths', 'int_boundary', 'bitwise']:
+            p.skip('debug link runs ' + name + ' like the plain link')
+            continue
+        p.reg('t', 'cli', ['t_cli_inline_paths', name])
+    p.reg('t', 'first', ['t_cli_runtime_cache', '1'])
+    p.reg('t', 'first', ['t_cli_runtime_cache', '2'])
+    p.reg('t', 'first', ['t_cli_runtime_cache', '3'])
+    p.reg('t', 'first', ['t_cli_runtime_cache', '4'])
+    p.reg('t', 'cli', ['t_cli_explain'])
+    p.reg('t', 'cli', ['t_cli_config'])
+    p.reg('t', 'cli', ['t_cli_manifest'])
+    p.reg('t', 'cli', ['t_cli_build_tables'])
+    p.reg('t', 'cli', ['t_cli_seeds'])
+    p.reg('t', 'cli', ['t_cli_seed_store'])
+    p.reg('t', 'cli', ['t_cli_seed_update'])
+    p.reg('t', 'cli', ['t_cli_seed_handles'])
+    p.reg('t', 'cli', ['t_cli_registry', '1'])
+    p.reg('t', 'cli', ['t_cli_registry', '2'])
+    p.reg('t', 'cli', ['t_cli_registry', '3'])
+    p.reg('t', 'cli', ['t_cli_registry', '4'])
+    p.reg('t', 'cli', ['t_cli_registry', '5'])
+    p.reg('t', 'cli', ['t_cli_registry', '6'])
+    p.reg('t', 'cli', ['t_cli_registry', '7'])
+    p.reg('t', 'cli', ['t_cli_project'])
+    p.reg('t', 'cli', ['t_manifest_logic'])
+    p.reg('t', 'cli', ['t_manedit_logic'])
+    p.reg('t', 'cli', ['t_registry_logic'])
+    p.reg('t', 'cli', ['t_cli_repl_1', '1'])
+    p.reg('t', 'cli', ['t_cli_repl_1', '2'])
+    p.reg('t', 'cli', ['t_cli_repl_1', '3'])
+    p.reg('t', 'cli', ['t_foreign_reserved'])
+    p.reg('t', 'cli', ['t_cli_color', '1'])
+    p.reg('t', 'cli', ['t_cli_color', '2'])
+    p.reg('t', 'cli', ['t_cli_color', '3'])
+    p.reg('t', 'cli', ['t_cli_warnings', '1'])
+    p.reg('t', 'cli', ['t_cli_warnings', '2'])
+    p.reg('t', 'cli', ['t_cli_repl_2', '1'])
+    p.reg('t', 'cli', ['t_cli_repl_2', '2'])
+    p.reg('t', 'cli', ['t_cli_repl_2', '3'])
+    p.reg('t', 'cli', ['t_cli_repl_host'])
+    p.reg('t', 'cli', ['t_cli_repl_redef'])
+    p.reg('t', 'cli', ['t_cli_repl_polish'])
+    p.reg('t', 'cli', ['t_cli_repl_history'])
+    p.reg('t', 'cli', ['t_cli_compile'])
+    p.reg('t', 'cli', ['t_cli_test', '1'])
+    p.reg('t', 'cli', ['t_cli_test', '2'])
+    p.reg('t', 'cli', ['t_cli_test', '3'])
+    p.reg('t', 'cli', ['t_cli_test', '4'])
+    p.reg('t', 'cli', ['t_cli_test', '5'])
+    p.reg('t', 'cli', ['t_terminal_logic'])
+    p.reg('t', 'cli', ['t_terminal_pty'])
+    p.reg('t', 'cli', ['t_lineedit_logic'])
+    p.reg('t', 'cli', ['t_repledit_logic'])
+    p.reg('t', 'cli', ['t_lexer_spans'])
+    p.reg('t', 'cli', ['t_todo_shell_logic'])
+    p.reg('t', 'cli', ['t_todo_shell_pty'])
+    p.reg('t', 'rest', ['t_std_sheets'])
+    p.section('== CLI contract (tests/cli_contract: what a user sees of the tomato command, whatever it is made of) ==')
+    for cf in files('tests/cli_contract/cases/*.tom'):
+        cn = ospath.basename(cf)[:len(ospath.basename(cf)) - 4]
+        if cn == 'contract':
+            continue
+        if p.fast and first_line_of(cf).startswith('# tier: full'):
+            p.skip('cli contract ' + cn)
+        else:
+            p.reg('t', 'cli', ['t_cli_contract', cn])
+    p.section('== the tomato command as a program (compiler/src/tomato.tom) ==')
+    p.reg('t', 'cli', ['t_cli_program'])
+    p.section('== rejected programs ==')
+    p.reg('t', 'rest', ['t_neg', 'error_subclass_args', "'NotFound' takes 2 arguments, but 3 given"])
+    p.reg('t', 'rest', ['t_neg', 'shadow_type_function', "'str' is the name of a built-in type, so it cannot be defined here"])
+    p.reg('t', 'rest', ['t_neg', 'shadow_type_class', "'list' is the name of a built-in type, so it cannot be defined here"])
+    p.reg('t', 'rest', ['t_neg', 'shadow_type_const', "'int' is the name of a built-in type, so it cannot be defined here"])
+    p.reg('t', 'rest', ['t_neg', 'shadow_type_interface', "'File' is the name of a built-in type, so it cannot be defined here"])
+    p.reg('t', 'rest', ['t_neg', 'shadow_len_own_signature', "argument 1 of 'len' (the parameter 'x') has type str, but int is expected"])
+    p.reg('t', 'rest', ['t_neg', 'shadow_const_called', "'len' is a constant, not a function, so it cannot be called"])
+    p.reg('t', 'rest', ['t_neg', 'shadow_print_own_signature', "'print' takes 1 argument, but 2 given"])
+    p.reg('t', 'rest', ['t_neg', 'bare_raise_outside', "'raise' with no error can only be used inside a 'catch' block"])
+    p.reg('t', 'rest', ['t_neg', 'bare_raise_in_function', "'raise' with no error can only be used inside a 'catch' block"])
+    p.reg('t', 'rest', ['t_neg', 'bare_raise_in_finally', "'raise' with no error can only be used inside a 'catch' block"])
+    p.reg('t', 'rest', ['t_neg', 'bare_raise_in_try_body', "'raise' with no error can only be used inside a 'catch' block"])
+    p.reg('t', 'rest', ['t_neg', 'shadow_local_param_called', "'len' is a variable, not a function, so it cannot be called"])
+    p.reg('t', 'rest', ['t_neg', 'shadow_local_assigned_called', "'max' is a variable, not a function, so it cannot be called"])
+    p.reg('t', 'rest', ['t_neg', 'shadow_local_loop_called', "'sum' is a variable, not a function, so it cannot be called"])
+    p.reg('t', 'rest', ['t_neg', 'shadow_local_comprehension_called', "'len' is a variable, not a function, so it cannot be called"])
+    p.reg('t', 'rest', ['t_neg', 'shadow_local_catch_called', "'len' is a variable, not a function, so it cannot be called"])
+    p.reg('t', 'rest', ['t_neg', 'shadow_local_unpacked_called', "'len' is a variable, not a function, so it cannot be called"])
+    p.reg('t', 'rest', ['t_neg', 'shadow_local_lambda_called', "'len' is a variable, not a function, so it cannot be called"])
+    p.reg('t', 'rest', ['t_neg', 'shadow_local_method_called', "'len' is a variable, not a function, so it cannot be called"])
+    p.reg('t', 'rest', ['t_neg', 'shadow_local_function_called', "'total' is a variable, not a function, so it cannot be called"])
+    p.reg('t', 'rest', ['t_neg', 'shadow_local_before_binding', "'total' is a variable, not a function, so it cannot be called"])
+    p.reg('t', 'rest', ['t_neg', 'shadow_local_lambda_outer', "a lambda cannot use the variable 'len' from the function around it"])
+    p.reg('t', 'rest', ['t_neg', 'shadow_local_zip_called', "'zip' is a variable, not a function, so it cannot be called"])
+    p.reg('t', 'rest', ['t_neg', 'shadow_type_param', "'str' is the name of a built-in type, so a variable cannot have it"])
+    p.reg('t', 'rest', ['t_neg', 'shadow_type_local', "'list' is the name of a built-in type, so a variable cannot have it"])
+    p.reg('t', 'rest', ['t_neg', 'shadow_type_loop', "'int' is the name of a built-in type, so a variable cannot have it"])
+    p.reg('t', 'rest', ['t_neg', 'shadow_type_catch', "'set' is the name of a built-in type, so a variable cannot have it"])
+    p.reg('t', 'rest', ['t_neg', 'shadow_type_lambda', "'float' is the name of a built-in type, so a variable cannot have it"])
+    p.reg('t', 'rest', ['t_neg', 'shadow_type_method', "'dict' is the name of a built-in type, so a variable cannot have it"])
+    p.reg('t', 'rest', ['t_neg', 'fixed_int_or_none', "'int[length=8]' cannot be combined with None, because only int, float, bool, str, lists, dicts, sets, classes and tuples can be None"])
+    p.reg('t', 'rest', ['t_neg', 'list_of_fixed_or_none', "'uint[length=16]' cannot be combined with None"])
+    p.reg('t', 'rest', ['t_neg', 'param_fixed_or_none', "'int[length=32]' cannot be combined with None"])
+    p.reg('t', 'rest', ['t_neg', 'optional_int_as_text', 'the value has type int | None, but str is expected'])
+    p.reg('t', 'rest', ['t_neg', 'optional_int_as_float', 'the value has type int | None, but float | None is expected'])
+    p.reg('t', 'rest', ['t_neg', 'optional_float_from_int', 'the value has type int, but float | None is expected'])
+    p.reg('t', 'rest', ['t_neg', 'std_float_none_int_none', "argument 'timeout' of 'run' has type int | None, but float | None is expected"])
+    p.reg('t', 'rest', ['t_neg', 'optional_bool_from_int', 'the value has type int, but bool | None is expected'])
+    p.reg('t', 'rest', ['t_neg', 'optional_int_condition', 'a condition has type int | None, but bool is expected'])
+    p.reg('t', 'rest', ['t_neg', 'int_never_none', 'a value of type int is never None, so it cannot be compared with None'])
+    p.reg('t', 'rest', ['t_neg', 'optional_int_len', 'the argument of len has type int | None, but str is expected'])
+    p.reg('t', 'rest', ['t_neg', 'optional_int_conditional', 'the two values of this conditional expression have different types: int and None'])
+    p.reg('t', 'rest', ['t_neg', 'dict_get_optional_values', 'get(key) gives None for a missing key, but a value of type int | None cannot be None'])
+    p.reg('t', 'rest', ['t_neg', 'optional_int_three_way', 'a union cannot hold None together with two or more other types'])
+    p.reg('t', 'rest', ['t_neg', 'optional_narrow_field', "cannot use '+' with str | None and str"])
+    p.reg('t', 'rest', ['t_neg', 'optional_narrow_assigned', "cannot use '+' with str | None and str"])
+    p.reg('t', 'rest', ['t_neg', 'optional_narrow_nested_assign', "cannot use '+' with str | None and str"])
+    p.reg('t', 'rest', ['t_neg', 'optional_narrow_no_exit', "cannot use '+' with str | None and str"])
+    p.reg('t', 'rest', ['t_neg', 'optional_narrow_after_if', "cannot use '+' with str | None and str"])
+    p.reg('t', 'rest', ['t_neg', 'optional_narrow_or_right', "cannot use '+' with str | None and str"])
+    p.reg('t', 'rest', ['t_neg', 'optional_narrow_after_while', "cannot use '+' with str | None and str"])
+    p.reg('t', 'rest', ['t_neg', 'optional_narrow_while_exit', "cannot use '+' with str | None and str"])
+    p.reg('t', 'rest', ['t_neg', 'optional_narrow_loop_assign', "cannot use '+' with str | None and str"])
+    p.reg('t', 'rest', ['t_neg', 'optional_narrow_other_variable', "cannot use '+' with str | None and str"])
+    p.reg('t', 'rest', ['t_neg', 'optional_narrow_int_ends', "cannot use '+' with int | None and str"])
+    p.reg('t', 'rest', ['t_neg', 'optional_narrow_derived', 'the assigned value has type None, but str is expected'])
+    p.reg('t', 'rest', ['t_neg', 'optional_assign_optional', "cannot use '+' with str | None and str"])
+    p.reg('t', 'rest', ['t_neg', 'optional_assign_none_branch', "cannot use '+' with str | None and str"])
+    p.reg('t', 'rest', ['t_neg', 'optional_assign_one_branch', "cannot use '+' with str | None and str"])
+    p.reg('t', 'rest', ['t_neg', 'optional_assign_elif_no_else', "cannot use '+' with str | None and str"])
+    p.reg('t', 'rest', ['t_neg', 'optional_assign_call', "cannot use '+' with str | None and str"])
+    p.reg('t', 'rest', ['t_neg', 'optional_assign_after_loop', "cannot use '+' with str | None and str"])
+    p.reg('t', 'rest', ['t_neg', 'optional_assign_loop_head', "cannot use '+' with str | None and str"])
+    p.reg('t', 'rest', ['t_neg', 'optional_assign_try', "cannot use '+' with str | None and str"])
+    p.reg('t', 'rest', ['t_neg', 'optional_assign_branch_empty', "cannot use '+' with str | None and str"])
+    p.reg('t', 'rest', ['t_neg', 'optional_assign_nested_leave', "cannot use '+' with str | None and str"])
+    p.reg('t', 'rest', ['t_neg', 'optional_assign_ended', "cannot use '+' with str | None and str"])
+    p.reg('t', 'rest', ['t_neg', 'optional_assign_int_branch', "cannot use '+' with int | None and str"])
+    p.reg('t', 'rest', ['t_neg', 'optional_assign_int_narrowed', "cannot use '+' with int and str"])
+    p.reg('t', 'rest', ['t_neg', 'optional_assign_derived', 'the assigned value has type None, but str is expected'])
+    p.reg('t', 'rest', ['t_neg', 'union_with_none', 'a union cannot hold None together with two or more other types'])
+    p.reg('t', 'rest', ['t_neg', 'foreign_runtime_decl', 'tomato_* functions belong to the runtime and are not part of the language; use the std module that wraps it'])
+    p.reg('t', 'rest', ['t_neg', 'type_mismatch', "cannot use '+' with int and str"])
+    p.reg('t', 'rest', ['t_neg', 'dict_key_no_hash', "'Point' has no method marked @hash, so it cannot be a dict key or set element"])
+    p.reg('t', 'rest', ['t_neg', 'dict_key_eq_only', "'Point' has a method marked @eq but none marked @hash"])
+    p.reg('t', 'rest', ['t_neg', 'dict_key_list', 'a list can change, so it cannot be a dict key or set element'])
+    p.reg('t', 'rest', ['t_neg', 'set_elem_set', 'a set can change, so it cannot be a dict key or set element'])
+    p.reg('t', 'rest', ['t_neg', 'dict_key_union_list', 'a list can change, so it cannot be a dict key or set element'])
+    p.reg('t', 'rest', ['t_neg', 'dict_key_iface_no_hash', "values cannot be a dict key or set element: the class 'Sq' implements it but has no method marked @hash"])
+    p.reg('t', 'rest', ['t_neg', 'dict_key_optional_no_hash', "'Point' has no method marked @hash, so it cannot be a dict key or set element"])
+    p.reg('t', 'rest', ['t_neg', 'dict_key_function', 'a value of type fn(int) -> int cannot be a dict key or set element'])
+    p.reg('t', 'rest', ['t_neg', 'internal_helper_name', "the function '_cast' is not defined"])
+    p.reg('t', 'rest', ['t_neg', 'hash_of_list', 'hash() cannot take a value of type list[int]'])
+    p.reg('t', 'rest', ['t_neg', 'hash_bad_signature', 'must take nothing besides self and return an int'])
+    p.reg('t', 'rest', ['t_neg', 'generic_keyword_args', 'keyword arguments are not supported when creating an object'])
+    p.reg('t', 'rest', ['t_neg', 'clock_args', 'clock() takes no arguments'])
+    p.reg('t', 'rest', ['t_neg', 'fixed_range', '300 does not fit in uint[length=8]'])
+    p.reg('t', 'rest', ['t_neg', 'int_to_int64', "argument 1 of 'id64' (the parameter 'a') has type int, but int[length=64] is expected"])
+    p.reg('t', 'rest', ['t_neg', 'float_length_32', 'float has no length'])
+    p.reg('t', 'rest', ['t_neg', 'float_length_key', 'float has no length'])
+    p.reg('t', 'rest', ['t_neg', 'float_length_call', 'float has no length'])
+    p.reg('t', 'rest', ['t_neg', 'float_length_type_arg', 'float has no length'])
+    p.reg('t', 'rest', ['t_neg', 'unknown_name', "name 'nothing' is not defined"])
+    p.reg('t', 'rest', ['t_neg', 'private_field', "the field 'x' is private to class 'C'"])
+    p.reg('t', 'rest', ['t_neg', 'const_field', "the const field 'x' cannot be changed after the object is created"])
+    p.reg('t', 'rest', ['t_neg', 'bad_argument', "argument 1 of 'f' (the parameter 'a') has type str, but int is expected"])
+    p.reg('t', 'rest', ['t_neg', 'bad_return', 'the returned value has type str, but int is expected'])
+    p.reg('t', 'rest', ['t_neg', 'bytes_plus_text', "cannot use '+' with bytes and str"])
+    p.reg('t', 'rest', ['t_neg', 'bytes_literal_non_ascii', "a bytes literal holds only ASCII characters, and 'é' is not one"])
+    p.reg('t', 'rest', ['t_neg', 'bytes_literal_hex_escape', 'a \\x escape in a bytes literal needs two hex digits'])
+    p.reg('t', 'rest', ['t_neg', 'bytes_of_text', 'bytes() cannot take text, because text has no single byte form'])
+    p.reg('t', 'rest', ['t_neg', 'bytes_no_method', "bytes has no method 'upper'"])
+    p.reg('t', 'rest', ['t_neg', 'bytes_in_text_left', "'in' with bytes needs an int (a byte) or bytes on its left, but this is str"])
+    p.reg('t', 'rest', ['t_neg', 'bytes_item_assign', 'bytes cannot be changed: make a new value'])
+    p.reg('t', 'rest', ['t_neg', 'bytes_literal_capital_b', 'a bytes literal starts with a lower case b, not B'])
+    p.reg('t', 'rest', ['t_neg', 'bytearray_text_item', 'the assigned item has type str, but int is expected'])
+    p.reg('t', 'rest', ['t_neg', 'bytearray_no_method', "'bytearray' has no method 'upper'"])
+    p.reg('t', 'rest', ['t_neg', 'bytearray_bytes_mix', 'the value has type bytearray, but bytes is expected'])
+    p.reg('t', 'rest', ['t_neg', 'bytearray_private_field', "the field 'n' is private to class 'bytearray.bytearray'"])
+    p.reg('t', 'rest', ['t_neg', 'bytearray_private_buffer', "the field 'buf' is private to class 'bytearray.bytearray'"])
+    p.reg('t', 'rest', ['t_neg', 'bytearray_private_method', "the method '_room' is private to class 'bytearray.bytearray'"])
+    p.reg('t', 'rest', ['t_neg', 'bytearray_private_text', "the method 'text' is private to class 'bytearray.bytearray'"])
+    p.reg('t', 'rest', ['t_neg', 'catch_name_after_try', "the name 'e' belongs to a catch block that has ended, so it has no value here"])
+    p.reg('t', 'rest', ['t_neg', 'catch_name_in_loop', "the name 'e' belongs to a catch block that has ended, so it has no value here"])
+    p.reg('t', 'rest', ['t_neg', 'trig_needs_angle', "argument 1 of 'sin' (the parameter 'a') has type float, but math.Angle is expected"])
+    p.reg('t', 'rest', ['t_neg', 'math_pow_moved', 'math has no pow: write base ** exponent'])
+    p.reg('t', 'rest', ['t_neg', 'math_abs_moved', 'is built in, and math no longer has its own'])
+    p.reg('t', 'rest', ['t_neg', 'math_max_qualified', 'is built in, and math no longer has its own'])
+    p.reg('t', 'rest', ['t_neg', 'math_pow_aliased', 'math has no pow: write base ** exponent'])
+    p.reg('t', 'rest', ['t_neg', 'datetime_static_method', 'the datetime module makes these values with free functions, not methods'])
+    p.reg('t', 'rest', ['t_neg', 'testing_run_all_private', "module 'testing' does not export '_run_all'"])
+    p.reg('t', 'rest', ['t_neg', 'value_toml_builder_gone', "module 'toml' has no 'table'"])
+    p.reg('t', 'rest', ['t_neg', 'json_class_gone', "module 'json' has no 'Json'"])
+    p.reg('t', 'rest', ['t_neg', 'dead_range_literal', '300 does not fit in uint[length=8]'])
+    p.reg('t', 'rest', ['t_neg', 'wrong_type_in_branch', 'the assigned value has type str, but int is expected'])
+    p.reg('t', 'rest', ['t_neg', 'bad_assign', 'the assigned value has type str, but int is expected'])
+    p.reg('t', 'rest', ['t_neg', 'constant_division_by_zero', 'the divisor is the constant 0'])
+    p.reg('t', 'rest', ['t_neg', 'dead_constant_division', 'the divisor is the constant 0'])
+    p.reg('t', 'rest', ['t_neg', 'dead_fixed_width_overflow', 'does not fit in int[length=8]'])
+    p.reg('t', 'rest', ['t_neg', 'keyword_twice', "the argument 'a' of 'f' is given twice"])
+    p.reg('t', 'rest', ['t_neg', 'keyword_unknown', "'f' has no parameter named 'b'"])
+    p.reg('t', 'rest', ['t_neg', 'too_many_arguments', "'f' takes 1 argument, but 2 given"])
+    p.reg('t', 'rest', ['t_neg', 'union_wrong_member', 'has type float, but int | str is expected'])
+    p.reg('t', 'rest', ['t_neg', 'union_narrowed_assign', 'is known to be int inside this check'])
+    p.reg('t', 'rest', ['t_neg', 'is_int_values', "cannot use 'is' with int and int"])
+    p.reg('t', 'rest', ['t_neg', 'is_float_literal', "cannot use 'is' with float and float"])
+    p.reg('t', 'rest', ['t_neg', 'is_text_values', "cannot use 'is not' with str and str"])
+    p.reg('t', 'rest', ['t_neg', 'is_tuple_values', "cannot use 'is' with tuple[int] and tuple[int]"])
+    p.reg('t', 'rest', ['t_neg', 'is_unrelated_classes', 'they can never be the same object'])
+    p.reg('t', 'rest', ['t_neg', 'is_unrelated_lists', "cannot use 'is' with list[int] and list[str]"])
+    p.reg('t', 'rest', ['t_neg', 'is_optional_number', "cannot use 'is' with int | None and int | None"])
+    p.reg('t', 'rest', ['t_neg', 'is_union_values', "cannot use 'is' with int | str and int | str"])
+    p.reg('t', 'rest', ['t_neg', 'is_number_never_none', 'a value of type int is never None, so it cannot be compared with None'])
+    p.reg('t', 'rest', ['t_neg', 'is_not_narrowed_assign', 'is known to be int inside this check'])
+    p.reg('t', 'rest', ['t_neg', 'is_not_exit_assign', 'is known to be int after the check above'])
+    p.reg('t', 'rest', ['t_neg', 'is_class_union_assign', "'u' is known to be Animal inside this check"])
+    p.reg('t', 'rest', ['t_neg', 'is_class_wrong_field', "'Dog' has no field 'lives'"])
+    p.reg('t', 'rest', ['t_neg', 'is_class_else_not_narrowed', "'Animal' has no field 'tricks'"])
+    p.reg('t', 'rest', ['t_neg', 'is_class_field_not_narrowed', "'Animal' has no field 'tricks'"])
+    p.reg('t', 'rest', ['t_neg', 'is_tuple_unknown', 'this type is not supported here'])
+    p.reg('t', 'rest', ['t_neg', 'is_optional_not_narrowed_else', "cannot use '+' with str | None and str"])
+    p.reg('t', 'rest', ['t_neg', 'tuple_append', 'a tuple cannot be changed'])
+    p.reg('t', 'rest', ['t_neg', 'tuple_assign', 'a tuple cannot be changed'])
+    p.reg('t', 'rest', ['t_neg', 'non_bool_condition', 'a condition has type int, but bool is expected'])
+    p.reg('t', 'rest', ['t_neg', 'sync_input', 'input() is async, so it must be awaited'])
+    p.reg('t', 'rest', ['t_neg', 'sync_sleep', 'sleep() is async, so it must be awaited'])
+    p.reg('t', 'rest', ['t_neg', 'async_call_without_await', "'work' is async, so it must be awaited or started"])
+    p.reg('t', 'rest', ['t_neg', 'async_unstarted_index', "'work' is async, so it must be awaited or started"])
+    p.reg('t', 'rest', ['t_neg', 'async_unstarted_after_start', "'work' is async, so it must be awaited or started"])
+    p.reg('t', 'rest', ['t_neg', 'async_unstarted_constructor', "'work' is async, so it must be awaited or started"])
+    p.reg('t', 'rest', ['t_neg', 'await_outside_async', "'await' can only be used inside an async function"])
+    p.reg('t', 'rest', ['t_neg', 'generic_no_type', "'Box' is generic, so it needs its type arguments: Box[T]"])
+    p.reg('t', 'rest', ['t_neg', 'generic_cannot_infer', "cannot tell what T is in this call of 'Stack'"])
+    p.reg('t', 'rest', ['t_neg', 'generic_wrong_item', "argument 1 of 'put' (the parameter 'item') has type str, but int is expected"])
+    p.reg('t', 'rest', ['t_neg', 'generic_mixed_items', 'a list item has type str, but int is expected'])
+    p.reg('t', 'rest', ['t_neg', 'generic_six_params', 'a class or function takes at most five type parameters'])
+    p.reg('t', 'rest', ['t_neg', 'cache_one_type', "'Cache' takes 2, 3, 4 or 5 type arguments, but 1 given"])
+    p.reg('t', 'rest', ['t_neg', 'cache_wrong_key', "argument 2 of 'set' (the parameter 'k2') has type int, but str is expected"])
+    p.reg('t', 'rest', ['t_neg', 'await_non_task', 'only a task can be awaited, but this is int'])
+    p.reg('t', 'rest', ['t_neg', 'await_in_conditional', 'an await cannot be in either value of a conditional expression'])
+    p.reg('t', 'rest', ['t_neg', 'async_init', 'cannot be async'])
+    p.reg('t', 'rest', ['t_neg', 'invert_on_text', "cannot use '~' on str"])
+    p.reg('t', 'rest', ['t_neg', 'neg_on_list', "cannot use '-' on list[int]"])
+    p.reg('t', 'rest', ['t_neg', 'neg_without_marker', "cannot use '-' on 'Box' objects"])
+    p.reg('t', 'rest', ['t_neg', 'neg_marker_arguments', "the @neg method 'flip' must take nothing besides self and return the result"])
+    p.reg('t', 'rest', ['t_neg', 'neg_marker_no_result', "the @neg method 'flip' must take nothing besides self and return the result"])
+    p.reg('t', 'rest', ['t_neg', 'rmul_without_marker', "add a method marked @rmul to 'Box'"])
+    p.reg('t', 'rest', ['t_neg', 'sorted_no_lt', "add a method marked @lt to 'Box'"])
+    p.reg('t', 'rest', ['t_neg', 'min_no_lt', "add a method marked @lt to 'Box'"])
+    p.reg('t', 'rest', ['t_neg', 'sum_no_add', "add a method marked @add to 'Box'"])
+    p.reg('t', 'rest', ['t_neg', 'sort_method_no_lt', 'sort() needs a list of numbers or text, or of objects of a class with a method marked @lt'])
+    p.reg('t', 'rest', ['t_neg', 'rmul_marker_arguments', "the @rmul method 'times' must take exactly one argument besides self"])
+    p.reg('t', 'rest', ['t_neg', 'rmul_wrong_left', 'the left operand of * has type float, but int is expected'])
+    p.reg('t', 'rest', ['t_neg', 'set_item_without_marker', 'objects cannot be assigned by index'])
+    p.reg('t', 'rest', ['t_neg', 'frozen_item_assign', "'bitarray.frozenbitarray' objects cannot be assigned by index"])
+    p.reg('t', 'rest', ['t_neg', 'import_builtin_part', "cannot find the module 'sorting'"])
+    p.reg('t', 'rest', ['t_neg', 'mixed_bit_types', 'the right operand of & has type bitarray.frozenbitarray'])
+    p.reg('t', 'rest', ['t_neg', 'frozen_bits_field', "the field 'bits' is private to class 'bitarray.frozenbitarray'"])
+    p.reg('t', 'rest', ['t_neg', 'async_arg_of_plain_call', "'f' is async, so it must be awaited or started"])
+    p.reg('t', 'rest', ['t_neg', 'gather_no_results', 'gather() gives the results of the tasks, but these tasks give none'])
+    p.reg('t', 'rest', ['t_neg', 'generic_async_arg_not_started', "'f' is async, so it must be awaited or started"])
+    p.reg('t', 'rest', ['t_neg', 'async_override_mismatch', 'must take and return the same types'])
+    p.reg('t', 'rest', ['t_neg', 'for_async_iter', 'needs async for'])
+    p.reg('t', 'rest', ['t_neg', 'fn_arity', 'takes 1 argument, but 2 given'])
+    p.reg('t', 'rest', ['t_neg', 'fn_argtype', 'fn(str) -> str, but fn(int) -> int is expected'])
+    p.reg('t', 'rest', ['t_neg', 'fn_capture', "cannot use the variable 'k'"])
+    p.reg('t', 'rest', ['t_neg', 'fn_equal', "cannot use '==' with fn(int) -> int"])
+    p.reg('t', 'rest', ['t_neg', 'fn_printit', 'cannot be printed'])
+    p.reg('t', 'rest', ['t_neg', 'fn_sortboth', 'not both'])
+    p.reg('t', 'rest', ['t_neg', 'fn_sortkey', 'key= needs a function of one int item'])
+    p.reg('t', 'rest', ['t_neg', 'fn_maptype', 'map() needs a function of one str item'])
+    p.reg('t', 'rest', ['t_neg', 'fn_lamnoctx', 'a lambda needs to know its parameter types'])
+    p.reg('t', 'rest', ['t_neg', 'list_equal_objects', "cannot use '==' on list[Dot]"])
+    p.reg('t', 'rest', ['t_neg', 'list_equal_types', "cannot use '==' with list[int] and list[str]"])
+    p.reg('t', 'rest', ['t_neg', 'list_pop_args', 'pop() takes at most 1 argument'])
+    p.reg('t', 'rest', ['t_neg', 'list_extend_type', 'a list item has type str, but int is expected'])
+    p.reg('t', 'rest', ['t_neg', 'tuple_pop', "a tuple cannot be changed, so it has no 'pop'"])
+    p.reg('t', 'rest', ['t_neg', 'fstring_text_sign', 'a format spec for text cannot have a sign'])
+    p.reg('t', 'rest', ['t_neg', 'fstring_text_comma', "a format spec for text cannot have a ','"])
+    p.reg('t', 'rest', ['t_neg', 'fstring_text_number_type', "the format type 'd' is for numbers, but this value is text"])
+    p.reg('t', 'rest', ['t_neg', 'fstring_number_text_type', "the format type 's' is for text, but this value is int"])
+    p.reg('t', 'rest', ['t_neg', 'fstring_int_precision', 'a format spec for an int cannot have a precision unless its type is f, e or g'])
+    p.reg('t', 'rest', ['t_neg', 'fstring_float_whole_type', "the format type 'd' is for whole numbers, but this value is float"])
+    p.reg('t', 'rest', ['t_neg', 'fstring_bool_spec', 'a format spec needs a text, an int or a float, but this value is bool'])
+    p.reg('t', 'rest', ['t_neg', 'fstring_list_spec', 'a format spec needs a text, an int or a float, but this value is list[int]'])
+    p.reg('t', 'rest', ['t_neg', 'round_bad_type', 'round() takes an int or a float, but this is str'])
+    p.reg('t', 'rest', ['t_neg', 'round_no_args', 'round() takes a number and optionally ndigits'])
+    p.reg('t', 'rest', ['t_neg', 'round_three_args', 'round() takes a number and optionally ndigits'])
+    p.reg('t', 'rest', ['t_neg', 'divmod_float', "argument 1 of 'divmod' (the parameter 'a') has type float, but int is expected"])
+    p.reg('t', 'rest', ['t_neg', 'any_ints', 'a list item has type int, but bool is expected'])
+    p.reg('t', 'rest', ['t_neg', 'zfill_missing_width', "'zfill' needs a value for 'width'"])
+    p.reg('t', 'rest', ['t_neg', 'center_bad_fill', "argument 2 of 'center' (the parameter 'fillchar') has type int, but str is expected"])
+    p.reg('t', 'rest', ['t_neg', 'text_no_such_method', "text has no method 'zfilll'"])
+    p.reg('t', 'rest', ['t_neg', 'type_arg_count', "'list' does not take several types here"])
+    p.reg('t', 'rest', ['t_neg', 'type_in_unknown', 'this type is not supported here'])
+    p.reg('t', 'rest', ['t_neg', 'assert_not_bool', 'a condition has type int, but bool is expected'])
+    p.reg('t', 'rest', ['t_neg', 'assert_tuple', 'a condition has type tuple[bool, str], but bool is expected'])
+    p.reg('t', 'rest', ['t_neg', 'assert_message_not_text', 'argument 1 of AssertionError has type int, but str is expected'])
+    p.reg('t', 'rest', ['t_neg', 'test_on_async', 'is marked @test.waits, but it is async, and async tests are not supported yet', 'test'])
+    p.reg('t', 'rest', ['t_neg', 'test_with_parameter', 'is marked @test.adds, so it must take no parameters and return nothing', 'test'])
+    p.reg('t', 'rest', ['t_neg', 'test_with_result', 'is marked @test.adds, so it must take no parameters and return nothing', 'test'])
+    p.reg('t', 'rest', ['t_neg', 'duplicate_test_name', "'adds' is defined twice in module 'main'", 'test'])
+    p.reg('t', 'rest', ['t_neg', 'test_none_marked', 'no function is marked @test', 'test'])
+    p.reg('t', 'rest', ['t_neg', 'test_bare_repeated', "'one' and 'two' are both marked @test", 'test'])
+    p.reg('t', 'rest', ['t_neg', 'entry_main_repeated', "'first' and 'second' are both marked @main"])
+    p.reg('t', 'rest', ['t_neg', 'entry_dotted_repeated', "'loud' and 'shout' are both marked @greet.loud", 'greet'])
+    p.reg('t', 'rest', ['t_neg', 'entry_group_with_input', "the function 'loud' is marked @greet.loud, and the entry 'greet' runs several functions, so it must take no inputs", 'greet'])
+    p.reg('t', 'rest', ['t_neg', 'entry_group_async', "the function 'late' is marked @greet.late, and the entry 'greet' runs several functions, so it must take no inputs and cannot be async", 'greet'])
+    p.reg('t', 'rest', ['t_neg', 'entry_group_result', 'an entry point (a function marked with @main or similar) cannot return a value', 'greet'])
+    p.reg('t', 'rest', ['t_neg', 'entry_dotted_unmatched', 'no function is marked @greet.whisper', 'greet.whisper'])
+    p.reg('t', 'rest', ['t_neg', 'entry_dotted_unmatched_test', 'no function is marked @test.missing', 'test.missing'])
+    p.reg('t', 'rest', ['t_neg', 'entry_marker_dot_end', 'expected a name', 'greet'])
+    p.reg('t', 'rest', ['t_neg', 'import_as_original_name', "'math' is imported as 'm' in this file, so write m"])
+    p.reg('t', 'rest', ['t_neg', 'import_as_module_not_bound', "name 'math' is not defined"])
+    p.reg('t', 'rest', ['t_neg', 'from_import_as_original_name', "'sqrt' is imported as 'root' in this file, so write root"])
+    p.reg('t', 'rest', ['t_neg', 'import_as_same_name_twice', "the name 'm' is already used by the import of the module 'math' on line 1"])
+    p.reg('t', 'rest', ['t_neg', 'from_import_as_same_name_twice', "'f' is defined twice in module 'main'"])
+    p.reg('t', 'rest', ['t_neg', 'import_as_missing_name', 'expected a name, but found the end of the line'])
+    p.reg('t', 'rest', ['t_neg', 'from_import_as_unknown_name', "module 'math' has no 'nope'"])
+    p.reg('t', 'rest', ['t_neg', 'import_as_unknown_member', "the module 'math' (imported as 'm') has no 'nope'"])
+    p.reg('t', 'rest', ['t_neg', 'import_as_unknown_module', "cannot find the module 'nomodule'"])
+    p.reg('t', 'rest', ['t_neg', 'import_as_list', "expected the end of the line, but found ','"])
+    p.reg('t', 'rest', ['t_neg', 'entry_reserved_bench', "'@bench' uses a name the language reserves for its own markers"])
+    p.reg('t', 'rest', ['t_neg', 'entry_reserved_example', "'@example' uses a name the language reserves for its own markers"])
+    p.reg('t', 'rest', ['t_neg', 'entry_reserved_setup', "'@setup' uses a name the language reserves for its own markers"])
+    p.reg('t', 'rest', ['t_neg', 'entry_reserved_teardown', "'@teardown' uses a name the language reserves for its own markers"])
+    p.reg('t', 'rest', ['t_neg', 'entry_reserved_deprecated', "'@deprecated' uses a name the language reserves for its own markers"])
+    p.reg('t', 'rest', ['t_neg', 'entry_reserved_dotted', "'@bench.sort' uses a name the language reserves for its own markers"])
+    p.reg('t', 'rest', ['t_neg', 'entry_reserved_operator_dotted', "'@add.fast' uses a name the language reserves for its own markers"])
+    p.reg('t', 'rest', ['t_neg', 'entry_reserved_main_dotted', "'@main.extra' uses a name the language reserves for its own markers"])
+    p.reg('t', 'rest', ['t_neg', 'entry_reserved_init_dotted', "'@init.fast' uses a name the language reserves for its own markers"])
+    p.reg('t', 'rest', ['t_neg', 'entry_reserved_hash_dotted', "'@hash.cache' uses a name the language reserves for its own markers"])
+    p.reg('t', 'rest', ['t_reserved_all'])
+    p.section('== input (tests/input: the file NAME.in is the standard input, NAME.out the whole output) ==')
+    for f in files('tests/input/*.tom'):
+        p.reg('t', 'rest', ['t_input', f])
+    p.reg('t', 'rest', ['t_input_concurrent'])
+    p.reg('t', 'rest', ['t_input_timer'])
+    p.reg('t', 'rest', ['t_input_fair'])
+    p.reg('t', 'rest', ['t_input_traffic'])
+    p.reg('t', 'rest', ['t_input_ask'])
+    p.section('== error ids ==')
+    p.reg('t', 'free', ['t_error_templates'])
+    p.reg('t', 'free', ['t_generated_tables'])
+    p.reg('t', 'free', ['t_error_raises'])
+    p.reg('t', 'free', ['t_errors_append_only'])
+    p.reg('t', 'free', ['t_sys_version'])
+    p.reg('t', 'free', ['t_builtin_folder'])
+    p.reg('t', 'rest', ['t_std_modules'])
+    p.reg('t', 'free', ['t_reserved_names'])
+    p.reg('t', 'rest', ['t_module_names'])
+    p.reg('t', 'rest', ['t_unstable_features'])
+    p.reg('t', 'cli', ['t_cli_unstable'])
+    p.reg('t', 'rest', ['t_deprecated'])
+    p.reg('t', 'cli', ['t_cli_deprecated'])
+    p.reg('t', 'cli', ['t_cli_reserved_seeds'])
+    p.section('== error messages (tests/errors: the whole text, the one format everywhere) ==')
+    for f in files('tests/errors/*.tom'):
+        p.reg('t', 'rest', ['t_error_text', f])
+    p.section('== runtime errors and modes ==')
+    p.reg('t', 'rest', ['t_rt', 'divide_by_zero', 'division by zero', '1'])
+    p.reg('t', 'rest', ['t_rt', 'error_own_id', 'error[MYID]: Error: words (raised on line 4)', '1'])
+    p.reg('t', 'rest', ['t_rt', 'error_own_id_short', 'error[E1]: Error: words (raised on line 4)', '1'])
+    p.reg('t', 'rest', ['t_rt', 'error_no_message', 'error: Silent (raised on line 7)', '1'])
+    p.reg('t', 'rest', ['t_rt', 'unset_variable', "error[E658]: this variable has no value yet: 's' is read where no assignment to it has run", '1'])
+    p.reg('t', 'rest', ['t_rt', 'optional_int_none', 'None where a value is needed', '1'])
+    p.reg('t', 'rest', ['t_rt', 'optional_float_none', 'None where a value is needed', '1'])
+    p.reg('t', 'rest', ['t_rt', 'optional_narrow_ended', 'None where a value is needed', '1'])
+    p.reg('t', 'rest', ['t_rt', 'dict_remove_missing', 'the key is not in the dict', '1'])
+    p.reg('t', 'rest', ['t_rt', 'index', 'error[E04]: index 5 is out of range for a list of 1 item', '1'])
+    p.reg('t', 'rest', ['t_rt', 'bytes_index', 'error[E04]: index 3 is out of range for a bytes value of 3 bytes', '1'])
+    p.reg('t', 'rest', ['t_rt', 'bytes_decode_invalid', 'error[E498]: ValueError: invalid UTF-8: the byte 0xc3 at position 1 starts a character that the next byte does not continue', '1'])
+    p.reg('t', 'rest', ['t_rt', 'bytearray_index', 'error[E647]: IndexError: bytearray index 3 is out of range for a bytearray of 3', '1'])
+    p.reg('t', 'rest', ['t_rt', 'bytearray_byte_range', 'error[E648]: ValueError: a byte must be a whole number from 0 to 255, but this is 256', '1'])
+    p.reg('t', 'rest', ['t_rt', 'bytearray_pop_empty', 'error[E649]: IndexError: pop from an empty bytearray', '1'])
+    p.reg('t', 'rest', ['t_rt', 'overflow', 'integer overflow', '1'])
+    p.reg('t', 'rest', ['t_rt', 'shift_negative', 'negative shift count', '1'])
+    p.reg('t', 'rest', ['t_rt', 'shift_huge', 'the shift count is too big', '1'])
+    p.reg('t', 'rest', ['t_rt', 'shift_overflow', 'does not fit', '1'])
+    p.reg('t', 'rest', ['t_rt', 'caught', 'caught boom', '0'])
+    p.reg('t', 'rest', ['t_rt', 'async_unread', 'in a task nobody awaited', '1'])
+    p.reg('t', 'rest', ['t_rt', 'async_lock_deadlock', 'task 1 is waiting at line 6 for a lock held since line 5', '1'])
+    p.reg('t', 'rest', ['t_rt', 'async_lock_deadlock_task', 'task 2 is waiting at line 4 for a lock held since line 9', '1'])
+    p.reg('t', 'rest', ['t_rt', 'dict_missing_key', 'the key is not there', '1'])
+    p.reg('t', 'rest', ['t_rt', 'set_missing', 'the element is not there', '1'])
+    p.reg('t', 'rest', ['t_rt', 'rational_zero', 'a rational cannot have a zero denominator', '1'])
+    p.reg('t', 'rest', ['t_rt', 'progress_bar_live', 'live: 100%|####| 2/2', '0'])
+    p.reg('t', 'rest', ['t_rt', 'negative_exponent', 'a negative exponent needs a float', '1'])
+    p.reg('t', 'rest', ['t_rt', 'stack_overflow', 'stack overflow', '1'])
+    p.reg('t', 'rest', ['t_rt', 'tan_quarter', 'tan is not defined at 90 deg', '1'])
+    p.reg('t', 'rest', ['t_rt', 'sqrt_negative', 'sqrt needs a number that is not negative, but got -4.0', '1'])
+    p.reg('t', 'rest', ['t_rt', 'asin_domain', 'asin needs a number from -1 to 1, but got 1.5', '1'])
+    p.reg('t', 'rest', ['t_rt', 'atan2_origin', 'atan2(0, 0) has no angle', '1'])
+    p.reg('t', 'rest', ['t_rt', 'float_pow_too_large', 'the result is too large to calculate: its exponent would have more than 65536 bits', '1'])
+    p.reg('t', 'rest', ['t_rt', 'exp_large', '1.970071114017047e+434', '0'])
+    p.reg('t', 'rest', ['t_rt', 'log_zero', 'log needs a positive number, but got 0.0', '1'])
+    p.reg('t', 'rest', ['t_rt', 'log_base_zero', 'a logarithm base must be positive and not 1, but got 0.0', '1'])
+    p.reg('t', 'rest', ['t_rt', 'caught_domain', 'caught sqrt needs a number that is not negative', '0'])
+    p.reg('t', 'rest', ['t_rt', 'error_subclass_uncaught', 'error[E7]: Missing: the file is gone (raised on line 9)', '1'])
+    p.reg('t', 'rest', ['t_rt', 'angle_base', 'Angle is a base class', '1'])
+    p.reg('t', 'rest', ['t_rt', 'chr_range', 'chr() takes a number from 0 to 1114111, not a surrogate', '1'])
+    p.reg('t', 'rest', ['t_rt', 'ord_length', 'ord() takes a text of exactly one character', '1'])
+    p.reg('t', 'rest', ['t_rt', 'chr_huge', 'chr() takes a number from 0 to 1114111, not a surrogate', '1'])
+    p.reg('t', 'rest', ['t_rt', 'msgpack_missing', "error[E25]: IOError: could not open '/nonexistent_dir_for_tomato/missing.msgpack': No such file or directory", '1'])
+    if ospath.exists('/dev/full'):
+        p.reg('t', 'rest', ['t_rt', 'text_write_full_disk', 'E382 could not write to the file: No space left on device', '0'])
+    if ospath.exists('/dev/full'):
+        p.reg('t', 'rest', ['t_rt', 'text_close_full_disk', 'E382 could not write to the file when closing it: No space left on device', '0'])
+    if ospath.exists('/dev/full'):
+        p.reg('t', 'rest', ['t_rt', 'msgpack_full_disk', "E382 could not write '/dev/full': No space left on device", '0'])
+    p.reg('t', 'rest', ['t_rt', 'trace_calls', 'at half (line 10)', '1'])
+    p.reg('t', 'rest', ['t_rt', 'bare_raise_line', 'error: ValueError: bad value (raised on line 13)', '1'])
+    p.reg('t', 'rest', ['t_rt', 'bare_raise_line_rt', 'error[E01]: division by zero', '1'])
+    p.reg('t', 'rest', ['t_rt', 'list_pop_empty', 'pop from an empty list', '1'])
+    p.reg('t', 'rest', ['t_rt', 'error_classes', cat_of('tests/runtime/error_classes.out'), '0'])
+    p.reg('t', 'rest', ['t_rt', 'error_class_uncaught', 'error[E04]: index 5 is out of range for a list of 1 item', '1'])
+    p.reg('t', 'rest', ['t_rt', 'error_std_uncaught', 'error[E51]:', '1'])
+    p.reg('t', 'rest', ['t_rt', 'url_bad_ipv6', 'error[E390]: ValueError: Invalid IPv6 URL', '1'])
+    p.reg('t', 'rest', ['t_rt', 'url_ipv4_in_brackets', 'An IPv4 address cannot be in brackets', '1'])
+    p.reg('t', 'rest', ['t_rt', 'base64_bad_char', 'error[E392]: ValueError: the base64 text has a character that is not in the base64 alphabet', '1'])
+    p.reg('t', 'rest', ['t_rt', 'base64_bad_padding', 'error[E393]: ValueError: the base64 text has the wrong length or misplaced padding', '1'])
+    p.reg('t', 'rest', ['t_rt', 'hex_odd_length', 'error[E394]: ValueError: a hex text needs an even number of digits, but got 3', '1'])
+    p.reg('t', 'rest', ['t_rt', 'hex_bad_digit', "error[E395]: ValueError: a hex text holds only the digits 0-9 and a-f, but got 'g'", '1'])
+    p.reg('t', 'rest', ['t_rt', 'csv_bad_delimiter', 'error[E408]: ValueError: a CSV delimiter must be one character', '1'])
+    p.reg('t', 'rest', ['t_rt', 'csv_unclosed_quote', 'error[E410]: ValueError: a quoted CSV field is not closed', '1'])
+    p.reg('t', 'rest', ['t_rt', 'csv_after_quote', 'error[E409]: ValueError: a closing quote in CSV text must be followed by', '1'])
+    p.reg('t', 'rest', ['t_rt', 'csv_extra_fields', 'error[E411]: ValueError: a CSV row has 3 fields, but the header has 2', '1'])
+    p.reg('t', 'rest', ['t_rt', 'textwrap_width', 'error[E412]: ValueError: textwrap needs a width of at least 1, but got 0', '1'])
+    p.reg('t', 'rest', ['t_rt', 'textwrap_placeholder', 'error[E413]: ValueError: the placeholder is too large for the width 3', '1'])
+    p.reg('t', 'rest', ['t_rt', 'statistics_empty', 'error[E414]: ValueError: statistics needs at least one data point', '1'])
+    p.reg('t', 'rest', ['t_rt', 'statistics_one_point', 'error[E415]: ValueError: statistics needs at least two data points', '1'])
+    p.reg('t', 'rest', ['t_rt', 'statistics_quantiles_n', 'error[E416]: ValueError: quantiles needs n of at least 1, but got 0', '1'])
+    p.reg('t', 'rest', ['t_rt', 'datetime_errors', cat_of('tests/runtime/datetime_errors.out'), '0'])
+    p.reg('t', 'rest', ['t_rt', 'datetime_overflow', 'error[E407]: OverflowError: date value out of range', '1'])
+    p.reg('t', 'rest', ['t_rt', 'divmod_zero', 'division by zero', '1'])
+    p.reg('t', 'rest', ['t_rt', 'partition_empty', 'partition needs a separator that is not empty', '1'])
+    p.reg('t', 'rest', ['t_rt', 'rpartition_empty', 'rpartition needs a separator that is not empty', '1'])
+    p.reg('t', 'rest', ['t_rt', 'fill_length', 'center needs a fill character of exactly one character', '1'])
+    p.reg('t', 'rest', ['t_rt', 'fill_empty', 'ljust needs a fill character of exactly one character', '1'])
+    p.reg('t', 'rest', ['t_rt', 'factorial_negative', 'factorial needs a number that is not negative, but got -1', '1'])
+    p.reg('t', 'rest', ['t_rt', 'comb_negative', 'comb needs numbers that are not negative, but got 5 and -1', '1'])
+    p.reg('t', 'rest', ['t_rt', 'perm_negative', 'perm needs numbers that are not negative, but got -5 and 2', '1'])
+    p.reg('t', 'rest', ['t_rt', 'isqrt_negative', 'isqrt needs a number that is not negative, but got -4', '1'])
+    p.reg('t', 'rest', ['t_rt', 'text_math_caught', cat_of('tests/runtime/text_math_caught.out'), '0'])
+    p.reg('t', 'rest', ['t_rt', 'file_closed_uncaught', 'error[E547]: I/O operation on a closed file', '1'])
+    p.reg('t', 'rest', ['t_rt', 'assert_failed', 'error[E519]: AssertionError: x should be 4, but is 3 (raised on line 3)', '1'])
+    p.reg('t', 'rest', ['t_rt', 'assert_default', 'error[E519]: AssertionError: assertion failed (raised on line 5)', '1'])
+    p.reg('t', 'rest', ['t_exit_status'])
+    p.reg('t', 'rest', ['t_stdout_full'])
+    p.section('== random, secrets and uuid (std/random.tom, std/secrets.tom, std/uuid.tom) ==')
+    for ent in ['random_randint_empty:' + 'randint needs a <= b, but got 3 and 2', 'random_zero_step:' + 'randrange needs a step that is not zero', 'random_sample_size:' + 'sample needs a size from 0 to 2, but got 3', 'random_choice_empty:' + 'choice needs a list that is not empty', 'secrets_negative_length:' + 'token_bytes needs a length of 0 or more, but got -1', 'secrets_bound_zero:' + 'randbelow needs a bound above 0, but got 0', 'uuid_bad_text:' + 'a UUID text needs 32 hexadecimal digits, but got not-a-uuid']:
+        p.reg('t', 'rest', ['t_rt', ent.partition(':')[0], ent.partition(':')[2], '1'])
+    for ent in ['secrets_no_entropy', 'uuid4_no_entropy']:
+        p.reg('t', 'rest', ['t_no_entropy', ent])
+    if have_js:
+        for name in ['random_basic', 'random_lists', 'secrets_basic', 'uuid_basic']:
+            p.wasm_program([name])
+        p.wasm_rt(['random_randint_empty', 'randint needs a <= b, but got 3 and 2', '1'])
+        p.wasm_rt(['secrets_negative_length', 'token_bytes needs a length of 0 or more, but got -1', '1'])
+    p.section('== known gaps (decided behavior the compiler does not have yet) ==')
+    for f in files('tests/known_gaps/*.tom'):
+        p.reg('t', 'rest', ['t_gap', f])
+    p.section('== release files ==')
+    p.reg('t', 'free', ['t_docs_in_sync'])
+    if sysname == 'Darwin' and host.which('pkgbuild') is not None:
+        p.reg('l', 'rest', ['t_release_pkg'])
+    p.section('== benchmarks (tiny inputs only; the real run is dev/bench.tom) ==')
+    for b in first_words('benchmarks/sizes.txt'):
+        if b in ['fib', 'sieve', 'strings', 'sort', 'wordcount', 'hof']:
+            if p.fast:
+                p.reg('t', 'long', ['t_benchmark', b, 'c,python'])
+            else:
+                p.reg('t', 'long', ['t_benchmark', b, 'go,rust,python,c,javascript'])
+        else:
+            if p.fast:
+                p.skip('benchmark ' + b)
+            else:
+                p.reg('t', 'long', ['t_benchmark', b, 'go,rust,python,c,javascript'])
+    p.reg('t', 'free', ['t_versions'])
+    p.reg('t', 'free', ['t_wasm_sections'])
+    if p.wasi:
+        p.reg('l', 'rest', ['t_wasm_rebuild'])
+
+    return p

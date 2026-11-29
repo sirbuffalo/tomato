@@ -444,6 +444,9 @@ get the std additions and the binary early; stages 4 to 6 are for the project it
   toolchain, registry and reserved-name tests (`dev/tests_more.tom`), and `project` and `test` (`tests_projects.tom`, `tests_clitest.tom`). Still
   shell: the seed tests, update, atomic, repl, the registry command, the local-server and timed-input tests, the macOS-only package tests. The workflows still call `run.sh` (they switch with the last slice, when the acceptance above is
   met on both systems).
+- Status (ninth slice, 2026-11-29): every test is a Tomato function (`dev/tests_*.tom`), and the list of tests is `dev/plan.tom` (the registrations
+  of `run.sh`, with the same numbers, kinds, places, headings and skip lines: the two were printed and compared for the full and the fast
+  tier, with and without node, with and without `WASI_SDK`, on Linux). `dev/test.tom` starts no shell and no `tests/run.sh`; the workflows call it.
 
 **Stage 5: the release tools.**
 - `dev/release.tom` (the 13 steps, state, resume), `pkg`, `sign`, `dmg`, `build`, `site`, `perf-snapshot`, `bench`, `linux-setup`, the

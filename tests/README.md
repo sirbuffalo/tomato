@@ -1,8 +1,7 @@
 # The test suite
 
 `dev/test.tom` is the whole suite, in Tomato; it needs a `tomato` (on `PATH`, or run it with one) and clang (node or macOS's jsc for the
-WebAssembly checks, `expect` for the repl history and terminal checks). It starts no shell of its own: what is left of `tests/run.sh` is
-the bridge through which it runs the tests not ported yet (below), and `tests/run.sh` run alone only says so.
+WebAssembly checks, `expect` for the repl history and terminal checks). It starts no shell of its own.
 
 ```
 tomato run dev/test.tom main                 the full suite: what CI and a release run
@@ -16,8 +15,7 @@ A fresh checkout with only clang: `clang -O1 -Wno-override-module -o tomato comp
 
 ## The runner in Tomato (`dev/test.tom`)
 
-The suite is moving from shell to Tomato (`docs/shell-to-tomato-plan.md`, stage 4). `dev/test.tom` runs it with the same tiers, `-j`,
-`--times`, output order, count and exit status as `tests/run.sh`, and needs a `tomato` on `PATH`:
+`dev/test.tom` runs the suite (it needs a `tomato` on `PATH`):
 
 ```
 tomato run dev/test.tom main                   the full suite (what CI and a release run)
@@ -28,16 +26,19 @@ tomato run dev/test.tom highlighter_lists      check the highlighters against th
 ```
 
 (Options go after the entry word `main`: `tomato run FILE ENTRY INPUTS...` reads everything after the entry as input. `--only WORDS`, a
-dev option, runs just the tests whose function name (`t_NAME`) holds one of the comma-separated words, after building the compiler (and running the install, when a chosen test needs the installed `tomato`), for
-working on one test; with `--legacy` the same tests run through `tests/run.sh` instead of their ports, to compare the two.) Until the last test is ported, the list of tests is still registered by `tests/run.sh`, which `dev/test.tom` asks
-for it (`TOMATO_TEST_BRIDGE=plan`), and a test that has no port yet is run by `tests/run.sh`, one process per test
-(`TOMATO_TEST_BRIDGE=job`). The ported ones (`native_*` in `dev/test.tom`) run in Tomato and print the very lines the old functions
-printed: the compiler build, the fixed point and the install, the examples, the programs, the AddressSanitizer builds, the rejected
-programs, the error texts, the runtime errors, the known gaps, the input tests, the C tests of the big numbers, the release-mode
-AddressSanitizer tests, most of the WebAssembly checks, and the checks that only read files (`dev/checks.tom`). The code is in
-`dev/test.tom` (the scheduler), `dev/suite.tom` (the classes and helpers the ports share) and the ported tests in `dev/tests_programs.tom`,
-`tests_wasm.tom`, `tests_build.tom`, `tests_cli.tom` (the command-line tests that need only the installed `tomato`, and those that put the clang stand-in `dev/clangspy.tom` on its PATH), `tests_projects.tom` (config, manifest and build tables), `tests_more.tom` (the CLI contract cases, `doctor`, `tomato` as a program, and others), `tests_clitest.tom` (`tomato test`) and `tests_misc.tom`. An interrupt (INT, TERM, HUP) stops every process the run started, removes its folder and ends with status 128 plus the number; the programs the tests start make their temporary files in a folder of the run, so nothing is left. While both runners exist, a list in `tests/run.sh` that a port copies (the programs that take a work folder: `program_arg` in `dev/suite.tom`) must be changed in both. Every system call of
-`dev/test.tom` is in `dev/host.tom`, the one file that changes when std gains the processes-and-files additions of stage 1.
+dev option, runs just the tests whose function name (`t_NAME`) holds one of the comma-separated words, after building the compiler (and running the
+install, when a chosen test needs the installed `tomato`), for working on one test.) The code is in `dev/test.tom` (the scheduler: tiers, `-j`,
+the order, `--times`, the clean-up when it is interrupted), `dev/plan.tom` (the list of tests: what is there, under which heading, when it may
+start, and which the fast tier leaves out), `dev/suite.tom` (the classes and helpers the tests share) and the tests in `dev/tests_*.tom`:
+`tests_programs.tom` (examples, programs, AddressSanitizer builds, rejected programs, error texts, runtime errors, known gaps, input),
+`tests_wasm.tom`, `tests_build.tom` (the compiler build, the fixed point, the install), `tests_boot.tom`, `tests_cli.tom` (the command-line tests
+that need only the installed `tomato`, and those that put the clang stand-in `dev/clangspy.tom` on its PATH), `tests_projects.tom` (config,
+manifest, build tables, project), `tests_more.tom` (the CLI contract cases, `doctor`, `tomato` as a program, and others), `tests_clitest.tom`,
+`tests_local.tom` (C tests, sockets, timed input, the release and package tools, benchmarks), `tests_update.tom`, `tests_atomic.tom`,
+`tests_repl.tom`, `tests_seeds.tom`, `tests_seedstore.tom`, `tests_seedupdate.tom`, `tests_registry.tom` and `tests_misc.tom` (the checks that only
+read files are in `dev/checks.tom`). Everything the runner asks of the system is in `dev/host.tom`, the one file that changes when std gains
+more of the processes-and-files additions of stage 1. To add a test, write it in a module and list it in `dev/plan.tom`; a test the plan names
+that no module runs fails, saying so.
 
 ## CLI contract
 
@@ -54,7 +55,7 @@ The repl's pty checks (`tests/repl_*.exp`) need `expect`; `tests/repl_interrupt.
 Serve the repository over HTTP on localhost (a secure context for Web Crypto) and open
 `site/wasm/entropy-test.html` in a browser. It compiles and runs a Tomato program twice, compares its token and UUID
 with the actual bytes supplied by `crypto.getRandomValues`, and reports PASS or FAIL. This supplements the JavaScript-shell
-WebAssembly checks; it is not run by `tests/run.sh`.
+WebAssembly checks; it is not run by `dev/test.tom`.
 
 ## The two tiers
 
@@ -64,7 +65,7 @@ silent. What it skips:
 
 | Where | Full runs | `--fast` runs | Skipped |
 | --- | --- | --- | --- |
-| memory (AddressSanitizer builds of programs) | 151 | 53 (`fast_asan` in `tests/run.sh`) | 98 |
+| memory (AddressSanitizer builds of programs) | 151 | 53 (`fast_asan` in `dev/plan.tom`) | 98 |
 | release mode (AddressSanitizer) | 25 programs | 9: `fast_paths`, `loop_nests`, `float_loops`, `float_nests`, `int_ranges`, `containers`, `raise_paths`, `raise_dead`, `file_closed` | 16 |
 | WebAssembly (programs, rejected programs, runtime errors) | 123 | 36 (`fast_wasm`) | 87 |
 | command line: release mode runs like debug mode | 10 programs | 3: `int_boundary`, `containers`, `cycle` | 7 |
@@ -108,7 +109,7 @@ The fast tier still builds the compiler and the installed `tomato` and runs the 
   makes the real one. `runtime_cache` uses a copy of the command made from the compiler just built, so it does not wait for the install.
 * **The benchmark smoke is one test per benchmark**, beside the others: it checks only that every version prints what Tomato prints
   (tiny inputs; nothing is timed), so it does not have to run alone.
-* **The install is `tomato install`**, run by the package made of links to the checkout and the program built above (`package_of` in `tests/run.sh`): nothing is compiled by it but the repl line editor and the smoke test's program, so it starts as soon as the program is built. The compiler build (`dev/tests_build.tom`) builds `c0` with the `tomato` that runs the suite, `tomato build compiler/bootstrap/tomato.ll --jobs 8` (the IR in eight parts at once, linked with this checkout's runtime; the checked-in file is unchanged), and with the one clang command of `compiler/bootstrap/README.md` when that fails, which fails the check "the bootstrap IR compiles in parallel parts" (`tests/run.sh` alone, which has no `tomato` to build with, uses the one command). `build_jobs` checks `--jobs` on a program of many functions and globals in both modes and an `.ll` FILE; `cli_reproduces` (full tier) builds the `tomato` program from its source with `c1`, then again with what that built, and compares the two files. A separate test checks that the release archive ships the bootstrap IR, and `t_update_swap` builds a release that has no program for this machine from the IR with one clang command (full tier only).
+* **The install is `tomato install`**, run by the package made of links to the checkout and the program built above (`package_of` in `dev/tests_atomic.tom`): nothing is compiled by it but the repl line editor and the smoke test's program, so it starts as soon as the program is built. The compiler build (`dev/tests_build.tom`) builds `c0` with the `tomato` that runs the suite, `tomato build compiler/bootstrap/tomato.ll --jobs 8` (the IR in eight parts at once, linked with this checkout's runtime; the checked-in file is unchanged), and with the one clang command of `compiler/bootstrap/README.md` when that fails, which fails the check "the bootstrap IR compiles in parallel parts" (`tests/run.sh` alone, which has no `tomato` to build with, uses the one command). `build_jobs` checks `--jobs` on a program of many functions and globals in both modes and an `.ll` FILE; `cli_reproduces` (full tier) builds the `tomato` program from its source with `c1`, then again with what that built, and compares the two files. A separate test checks that the release archive ships the bootstrap IR, and `t_update_swap` builds a release that has no program for this machine from the IR with one clang command (full tier only).
 * **`dev/release.tom` is tested after a failure, in a sandbox** (`dev/release_resume.tom`, one test of the suite; it was `tests/release_resume.sh` while the release was a shell script, and the 141 checks kept their names): the script's resume paths (`--resume`, `--from`, `--restart`, a failed sign, publish or push) run against a local bare repository standing in for GitHub, with stand-ins for `gh`, `curl`, `codesign`, `pkgutil`, `xcrun` and the other Mac tools (the script's `TOMATO_RELEASE_TEST_BIN` puts them first on its `PATH`) and fake build and sign scripts in the repository, with failures injected per step. No network, no signing, nothing is published; it takes a few seconds on a quiet machine. Run it alone with `sh tests/release_resume.sh DIR`.
 
 ## What bounds the wall time
@@ -164,7 +165,7 @@ the end of the first run, because another account's ~58 long-running `prst` jobs
 
 ## WebAssembly checks under load
 
-The wasm path interprets the program in JavaScript with a time limit. The suite (`dev/suite.tom`, and `tests/run.sh` for the tests not ported) gives it 30 s (the website's 5 s is too short on a
+The wasm path interprets the program in JavaScript with a time limit. The suite (`dev/suite.tom`) gives it 30 s (the website's 5 s is too short on a
 busy machine; `TOMATO_WASM_TIMEOUT_MS` changes it, and jsc, which has no environment, gets it as `--timeout-ms`). A run that the limit
 stopped (the toolchain prints `error[E369]`) is run again with three times the limit, at most three runs; a wrong answer, a compile
 error or a crash is the first run's result and is never run again, so a retry cannot hide a real failure.

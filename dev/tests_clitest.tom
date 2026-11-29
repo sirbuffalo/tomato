@@ -5,7 +5,7 @@ import host
 from suite import Test, Run, holds_in_order
 from tests_cli import cli_setup, tom, Said
 
-# the functions of tests/run.sh (t_NAME) that this module ports
+# the tests (t_NAME) that this module has
 export def names() -> list[str]:
     return ['t_cli_test']
 

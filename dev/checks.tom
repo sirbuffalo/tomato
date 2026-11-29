@@ -284,7 +284,7 @@ export def std_modules() -> list[Outcome]:
     return [_verdict(ok, "std_modules lists the modules of std/", 'compiler: ' + ' '.join(names) + ' / std: ' + ' '.join(have) + ' ')]
 
 # std/reserved.txt (D115a): the one published list of the module names std has or keeps, against the compiler's copy and the files
-export def reserved_names(run_sh_text: str) -> list[Outcome]:
+export def reserved_names(tests_text: str) -> list[Outcome]:
     bad_list = ''
     names: list[str] = []
     have_std: list[str] = []
@@ -323,16 +323,16 @@ export def reserved_names(run_sh_text: str) -> list[Outcome]:
     files = _std_files()
     if have_std != files:
         bad_list += ' the names marked std are not the modules of std/ (list: ' + ' '.join(have_std) + ' / files: ' + ' '.join(files) + ');'
-    # the text of tests/run.sh without the function that builds the seed fixtures with reserved names on purpose
+    # the text of the tests without the function that builds the seed fixtures with reserved names on purpose
     kept: list[str] = []
     skipping = False
-    for line in run_sh_text.split('\n'):
-        if line.startswith('t_cli_reserved_seeds()'):
+    for line in tests_text.split('\n'):
+        if line.startswith('async def cli_reserved_seeds('):
             skipping = True
+        elif skipping and (line.startswith('def ') or line.startswith('async def ') or line.startswith('# ')):
+            skipping = False
         if not skipping:
             kept.append(line)
-        if skipping and line.startswith('}'):
-            skipping = False
     body = '\n'.join(kept)
     for n in planned:
         if ospath.exists(f'std/{n}.tom') or (ospath.exists('std/builtin/bitarray.tom') and n == 'bitarray'):
@@ -340,7 +340,7 @@ export def reserved_names(run_sh_text: str) -> list[Outcome]:
         if len(host.find_named(['tests', 'examples'], n + '.tom')) > 0:
             bad_list += f' a file {n}.tom in tests/ or examples/ has a reserved name (it would shadow the module std may add);'
         if f'src/{n}.tom' in body or f'acme.example/{n}"' in body:
-            bad_list += f' tests/run.sh builds a seed fixture with the reserved name {n};'
+            bad_list += f' the tests (dev/tests_*.tom) build a seed fixture with the reserved name {n};'
     comp = sorted(_listed('compiler/src/modnames.tom', ['export def std_modules()', 'export def planned_modules()']))
     if comp != names:
         bad_list += ' compiler/src/modnames.tom lists other names than std/reserved.txt (compiler: ' + ' '.join(comp) + ' / file: ' + ' '.join(names) + ');'
@@ -638,8 +638,8 @@ export def std_public_fields() -> list[Outcome]:
             detail += '  ' + e + '\n'
     return [_verdict(found == want, 'no std class that calls the runtime has an unlisted public field', detail.rstrip('\n'))]
 
-# The shell files the repository may still hold: none, but for tests/run.sh, the bridge that dev/test.tom runs the tests it has not ported yet
-# through (stage 4 of docs/shell-to-tomato-plan.md). When the last test is ported it goes, and this list is empty (stage 6: no `.sh` file).
+# The shell files the repository may still hold: none, but for tests/run.sh, which only the check of the plan on macOS still needs (stage 4 of
+# docs/shell-to-tomato-plan.md: the runner no longer starts it); when that is done it goes, and this list is empty (stage 6: no `.sh` file).
 def _shell_files_allowed() -> list[str]:
     return ['tests/run.sh']
 

@@ -53,4 +53,4 @@ Programs have no top-level code: statements go inside a function, and `@main` ma
 | `examples/` | sample programs (the website's example menu is generated from them by `dev/site.tom examples`) |
 | `benchmarks/` | the cross-language benchmark suite (see `benchmarks/README.md`) and its results |
 | `tools/` | C programs that generate the Unicode case and character-class tables in the runtime |
-| `tests/` | `run.sh` (the tests not ported to `dev/test.tom` yet); programs, expected outputs, rejected programs (`negative/`, `errors/`), runtime failures (`runtime/`) and `known_gaps/` |
+| `tests/` | programs, expected outputs, rejected programs (`negative/`, `errors/`), runtime failures (`runtime/`) and `known_gaps/` |

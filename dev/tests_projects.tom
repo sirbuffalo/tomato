@@ -8,7 +8,7 @@ import host
 from suite import Test, Run
 from tests_cli import cli_setup, tom, Said
 
-# the functions of tests/run.sh (t_NAME) that this module ports
+# the tests (t_NAME) that this module has
 export def names() -> list[str]:
     return ['t_cli_config', 't_cli_manifest', 't_cli_build_tables', 't_cli_project']
 

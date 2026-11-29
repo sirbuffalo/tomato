@@ -101,7 +101,7 @@ async def native_install(r: Run, t: Test):
     os.write_text(r.shared + '/install.tmp', str(code) + '\n')
     os.rename(r.shared + '/install.tmp', r.shared + '/install.rc')
 
-# the functions of tests/run.sh (t_NAME) that this module ports
+# the tests (t_NAME) that this module has
 export def names() -> list[str]:
     return ['t_compiler_build', 't_fixed_point', 't_install']
 
