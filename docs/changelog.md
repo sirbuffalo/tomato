@@ -253,6 +253,9 @@ and eight more comparison languages; Linux x86-64 results are published next to 
 
 ### Fixes
 
+- The repl ends on TERM and HUP wherever it is (D151a): at a plain prompt or the line editor's, while a piece runs, and when its terminal closes (a piece used to go on at 100% CPU); status 143 and 129, and its folder in the temporary folder is removed (also when `tomato repl | head` ends it, 141). `:save` writes a program that `tomato run` runs, and `:load` puts it back as the session's own lines (it was E120 and an endless recursion); an error in a file given to the repl names the file and its own line; `sys.exit(N)` in a piece leaves with status N; a bare expression whose value changes between runs (the time) is not shown again by the next piece; `:load` with no file says its usage.
+- `tomato seed registry update` says the statements the new index ignores that the old one did not (an edited yank), and warns when the index went back to an older commit; `tomato seed info` lists the ignored statements of a seed; `tomato seed verify` skips a missing store copy when a good vendor copy serves the build; `tomato seed add` says when a higher minimum stays and that neither the registry nor the owner's server has a seed, and its errors about a word of the command line have no `tomato.toml` path (D151a).
+- `tomatoc FILE ENTRY` finds the standard library by itself, and takes `STD` with or without its closing slash (D151a).
 - `tomato build -o /tmp/x/app` run in `/tmp/x` says `wrote app` on macOS, as `-o app` does, where it said `wrote /private/tmp/x/app` (`/tmp` is a link there; D150a).
 - `index out of range` says which index and how long: `error[E04]: index 10 is out of range for a list of 3 items` (also for a text, in characters, for bytes and for a range; `insert` and `pop(i)` too). The id is still E04 (D143a).
 - A `value.ValueTypeError` says where in the document the value is: `expected an int, but this is a str (at ['a'][0])` (D143a).

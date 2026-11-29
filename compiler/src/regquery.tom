@@ -320,6 +320,12 @@ export def info(words: list[str]) -> list[str]:
             who = 'its owner' if x.yanked == 'owner' else 'a maintainer'
             mark = f'  [yanked by {who} ({x.yank_kind}): {x.yank_reason}]' if x.yanked != '' else ''
             lines.append(f'  {x.version}  published {date_of(x)}{mark}')
+        if len(rec.versions) > 0:
+            ign = ignored_lines(idx, full)
+            if ign != '':
+                lines.append('ignored statements of this seed (they do not count; the index may have been edited):')
+                for l in ign.split('\n')[2:]:
+                    lines.append(l)
         if len(rec.versions) == 0:
             lines.append('  none: this registry vouches for no version of it' + ignored_lines(idx, full))
         if pick.version != '':

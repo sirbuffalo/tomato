@@ -164,7 +164,7 @@ the end of the first run, because another account's ~58 long-running `prst` jobs
 
 ## WebAssembly checks under load
 
-The wasm path interprets the program in JavaScript with a time limit. `tests/run.sh` gives it 30 s (the website's 5 s is too short on a
+The wasm path interprets the program in JavaScript with a time limit. The suite (`dev/suite.tom`, and `tests/run.sh` for the tests not ported) gives it 30 s (the website's 5 s is too short on a
 busy machine; `TOMATO_WASM_TIMEOUT_MS` changes it, and jsc, which has no environment, gets it as `--timeout-ms`). A run that the limit
 stopped (the toolchain prints `error[E369]`) is run again with three times the limit, at most three runs; a wrong answer, a compile
 error or a crash is the first run's result and is never run again, so a retry cannot hide a real failure.

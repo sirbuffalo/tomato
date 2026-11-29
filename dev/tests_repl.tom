@@ -29,6 +29,7 @@ export async def run(r: Run, t: Test, rt_o: str) -> bool:
     elif t.func == 't_cli_repl_polish':
         if await cli_setup(r, t):
             await repl_polish(r, t)
+            await repl_fifth(r, t)
     else:
         return False
     return True
@@ -242,4 +243,35 @@ async def repl_polish(r: Run, t: Test):
     t.check('repl: :program shows the echo of a bare expression as print', joined(['@main', 'def tomato_repl_main():', '    print(1 + 2)']), joined(shown))
     t.check('repl: :save into a folder that is not there is a clean error', 'error: cannot write ' + t.work + '/nope/x.tom: No such file or directory', await repl(r, t, ':save ' + t.work + '/nope/x.tom\n:quit\n'))
     t.check('repl: an annotated redeclaration replaces a first assignment made without an annotation', 'now str', await repl(r, t, 'x = 4\nx: str = "now str"\nx\n:quit\n'))
-    t.check('repl: a use of a class whose definition was refused says why it was refused (fourth audit P22), and a good definition clears that', joined(['error[E324]: the default of field v has type str, but int is expected', ' --> repl:1:1', '  |', '1 | class A:', '  | ^^^^^^^^', "error[E340]: the function 'A' is not defined", ' --> repl:1:1', '  |', '1 | A(v)', '  | ^', "  = help: did you mean 'v'?", "hint: the class 'A' was not defined: its definition was refused with error[E324]: the default of field v has type str, but int is expected", "error[E128]: 'A' takes 0 arguments, but 1 given", ' --> repl:1:1', '  |', '1 | A(2)', '  | ^']), await repl(r, t, 'class A:\n    v: int = "x"\n\nv = 3\nA(v)\nclass A:\n    v: int = 1\n\nA(2)\n:quit\n'))
+    t.check('repl: a use of a class whose definition was refused says why it was refused (fourth audit P22), and a good definition clears that', joined(['error[E324]: the default of field v has type str, but int is expected', ' --> repl:1:1', '  |', '1 | class A:', '  | ^^^^^^^^', "error[E340]: the function 'A' is not defined", ' --> repl:1:1', '  |', '1 | A(v)', '  | ^', "hint: the class 'A' was not defined: its definition was refused with error[E324]: the default of field v has type str, but int is expected", "error[E128]: 'A' takes 0 arguments, but 1 given", ' --> repl:1:1', '  |', '1 | A(2)', '  | ^']), await repl(r, t, 'class A:\n    v: int = "x"\n\nv = 3\nA(v)\nclass A:\n    v: int = 1\n\nA(2)\n:quit\n'))
+
+# the fifth audit: :save and :load, the errors of a file, sys.exit, a value that changes, the usage of a colon command
+async def repl_fifth(r: Run, t: Test):
+    saved = t.work + '/saved.tom'
+    mark = '# saved by tomato repl (:save); :load in the repl puts it back in the session'
+    t.check('repl: :save writes a program and :load of it puts the statements back in the session (fifth audit 5)', joined(['2', 'hi', 'wrote ' + saved, 'session cleared', '2', 'hi', '3']), await repl(r, t, 'def f(n: int) -> int:\n    return n + 1\n\nx = f(1)\nx\nprint("hi")\n:save ' + saved + '\n:reset\n:load ' + saved + '\nx + 1\n:quit\n'))
+    t.check('repl: ... the saved file reads as the session\'s own code: a marker line, the definitions, and a main function', joined([mark, '', 'def f(n: int) -> int:', '    return n + 1', '', '@main', 'def main():', '    x = f(1)', '    print(x)', '    print("hi")']), os.read_text(saved).rstrip('\n'))
+    ran = await tom(r, t, ['run', saved])
+    t.check('repl: ... and `tomato run` runs it', '2\nhi', ran.text.rstrip('\n'))
+    t.check('repl: a session that defines main is saved with a main that is not taken', joined([mark, '', 'def main() -> int:', '    return 1', '', '@main', 'def main_():', '    print(main())']), without_empty_end(await repl_saved(r, t, 'def main() -> int:\n    return 1\n\nprint(main())\n')))
+    old = t.work + '/old_saved.tom'
+    os.write_text(old, '@main\ndef tomato_repl_main():\n    x=1\n')
+    t.check('repl: a file that defines the name of the session\'s own function is refused in a sentence, not an endless recursion', "error: 'tomato_repl_main' is the name the repl gives the session's own function; name yours something else", await repl(r, t, ':load ' + old + '\n:quit\n'))
+    bad = t.work + '/bad.tom'
+    os.write_text(bad, 'def good(n: int) -> int:\n    return n + 1\n\ndef bad(n: int) -> int:\n    return n + undefined_thing\n\nx = good(2)\n')
+    t.check('repl: an error in a file names the file and its own line, and says the file was refused (fifth audit 23)', joined(["error[E227]: name 'undefined_thing' is not defined", ' --> ' + bad + ':5:16', '  |', '5 |     return n + undefined_thing', '  |                ^^^^^^^^^^^^^^^', 'hint: a function or class defined here cannot read repl variables; pass them as arguments', 'hint: ' + bad + ' was not loaded: it is one piece, and an error in it refuses all of it', "error[E340]: the function 'good' is not defined", ' --> repl:1:1', '  |', '1 | good(1)', '  | ^^^^', "  = help: check its spelling, or import it with 'from module import good'", "hint: the function 'good' was not defined: " + bad + " was refused (error[E227]: name 'undefined_thing' is not defined), so none of it was loaded"]), await repl(r, t, 'good(1)\n:quit\n', True, [bad]))
+    bad2 = t.work + '/bad2.tom'
+    os.write_text(bad2, '@main\ndef main():\n    print(1)\n    print(nope)\n')
+    t.check('repl: a file with its own @main keeps its line numbers in an error', joined(["error[E227]: name 'nope' is not defined", ' --> ' + bad2 + ':4:11', '  |', '4 |     print(nope)', '  |           ^^^^', "  = help: did you mean 'open'?", 'hint: a function or class defined here cannot read repl variables; pass them as arguments', 'hint: ' + bad2 + ' was not loaded: it is one piece, and an error in it refuses all of it']), await repl(r, t, ':load ' + bad2 + '\n:quit\n'))
+    t.check('repl: sys.exit(N) ends the session after the output of its piece (P25)', '1', await repl_quiet(r, t, 'import sys\nprint(1)\nsys.exit(3)\nprint(2)\n'))
+    shown = (await repl(r, t, 'import os\nos.getpid()\nprint("after")\n:quit\n')).split('\n')
+    t.check('repl: a bare expression whose value changes between runs is not shown again by the next piece (P26)', '2 after', str(len(shown)) + ' ' + shown[len(shown) - 1])
+    t.check('repl: :load and :save with no file say their usage, and so do the commands that take no word (P32)', joined(['usage: :load FILE', 'usage: :save FILE', 'usage: :help', 'usage: :reset', 'error: unknown command :foo (try :help)']), await repl(r, t, ':load\n:save\n:help me\n:reset now\n:foo\n:quit\n'))
+
+async def repl_saved(r: Run, t: Test, typed: str) -> str:
+    saved = t.work + '/saved_main.tom'
+    await repl(r, t, typed + ':save ' + saved + '\n:quit\n')
+    return os.read_text(saved)
+
+def without_empty_end(text: str) -> str:
+    return text.rstrip('\n')

@@ -1,5 +1,5 @@
 2 15 1 INT TERM SIG40
-E662 'NOPE' is not a signal name this module knows (HUP, INT, QUIT, KILL, USR1, USR2, ALRM, TERM)
+E662 'NOPE' is not a signal name this module knows (HUP, INT, QUIT, KILL, PIPE, USR1, USR2, ALRM, TERM)
 E662 the signal KILL cannot be watched
 nothing pending
 caught USR1 True E661 True

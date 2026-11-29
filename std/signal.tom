@@ -37,6 +37,8 @@ def _number(word: str) -> int:
         return 3
     if text == 'KILL':
         return 9
+    if text == 'PIPE':
+        return 13
     if text == 'USR1':
         return 30 if mac else 10
     if text == 'USR2':
@@ -45,16 +47,16 @@ def _number(word: str) -> int:
         return 14
     if text == 'TERM':
         return 15
-    raise ValueError(f"'{word}' is not a signal name this module knows (HUP, INT, QUIT, KILL, USR1, USR2, ALRM, TERM)", 'E662')
+    raise ValueError(f"'{word}' is not a signal name this module knows (HUP, INT, QUIT, KILL, PIPE, USR1, USR2, ALRM, TERM)", 'E662')
 
-# The number of a signal given by its name ('INT', or 'SIGINT'): HUP 1, INT 2, QUIT 3, KILL 9, ALRM 14, TERM 15, and USR1 and USR2
+# The number of a signal given by its name ('INT', or 'SIGINT'): HUP 1, INT 2, QUIT 3, KILL 9, PIPE 13, ALRM 14, TERM 15, and USR1 and USR2
 # (10 and 12 on Linux, 30 and 31 on macOS). For Process.kill. New (unstable).
 export def number(signal_name: str) -> int:
     return _number(signal_name)
 
 # The name of a signal number that number() knows ('INT'), else its number as text ('SIG34').
 export def name(n: int) -> str:
-    for known in ['HUP', 'INT', 'QUIT', 'KILL', 'USR1', 'USR2', 'ALRM', 'TERM']:
+    for known in ['HUP', 'INT', 'QUIT', 'KILL', 'PIPE', 'USR1', 'USR2', 'ALRM', 'TERM']:
         if _number(known) == n:
             return known
     return f'SIG{n}'

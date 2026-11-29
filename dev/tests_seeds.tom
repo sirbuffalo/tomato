@@ -181,11 +181,11 @@ async def seed_handles_run(r: Run, t: Test, w: str, here: str, th: str, env: dic
     two = await tom(r, t, ['seed', 'add', 'gh:dave/gs', 'gh:a/b'], env, '', app)
     t.check('seed handles: two words are one too many', "error: tomato seed add takes one seed at a time: 'gh:dave/gs' and 'gh:a/b' (" + usage_add + ')', two.text)
     both = await tom(r, t, ['seed', 'add', 'gh:dave/gs', '--git', w + '/gs.git', '--rev', c1], env, '', app)
-    t.check('seed handles: a word does not go with --git', 'error: tomato seed add takes --path DIR, --git URL or a host shortcut such as gh:USER/REPO, one of them once, with --rev COMMIT, --tag TAG or --branch BRANCH for a git seed (' + usage_add + ')', both.text)
+    t.check('seed handles: a word does not go with --git', "error: a name or a shortcut ('gh:dave/gs') does not go with --path or --git: the name of a seed added from a folder or a git URL is the one in its own tomato.toml (" + usage_add + ')', both.text)
     t.check('seed handles: none of the refused words touched tomato.toml', PROJECT_HEAD, host.read_text_lossy(app + '/tomato.toml'))
     # ---- tomato seed check: a handle-shaped owner is accepted, with a note
     chk = await tom(r, t, ['seed', 'check'], env, '', w + '/gs')
-    t.check('seed handles: seed check accepts a handle as the owner, and says the registry grants it', 'dave/gs 1.2.0: ok\nnote: the owner dave is a handle: a registry has to grant it (a reviewed pull request), and there is no registry yet, so the seed is used from its git URL', lines_head(chk.text, 2))
+    t.check('seed handles: seed check accepts a handle as the owner, and says the registry grants it', 'dave/gs 1.2.0: ok\nnote: the owner dave is a handle: a registry has to grant it (tomato seed request-handle dave, a reviewed pull request), and until it does, the seed is used from its git URL', lines_head(chk.text, 2))
     # ---- the # seeds: line of a program
     fresh(w)
     os.write_text(w + '/urls.log', '')
@@ -209,7 +209,7 @@ async def seed_handles_run(r: Run, t: Test, w: str, here: str, th: str, env: dic
         cut = cut[:cut.find(mark) + len('lock has dave/gs 1.2.0')]
     t.check('seeds header: another major line does not meet it either', 'error[E622]: src/main.tom:1: the "# seeds:" line asks for dave/gs>=2.0.0, but tomato.lock has dave/gs 1.2.0', cut)
     hdr(w, ['# seeds: dave/gs, other.example/x>=1.0'])
-    t.check('seeds header: a seed the project does not list is an error with the command to run', 'error[E622]: src/main.tom:1: the "# seeds:" line names the seed other.example/x>=1.0.0, but tomato.toml does not list it in [seeds]\n  = help: tomato seed add gh:USER/REPO --rev COMMIT (or --git URL, or --path DIR) adds a seed and locks it; a name alone cannot be fetched until there is a registry', await err(r, t, w, here, env, ['run']))
+    t.check('seeds header: a seed the project does not list is an error with the command to run', 'error[E622]: src/main.tom:1: the "# seeds:" line names the seed other.example/x>=1.0.0, but tomato.toml does not list it in [seeds]\n  = help: tomato seed add NAME adds a seed of a registry by its name (owner/name, an alias or a short name; tomato seed registry add sets a registry up), and tomato seed add gh:USER/REPO --rev COMMIT (or --git URL, or --path DIR) one from where it lives', await err(r, t, w, here, env, ['run']))
     await hdrbad(r, t, w, here, env, 'no seed after the colon', 'error[E622]: src/main.tom:1: the "# seeds:" line names no seed: write # seeds: dave/thing>=1.2', ['# seeds:'])
     await hdrbad(r, t, w, here, env, 'an empty entry', 'error[E622]: src/main.tom:1: the "# seeds:" line has an empty entry (a comma with no seed beside it)', ['# seeds: dave/gs,'])
     await hdrbad(r, t, w, here, env, 'only >= is a comparison', 'error[E622]: src/main.tom:1: "dave/gs==1.2" in the "# seeds:" line is not NAME or NAME>=VERSION: a version is written as a minimum, dave/thing>=1.2 (the line has no other comparison)', ['# seeds: dave/gs==1.2'])
@@ -544,7 +544,7 @@ async def seeds(r: Run, t: Test):
     os.write_text(w + '/bare/tomato.toml', '[seed]\nname = "k-abcdefghijklmnopqrstuvwxyz/x"\nversion = "1.0.0"\ntomato = "0.51"\n')
     t.check('seeds: check refuses a key owner (k-...), D117a', 'error[E580]: ' + here + '/bare/tomato.toml: the owner "k-abcdefghijklmnopqrstuvwxyz" is not one a registry accepts: it is a domain name with a dot (acme.example) or a handle (a short name with no dot, 2 to 32 characters) (a handle does not start with k-, which is for keys)', await nc(r, t, uh, ['seed', 'check'], w + '/bare'))
     os.write_text(w + '/bare/tomato.toml', '[seed]\nname = "dave/x"\nversion = "1.0.0"\ntomato = "0.51"\n')
-    t.check('seeds: check accepts a handle owner and notes the grant', 'note: the owner dave is a handle: a registry has to grant it (a reviewed pull request), and there is no registry yet, so the seed is used from its git URL', lines_starting(await nc(r, t, uh, ['seed', 'check'], w + '/bare'), 'note: the owner'))
+    t.check('seeds: check accepts a handle owner and notes the grant', 'note: the owner dave is a handle: a registry has to grant it (tomato seed request-handle dave, a reviewed pull request), and until it does, the seed is used from its git URL', lines_starting(await nc(r, t, uh, ['seed', 'check'], w + '/bare'), 'note: the owner'))
     os.write_text(w + '/bare/tomato.toml', '[project]\nname = "x"\nversion = "1.0.0"\ntomato = "0.51"\n')
     t.check('seeds: check of a project is refused', 'error[E572]: ' + here + '/bare/tomato.toml: this is not a seed: it has no [seed] table (a [project] is a program that uses seeds)', await nc(r, t, uh, ['seed', 'check'], w + '/bare'))
     # hash: modes, nested folders, .git left out, content order

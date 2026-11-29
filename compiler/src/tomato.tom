@@ -17,7 +17,7 @@ from diag import Diagnostic
 from driver import compile_ir, config_report, seed_command
 from cli_term import Settings, CliExit, check_color, die_usage, paint
 from cli_help import help_text
-from cli_sys import home_dir
+from cli_sys import home_dir, std_arg
 from cli_explain import explain
 from cli_init import init
 from cli_config import config
@@ -149,6 +149,10 @@ def as_tomatoc(words: list[str]) -> int:
     given = ['', 'main', 'std/', 'debug', '', '', '']
     for i in range(min(len(words), 7)):
         given[i] = words[i]
+    if len(words) < 3:
+        given[2] = std_arg(home_dir())                            # (not asked in the browser, whose caller always gives it)
+    elif given[2] != '' and not given[2].endswith('/') and given[2] != 'embedded:':
+        given[2] += '/'                                           # a std folder is given with or without its closing slash
     have = os.getenv('TOMATO_VERSION')
     if have is None or have == '':
         have = sys.version()

@@ -99,6 +99,11 @@ export def age(path: str, now: float) -> float:
 export def watch_signals():
     signal.watch()                                               # allow: unstable
 
+# Also a closed pipe (the repl's output into `head`): the signal is noted, the next look raises sys.Interrupted(13), and the command ends
+# with 141 after its `finally` blocks, as it would have without watching, but with the temporary folders removed.
+export def watch_pipe():
+    signal.watch(['PIPE'])                                       # allow: unstable
+
 # Raises sys.Interrupted when a watched signal has come (for a loop that waits without a sys call that looks).
 export def check_signals():
     signal.check()                                               # allow: unstable

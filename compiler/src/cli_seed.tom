@@ -155,6 +155,8 @@ export def seed_cmd(s: Settings, words: list[str], home: str, version: str) -> i
             arg = aword
             add_flag(flags, 'word')
             rev = f'{arev}\t{atag}\t{abranch}\t{asub}\t{areg}'
+        elif mode_set == 101 or mode_set == 110 or mode_set == 111:
+            die(s, f"a name or a shortcut ('{aword}') does not go with --path or --git: the name of a seed added from a folder or a git URL is the one in its own tomato.toml ({addusage})")
         else:
             die(s, f'tomato seed add takes --path DIR, --git URL or a host shortcut such as gh:USER/REPO, one of them once, with --rev COMMIT, --tag TAG or --branch BRANCH for a git seed ({addusage})')
     elif sub == 'update':
@@ -192,7 +194,7 @@ export def seed_cmd(s: Settings, words: list[str], home: str, version: str) -> i
         if len(rest) < 1:
             die_usage(s, 'tomato seed why needs the name of a seed (usage: tomato seed why NAME)')
         if len(rest) != 1:
-            usage()
+            die_usage(s, 'tomato seed why takes one name (usage: tomato seed why NAME)')
         if rest[0].startswith('-'):
             die(s, f"unknown option '{rest[0]}' for 'tomato seed why' (usage: tomato seed why NAME)")
         arg = rest[0]
@@ -203,7 +205,7 @@ export def seed_cmd(s: Settings, words: list[str], home: str, version: str) -> i
         if len(rest) < 1:
             die_usage(s, 'tomato seed remove needs the name of a seed (usage: tomato seed remove NAME)')
         if len(rest) != 1:
-            usage()
+            die_usage(s, 'tomato seed remove takes one name (usage: tomato seed remove NAME)')
         if rest[0].startswith('-'):
             die(s, f"unknown option '{rest[0]}' for 'tomato seed remove' (usage: tomato seed remove NAME)")
         arg = rest[0]
@@ -224,7 +226,7 @@ export def seed_cmd(s: Settings, words: list[str], home: str, version: str) -> i
         die(s, f"unknown seed command '{sub}' (run 'tomato help'; the commands here are install, add, remove, update, verify, vendor, check, hash, outdated, tree, why, search, info, registry, alias, unalias, request-handle and maintain)")
     found = find_config('.')
     if sub != 'hash' and found.project == '' and program == '':
-        die(s, 'there is no tomato.toml in this folder or a parent folder')
+        die(s, 'there is no tomato.toml in this folder or a parent folder' + ('\n  = help: tomato init starts a project here, and a seed is added to a project' if sub == 'add' else ''))
     asks = sub in ['install', 'add', 'remove', 'vendor', 'update', 'verify']
     if asks and is_tty(0):
         add_flag(flags, 'tty')

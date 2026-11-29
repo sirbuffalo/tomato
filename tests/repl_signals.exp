@@ -1,0 +1,103 @@
+# Drives the real `tomato repl` on a pseudo-terminal and ends it the ways a terminal and a supervisor do (fifth audit 4): TERM and HUP at the
+# prompt, TERM and HUP while a piece runs (an endless loop), and the terminal closing while a piece runs. The session ends with 128 plus the
+# signal, its folder in TMPDIR is gone, and the piece's program is not left running. Ctrl-C at the prompt only drops what was typed. It is
+# done twice: with plain input (TERM=dumb) and with the line editor.
+# Usage: expect tests/repl_signals.exp   (needs `tomato` on PATH; the last line printed is `ok` or `FAIL: ...`)
+set timeout 300
+log_user 0
+set tmp [exec mktemp -d]
+set env(TMPDIR) $tmp
+set env(TOMATO_HISTORY) $tmp/history
+proc fail {msg} { global tmp; send_user "FAIL: $msg\n"; catch {exec rm -rf $tmp}; exit 1 }
+proc want {re what} {
+  global spawn_id
+  expect {
+    -re $re {}
+    timeout { fail "timed out waiting for $what" }
+    eof { fail "the session ended while waiting for $what" }
+  }
+}
+# the folders and programs the repl made: none may be left (a moment is allowed: the session ends first, then the folder goes)
+proc nothing_left {what} {
+  global tmp
+  for {set i 0} {$i < 100} {incr i} {
+    set left [glob -nocomplain -directory $tmp tomato-*]
+    if {[llength $left] == 0 && [catch {exec pgrep -f $tmp/tomato-}]} { return }
+    after 200
+  }
+  fail "something was left after $what: [glob -nocomplain -directory $tmp tomato-*]"
+}
+proc end_status {pid what want} {
+  global timeout spawn_id
+  set before $timeout
+  set timeout 60
+  expect {
+    eof {}
+    timeout { catch {exec kill -9 $pid}; fail "the session did not end after $what" }
+  }
+  set timeout $before
+  lassign [wait] gone chan err rc
+  if {$rc != $want} { fail "after $what the status was $rc, not $want" }
+}
+
+# `sync` matches what the session shows when it is ready for a piece: its prompt (the line editor draws the prompt again with every key, so for
+# it the sign is the switch to bracketed paste that comes once with each prompt)
+proc cases {how sync} {
+  global spawn_id
+  # TERM and HUP at the prompt
+  foreach {sig status} {TERM 143 HUP 129} {
+    spawn tomato repl
+    set pid [exp_pid]
+    want $sync "the prompt before $sig ($how)"
+    exec kill -$sig $pid
+    end_status $pid "$sig at the prompt ($how)" $status
+    nothing_left "$sig at the prompt ($how)"
+  }
+  # Ctrl-C at the prompt drops the line and the session goes on (the line editor draws its prompt again with every key, so the pieces
+  # are told apart by what they print)
+  spawn tomato repl
+  set pid [exp_pid]
+  want $sync "the first prompt ($how)"
+  send "x = 5\r"
+  want $sync "the prompt after x = 5 ($how)"
+  send "print('o' + 'ne')\r"
+  want {one\r\n} "the output of the first piece ($how)"
+  want $sync "the prompt after the output ($how)"
+  send "\003"
+  after 1000
+  send "x + 1\r"
+  want {6\r\n} "the session still has x ($how)"
+  send "quit()\r"
+  end_status $pid "quit() ($how)" 0
+  nothing_left "quit() ($how)"
+  # TERM and HUP while a piece runs
+  foreach {sig status} {TERM 143 HUP 129} {
+    spawn tomato repl
+    set pid [exp_pid]
+    want $sync "the prompt before a piece and $sig ($how)"
+    send "while True:\r    pass\r\r"
+    after 5000
+    exec kill -$sig $pid
+    end_status $pid "$sig while a piece runs ($how)" $status
+    nothing_left "$sig while a piece runs ($how)"
+  }
+  # the terminal closes while a piece runs
+  spawn tomato repl
+  set pid [exp_pid]
+  want $sync "the prompt before the terminal closes ($how)"
+  send "while True:\r    pass\r\r"
+  after 5000
+  close
+  nothing_left "the terminal closed while a piece ran ($how)"
+  catch {wait}
+}
+
+set env(TERM) dumb
+set env(TOMATO_REPL_EDIT) /nonexistent
+cases "plain input" {>>> }
+set env(TERM) xterm
+unset env(TOMATO_REPL_EDIT)
+cases "the line editor" {\x1b\[\?2004h}
+
+catch {exec rm -rf $tmp}
+send_user "ok\n"

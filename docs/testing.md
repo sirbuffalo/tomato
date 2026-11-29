@@ -1,6 +1,6 @@
 # Testing in Tomato: `tomato test` and the `testing` module
 
-The sheet for 1.0 (D81a built the first version, D92a gave the markers their dotted names, D97a made files the unit of a test and added the rest). The code is `std/testing.tom` (the assertions and the runner for `@test` functions, pure Tomato, so it also runs in the playground) and the `test` command in `native/tomato`.
+The sheet for 1.0 (D81a built the first version, D92a gave the markers their dotted names, D97a made files the unit of a test and added the rest). The code is `std/testing.tom` (the assertions and the runner for `@test` functions, pure Tomato, so it also runs in the playground) and the `test` command in `compiler/src/cli_test.tom` (part of the `tomato` program).
 
 ## The way to write tests: one file, one test
 

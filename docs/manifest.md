@@ -106,7 +106,7 @@ mode = "debug"                         # tomato test uses debug
 
 - A version (`version` of a project or a seed, and a minimum in `[seeds]`) is `MAJOR.MINOR.PATCH` with an optional SemVer
   pre-release after a hyphen: `1.2.0`, `1.0.0-rc.1`. No leading zeros, no `+build` part (E560). They are ordered by SemVer
-  precedence (`1.0.0-rc.2 < 1.0.0-rc.10 < 1.0.0`); `tests/run.sh` checks the order against `semver_cmp` in `release/release.sh`.
+  precedence (`1.0.0-rc.2 < 1.0.0-rc.10 < 1.0.0`); the suite (`t_manifest_logic`) checks the order against `semver_cmp` in `dev/semver.tom`, the release tool's.
 - `tomato` is a **minimum**: `MAJOR.MINOR` or `MAJOR.MINOR.PATCH` (`1.0` is `1.0.0`; the old `0.51` is `0.51.0`), with the same
   optional pre-release. If `tomato version` is older, the build stops with E562 and "install a newer release with `tomato
   update`". `1.2.0-rc.1` is older than `1.2`, so a pre-release compiler does not satisfy a release.
@@ -180,7 +180,7 @@ tomato seed hash [FOLDER]        print the content hash, sha256:..., of a folder
   refused (E576). `tests/run.sh` computes the same with `find`, `sort` and `sha256sum`.
 - **`tomato.lock`** (next to the manifest, committed) holds `version = 1` and a `[[seed]]` for every seed of both tables, sorted by
   name: `name`, `version` (the seed's own), `source = "path"` with `path` (as written) or `"git"` with `git`, `commit` and, for a seed in a folder of its repository, `path`, `hash`, `modules`, `symbols` (only when the seed declares foreign symbols), `seeds = []`, and `test_only = true`
-  only for a seed `[seeds]` does not list (design section 3; it replaced `entries`, D94b). There is no `index` field yet. **The format version** is `version = 1`, and `version = 2` only when an entry has a git `path`
+  only for a seed `[seeds]` does not list (design section 3; it replaced `entries`, D94b). An `index = "NAME"` line at the top names the registry the `source = "registry"` seeds came from. **The format version** is `version = 1`, and `version = 2` only when an entry has a git `path`
   (what version 1 cannot say; an older Tomato reads 1 only, and stops at a 2 with "not version 1 or 2 ... a newer Tomato wrote it" instead of hashing another tree of the same URL and commit): a lock with no such entry is written as 1, byte for
   byte as before, and a version 1 lock that has a git `path` is a damaged lock (E578). Any other version is E578.
 - **A build never resolves.** `run`, `build`, `compile` and `test` read the lock and check that each seed the build uses is in it,
@@ -218,8 +218,7 @@ tomato seed hash [FOLDER]        print the content hash, sha256:..., of a folder
   repository of letters, digits, dots, underscores and hyphens (not starting with a hyphen, not ending in `.git`); a repository in a deeper folder (a GitLab subgroup) is `--git URL` and
   `--subdir`. A bad shortcut, or a word with another colon (`sftp:x/y`, `https://...`, which belongs after `--git`), is E621. The user's `[git-hosts]` table of design section 13 is not built.
 - **Handles.** A handle is an owner with no dot, `[a-z][a-z0-9-]{1,31}` (2 to 32 characters), not starting with `k-` (a key-like owner is no owner, D117a) and not `local`, `std`, `tomato` or a name `std/reserved.txt`
-  lists. `dave/thing` is the seed `thing` of the handle `dave`. A **handle is granted by the registry** (a reviewed pull request, design section 1.10) and there is no registry yet, so what
-  exists is the shape: `tomato seed add dave/thing` (or `acme.example/json5`, with `@VERSION` allowed) is a **registry seed** (D141a): the registry set up with `tomato seed registry add` is asked, the handle's grant is checked against the maintainer keys you gave for that registry, and with no registry set up the command stops with **E571** and the ways to add the seed from its git host (a shortcut, `--git`, `--path`); a word that is not a seed name or a shortcut is E621. `tomato seed check` accepts a handle-shaped owner and notes that a registry has to grant it
+  lists. `dave/thing` is the seed `thing` of the handle `dave`. A **handle is granted by the registry** (a reviewed pull request, design section 1.10; `docs/registry.md`): `tomato seed add dave/thing` (or `acme.example/json5`, with `@VERSION` allowed) is a **registry seed** (D141a): the registry set up with `tomato seed registry add` is asked, the handle's grant is checked against the maintainer keys you gave for that registry, and with no registry set up the command stops with **E571** and the ways to add the seed from its git host (a shortcut, `--git`, `--path`); a word that is not a seed name or a shortcut is E621. `tomato seed check` accepts a handle-shaped owner and notes that a registry has to grant it
   (`local`, other reserved names and a `k-...` owner are E580). Nothing in `tomato.toml` or the lock changes for a handle: a registry seed's line holds its full name (never an alias or a short name), and
   a seed whose own manifest says `dave/thing` can also be listed under that name from a git URL or a path: a seed whose own manifest says `dave/thing` is listed under that name, from its git URL or a path.
 - **The `# seeds:` line.** A program (the file given to `tomato run`, `build` or `compile`) may name the seeds it needs in its **leading comment block**: the lines from the top that are
@@ -275,7 +274,7 @@ tomato seed hash [FOLDER]        print the content hash, sha256:..., of a folder
 
 A seed's modules may declare foreign functions, top-level `!name(...) -> T` lines, for any symbol except the runtime's `tomato_*` functions, which only `std/` may use (D112a: such a seed is refused, E612, naming the module, line and symbol, and is not listed for consent; the compiler refuses the same declaration with E611). `add` and `install` find them by parsing
 every module of the seed (`LlvmDecl` nodes), and when the seed declares a name that the lock's `symbols` for that seed do not hold, they list the
-names with the module and line and ask once: `accept these symbols and record them in tomato.lock? [y/N]` (standard input is read, an
+names with the module and line and ask once: `accept these symbols and record them in tomato.lock? [y/N]` (the answer is one line of standard input, which must be a terminal: a pipe or a file is refused, so a script cannot approve by accident; an
 empty answer or `n` is no). `--yes` accepts without asking. With no terminal and no `--yes` the command refuses (E602) and changes nothing; so does
 `install --locked` (a lock that lacks a declared symbol is out of date). A build of a **path** seed, which is a working folder, checks the same (E602 with the help to run `install`), so a symbol added after the lock is never linked unasked. The accepted names are written as `symbols = [...]` (sorted) in the seed's
 lock entry; the entry has none when the seed declares none. A version that adds a name asks again; one that only drops names needs no answer. Moving the manifest back to an
@@ -297,7 +296,7 @@ older commit records the older list. **A symbol's meaning is not checked**: it l
 ### `seed verify` (D103a)
 
 `tomato seed verify` hashes every copy of every locked seed again (seed hash v1) and compares it with `hash` in tomato.lock, writing one line for each: `ok`, `CHANGED` (another content hash, a file the lock's `modules` lists that is not there, or a link in the copy),
-`MISSING` (the copy is not there) or `skipped`. The copies are the **store folder** of a git seed, the **vendor folder** of every seed when `[seed-store] vendor` is set, and the **folder of a path seed** (a working folder that a build does not check; a lock that went out of date after an edit shows here, and `install` writes it again). A path seed's folder that is gone while a vendor copy serves the build is `skipped`, not a problem.
+`MISSING` (the copy is not there) or `skipped`. The copies are the **store folder** of a git seed, the **vendor folder** of every seed when `[seed-store] vendor` is set, and the **folder of a path seed** (a working folder that a build does not check; a lock that went out of date after an edit shows here, and `install` writes it again). A path seed's folder that is gone while a vendor copy serves the build is `skipped`, not a problem, and so is a git or registry seed's store copy that is gone while a **good** vendor copy serves the build (a CI that vendors passes with an empty store); with a vendor copy that is itself bad, the missing store copy is still a problem.
 A registry seed is checked like a git seed (its copy is in the store). Any `CHANGED` or `MISSING` makes the command end with E606 and exit status 1, after all the lines; with none it prints `verified N copies of M locked seeds: all match tomato.lock` and exits 0. It never fetches and never writes. With no lock and no seeds in the manifest there is nothing to verify (exit 0); seeds without a lock is E569.
 `--inputs` and the list of revoked keys of design section 12 are not built (there are no signatures yet).
 

@@ -395,6 +395,7 @@ export class Index:
     yanks_cache: list[Stmt] = []
     yanks_loaded: bool = False
     problems: list[str] = []         # statements ignored and why, in the order they were met
+    problem_versions: list[str] = []     # for each of them the version it is about ('' when it is about none)
     owns_root: bool = False          # root is a scratch folder made for this index (the owner's own server): close_index removes it
 
 export def open_index(root: str, name: str, maintainers: list[str], honor_maintainer_yanks: bool) -> Index:
@@ -408,6 +409,7 @@ export def open_index(root: str, name: str, maintainers: list[str], honor_mainta
     idx.owners = {}
     idx.seeds_cache = {}
     idx.problems = []
+    idx.problem_versions = []
     return idx
 
 export def close_index(idx: Index):
@@ -523,6 +525,7 @@ export def stmt_signed_by(idx: Index, st: Stmt, public: str) -> bool:
 
 def note(idx: Index, st: Stmt, why: str):
     idx.problems.append(f'{st.file}: {st.kind} statement {st.order} is ignored: {why}')
+    idx.problem_versions.append(st.get('version'))
 
 # ---------------------------------------------------------------------------------------------------------------------
 # files

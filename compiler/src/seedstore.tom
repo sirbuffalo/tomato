@@ -107,6 +107,7 @@ export def is_commit_id(rev: str) -> bool:
             return False
     return True
 
+# what git said, at most its last four lines, each on a line of its own under the message
 def last_lines(text: str) -> str:
     lines: list[str] = []
     for line in text.strip().split('\n'):
@@ -114,9 +115,9 @@ def last_lines(text: str) -> str:
             lines.append(line.strip())
     if len(lines) > 4:
         lines = lines[len(lines) - 4:]
-    return ' / '.join(lines)
+    return '\n  = git: ' + '\n  = git: '.join(lines)
 
-def git(scratch: str, url: str, args: list[str], what: str) -> str:
+def git(scratch: str, url: str, args: list[str], what: str, help: str = '') -> str:
     cmd = ['git', '-c', 'protocol.ext.allow=never', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'fetch.fsckObjects=true', '-c', 'transfer.fsckObjects=true', '-c', 'init.defaultBranch=main', '-c', 'gc.auto=0']
     cmd.extend(args)
     protocols = 'https:ssh'
@@ -126,7 +127,7 @@ def git(scratch: str, url: str, args: list[str], what: str) -> str:
     try:
         r = run(cmd, env=env)
         if r.status != 0:
-            fail(599, f'{what} failed: {last_lines(r.stderr + chr(10) + r.stdout)}')
+            fail(599, f'{what} failed:{last_lines(r.stderr + chr(10) + r.stdout)}' + ('\n  = help: ' + help if help != '' else ''))
         return r.stdout
     catch FileNotFoundError as e:
         fail(599, 'git is needed to fetch a seed, and the command `git` was not found (install git, or use a seed from a folder with { path = "..." })')
@@ -156,14 +157,14 @@ def keep_commit(repo: str, url: str, commit: str):
 # fetches `ref` (a tag name, a branch name or a commit) of `url` with the same limits as always, into the kept clone of the repository.
 # When that clone cannot be made or used (a read-only store, a damaged folder) the fetch is done into a new clone in `scratch` instead,
 # and a damaged kept clone is removed so that the next fetch makes it again. Returns the folder of the clone that holds the result.
-def fetch_into(url: str, ref: str, scratch: str, name: str, what: str, into: str = '') -> str:
+def fetch_into(url: str, ref: str, scratch: str, name: str, what: str, into: str = '', help: str = '') -> str:
     refspec = ref if into == '' else ref + ':' + into
     args = ['fetch', '--quiet', '--depth', '1', '--no-tags', '--no-recurse-submodules', '--', url, refspec]
     cache = cache_repo(url)
     try:
         makedirs(cache, True)
         git(cache, url, ['init', '--bare', '-q'], 'git init')
-        git(cache, url, args, what)
+        git(cache, url, args, what, help)
         return cache
     catch ConfigError as e:
         pass
@@ -171,7 +172,7 @@ def fetch_into(url: str, ref: str, scratch: str, name: str, what: str, into: str
         pass
     repo = scratch + '/' + name
     git(repo, url, ['init', '--bare', '-q'], 'git init')
-    git(repo, url, args, what)
+    git(repo, url, args, what, help)
     # it worked here and not in the kept clone: that one is damaged (a network error would have failed both)
     if isdir(cache):
         remove_tree(cache)
@@ -236,13 +237,25 @@ export def resolve_ref(url: str, tag: str, branch: str, scratch: str) -> str:
     ref = 'refs/tags/' + name if tag != '' else 'refs/heads/' + name
     # into a ref of its own (named by the scratch folder, which is the process's): two fetches into the kept clone at once do not share FETCH_HEAD
     mine = 'refs/tomato/' + scratch.split('/')[-1]
-    repo = fetch_into(url, ref, scratch, 'ref', f'fetching {what} from {url}', mine)
+    repo = fetch_into(url, ref, scratch, 'ref', f'fetching {what} from {url}', mine, f'check that the repository has {what} (git ls-remote {url} lists what it has)')
     got = git(repo, url, ['rev-parse', '--verify', '--quiet', mine + '^{commit}'], 'git rev-parse').strip()
     if not is_commit_id(got):
         fail(599, f'git did not give a commit for {what} of {url}')
     keep_commit(repo, url, got)
     git(repo, url, ['update-ref', '-d', mine], 'git update-ref')
     return got
+
+# the time (seconds since 1970) of the commit `commit` of the repository `url`, from the kept clone or the one in `scratch`; -1 when no clone holds it
+export def commit_time(url: str, commit: str, scratch: str) -> int:
+    for repo in [cache_repo(url), scratch + '/repo', scratch + '/head']:
+        if has_commit(repo, url, commit):
+            try:
+                text = git(repo, url, ['show', '-s', '--format=%ct', commit], 'git show').strip()
+                if text.isdigit():
+                    return int(text)
+            catch ConfigError as e:
+                pass
+    return -1
 
 # the commit that HEAD of the git repository `url` points at (the default branch: what a registry's index is read from), fetched with the same
 # limits as a seed's files. Errors as for resolve_ref
@@ -251,7 +264,7 @@ export def resolve_head(url: str, scratch: str) -> str:
     if problem != '':
         fail(598, f'the git URL "{url}" cannot be used: {problem}')
     mine = 'refs/tomato/' + scratch.split('/')[-1]
-    repo = fetch_into(url, 'HEAD', scratch, 'head', f'fetching HEAD from {url}', mine)
+    repo = fetch_into(url, 'HEAD', scratch, 'head', f'fetching HEAD from {url}', mine, 'check that the URL is a git repository you can read: it is the index of the registry (tomato seed registry add NAME URL, and the index setting of config.toml)')
     got = git(repo, url, ['rev-parse', '--verify', '--quiet', mine + '^{commit}'], 'git rev-parse').strip()
     if not is_commit_id(got):
         fail(599, f'git did not give a commit for HEAD of {url}')
@@ -277,7 +290,7 @@ export def fetch_tree(url: str, rev: str, dest: str, scratch: str, subdir: str, 
     if has_commit(repo, url, rev):
         got = rev            # kept from an earlier fetch: no network
     else:
-        repo = fetch_into(url, rev, scratch, 'repo', f'fetching {rev[:12]} from {url}')
+        repo = fetch_into(url, rev, scratch, 'repo', f'fetching {rev[:12]} from {url}', '', 'check that the repository is there and has that commit (a git seed names its commit in tomato.toml or tomato.lock; a commit that was edited or a repository that was rewritten is not found)')
         got = git(repo, url, ['rev-parse', '--verify', '--quiet', 'FETCH_HEAD^{commit}'], 'git rev-parse').strip()
         if got == rev:
             keep_commit(repo, url, rev)

@@ -44,10 +44,6 @@
   `def pick(flag: bool) -> bool:` / `if flag: b = True` / `return b`, then `pick(False)` prints `True` in debug and release; int and float read 0, text, lists and objects are E658 (D137a). Give a `bool` E658 too (or a defined `False`). `docs/fifth-audit.md` item 2.
 - Pass INT, TERM and HUP sent to the tomato process on to the program tomato run is running (fifth audit 3)
   `timeout --foreground 20 tomato run sleeper.tom` runs to the end (62 s); on the Mac `kill -TERM <tomato pid>` leaves `tomato run dev/test.tom` running until SIGKILL, which leaves its folders. Signals to the group and during the compile work. A second signal should kill. `docs/fifth-audit.md` item 3.
-- End the repl on TERM and HUP in every state, and when its terminal closes while a piece runs (fifth audit 4)
-  Plain-input mode (`TERM=dumb`) ignores TERM, HUP and INT at the prompt; closing the pty during `while True: pass` leaves the repl and the piece (100% CPU) and the `tomato-repl-*` folder. `docs/fifth-audit.md` item 4.
-- Let :load read what :save wrote in the repl (fifth audit 5)
-  `printf 'x=1\n:save p.tom\n:reset\n:load p.tom\nx\n' | tomato repl` gives E120 `'tomato_repl_main' is defined twice`, then E350 stack overflow; a larger session hung for minutes. `docs/fifth-audit.md` item 5.
 - Rebuild a damaged cached runtime object instead of failing every link (fifth audit 6)
   A truncated `rt-*.o` in the cache makes every run and build fail with `file format not recognized` and `doctor` says ready. `docs/fifth-audit.md` item 6.
 - Flush standard output when a signal ends a program (fifth audit 7)
@@ -60,8 +56,6 @@
   `def f(v: int | Item)` / `if v is Perishable: v.days` is E168 `Item | int has no fields`. `docs/fifth-audit.md` item 10.
 - Check a parameter default against its type where it is written (fifth audit 11)
   `def g(a: str = 5, c: int = 1.5)` compiles silently; only a call using the default gets E324. `docs/fifth-audit.md` item 11.
-- Say when registry update ignores statements or moves the index back to an older commit (fifth audit 12)
-  A tampered yank is dropped silently, so the yanked version is offered again; an update to an older commit says only "updated". Edit one signed `[[yank]]` in a copy of the fixture index, `registry update`, `seed info`; `docs/fifth-audit.md` item 12.
 - Fix tomato doctor's libcurl check and its missing-command-line-tools case on macOS (fifth audit 13, 14)
   libcurl is "not found" on every Mac (it lives in the dyld shared cache: ask `dlopen`); with `DEVELOPER_DIR=/nonexistent` the compiler line is `ok the C compiler: xcrun: error: ...`. `docs/fifth-audit.md` items 13 and 14.
 - Make tomato install and update refuse a loose binary and relative TOMATO_HOME/TOMATO_BIN, and report a bad TMPDIR in one line (fifth audit 15, 16, 17)
@@ -70,10 +64,6 @@
   `os.copytree('cc', 'cc/x/new')` nests 2,000 copies; `os.glob('**')` gives `['', 'g', 'g/f']`; also `[^...]` and `*/`. `docs/fifth-audit.md` items 18 and 19.
 - Fix the help of is on a tuple, which says to use == (fifth audit 20)
   `a is (1, 2)` says "compare it with ==", and `==` on tuples is E190; the guide says the same. `docs/fifth-audit.md` item 20.
-- Fix seed verify with vendored seeds and an empty store, and the misleading registry messages (fifth audit 21, 22)
-  `verify` reports store copies MISSING when good vendor copies serve the build; `add NAME@LOWER` prints the wrong version; a seed the registry lacks reports only the owner server's 404; command-line errors still carry the absolute `tomato.toml` prefix. `docs/fifth-audit.md` items 21 and 22.
-- Report errors of a file given to the repl with the file's name (fifth audit 23)
-  `tomato repl bad.tom` shows `--> repl:5:14` and blames a good definition. `docs/fifth-audit.md` item 23.
 - Leave no clang temporary file after an interrupt, and sweep the cache's .tmp- files (fifth audit 24)
   `.tmp-XXXXXXXX.YYYYYYYYYY.tmp` stays in the cache for ever; INT to `doctor` leaves `tomato-doctor-*` and clang's `a-*.o`; `program-XXXXXX.o` in `TMPDIR` after a link was interrupted. `docs/fifth-audit.md` item 24.
 - Make the commands' exit statuses and argument checks agree, and give --help after every command (fifth audit 25)
@@ -84,11 +74,14 @@
   `dev/build.tom main --help` writes `"url": "--help"`; a bad `TOMATO_RELEASE_PREBUILT` leaves a folder the next run refuses. `docs/fifth-audit.md` item 27.
 - Make dev/test.tom --only run the install the chosen tests need (fifth audit 28)
   `--only explain,color,compile` fails 22 tests with `.../home/bin/tomato: not found` unless `install` is one of the words. `docs/fifth-audit.md` item 28.
-- Fix the stale and wrong sentences of README, the guide, docs/testing.md, the specification, D140a and the bootstrap README (fifth audit 29)
-  The list is in `docs/fifth-audit.md` item 29 (README's `native/` row and `tests/run.sh`, the guide's missing `tomato test` and RuntimeError sentence, `tomato-repl-edit`, D140a's ids, `tomatoc ... STD` needing a slash, the handle `dave/thing`, `--max-per-key` missing from `tomato help`, the quick start's `hello` clash).
 - Fix the CLI and install polish of the fifth audit (P1 to P6, P18, P19, P23, P27, P34)
   The rows of the Polish table of `docs/fifth-audit.md`: duplicated linker lines, an install with no clang ending like a success, `tomato.old` overwritten, noisy update output, std traces from update, `install` from an installed program, float input defaults, entry `--help`, `explain E999`, the silent first Ctrl-C of a long compile, an empty `.ll`.
 - Fix the std and compiler message polish of the fifth audit (P7 to P17, P20 to P22)
   "could not could not", non-tar files, the browser errors' three wordings, `0o755`, download errors without the URL, tarfile's asymmetries, `signal.watch` with `sleep`, E114's caret for an imported class, E324 wordings, `catch struct.StructError` without the import, a catch name keeping its type, `asyncio.sleep`, `split(sep, maxsplit)` and Unicode spaces, `KeyError` without the key. Rows of the Polish table of `docs/fifth-audit.md`.
-- Fix the repl, registry and dev-tool polish of the fifth audit (P24 to P26, P28 to P33, P35)
-  `freeze_errors.tom freeze` re-freezing edits, piped `sys.exit` ignored, a changing bare value re-echoed, stale "no registry yet" texts, git-text errors, summaries before a refusal, `repl | head` leaving its folder, colon commands without arguments, "did you mean 'x'", dev tools with no usage. Rows of the Polish table of `docs/fifth-audit.md`.
+- Fix the dev-tool polish of the fifth audit (P24, P35)
+  `freeze_errors.tom freeze` re-freezing an edited frozen line without a word and freezing a file that shrank, and the dev tools with no usage (`dev/bench.tom`, `dev/linux_setup.tom`, `dev/perf_snapshot.tom main --help`, `dev/freeze_errors.tom`). Rows P24 and P35 of the Polish table of `docs/fifth-audit.md`; the repl and registry rows are fixed (D151a).
+
+- Rerun the line-editor half of tests/repl_signals.exp and the final build on Davis's Mac, and delete its scratch folder
+  `expect tests/repl_signals.exp` passes its plain-input half on the Mac and both halves on Linux; the line-editor half and the final sources were not run there because his Mac went offline (fifth audit, D151a). Run it when the Mac is online (build from source into a scratch folder with HOME, PATH and TMPDIR overridden, never his real `~/.tomato`), then delete `/tmp/tomato-fifth-mac` there (about 100 MB).
+- Make the website repl drop the "did you mean" help beside its refused-definition hint (fifth audit P33)
+  `tomato repl` no longer shows a "did you mean 'x'?" for a session variable above the hint that says a definition was refused; `site/play.html` still does. Change its hint logic (around `failedDefs`), `tests/play_repl.js` and the wasm repl expectations (`dev/tests_wasm.tom`, `tests/run.sh` `want.append`/the "A(v)" lines).

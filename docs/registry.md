@@ -29,7 +29,7 @@ only `tomato seed add`, `install` and `registry add` and `update` do.
 
 ## Handles: the author's half and the maintainers' (D148a)
 
-A handle (`dave/thing`) is an owner with no dot that the registry's maintainers grant to one key, by a reviewed pull request (design section 1.10). Two commands write the
+A handle (`dave`; `dave/thing` is the seed `thing` of that handle) is an owner with no dot that the registry's maintainers grant to one key, by a reviewed pull request (design section 1.10). Two commands write the
 two statements; both work on a **folder of an index** (a clone of the index repository, or a checkout of a pull request) and **neither runs `git`, uses the network or
 opens a pull request**: they write one file, check what they wrote, and print what to do next. The maintainer keys that decide what a `names.toml` grants are your settings' (the
 default registry, or `--registry NAME`), never the folder's; with none set up they stop (E688).
@@ -95,7 +95,10 @@ mirror can change nothing but what a bare name means. No default registry ships 
 ```
 tomato seed registry add NAME URL [--maintainer KEY]... [--default]   write the settings, fetch the index, check it; a failed fetch or a repository
                                                                      that is not an index leaves the settings file exactly as it was
-tomato seed registry update [NAME]       fetch the index again (all registries with no NAME); the new files replace the old only when they check out
+tomato seed registry update [NAME]       fetch the index again (all registries with no NAME); the new files replace the old only when they check out.
+                                         It then reads the seeds that changed (at most 300) in the old and the new copy and says the statements that only
+                                         the new copy ignores (a yank or a key whose signature no longer verifies), and warns when the new commit is
+                                         older than the one before (the index went back in time; committer dates, since the index is fetched at depth 1)
 tomato seed registry list                the registries, the commit each local copy is at, and how many maintainer keys
 tomato seed alias [--list]               the aliases;  tomato seed alias NAME OWNER/NAME sets one;  tomato seed unalias NAME removes it
 tomato seed add WORD [--registry NAME] [--allow-yanked] [--from-owner | --index-only] [--test] [--yes]
@@ -111,7 +114,7 @@ owner's key**: a new version signed by a key that is neither the pinned one nor 
 unless `--accept-owner-change OWNER` names that owner. It reads the registry's local copy: run `registry update` first (`--offline` refuses). **`outdated`** compares the lock with that copy:
 a newer version on the line, a newer line, whether the locked version is yanked, and the date (the owner's own) the seed was last published. **`tree`** and **`why`** read the lock only (a seed
 shown twice is marked `(*)`; a test-only seed `(test)`). **`search`** lists the seeds whose name or short name holds the text, those with more versions first (at most 50); **`info`** shows
-the owner and its keys (a retired or revoked one too), the source, the short name, the versions newest first with their yanks, and with `@VERSION` that version's commit, hash, key and requirements.
+the owner and its keys (a retired or revoked one too), the source, the short name, the versions newest first with their yanks, the statements of that seed's file that are ignored (`ignored statements of this seed`: an edited yank, a signature that does not verify), and with `@VERSION` that version's commit, hash, key and requirements.
 None of them fetches anything. **Yank warnings** (`warning: acme.example/json5 1.3.0 is yanked by a maintainer ...`) are printed by `tree`, `verify`, `outdated`, `install` and `update` for locked
 seeds when the registry's local copy exists and says so; they never stop a build, a lock or an install.
 

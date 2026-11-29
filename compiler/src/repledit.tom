@@ -16,9 +16,14 @@
 # It sits next to lexer.tom (the compiler's own lexer, which also says whether brackets are still open) and hltomato.tom.
 import os
 import ospath
+import sys
+import signal
 import terminal
 import lineedit
+from time import monotonic
 from lineedit import Editor, Validator, Indenter, Completer, Completion
+from terminal import Key, Terminal
+from lineedit import TermIO
 from lexer import lex_spans, Span
 from hltomato import TomatoHighlighter, builtin_words
 
@@ -238,6 +243,57 @@ def read_session(path: str) -> str:
     catch IOError as _e:
         return ''
 
+# The terminal the editor reads keys from. The editor waits for a key with no end, and a signal that the program watches (the repl does, so
+# that it can remove its folder) is only recorded: this one reads in slices of a tenth of a second and looks, so that TERM and HUP end the
+# session (sys.Interrupted, which the driver lets go up) as they do at a plain prompt. INT is a key in raw mode (Ctrl-C), so one sent by
+# `kill` is not acted on here.
+class WatchedTerminal:
+    inner: Terminal = Terminal(-1)
+
+    @init
+    def make(self, inner: Terminal):
+        self.inner = inner
+
+    def read_key(self, timeout: int | float = -1.0) -> Key:
+        limit = -1.0
+        if timeout is int:
+            limit = float(timeout)
+        else:
+            limit = timeout
+        start = monotonic()
+        while True:
+            part = 0.1
+            if limit >= 0.0:
+                left = limit - (monotonic() - start)
+                if left <= 0.0:
+                    part = 0.0
+                elif left < part:
+                    part = left
+            key = self.inner.read_key(part)
+            if key.kind != 'timeout':
+                return key
+            if limit >= 0.0 and monotonic() - start >= limit:
+                return key
+            try:
+                signal.check()                                            # allow: unstable
+            catch sys.Interrupted as e:                                   # allow: unstable
+                if e.number != 2:
+                    raise e
+
+    def write(self, text: str):
+        self.inner.write(text)
+
+    def size(self) -> tuple[int, int]:
+        return self.inner.size()
+
+    def enter_raw(self):
+        self.inner.enter_raw()
+
+    def leave(self):
+        self.inner.leave()
+
+WatchedTerminal implements TermIO
+
 # Reads one piece of Tomato at the terminal: gives (status, text). status 0: the piece (empty when Enter was pressed on an empty prompt);
 # 10: end of input (Ctrl-D on an empty prompt); 11: Ctrl-C (the driver shows a new prompt); anything else: the editor failed (no terminal, a
 # crash) and the driver falls back to plain input. `history` is the history file ('' for the default), `session` the text of the repl's
@@ -265,7 +321,7 @@ export def edit_piece(history: str, session: str, color: str, modules: list[str]
         ed.continuation_style = hl.palette.continuation
     result = lineedit.Result('eof')
     try:
-        result = ed.read(term)
+        result = ed.read(WatchedTerminal(term))
     finally:
         term.close()
     if result.status == 'eof':

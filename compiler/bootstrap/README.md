@@ -10,8 +10,8 @@ That is the whole bootstrap: one command, about 30 s to a minute (it compiles 35
 prebuilt `tomato` for it gets one: any system with clang and a POSIX C library builds it this way (Windows is not a 1.0 target).
 Then `./tomato install` installs the `tomato` command (it copies the program and `examples/` into `~/.tomato/native`, starts it to check
 it, and links `~/.local/bin/tomato`); run from the root of the checkout, `./tomato` also works as it is, with `std/` and `runtime/` beside it.
-Started under the name `tomatoc` (a link, `ln -s tomato tomatoc`) the same program is the compiler command: `tomatoc FILE ENTRY STD` prints
-the IR of FILE.
+Started under the name `tomatoc` (a link, `ln -s tomato tomatoc`) the same program is the compiler command: `tomatoc FILE [ENTRY [STD]]` prints
+the IR of FILE (ENTRY is `main` by default, and STD, the standard library's folder, is the one beside the program or, for an installed one, its embedded copy; a STD you give may be written with or without a closing slash).
 
 Once a `tomato` exists, it builds itself faster from the same IR or from the source, in parallel parts:
 

@@ -1594,7 +1594,7 @@ warning: [build.mian] names no entry: no function in src/ or tests/ is marked @m
   printf '[seed]\nname = "k-abcdefghijklmnopqrstuvwxyz/x"\nversion = "1.0.0"\ntomato = "0.51"\n' > "$W/bare/tomato.toml"
   check "seeds: check refuses a key owner (k-...), D117a" "error[E580]: $here/bare/tomato.toml: the owner \"k-abcdefghijklmnopqrstuvwxyz\" is not one a registry accepts: it is a domain name with a dot (acme.example) or a handle (a short name with no dot, 2 to 32 characters) (a handle does not start with k-, which is for keys)" "$(cd "$W/bare" && noconf $t seed check 2>&1)"
   printf '[seed]\nname = "dave/x"\nversion = "1.0.0"\ntomato = "0.51"\n' > "$W/bare/tomato.toml"
-  check "seeds: check accepts a handle owner and notes the grant" "note: the owner dave is a handle: a registry has to grant it (a reviewed pull request), and there is no registry yet, so the seed is used from its git URL" "$(cd "$W/bare" && noconf $t seed check 2>&1 | grep '^note: the owner')"
+  check "seeds: check accepts a handle owner and notes the grant" "note: the owner dave is a handle: a registry has to grant it (tomato seed request-handle dave, a reviewed pull request), and until it does, the seed is used from its git URL" "$(cd "$W/bare" && noconf $t seed check 2>&1 | grep '^note: the owner')"
   printf '[project]\nname = "x"\nversion = "1.0.0"\ntomato = "0.51"\n' > "$W/bare/tomato.toml"
   check "seeds: check of a project is refused" "error[E572]: $here/bare/tomato.toml: this is not a seed: it has no [seed] table (a [project] is a program that uses seeds)" "$(cd "$W/bare" && noconf $t seed check 2>&1)"
   # hash: modes, nested folders, .git left out, content order
@@ -1706,7 +1706,7 @@ version = 1' "$(cat "$A/tomato.lock")"
   case "$r" in "error[E603]: HERE/app/tomato.toml: the edit would leave tomato.toml unreadable ("*"); it was put back as it was. Add this line to [seeds] yourself: \"acme.example/loc\" = { path = \"../loc\" }") ok "seed add: a dotted key is not edited either (a second line would be a duplicate): the manifest is put back";; *) bad "seed add: a dotted key is not edited either" "$r";; esac
   cmp -s "$W/manifest.before" "$A/tomato.toml" && ok "seed add: and it is exactly as it was" || bad "seed add: and it is exactly as it was"
   r="$(cd "$W/loc" && tm $t seed add --path ../tl 2>&1 | norm)"
-  check "seed add: a seed's manifest is refused (only a project lists seeds that are not registered)" "error[E604]: HERE/loc/tomato.toml: seeds are added to a [project], and this file is a seed (a package can use only registered seeds, and there is no registry yet)" "$r"
+  check "seed add: a seed's manifest is refused (only a project lists seeds that are not registered)" "error[E604]: HERE/loc/tomato.toml: seeds are added to a [project], and this file is a seed (a package can use only registered seeds)" "$r"
   r="$(cd "$A" && printf '%s' "$head" > tomato.toml && tm $t seed add --path ../nothing 2>&1 | norm)"
   check "seed add: a folder that does not exist" "error[E572]: HERE/app/tomato.toml: ../nothing is not a folder" "$r"
   mkdir -p "$W/empty"
@@ -1749,7 +1749,7 @@ wrote tomato.lock (1 seed)" "$(cd "$A" && tm $t seed install 2>&1 | norm)"
   = help: run: tomato seed install" "$r"
   mv "$th/seeds/git" "$W/git.moved"          # the kept clones would serve the commit: with them gone, only the repository could
   r="$(cd "$A" && tm $t seed install 2>&1 | norm | cut -c1-60)"
-  case "$r" in "error[E599]: fetching "*" from HERE/gs.git failed: "*) ok "seed install: git failing (the repository is gone) is an error";; *) bad "seed install: git failing (the repository is gone) is an error" "$r";; esac
+  case "$r" in "error[E599]: fetching "*" from HERE/gs.git failed:"*"  = git: "*"  = help: check that the repository is there and has that co"*) ok "seed install: git failing (the repository is gone) is an error";; *) bad "seed install: git failing (the repository is gone) is an error" "$r";; esac
   [ ! -e "$store" ] && ok "seed install: the failed fetch stored nothing" || bad "seed install: the failed fetch stored nothing"
   check "seed install: and left no scratch folder" "" "$(ls "$th/seeds/tmp")"
   rm -rf "$th/seeds/git"; mv "$W/git.moved" "$th/seeds/git"
@@ -1856,7 +1856,7 @@ tomato.lock is up to date" "$(cd "$A" && tm $t seed install --locked < /dev/null
   urlcheck --git 'http://example.invalid/x.git' --rev "$C1"; case "$r" in *"the scheme http:// is not used for seeds (the schemes are https, ssh and file)"*) ok "seed add --git: http:// is refused";; *) bad "seed add --git: http:// is refused" "$r";; esac
   urlcheck --git '../gs.git' --rev "$C1"; case "$r" in *"a folder on this machine is written as an absolute path or file:///path"*) ok "seed add --git: a relative folder is refused";; *) bad "seed add --git: a relative folder is refused" "$r";; esac
   urlcheck --git "$gsurl" --rev v1.0; case "$r" in *"is not a full commit id (40 lowercase hex digits)"*) ok "seed add --git: a tag as the rev is refused (a tag moves)";; *) bad "seed add --git: a tag as the rev is refused" "$r";; esac
-  check "seed add --git: a rev of 40 digits that the repository does not have is a git error, and nothing is stored" "error[E599]:" "$(cd "$A" && tm $t seed add --git "$gsurl" --rev 0123456789012345678901234567890123456789 2>&1 | cut -c1-12)"
+  check "seed add --git: a rev of 40 digits that the repository does not have is a git error, and nothing is stored" "error[E599]:" "$(cd "$A" && tm $t seed add --git "$gsurl" --rev 0123456789012345678901234567890123456789 2>&1 | head -n 1 | cut -c1-12)"
   check "seed add --offline: a git seed that the lock does not know is an error, git is not run" "error[E605]:" "$(cd "$A" && tm $t seed add --git "$gsurl" --rev "$C1" --offline 2>&1 | cut -c1-12)"
   check "seed add: --git needs --rev" "error: a git seed needs one of --rev COMMIT (the full commit id), --tag TAG or --branch BRANCH (usage: tomato seed add NAME[@VERSION] [--registry NAME] [--allow-yanked] [--from-owner | --index-only] | --path DIR | --git URL | gh:USER/REPO (--rev COMMIT | --tag TAG | --branch BRANCH) [--subdir DIR] [--test] [--yes] [--offline])" "$(cd "$A" && tm $t seed add --git "$gsurl" 2>&1)"
   check "seed add: --path takes no --rev" "error: --rev, --tag, --branch and --subdir go with --git, not with --path" "$(cd "$A" && tm $t seed add --path ../loc --rev "$C1" 2>&1)"
@@ -1875,6 +1875,8 @@ builds use the vendor folder once tomato.toml says so: add  [seed-store]  vendor
   mv "$W/gs.git" "$W/gs.moved"; rm -rf "$th/seeds/store"; mv "$W/loc" "$W/loc.moved"
   check "[seed-store] vendor: a build uses the vendor folder, with no store, no repository and no path seed folder" "loc
 hi from git" "$(cd "$A" && tm $t run src/main.tom 2>&1; tm $t run src/usegs.tom 2>&1)"
+  r="$(cd "$A" && tm $t seed verify 2>&1 | norm)"
+  check "seed verify: a store copy that is not there is skipped when a good vendor copy serves the build (fifth audit 21)" "2 verified 2 copies of 2 locked seeds: all match tomato.lock" "$(echo "$r" | grep -c '^skipped  ') $(echo "$r" | tail -n 1)"
   mv "$W/loc.moved" "$W/loc"; mv "$W/gs.moved" "$W/gs.git"
   printf '# edited\n' >> "$A/vendor/g.example/gs/src/gs.tom"
   r="$(cd "$A" && tm $t run src/usegs.tom 2>&1 | norm)"
@@ -1976,12 +1978,12 @@ got:      $r" ;; esac
   bads "a bad version after @" 'error[E621]: "dave/thing@1.2" has a version that is not one: it needs three numbers, MAJOR.MINOR.PATCH, such as 1.2.0' dave/thing@1.2
   usage_add='usage: tomato seed add NAME[@VERSION] [--registry NAME] [--allow-yanked] [--from-owner | --index-only] | --path DIR | --git URL | gh:USER/REPO (--rev COMMIT | --tag TAG | --branch BRANCH) [--subdir DIR] [--test] [--yes] [--offline]'
   check "seed handles: two words are one too many" "error: tomato seed add takes one seed at a time: 'gh:dave/gs' and 'gh:a/b' ($usage_add)" "$(cd "$W/app" && tm $t seed add gh:dave/gs gh:a/b 2>&1)"
-  check "seed handles: a word does not go with --git" "error: tomato seed add takes --path DIR, --git URL or a host shortcut such as gh:USER/REPO, one of them once, with --rev COMMIT, --tag TAG or --branch BRANCH for a git seed ($usage_add)" "$(cd "$W/app" && tm $t seed add gh:dave/gs --git "$W/gs.git" --rev "$C1" 2>&1)"
+  check "seed handles: a word does not go with --git" "error: a name or a shortcut ('gh:dave/gs') does not go with --path or --git: the name of a seed added from a folder or a git URL is the one in its own tomato.toml ($usage_add)" "$(cd "$W/app" && tm $t seed add gh:dave/gs --git "$W/gs.git" --rev "$C1" 2>&1)"
   check "seed handles: none of the refused words touched tomato.toml" "$(printf '%s' "$head")" "$(cat "$W/app/tomato.toml")"
   # ---- tomato seed check: a handle-shaped owner is accepted, with a note
   r="$(cd "$W/gs" && tm $t seed check 2>&1 | head -n 2)"
   check "seed handles: seed check accepts a handle as the owner, and says the registry grants it" "dave/gs 1.2.0: ok
-note: the owner dave is a handle: a registry has to grant it (a reviewed pull request), and there is no registry yet, so the seed is used from its git URL" "$r"
+note: the owner dave is a handle: a registry has to grant it (tomato seed request-handle dave, a reviewed pull request), and until it does, the seed is used from its git URL" "$r"
   # ---- the # seeds: line of a program
   fresh; : > "$W/urls.log"
   (cd "$W/app" && tm $t seed add gh:dave/gs --rev "$C1" >/dev/null 2>&1)
@@ -2005,7 +2007,7 @@ note: the owner dave is a handle: a registry has to grant it (a reviewed pull re
   check "seeds header: another major line does not meet it either" 'error[E622]: src/main.tom:1: the "# seeds:" line asks for dave/gs>=2.0.0, but tomato.lock has dave/gs 1.2.0' "$(err run | head -n 1 | sed 's/\(lock has dave\/gs 1.2.0\): .*/\1/')"
   hdr '# seeds: dave/gs, other.example/x>=1.0'
   check "seeds header: a seed the project does not list is an error with the command to run" 'error[E622]: src/main.tom:1: the "# seeds:" line names the seed other.example/x>=1.0.0, but tomato.toml does not list it in [seeds]
-  = help: tomato seed add gh:USER/REPO --rev COMMIT (or --git URL, or --path DIR) adds a seed and locks it; a name alone cannot be fetched until there is a registry' "$(err run)"
+  = help: tomato seed add NAME adds a seed of a registry by its name (owner/name, an alias or a short name; tomato seed registry add sets a registry up), and tomato seed add gh:USER/REPO --rev COMMIT (or --git URL, or --path DIR) one from where it lives' "$(err run)"
   hdrbad() { # NAME EXPECTED LINES...: a line that cannot be read
     n="$1"; e="$2"; shift 2; hdr "$@"; r="$(err run)"
     case "$r" in "$e"*) ok "seeds header: $n" ;; *) bad "seeds header: $n" "expected: $e
@@ -2144,6 +2146,17 @@ maintainers = [\"$(awk '{print $1 " " $2}' "$RG/keys/maint.pub")\"]" "$(cat "$th
   check "registry update: nothing new" "registry fixture: already at $(short "$C0") (5 seeds)" "$(tm $t seed registry update 2>&1)"
   git -C "$W/idx" commit -q --allow-empty -m again; C1="$(git -C "$W/idx" rev-parse HEAD)"
   check "registry update: a new commit of the index" "registry fixture: updated $(short "$C0") -> $(short "$C1") (5 seeds; policy level 0: structural checks only)" "$(tm $t seed registry update fixture 2>&1)"
+  # ---- fifth audit 12: an update that drops a statement says so, and one that goes back in time says so
+  sed -i.bak 's/returns wrong numbers for 1e400/returns right numbers for 1e400/' "$W/idx/seeds/acme.example/json5.toml"; rm -f "$W/idx/seeds/acme.example/json5.toml.bak"
+  GIT_COMMITTER_DATE="2030-01-01T00:00:00Z" GIT_AUTHOR_DATE="2030-01-01T00:00:00Z" git -C "$W/idx" commit -q -a -m tamper; C2="$(git -C "$W/idx" rev-parse HEAD)"
+  check "registry update: a statement that no longer verifies is said, and the new index is taken" "registry fixture: updated $(short "$C1") -> $(short "$C2") (5 seeds; policy level 0: structural checks only)
+warning: registry fixture: 1 statement is ignored in this update (a signature that does not verify, or a key that does not hold), and what it says does not count:
+  seeds/acme.example/json5.toml: yank statement 1 is ignored: the signature does not verify" "$(tm $t seed registry update 2>&1)"
+  has "seed info: lists the ignored statements of the seed" "ignored statements of this seed (they do not count; the index may have been edited):
+  seeds/acme.example/json5.toml: version statement 6 is ignored" "$(tm $t seed info acme.example/json5 2>&1)"
+  git -C "$W/idx" reset -q --hard "$C1"
+  check "registry update: an index that went back in time says so" "registry fixture: updated $(short "$C2") -> $(short "$C1") (5 seeds; policy level 0: structural checks only)
+warning: registry fixture: the new commit $(short "$C1") is older than the one before ($(short "$C2")): the index went back in time, so what was added since (a yank among it) is gone; a mirror that serves an old copy does this, and so does a registry that rolls back on purpose" "$(tm $t seed registry update 2>&1)"
   check "registry add: the same name twice is refused" "error[E679]: the registry fixture is already in $th/config.toml: edit it there, or choose another name" "$(tm $t seed registry add fixture "$W/idx" 2>&1)"
   check "registry add: a registry name is lowercase" "error[E679]: \"Fix\" is not a registry name: a registry name starts with a lowercase letter" "$(tm $t seed registry add Fix "$W/idx" 2>&1)"
   check "registry add: a key that is not a key" "error[E679]: \"nope\" is not a maintainer key: a public key is written \`ssh-ed25519 AAAA...\` (what ssh-keygen -t ed25519 puts in the .pub file)" "$(tm $t seed registry add k2 "$W/idx" --maintainer nope 2>&1)"
@@ -2201,16 +2214,18 @@ wrote tomato.lock (2 seeds)" "$r"
   tm $t seed unalias j5 >/dev/null 2>&1
   fresh; ap seed add acme.example/json5@1.2.0 >/dev/null; ap seed add acme.example/json5@1.0.0 >/dev/null
   check "add: a lower version of the same line does not lower the requirement" "1.2.0" "$(sed -n 's/^"acme.example\/json5" = "\(.*\)"/\1/p' "$W/app/tomato.toml")"
+  fresh; ap seed add acme.example/json5@1.2.0 >/dev/null; r="$(ap seed add acme.example/json5@1.0.0)"
+  has "add: ... and it says that the higher minimum stays (fifth audit 22)" "note: tomato.toml already asks for acme.example/json5 1.2.0, which is newer than 1.0.0: the minimum stays 1.2.0 (add never lowers a requirement), so 1.2.0 is what is locked, not the 1.0.0 the summary above is about" "$r"
   fi
   if step 2; then
   tm $t seed registry add fixture "$W/idx" --maintainer "$MAINT" >/dev/null 2>&1
   # ---- the checks of what the index says
   fresh; r="$(ap seed add acme.example/json5@1.2.1)"
-  check "check: a statement signed by a key the owner retired before it was accepted is ignored, and the error says so" "error[E682]: HERE/app/tomato.toml: acme.example/json5 has no version 1.2.1 in the registry fixture (its versions: 1.0.0, 1.1.0, 1.2.0, 1.3.0, 2.0.0-rc.1)
+  check "check: a statement signed by a key the owner retired before it was accepted is ignored, and the error says so" "error[E682]: acme.example/json5 has no version 1.2.1 in the registry fixture (its versions: 1.0.0, 1.1.0, 1.2.0, 1.3.0, 2.0.0-rc.1)
   = note: statements of the index that were ignored:
   seeds/acme.example/json5.toml: version statement 6 is ignored: it is signed by $(fp acme1), which was retired before the statement was accepted" "$r"
   r="$(ap seed add other.example/strutil@0.4.0)"
-  check "check: a statement changed after it was signed (the commit) is ignored" "error[E682]: HERE/app/tomato.toml: other.example/strutil has no version 0.4.0 in the registry fixture (its versions: 0.3.0, 0.4.1, 0.5.0)
+  check "check: a statement changed after it was signed (the commit) is ignored" "error[E682]: other.example/strutil has no version 0.4.0 in the registry fixture (its versions: 0.3.0, 0.4.1, 0.5.0)
   = note: statements of the index that were ignored:
   seeds/other.example/strutil.toml: version statement 2 is ignored: the signature does not verify" "$r"
   r="$(ap seed add rogue.example/evil)"
@@ -2240,7 +2255,7 @@ wrote tomato.lock (2 seeds)" "$r"
   fresh; r="$(ap seed add acme.example/json5@1.1.0)"
   has "yank: a version its owner yanked (a bug) is added when named, with a warning" "warning: acme.example/json5 1.1.0 is yanked by its owner (bug): returns wrong numbers for 1e400" "$r"
   fresh; r="$(ap seed add other.example/strutil@0.3.0)"
-  check "yank: a version its owner yanked as malware is not added unless --allow-yanked says so" "error[E685]: HERE/app/tomato.toml: other.example/strutil 0.3.0 is yanked by its owner (malware): steals tokens: its owner says it is malware, so it is not added (add --allow-yanked to add it anyway)" "$r"
+  check "yank: a version its owner yanked as malware is not added unless --allow-yanked says so" "error[E685]: other.example/strutil 0.3.0 is yanked by its owner (malware): steals tokens: its owner says it is malware, so it is not added (add --allow-yanked to add it anyway)" "$r"
   [ ! -f "$W/app/tomato.lock" ] && ok "yank: ... and nothing was written" || bad "yank: a refused add wrote a lock"
   r="$(ap seed add other.example/strutil@0.3.0 --allow-yanked)"
   has "yank: --allow-yanked adds it, with the warning" "added other.example/strutil 0.3.0 to [seeds]" "$r"
@@ -2257,7 +2272,7 @@ wrote tomato.lock (2 seeds)" "$r"
   has "maintainers: ... and a short name is not one" "error[E682]: json5 is not an alias or a short name of the registry plain" "$r"
   fresh; r="$(ap seed add acme.example/json5 --registry plain)"
   has "maintainers: a plain owner/name still works (use is open), and the maintainers' yank of 1.3.0 is not seen" "added acme.example/json5 1.3.0 to [seeds]" "$r"
-  check "registries: the lock keeps the project on the registry it began with" "error[E679]: HERE/app/tomato.toml: tomato.lock holds seeds from the registry plain, and --registry fixture would mix registries in one lock" "$(ap seed add dave/thing --registry fixture)"
+  check "registries: the lock keeps the project on the registry it began with" "error[E679]: tomato.lock holds seeds from the registry plain, and --registry fixture would mix registries in one lock" "$(ap seed add dave/thing --registry fixture)"
   # ---- what the owner signed against what is at the commit (a fresh store: the liar's content hash must not be found there)
   rm -rf "${th:?}/seeds/store"
   fresh; r="$(ap seed add dave/liar@1.0.0)"
@@ -2394,7 +2409,9 @@ versions (5, newest first):
   1.3.0  published 2026-12-05  [yanked by a maintainer (malware): exfiltrates ~/.ssh: see the advisory]
   1.2.0  published 2026-12-02
   1.1.0  published 2026-11-10  [yanked by its owner (bug): returns wrong numbers for 1e400]
-  1.0.0  published 2026-11-02" "$r"
+  1.0.0  published 2026-11-02
+ignored statements of this seed (they do not count; the index may have been edited):
+  seeds/acme.example/json5.toml: version statement 6 is ignored: it is signed by $(fp acme1), which was retired before the statement was accepted" "$r"
   r="$(tm $t seed info dave/thing@1.0.0 2>&1)"
   has "info: a handle owner, and one version's commit, hash, key and requirements" "owner: handle dave, granted 2026-11-20 by the registry fixture, first seen 2026-11-20" "$r"
   has "info: ... the version" "version 1.0.0:
@@ -2565,7 +2582,7 @@ wrote x.tom.lock (1 seed)" "$(lo seed install x.tom)"
   has "proof: a domain with no well-known file stops the add (the fetch failed)" "error[E687]: https://acme.example/.well-known/tomato-seeds.toml could not be fetched: curl: (22) The requested URL returned error: 404" "$r"
   cp "$W/wk.acme.good" "$W/wk/acme.example/.well-known/tomato-seeds.toml"
   r="$(ap seed add acme.example/json5 --offline)"
-  has "proof: --offline does not fetch it" "error[E605]: HERE/app/tomato.toml: --offline does not fetch https://acme.example/.well-known/tomato-seeds.toml" "$r"
+  has "proof: --offline does not fetch it" "error[E605]: --offline does not fetch https://acme.example/.well-known/tomato-seeds.toml" "$r"
   # ---- the owner's own server: a seed the index does not have
   fresh; r="$(ap seed add other.example/solo)"
   check "owner: a domain owner's seed that the registry has no entry for comes from the owner's own server" "the registry fixture has no entry for other.example/solo: using the owner's own server
@@ -2594,11 +2611,14 @@ wrote tomato.lock (1 seed)" "$r"
   fresh; r="$(ap seed add acme.example/json5@1.1.0 --from-owner)"
   has "owner: a version its owner yanked is added with a warning, from the owner's file too" "warning: acme.example/json5 1.1.0 is yanked by its owner (bug)" "$r"
   r="$(ap seed add dave/thing --from-owner)"
-  has "owner: a handle has no server of its own" "error[E682]: HERE/app/tomato.toml: --from-owner needs the full name of a seed of a domain owner" "$r"
+  has "owner: a handle has no server of its own" "error[E682]: --from-owner needs the full name of a seed of a domain owner" "$r"
   r="$(ap seed add json5 --from-owner)"
-  has "owner: --from-owner needs a full name (or an alias for one)" "error[E682]: HERE/app/tomato.toml: --from-owner needs the full name of a seed of a domain owner (acme.example/json5), or an alias for one: \"json5\" is not one" "$r"
+  has "owner: --from-owner needs a full name (or an alias for one)" "error[E682]: --from-owner needs the full name of a seed of a domain owner (acme.example/json5), or an alias for one: \"json5\" is not one" "$r"
   r="$(ap seed add acme.example/json5 --from-owner --index-only)"
-  has "owner: the two flags contradict" "error[E679]: HERE/app/tomato.toml: --from-owner and --index-only contradict each other" "$r"
+  has "owner: the two flags contradict" "error[E679]: --from-owner and --index-only contradict each other" "$r"
+  r="$(ap seed add acme.example/nosuch)"
+  check "owner: a seed that neither the registry nor the owner's server has says both (fifth audit 22)" "error[E687]: https://acme.example/.well-known/tomato-seeds/nosuch.toml could not be fetched: curl: (22) The requested URL returned error: 404
+  = note: the registry fixture has no entry for acme.example/nosuch: using the owner's own server; it answered with the error above" "$r"
   # what the owner's server sends is checked: a changed statement, a key the domain does not list
   cp "$W/wk/acme.example/.well-known/tomato-seeds/json5.toml" "$W/wk.json5.good"
   sed 's/^version = "1.2.0"/version = "1.2.2"/' "$W/wk.json5.good" > "$W/wk/acme.example/.well-known/tomato-seeds/json5.toml"
@@ -2607,7 +2627,7 @@ wrote tomato.lock (1 seed)" "$r"
   has "owner: ... and the error says the signature does not verify" "version statement 3 is ignored: the signature does not verify" "$r"
   cp "$W/wk.json5.good" "$W/wk/acme.example/.well-known/tomato-seeds/json5.toml"
   r="$(ap seed add other.example/wrongkey --from-owner)"
-  has "owner: a statement signed by a key the domain does not list is ignored" "error[E682]: HERE/app/tomato.toml: the owner's own server gives no version of other.example/wrongkey that verifies against the keys the domain lists" "$r"
+  has "owner: a statement signed by a key the domain does not list is ignored" "error[E682]: the owner's own server gives no version of other.example/wrongkey that verifies against the keys the domain lists" "$r"
   has "owner: ... and the error says why" "is signed by $(fp rogue), which is not a key of other.example" "$r"
   r="$(ap seed add other.example/nothing --from-owner)"
   has "owner: a seed the owner's server does not have" "error[E687]: https://other.example/.well-known/tomato-seeds/nothing.toml could not be fetched" "$r"
@@ -2765,7 +2785,7 @@ wrote tomato.lock (3 seeds)" "$r"
   checkn "seed update: a registry seed with no registry set up says how to set one up" 'error[E571]: there is no registry set up, so a seed cannot be looked up by name
   = help: tomato seed registry add NAME URL [--maintainer KEY] sets one up; or add the seed from where it lives: tomato seed add gh:USER/REPO --rev COMMIT, tomato seed add --git URL --rev COMMIT, or --path DIR' "$r"
   r="$(cd "$W/gs" && tm $t seed update 2>&1 | norm)"
-  checkn "seed update: a seed's own manifest is refused" "error[E604]: HERE/gs/tomato.toml: seeds are updated in a [project], and this file is a seed (a package can use only registered seeds, and there is no registry yet)" "$r"
+  checkn "seed update: a seed's own manifest is refused" "error[E604]: HERE/gs/tomato.toml: seeds are updated in a [project], and this file is a seed (a package can use only registered seeds)" "$r"
   r="$(cd "$W/empty" 2>/dev/null || { mkdir -p "$W/empty" && cd "$W/empty"; }; printf '%s' "$head" > tomato.toml; tm $t seed update 2>&1; echo "rc=$?")"
   checkn "seed update: a project with no seeds has nothing to update" "the manifest lists no seeds: nothing to update
 rc=0" "$r"
@@ -3392,7 +3412,6 @@ error[E340]: the function 'A' is not defined
   |
 1 | A(v)
   | ^
-  = help: did you mean 'v'?
 hint: the class 'A' was not defined: its definition was refused with error[E324]: the default of field v has type str, but int is expected
 error[E128]: 'A' takes 0 arguments, but 1 given
  --> repl:1:1
@@ -3487,6 +3506,15 @@ t_repl_interrupt() { # Ctrl-C stops the piece that is running, not the session (
   check "repl: Ctrl-C stops the running piece and the session goes on" "ok" "$(PATH="$(dirname "$t"):$PATH" expect tests/repl_interrupt.exp 2>&1 | tail -1)"
 }
 spawn_cli t_repl_interrupt
+t_repl_signals() { # TERM and HUP end the repl in every state and leave nothing behind; the terminal closing while a piece runs does too (fifth audit 4)
+  cli_setup
+  if ! command -v expect >/dev/null 2>&1; then
+    [ -n "$CI" ] && bad "repl signals test" "expect is required in CI" || echo "skip: expect is not installed, so the repl signals test did not run"
+    return
+  fi
+  check "repl: TERM and HUP end the session at the prompt and while a piece runs, a closed terminal does too, and nothing is left" "ok" "$(PATH="$(dirname "$t"):$PATH" expect tests/repl_signals.exp 2>&1 | tail -1)"
+}
+spawn_cli t_repl_signals
 t_lineedit_logic() { # std/lineedit.tom without a terminal (Buffer, History, layout, frames, whole sessions on a FakeTerminal), debug and release
   cli_setup
   for mode in debug release; do

@@ -14,7 +14,7 @@ from toml import loads
 from config import ConfigError, read_toml, is_table, is_array, value_word
 from manifest import compare_versions, same_line
 from manedit import add_entry, remove_entry_in
-from seedstore import tomato_home, store_root, make_scratch, remove_tree, fetch_tree, resolve_head, git_url_problem
+from seedstore import tomato_home, store_root, make_scratch, remove_tree, fetch_tree, resolve_head, git_url_problem, commit_time
 from index import Index, OwnerRec, SeedRec, VersionRec, open_index, close_index, owner_from_keys, read_index_config, read_policy, load_seed, load_owner, load_names, list_seed_names, version_named, full_name_problem, seed_name_problem, key_problem, key_line
 from os import write_text, read_text, makedirs, rename
 from sys import run
@@ -218,8 +218,10 @@ export def update_registry(r: Registry) -> list[str]:
             read_index_config(probe)
         catch ConfigError as e:
             raise ConfigError(e.code, e.message.replace(tree, r.index))
-        count = len(list_seed_names(probe))
+        names = list_seed_names(probe)
+        count = len(names)
         policy = read_policy(probe)
+        report = check_changed(r, probe, tree, tree_dir(r.name) if old != '' else '', names)
         close_index(probe)
         place = index_dir(r.name)
         makedirs(place, True)
@@ -237,6 +239,11 @@ export def update_registry(r: Registry) -> list[str]:
             said.append(f'registry {r.name}: fetched the index at {commit[:12]} ({count} seeds; {level})')
         else:
             said.append(f'registry {r.name}: updated {old[:12]} -> {commit[:12]} ({count} seeds; {level})')
+            then = commit_time(r.index, old, scratch)
+            now = commit_time(r.index, commit, scratch)
+            if then >= 0 and now >= 0 and now < then:
+                said.append(f'warning: registry {r.name}: the new commit {commit[:12]} is older than the one before ({old[:12]}): the index went back in time, so what was added since (a yank among it) is gone; a mirror that serves an old copy does this, and so does a registry that rolls back on purpose')
+        said += report
     finally:
         remove_tree(scratch)
     return said
@@ -407,6 +414,8 @@ export def alias_command(command: str, words: list[str]) -> list[str]:
         before = config_text()
         had_file = isfile(cfg.path)
         write_config(add_entry(before, 'aliases', words[0], quoted(words[1]), True, True), before, had_file)
+        if words[0] in cfg.aliases and cfg.aliases[words[0]] != words[1]:
+            return [f'alias {words[0]} = {words[1]} in {cfg.path} (it was {cfg.aliases[words[0]]})']
         return [f'alias {words[0]} = {words[1]} in {cfg.path}']
     if len(words) != 1 or words[0].startswith('-'):
         fail(679, 'usage: tomato seed unalias NAME')
@@ -481,15 +490,73 @@ export def pick_seed(cfg: UserConfig, idx: Index, r: Registry, word: str) -> Pic
     fail(682, f'{name} is not an alias or a short name of the registry {r.name}, and the index has {len(found)} seed' + ('' if len(found) == 1 else 's') + f' of that name:\n' + '\n'.join(lines) + f'\n  = help: add one by its full name (tomato seed add {found[0]}), or set an alias (tomato seed alias {name} {found[0]})')
     return pick
 
-# the statements of the seed's file that were ignored and why, as lines for an error message
-export def ignored_lines(idx: Index, full: str) -> str:
+# the statements of the seed's file that were ignored and why, as lines for an error message. With `version`, an error about one version: the
+# statements about other versions are left out (those about no version in particular stay)
+export def ignored_lines(idx: Index, full: str, version: str = '') -> str:
     out: list[str] = []
-    for p in idx.problems:
-        if p.startswith(f'seeds/{full}.toml'):
+    for i in range(len(idx.problems)):
+        p = idx.problems[i]
+        if p.startswith(f'seeds/{full}.toml') and (version == '' or idx.problem_versions[i] == '' or idx.problem_versions[i] == version):
             out.append('  ' + p)
     if len(out) == 0:
         return ''
     return '\n  = note: statements of the index that were ignored:\n' + '\n'.join(out)
+
+def file_text(path: str) -> str:
+    return read_text(path) if isfile(path) else ''
+
+# Reads the seeds of the new index whose own file or owner's file differ from the old copy (at most 300, then the rest wait until they are
+# used), in the old copy too, so that a statement that the new copy ignores and the old one did not (an edited yank, a changed key) is said
+# here and not found out later: the lines for the warning. A first fetch has nothing to compare with and says nothing.
+def check_changed(r: Registry, probe: Index, tree: str, old_tree: str, names: list[str]) -> list[str]:
+    if old_tree == '':
+        return []
+    changed: list[str] = []
+    for full in names:
+        parts = full.split('/')
+        if file_text(f'{tree}/seeds/{full}.toml') != file_text(f'{old_tree}/seeds/{full}.toml') or file_text(f'{tree}/owners/{parts[0]}.toml') != file_text(f'{old_tree}/owners/{parts[0]}.toml'):
+            changed.append(full)
+    left = 0
+    if len(changed) > 300:
+        left = len(changed) - 300
+        changed = changed[:300]
+    if len(changed) == 0 and len(names) > 0 and file_text(f'{tree}/yanks.toml') != file_text(f'{old_tree}/yanks.toml'):
+        changed.append(names[0])               # (a change of the maintainers' yanks is read with any seed)
+    before = open_index(old_tree, r.name, r.maintainers, r.honor_maintainer_yanks)
+    known: dict[str, bool] = {}
+    try:
+        for full in changed:
+            try:
+                _old = load_seed(before, full)
+            catch ConfigError as e:
+                pass
+        for p in before.problems:
+            known[p] = True
+    finally:
+        close_index(before)
+    for full in changed:
+        _rec = load_seed(probe, full)
+    news: list[str] = []
+    for p in probe.problems:
+        if p not in known:
+            news.append(p)
+    out = ignored_report(r, news)
+    if left > 0:
+        out.append(f'note: registry {r.name}: {left} more seeds were not read yet; a statement that does not verify is said when its seed is used')
+    return out
+
+# the statements that the new copy of the index ignores and the old copy did not, as lines for `registry update`
+def ignored_report(r: Registry, news: list[str]) -> list[str]:
+    n = len(news)
+    if n == 0:
+        return []
+    out = [f'warning: registry {r.name}: {n} statement' + (' is' if n == 1 else 's are') + ' ignored in this update (a signature that does not verify, or a key that does not hold), and what ' + ('it says' if n == 1 else 'they say') + ' does not count:']
+    for i in range(n):
+        if i >= 5:
+            out.append(f'  ... and {n - 5} more (tomato seed info NAME shows the ones of a seed)')
+            break
+        out.append('  ' + news[i])
+    return out
 
 # the seed record for a full name, or the error that says what is missing (E682)
 export def need_seed(idx: Index, r: Registry, full: str) -> SeedRec:
