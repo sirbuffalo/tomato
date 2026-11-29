@@ -1,0 +1,4 @@
+@main
+def main():
+    n: int = 5
+    print(n[0])

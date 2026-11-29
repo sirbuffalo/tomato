@@ -1,0 +1,6 @@
+error[E114]: 'Point' has no field 'colour'
+ --> tests/errors/field_missing_far_from_all.tom:8:11
+  |
+8 |     print(p.colour)
+  |           ^^^^^^^^
+  = help: the fields it has are: x, y

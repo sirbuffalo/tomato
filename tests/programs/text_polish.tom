@@ -1,0 +1,53 @@
+# fifth audit P21 and P22: split(sep, maxsplit), isupper and islower, the Unicode white space of split(), strip() and isspace(), and a missing
+# dict key that is named in the message
+@main
+def main():
+    s = 'a b  c d  '
+    print(s.split(' ', 2))
+    print(s.split(maxsplit=1))
+    print('  a  b  c '.split(None, 1))
+    print('a,b,c'.split(',', 1))
+    print('a,b,c'.split(sep=',', maxsplit=0))
+    print('a,b,c'.split(',', -1), 'a,b,c'.split(',', 10))
+    print('Hello'.isupper(), 'HELLO 1'.isupper(), 'hello'.islower(), '1'.islower(), ''.isupper(), 'aB'.islower(), 'É'.isupper(), 'é'.islower())
+    nbsp = chr(160)
+    emsp = chr(8195)
+    ideo = chr(12288)
+    text = nbsp + 'x' + emsp + ideo
+    print(len(text.strip()), len(text.lstrip()), len(text.rstrip()))
+    print(len((nbsp + 'a' + emsp + 'b').split()), nbsp.isspace(), emsp.isspace(), 'a'.isspace(), ''.isspace())
+    print((nbsp + 'a' + ideo + ' b').rsplit(), 'a b c'.rsplit('', 1))
+    try:
+        print('x'.split('', 2))
+    catch ValueError as e:
+        print(e.id, e.message)
+    d = {'a': 1}
+    try:
+        print(d['zz'])
+    catch KeyError as e:
+        print(e.id, e.message)
+    n: dict[int, str] = {1: 'x'}
+    key = 5
+    try:
+        print(n[key])
+    catch KeyError as e:
+        print(e.id, e.message)
+    try:
+        print(n[123456789012345678901234567890])
+    catch KeyError as e:
+        print(e.id, e.message)
+    f: dict[float, int] = {1.5: 1}
+    try:
+        print(f[2.5])
+    catch KeyError as e:
+        print(e.id, e.message)
+    long: dict[str, int] = {}
+    try:
+        print(long['k' * 100])
+    catch KeyError as e:
+        print(e.id, len(e.message))
+    t: dict[str, int] = {}
+    try:
+        print(t['é' * 70])
+    catch KeyError as e:
+        print(e.id, e.message[:15], len(e.message))

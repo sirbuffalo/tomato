@@ -19,6 +19,7 @@ from value import Value
 !tomato_http_start(method: str, url: str, headers: str, body: bytes, body_mode: int, timeout: float, follow: int,
                    max_redirects: int) -> int
 !tomato_http_status(id: int) -> int
+!tomato_platform() -> str
 !tomato_http_error_kind(id: int) -> int
 !tomato_http_error_text(id: int) -> str
 !tomato_http_content(id: int) -> bytes
@@ -272,6 +273,8 @@ export async def patch(url: str, params: dict[str, str] = {}, data: str | bytes 
 #   timeout      seconds for the whole download (0 means no limit); TimeoutError when it runs out
 # Redirects are followed (at most 20). A file that cannot be written is an IOError. New (unstable): stage 1 of docs/shell-to-tomato-plan.md.
 export async def download(url: str, path: str, https_only: bool = True, max_bytes: int | None = None, timeout: int | float = 0.0) -> int:
+    if !tomato_platform() == 'wasi':
+        raise RuntimeError('requests.download is not available in the browser playground (it has no network access or files to write)', 'E514')
     if chr(0) in path:
         raise ValueError('a path or name cannot contain a NUL character', 'E511')
     limit = -1

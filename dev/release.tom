@@ -668,7 +668,7 @@ class Rel:
                 return
             tm = self.mk('TOOLS_MISSING')
             if tm != '':
-                self.warn(f"Linux tools missing on {host}:{tm}. Install them once: tomato run dev/linux_setup.tom main on {host} (or --linux-tools DIR)")
+                self.warn(f"Linux tools missing on {host}:{tm}. Install them once: tomato run dev/linux_setup.tom main install on {host} (or --linux-tools DIR)")
                 return
             if self.mk('DONE') == '':
                 self.warn(f'the Linux run did not finish (see {self.logs}/linux.log)')

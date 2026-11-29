@@ -1,0 +1,4 @@
+@main
+def main():
+    mode = 0o755
+    print(mode)

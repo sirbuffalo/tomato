@@ -84,8 +84,10 @@ async def native_wasm_unstable(r: Run, t: Test):
 
 async def native_wasm_browser(r: Run, t: Test):
     got = await tjsc(r, t, ['site/wasm', 'run', 'tests/programs/requests_browser.tom'])
-    found = lines_with(got[0] + got[1], 'no network', False)
+    found = lines_with(got[0] + got[1], 'no network:', False)
     t.check('wasm requests raise ConnectionError', 'no network: True', '\n'.join(found))
+    found = lines_with(got[0] + got[1], 'no download', False)
+    t.check('wasm requests.download raises RuntimeError', 'no download: E514 requests.download is not available in the browser playground (it has no network access or files to write)', '\n'.join(found))
 
 async def native_wasm_sockets(r: Run, t: Test):
     got = await tjsc(r, t, ['site/wasm', 'run', 'tests/programs/socket_browser.tom'])
@@ -185,7 +187,7 @@ async def native_wasm_play_repl(r: Run, t: Test):
     t.check('website repl: a function defined again replaces the old one, with no output of its own; an error is at the typed piece', '\n'.join(want), got)
     got = await play_repl(r, t, '["class A:\\n    v: int = \\"x\\"\\n", "v = 3", "A(v)", "class A:\\n    v: int = 1\\n", "A(2)"]', 2)
     want = ['e:error[E324]: the default of field v has type str, but int is expected |  --> repl:1:1 |   | | 1 | class A: |   | ^^^^^^^^']
-    want.append("e:error[E340]: the function 'A' is not defined |  --> repl:1:1 |   | | 1 | A(v) |   | ^ |   = help: did you mean 'v'? | hint: the class 'A' was not defined: its definition was refused with error[E324]: the default of field v has type str, but int is expected")
+    want.append("e:error[E340]: the function 'A' is not defined |  --> repl:1:1 |   | | 1 | A(v) |   | ^ | hint: the class 'A' was not defined: its definition was refused with error[E324]: the default of field v has type str, but int is expected")
     want.append("e:error[E128]: 'A' takes 0 arguments, but 1 given |  --> repl:1:1 |   | | 1 | A(2) |   | ^")
     t.check('website repl: a use of a class whose definition was refused says why it was refused, and a good definition clears that', '\n'.join(want), got)
     got = await play_repl(r, t, '[["x = 1", "y = x + 1", "y", "if y == 2:", "    z = y + 1", "", "z", ":reset", "x = 7", "x"]]', 3)

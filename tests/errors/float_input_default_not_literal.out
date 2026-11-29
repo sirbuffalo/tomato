@@ -1,0 +1,6 @@
+error[E694]: the default of a float input must be a plain number such as 2.5 or -1
+ --> tests/errors/float_input_default_not_literal.tom:2:25
+  |
+2 | def main(ratio: float = 1.0 + 2.0):
+  |                         ^^^^^^^^^
+  = help: write it as a number (no calculation, no name)

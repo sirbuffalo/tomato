@@ -1,0 +1,8 @@
+@main
+async def main():
+    r = Reply()
+    print(r.status_code)
+
+class Reply:
+    status: int = 200
+    ok: bool = True

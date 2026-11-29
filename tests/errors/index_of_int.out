@@ -1,0 +1,6 @@
+error[E692]: a value of type int cannot be indexed
+ --> tests/errors/index_of_int.tom:4:11
+  |
+4 |     print(n[0])
+  |           ^^^^
+  = help: only a text, a list, a tuple, a dict, bytes, or an object with a @get method can

@@ -47,7 +47,7 @@ drop
 refused
 dns
 tls
-bad scheme the url must start with http:// or https://
+bad scheme the url 'ftp://example.com/' must start with http:// or https://
 bad url
 bad header
 concurrent 1000

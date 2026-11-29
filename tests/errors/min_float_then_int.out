@@ -1,0 +1,6 @@
+error[E553]: min() was given a value of type float first and then one of type int
+ --> tests/errors/min_float_then_int.tom:3:11
+  |
+3 |     print(min(2.5, 1))
+  |           ^^^^^^^^^^^
+  = help: the first value sets the type, so write the int value with a point (5.0) or convert it with float(n)

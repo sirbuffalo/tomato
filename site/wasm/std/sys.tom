@@ -267,7 +267,7 @@ def _redirect(stdin: str, stdin_file: str | None, stdout_file: str | None, stder
 # timeout is seconds as a float, or a whole number (timeout=5 is 5.0, D149a).
 export def run(args: list[str], capture: bool = True, cwd: str | None = None, env: dict[str, str] | None = None, stdin: str = '', check: bool = False, timeout: float | None = None, forward: bool = True, stdin_file: str | None = None, stdout_file: str | None = None, stderr_file: str | None = None, stderr_to_stdout: bool = False, append: bool = False) -> RunResult:
     if platform() == 'wasi':
-        raise RuntimeError('run is not available in the browser playground (it cannot start a process)', 'E514')
+        raise RuntimeError('sys.run is not available in the browser playground (it cannot start a process)', 'E514')
     prepared = _prepare(args, cwd, env, stdin, timeout)
     extra = prepared[0]
     where = prepared[1]
@@ -554,7 +554,7 @@ export class Process:
 # Not available in the browser playground (RuntimeError).
 export def spawn(args: list[str], capture: bool = True, cwd: str | None = None, env: dict[str, str] | None = None, stdin: bool = False, stdin_file: str | None = None, stdout_file: str | None = None, stderr_file: str | None = None, stderr_to_stdout: bool = False, append: bool = False) -> Process:
     if platform() == 'wasi':
-        raise RuntimeError('spawn is not available in the browser playground (it cannot start a process)', 'E514')
+        raise RuntimeError('sys.spawn is not available in the browser playground (it cannot start a process)', 'E514')
     prepared = _prepare(args, cwd, env, '', None)
     where = prepared[1]
     if stdin and stdin_file is not None:
@@ -633,7 +633,7 @@ async def _text(t: task[str], r: PipeReader) -> str:
 # timeout is seconds as a float, or a whole number (timeout=5 is 5.0, D149a).
 export async def run_async(args: list[str], capture: bool = True, cwd: str | None = None, env: dict[str, str] | None = None, stdin: str = '', check: bool = False, timeout: float | None = None, stdin_file: str | None = None, stdout_file: str | None = None, stderr_file: str | None = None, stderr_to_stdout: bool = False, append: bool = False) -> RunResult:
     if platform() == 'wasi':
-        raise RuntimeError('run_async is not available in the browser playground (it cannot start a process)', 'E514')
+        raise RuntimeError('sys.run_async is not available in the browser playground (it cannot start a process)', 'E514')
     prepared = _prepare(args, cwd, env, stdin, timeout)
     where = prepared[1]
     flags = 0
@@ -699,7 +699,7 @@ export async def run_async(args: list[str], capture: bool = True, cwd: str | Non
 # where the system cannot say, argv()[0] made absolute. A RuntimeError in the browser playground. New (unstable).
 export def executable() -> str:
     if platform() == 'wasi':
-        raise RuntimeError('executable is not available in the browser playground (there is no program file)', 'E514')
+        raise RuntimeError('sys.executable is not available in the browser playground (there is no program file)', 'E514')
     out: list[str] = []
     kind = !tomato_proc_exe(out)
     if kind != 0:

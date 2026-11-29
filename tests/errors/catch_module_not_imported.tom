@@ -1,0 +1,6 @@
+@main
+def main():
+    try:
+        print(1)
+    catch struct.StructError:
+        print(2)

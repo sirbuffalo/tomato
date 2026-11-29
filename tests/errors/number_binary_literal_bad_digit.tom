@@ -1,0 +1,4 @@
+@main
+def main():
+    bits = 0b102
+    print(bits)

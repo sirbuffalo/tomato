@@ -5,14 +5,17 @@ import hashlib
 import os
 import requests
 
-async def attempt(label: str, url: str, path: str, https_only: bool = True, max_bytes: int | None = None, timeout: float = 0.0):
+async def attempt(label: str, url: str, path: str, https_only: bool = True, max_bytes: int | None = None, timeout: float = 0.0, base: str = ''):
     try:
         n = await requests.download(url, path, https_only=https_only, max_bytes=max_bytes, timeout=timeout)
         print(label, 'ok', n)
     catch requests.HTTPError as e:
         print(label, 'HTTPError', e.status, e.id)
     catch requests.InvalidURL as e:
-        print(label, 'InvalidURL', e.id)
+        if base != '':
+            print(label, 'InvalidURL', e.id, e.message.replace(base, '<base>'))
+        else:
+            print(label, 'InvalidURL', e.id)
     catch requests.RequestError as e:
         print(label, 'RequestError', e.id, e.message)
     catch TimeoutError as e:
@@ -34,11 +37,11 @@ async def main(base: str, work: str):
     await attempt('503', base + '/status/503', work + '/none.txt', https_only=False)
     print('after errors', os.read_text(work + '/keep.txt'), os.listdir(work))
     # https is the default: an http address is refused before anything is sent
-    await attempt('http refused', base + '/hello', work + '/refused.txt')
+    await attempt('http refused', base + '/hello', work + '/refused.txt', base=base)
     print('refused file', ('refused.txt' in os.listdir(work)))
     # a redirect to http is refused when https is required (the first http address is allowed for this test only)
     os.putenv('TOMATO_DOWNLOAD_ALLOW_HTTP_FIRST', '1')
-    await attempt('redirect refused', base + '/redirect/2', work + '/redirected.txt')
+    await attempt('redirect refused', base + '/redirect/2', work + '/redirected.txt', base=base)
     print('redirected file', ('redirected.txt' in os.listdir(work)))
     await attempt('first allowed, no redirect', base + '/hello', work + '/hello.txt')
     print('hello', os.read_text(work + '/hello.txt'))
@@ -51,7 +54,7 @@ async def main(base: str, work: str):
     await attempt('exact limit', base + '/hello', work + '/five.txt', https_only=False, max_bytes=5)
     await attempt('timeout', base + '/slow/3000', work + '/slow.txt', https_only=False, timeout=0.3)
     await attempt('unwritable', base + '/hello', work + '/no/such/folder/x.txt', https_only=False)
-    await attempt('not a url', 'ftp://example.invalid/x', work + '/ftp.txt', https_only=False)
+    await attempt('not a url', 'ftp://example.invalid/x', work + '/ftp.txt', https_only=False, base=base)
     try:
         await requests.download(base + '/hello', work + '/neg.txt', https_only=False, max_bytes=-1)
     catch ValueError as e:

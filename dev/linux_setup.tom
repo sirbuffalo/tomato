@@ -1,7 +1,7 @@
 # Installs the toolchains the Linux x86-64 part of a release needs (dev/release.tom, step "linux") into one folder, with no root:
 # clang (LLVM prebuilt), Go, Rust (rustup, minimal profile), Valgrind (built from source). release/linux-setup.sh and
 # release/check-lto.sh over again. Run it ON the Linux machine, from a checkout (it needs dev/rtool.tom beside it, and `tomato`):
-#     tomato run dev/linux_setup.tom main              install (or complete) the toolchains
+#     tomato run dev/linux_setup.tom main install      install (or complete) the toolchains (with no word it prints this usage and downloads nothing)
 #     tomato run dev/linux_setup.tom check_lto         check that clang really links with cross-module LTO (exit 1 when not)
 # Environment: TOMATO_LINUX_TOOLS (default ~/.tomato-release/linux-tools), LLVM_VERSION (21.1.8), GO_VERSION (1.27.4),
 # VALGRIND_VERSION (3.26.0). Re-running skips what is already installed. Needs curl, tar, xz, bzip2, gcc, make and nm (binutils), and cmake when libxml2 has to be built.
@@ -337,13 +337,18 @@ def exit_with(code: int):
     if code != 0:
         sys.exit(code)
 
+const USAGE = 'usage: tomato run dev/linux_setup.tom main install    download and install the toolchains (about 1 GB: LLVM, Go, rustup, Valgrind) into $TOMATO_LINUX_TOOLS\n       tomato run dev/linux_setup.tom check_lto       check that clang links with cross-module LTO (nothing is downloaded)'
+
 @main
 def main(*args: tuple[str]):
+    words: list[str] = []
     for a in args:
-        if a == '--help' or a == '-h':
-            sys.write_stdout('usage: tomato run dev/linux_setup.tom main    installs clang, Go, Rust and Valgrind (about 1 GB, no root) into TOMATO_LINUX_TOOLS\n       tomato run dev/linux_setup.tom check_lto    checks that clang links with cross-module LTO\n')
-            sys.exit(0)
-        sys.write_stderr(f"error: tomato run dev/linux_setup.tom main takes no argument, not '{a}' (--help shows what it does)\n")
+        words.append(a)
+    if len(words) == 1 and (words[0] == '--help' or words[0] == '-h'):
+        sys.write_stdout(USAGE + '\n')
+        return
+    if len(words) != 1 or words[0] != 'install':
+        sys.write_stderr(USAGE + '\n')
         sys.exit(2)
     exit_with(run_install())
 

@@ -1,0 +1,6 @@
+error[E693]: 'struct' is not an imported module, so 'struct.StructError' cannot be named here
+ --> tests/errors/catch_module_not_imported.tom:5:11
+  |
+5 |     catch struct.StructError:
+  |           ^^^^^^
+  = help: write 'import struct' at the top of the file

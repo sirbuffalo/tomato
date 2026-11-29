@@ -1,0 +1,4 @@
+@main
+def main():
+    mask = 0xFF
+    print(mask)

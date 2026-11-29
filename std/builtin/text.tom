@@ -12,10 +12,42 @@ def _quote(s: str) -> str:
     t = t.replace('\r', '\\r')
     return q + t + q
 
-# str.isspace(): True when the text is not empty and every character is a space, tab, newline or carriage return (isalpha()
-# and isdigit() know all of Unicode and are in the runtime)
+# Whether a code point is white space the way Python counts it: a space, \t \n \v \f \r, the separators \x1c to \x1f, NEL (U+0085), the
+# no-break space (U+00A0), U+1680, U+2000 to U+200A, the line and paragraph separators (U+2028, U+2029), U+202F, U+205F and U+3000
+def _is_space(code: int) -> bool:
+    if code < 128:
+        return code == 32 or (code >= 9 and code <= 13) or (code >= 28 and code <= 31)
+    return code == 133 or code == 160 or code == 5760 or (code >= 8192 and code <= 8202) or code == 8232 or code == 8233 or code == 8239 or code == 8287 or code == 12288
+
+# str.isspace(): True when the text is not empty and every character is white space (above; isalpha() and isdigit() know all of
+# Unicode and are in the runtime)
 def _str_isspace(s: str) -> bool:
-    return _all_in(s, ' \t\n\r')
+    if s == '':
+        return False
+    for c in s:
+        if not _is_space(ord(c)):
+            return False
+    return True
+
+# str.isupper() and str.islower(): at least one cased character, and no character of the other case (a character that has no case, such
+# as a digit or a space, is neither); the runtime's case mapping decides what is cased
+def _str_isupper(s: str) -> bool:
+    cased = False
+    for c in s:
+        if c.upper() != c:
+            return False
+        if c.lower() != c:
+            cased = True
+    return cased
+
+def _str_islower(s: str) -> bool:
+    cased = False
+    for c in s:
+        if c.lower() != c:
+            return False
+        if c.upper() != c:
+            cased = True
+    return cased
 
 # True when s is not empty and every character of it is one of chars
 def _all_in(s: str, chars: str) -> bool:
@@ -26,12 +58,18 @@ def _all_in(s: str, chars: str) -> bool:
             return False
     return True
 
-# s.lstrip() and s.rstrip(): whitespace is a space, tab, newline or carriage return
+# s.lstrip() and s.rstrip(): whitespace is as _is_space counts it
 def _str_lstrip(s: str) -> str:
-    return _str_lstrip_chars(s, ' \t\n\r')
+    i = 0
+    while i < len(s) and _is_space(ord(s[i])):
+        i += 1
+    return s[i:]
 
 def _str_rstrip(s: str) -> str:
-    return _str_rstrip_chars(s, ' \t\n\r')
+    n = len(s)
+    while n > 0 and _is_space(ord(s[n - 1])):
+        n -= 1
+    return s[:n]
 
 # s.lstrip(chars), s.rstrip(chars) and s.strip(chars): take off the characters that are in chars (in any order) from the
 # start, the end or both; an empty chars takes nothing off
@@ -98,33 +136,70 @@ def _str_rpartition(s: str, sep: str) -> tuple[str, str, str]:
         return ('', '', s)
     return (s[:i], sep, s[i + len(sep):])
 
-# s.split() with no separator: the pieces between runs of white space (a space, tab, newline or carriage return, as strip() and
-# rsplit() count it); the empty pieces at the ends and between are dropped, so '' and '   ' give []
+# s.split() with no separator: the pieces between runs of white space (as _is_space counts it, as strip() and rsplit() do); the empty
+# pieces at the ends and between are dropped, so '' and '   ' give []
 def _str_split_words(s: str) -> list[str]:
     parts: list[str] = []
     n = len(s)
     i = 0
     while i < n:
-        while i < n and s[i] in ' \t\n\r':
+        while i < n and _is_space(ord(s[i])):
             i += 1
         if i == n:
             break
         j = i
-        while j < n and s[j] not in ' \t\n\r':
+        while j < n and not _is_space(ord(s[j])):
             j += 1
         parts.append(s[i:j])
         i = j
     return parts
 
+# s.split(sep, maxsplit): split at most maxsplit times, from the left (all of them for a negative maxsplit); sep None splits at runs of
+# white space and drops the empty pieces (the rest of the text after the last split is kept whole, with its end); an empty sep is an error
+def _str_split(s: str, sep: str | None = None, maxsplit: int = -1) -> list[str]:
+    parts: list[str] = []
+    n = len(s)
+    if sep is None:
+        i = 0
+        count = 0
+        while True:
+            while i < n and _is_space(ord(s[i])):
+                i += 1
+            if i == n:
+                break
+            if maxsplit >= 0 and count == maxsplit:
+                parts.append(s[i:])
+                break
+            j = i
+            while j < n and not _is_space(ord(s[j])):
+                j += 1
+            parts.append(s[i:j])
+            count += 1
+            i = j
+        return parts
+    if sep == '':
+        raise ValueError('an empty text cannot be used to split', 'E15')
+    start = 0
+    count = 0
+    while maxsplit < 0 or count < maxsplit:
+        j = s.find(sep, start)
+        if j < 0:
+            break
+        parts.append(s[start:j])
+        start = j + len(sep)
+        count += 1
+    parts.append(s[start:])
+    return parts
+
 # s.rsplit(sep, maxsplit): split at most maxsplit times, from the right (all of them for a negative maxsplit); the empty
-# sep splits at runs of whitespace (a space, tab, newline or carriage return, as strip() does) and drops the empty pieces
+# sep splits at runs of white space (_is_space, as strip() does) and drops the empty pieces
 def _str_rsplit(s: str, sep: str = '', maxsplit: int = -1) -> list[str]:
     parts: list[str] = []
     if sep == '':
         i = len(s)
         count = 0
         while True:
-            while i > 0 and s[i - 1] in ' \t\n\r':
+            while i > 0 and _is_space(ord(s[i - 1])):
                 i -= 1
             if i == 0:
                 break
@@ -132,7 +207,7 @@ def _str_rsplit(s: str, sep: str = '', maxsplit: int = -1) -> list[str]:
                 parts.append(s[:i])
                 break
             j = i
-            while j > 0 and s[j - 1] not in ' \t\n\r':
+            while j > 0 and not _is_space(ord(s[j - 1])):
                 j -= 1
             parts.append(s[j:i])
             count += 1

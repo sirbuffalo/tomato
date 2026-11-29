@@ -1,0 +1,6 @@
+error[E593]: a File input cannot have a default: its word is the path of a file to read (or - for standard input), and there is no file to fall back on
+ --> tests/errors/file_input_default.tom:2:20
+  |
+2 | def main(f: File = None):
+  |                    ^^^^
+  = help: leave the default out, so the input is required

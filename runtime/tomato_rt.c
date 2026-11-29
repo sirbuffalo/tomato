@@ -296,6 +296,15 @@ void tomato_usage(int max, int min, int got) {
     tomato_fail_id(352, msg);
 }
 
+/* a program built with its entries (D94b) given `ENTRY -h` or `ENTRY --help`: what that entry takes, on standard output */
+void tomato_entry_help(const char *prog, const char *entry, const char *usage) {
+    const char *base = strrchr(prog, '/');
+    base = base ? base + 1 : prog;
+    printf("usage: %s %s%s%s\n", base, entry, *usage ? " " : "", usage);
+    fflush(stdout);
+    exit(0);
+}
+
 /* a program built with its entries (D94b) given -h or --help as its first word: the entries and what each takes, on standard output. `text`
  * has one line for each entry: its name, then its usage text. */
 void tomato_entries_help(const char *prog, const char *text) {
@@ -2615,11 +2624,35 @@ int32_t tomato_str_isalpha(void *src) { return all_class(src, 0); }
 int32_t tomato_str_isdigit(void *src) { return all_class(src, 1); }
 
 
+/* the length in bytes of the white space character (as Python's str.isspace counts it: ASCII spaces and \x1c to \x1f, NEL, the no-break
+ * space, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F, U+3000) that starts at d[i], or 0 */
+static int space_at(const unsigned char *d, int64_t i, int64_t n) {
+    unsigned char c = d[i];
+    if (c < 128) return (c == 32 || (c >= 9 && c <= 13) || (c >= 28 && c <= 31)) ? 1 : 0;
+    if (c == 0xC2 && i + 1 < n) return (d[i + 1] == 0x85 || d[i + 1] == 0xA0) ? 2 : 0;
+    if (c == 0xE1 && i + 2 < n) return (d[i + 1] == 0x9A && d[i + 2] == 0x80) ? 3 : 0;
+    if (c == 0xE2 && i + 2 < n) {
+        if (d[i + 1] == 0x80 && ((d[i + 2] >= 0x80 && d[i + 2] <= 0x8A) || d[i + 2] == 0xA8 || d[i + 2] == 0xA9 || d[i + 2] == 0xAF)) return 3;
+        if (d[i + 1] == 0x81 && d[i + 2] == 0x9F) return 3;
+        return 0;
+    }
+    if (c == 0xE3 && i + 2 < n) return (d[i + 1] == 0x80 && d[i + 2] == 0x80) ? 3 : 0;
+    return 0;
+}
+/* the length of the white space character that ends just before d[b] (not before a), or 0 */
+static int space_before(const unsigned char *d, int64_t a, int64_t b) {
+    unsigned char c = d[b - 1];
+    if (c < 128) return space_at(d, b - 1, b);
+    if (b - 2 >= a && space_at(d, b - 2, b) == 2) return 2;
+    if (b - 3 >= a && space_at(d, b - 3, b) == 3) return 3;
+    return 0;
+}
 void *tomato_str_strip(void *src) {
     Str *s = src;
-    int64_t a = 0, b = s->bytes;
-    while (a < b && isspace((unsigned char)s->data[a])) a++;
-    while (b > a && isspace((unsigned char)s->data[b - 1])) b--;
+    const unsigned char *d = (const unsigned char *)s->data;
+    int64_t a = 0, b = s->bytes, w;
+    while (a < b && (w = space_at(d, a, b)) > 0) a += w;
+    while (b > a && (w = space_before(d, a, b)) > 0) b -= w;
     return str_new(s->data + a, b - a);
 }
 
@@ -3009,14 +3042,26 @@ int64_t tomato_clock_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC
 
 #if !defined(TOMATO_WASM) && !defined(__wasi__)
 static double real_seconds(void) { return tomato_clock(); }
+static int sg_peek(void);
+static int sg_early;                      /* the watched signal that has already cut a sleep short and was not taken yet */
+/* A watched signal (std/signal.tom) that comes while the program sleeps ends that sleep early, once, so that the program's next
+ * signal.check() sees it at once instead of after the sleep. A program that never looks is not made to spin: the second sleep waits. */
+static int signal_cuts_sleep(void) {
+    int s = sg_peek();
+    if (s == 0) { sg_early = 0; return 0; }
+    if (s == sg_early) return 0;
+    sg_early = s;
+    return 1;
+}
 static void real_wait_until(double logical) {
     for (;;) {
         double left = logical - (real_seconds() - sl_origin);
         if (!(left > 0)) return;
+        if (signal_cuts_sleep()) { sl_origin = real_seconds() - logical; return; }   /* (a signal that came just before the sleep counts too; the logical clock is now, not the end of the sleep) */
         if (left > 86400) left = 86400;       /* a piece at a time: time_t cannot hold every float */
         fflush(stdout);
         struct timespec t; t.tv_sec = (time_t)left; t.tv_nsec = (long)((left - (double)t.tv_sec) * 1e9);
-        nanosleep(&t, NULL);
+        if (nanosleep(&t, NULL) != 0 && errno == EINTR && signal_cuts_sleep()) { sl_origin = real_seconds() - logical; return; }
     }
 }
 #else
@@ -3223,6 +3268,15 @@ static void http_finish(HttpReq *r, int code) {
     http_finish_file(r, 0);
     int kind = (code == 28) ? HK_TIMEOUT : (code == 3 || code == 1) ? HK_URL : code == 47 ? HK_REDIRECTS : (code == 23 || code == 61 || code == 62) ? HK_OTHER : HK_CONNECTION;
     const char *detail = r->err && r->err[0] ? r->err : cu.strerror(code);
+    char *to = NULL;
+    if (code == 1 && strstr(detail, "in redirect")) {
+        cu.easy_getinfo(r->easy, CURLINFO_EFFECTIVE_URL, &to);
+        if (to && to[0]) {
+            char msg[400]; snprintf(msg, sizeof msg, "a redirect led to '%.150s', whose protocol is not allowed here (%.150s)", to, detail);
+            http_fail(r, kind, msg);
+            return;
+        }
+    }
     http_fail(r, kind, detail);
 }
 
@@ -3284,7 +3338,11 @@ static int64_t http_start_ex(void *method, void *url, void *headers, void *body,
     int is_http = u->bytes >= 7 && memcmp(u->data, "http://", 7) == 0, is_https = u->bytes >= 8 && memcmp(u->data, "https://", 8) == 0;
     int is_file = u->bytes >= 8 && memcmp(u->data, "file:///", 8) == 0;
     if (!((is_http && (first_protos & 1)) || (is_https && (first_protos & 2)) || (is_file && (first_protos & 1024))) || memchr(u->data, 0, (size_t)u->bytes)) {
-        http_fail(r, HK_URL, (first_protos & 1) ? "the url must start with http:// or https://" : "the url must start with https:// (only https is allowed here)");
+        char msg[320]; int shown = u->bytes > 100 ? 100 : (int)u->bytes;
+        snprintf(msg, sizeof msg, (first_protos & 1) ? "the url '%.*s%s' must start with http:// or https://" : "the url '%.*s%s' must start with https:// (only https is allowed here)",
+                 shown, u->data, u->bytes > 100 ? "..." : "");
+        for (char *c = msg; *c; c++) if ((unsigned char)*c < 32) *c = ' ';
+        http_fail(r, HK_URL, msg);
         return slot + 1;
     }
     char *cu_url = malloc((size_t)u->bytes + 1), *cm = malloc((size_t)m->bytes + 1);
@@ -9267,6 +9325,7 @@ int64_t tomato_os_uname(void *out) { (void)out; return os_fail(ENOSYS); }
 void *tomato_os_arch(void) { return tomato_str_from_cstr("wasm32"); }
 int64_t tomato_signal_watch(int64_t sig, int64_t on) { (void)sig; (void)on; return os_fail(ENOSYS); }
 int64_t tomato_signal_take(void) { return 0; }
+int64_t tomato_signal_notice(void *text) { (void)text; return 0; }
 int64_t tomato_proc_exe(void *out) { (void)out; return os_fail(ENOSYS); }
 int64_t tomato_signal_watching(void) { return 0; }
 int64_t tomato_signal_send(int64_t pid, int64_t sig) { (void)pid; (void)sig; return os_fail(ENOSYS); }
@@ -9486,6 +9545,24 @@ static int64_t sg_mono_ms(void) {
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000 + 1;
 }
+static char *volatile sg_notice;        /* written to standard error when a watched signal first comes (signal.notice), or NULL */
+static size_t sg_notice_len;
+/* the text a signal handler writes the first time a watched signal comes ('' for none): for a stretch of work that cannot look for the signal */
+int64_t tomato_signal_notice(void *text) {
+    Str *t = text;
+    char *old = sg_notice, *fresh = NULL;
+    sg_notice = NULL;
+    if (t->bytes > 0) {
+        fresh = malloc((size_t)t->bytes + 1);
+        if (!fresh) out_of_memory();
+        memcpy(fresh, t->data, (size_t)t->bytes);
+        fresh[t->bytes] = 0;
+        sg_notice_len = (size_t)t->bytes;
+    }
+    sg_notice = fresh;
+    free(old);
+    return 0;
+}
 static void sg_handler(int sig, siginfo_t *info, void *ctx) {
     (void)ctx;
     if (sig < 1 || sig > 64) return;
@@ -9500,6 +9577,8 @@ static void sg_handler(int sig, siginfo_t *info, void *ctx) {
     sg_by_process[sig] = info != NULL && info->si_pid != 0;
 #endif
     sg_flag[sig] = 1;
+    char *note = sg_notice;
+    if (note) { int saved = errno; ssize_t w = write(2, note, sg_notice_len); (void)w; errno = saved; }
 }
 static int sg_peek(void) {
     for (int i = 1; i <= 64; i++) if (sg_flag[i]) return i;
@@ -11179,6 +11258,24 @@ void *tomato_index_message(int32_t kind, int64_t index, int64_t length) {
     const char *what = kind == 0 ? "a list" : kind == 1 ? "a text" : "a bytes value";
     const char *unit = kind == 0 ? "item" : kind == 1 ? "character" : "byte";
     snprintf(text, sizeof text, "index %lld is out of range for %s of %lld %s%s", (long long)index, what, (long long)length, unit, length == 1 ? "" : "s");
+    return tomato_str_from_cstr(text);
+}
+
+/* the message of a dict key that is not there (E06), naming the key, for the compiled code that raises it. kind: 3 a text key (the Str pointer
+ * as an integer), 4 an int key (the int word). The text is cut to 60 characters. */
+void *tomato_key_message(int32_t kind, int64_t key) {
+    char text[240];
+    if (kind == 3) {
+        Str *k = (Str *)(intptr_t)key;
+        int shown = k->bytes > 60 ? 60 : (int)k->bytes;
+        while (shown > 0 && shown < k->bytes && ((unsigned char)k->data[shown] & 0xC0) == 0x80) shown--;      /* not in the middle of a character */
+        snprintf(text, sizeof text, "the key '%.*s%s' is not there", shown, k->data, shown < k->bytes ? "..." : "");
+    } else {
+        Str *k = tomato_int_str(key);
+        int shown = k->bytes > 60 ? 60 : (int)k->bytes;
+        snprintf(text, sizeof text, "the key %.*s%s is not there", shown, k->data, shown < k->bytes ? "..." : "");
+        tomato_release(k);
+    }
     return tomato_str_from_cstr(text);
 }
 

@@ -32,8 +32,9 @@ import time
 import base64
 import rtool as rt
 
-const RUN_USAGE = 'usage: tomato run dev/bench.tom main [--runs N] [--python-runs N] [--seed N] [--smoke] [--only a,b] [--langs a,b] [--out DIR] [--max-minutes N] [--site] [--tomatoc FILE]'
+const RUN_USAGE = 'usage: tomato run dev/bench.tom main [run] [--runs N] [--python-runs N] [--seed N] [--smoke] [--only a,b] [--langs a,b] [--out DIR] [--max-minutes N] [--site] [--tomatoc FILE]'
 const COUNT_USAGE = 'usage: tomato run dev/bench.tom main count [--setup] [--runs N] [--only a,b] [--smoke] [--vm NAME] [--out FILE]'
+const RUN_DEFAULTS = 'with no argument nothing is run (the whole benchmark takes hours): `main run` runs it with the defaults, `main --smoke` a quick one'
 const ALL_LANGS = 'go rust python c cpp java csharp swift javascript typescript php'
 const RELEASE_MODE = 'release'
 
@@ -1435,12 +1436,17 @@ async def main(*args: tuple[str]):
     for a in args:
         first = a
         break
-    if first == '--help' or first == '-h':
-        sys.write_stdout(RUN_USAGE + '\n  with no option it runs the whole benchmark (about an hour); `count` counts instructions: see the top of dev/bench.tom\n')
-        exit_with(0)
+    if first == '-h' or first == '--help':
+        sys.write_stdout(RUN_USAGE + '\n' + COUNT_USAGE + '\n' + RUN_DEFAULTS + '\n')
         return
+    if first == '':
+        sys.write_stderr(RUN_USAGE + '\n' + COUNT_USAGE + '\n' + RUN_DEFAULTS + '\n')
+        sys.exit(2)
     if first == 'count':
         exit_with(await Count().go(rest_of(args, 1)))
+        return
+    if first == 'run':
+        exit_with(Bench().go(rest_of(args, 1)))
         return
     exit_with(Bench().go(rest_of(args, 0)))
 

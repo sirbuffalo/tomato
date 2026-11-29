@@ -100,6 +100,27 @@ def name_end(raw: str, j: int) -> int:
         j += 1
     return j
 
+# the help for 0o755, 0xFF and 0b101: there are no such literals; what to write instead (the decimal value when the digits are right)
+def radix_help(word: str) -> str:
+    kind = word[1].lower()
+    base = 16 if kind == 'x' else (8 if kind == 'o' else 2)
+    value = 0
+    ok = len(word) > 2
+    for c in word[2:]:
+        d = -1
+        if c >= '0' and c <= '9':
+            d = ord(c) - 48
+        elif c.lower() >= 'a' and c.lower() <= 'f':
+            d = ord(c.lower()) - 87
+        if d < 0 or d >= base:
+            ok = False
+            break
+        value = value * base + d
+    text = 'Tomato has no 0o, 0x or 0b number literals: write the number in decimal'
+    if ok:
+        text += f' ({word} is {value})'
+    return text
+
 # a whole number or a decimal literal, with an optional exponent (1.5e3, 2E-2), at raw[i]; a problem is a name, an underscore or (after a
 # whole number) a dot that follows it directly
 def scan_number(raw: str, i: int) -> Scan:
@@ -129,7 +150,10 @@ def scan_number(raw: str, i: int) -> Scan:
             fail(s, 'a number cannot be followed by letters: ' + raw[i:word_end] + '\nput a space or an operator between the number and the name', i + 1, j, word_end)
     elif j < n and (is_alpha(raw[j]) or raw[j] in '._'):
         word_end = name_end(raw, j + 1)
-        fail(s, 'a number cannot be followed by letters, an underscore or a dot: ' + raw[i:word_end] + '\nput a space or an operator between the number and the name', i + 1, j, word_end)
+        extra = 'put a space or an operator between the number and the name'
+        if j == i + 1 and raw[i] == '0' and raw[j] in 'oOxXbB' and word_end > j + 1:
+            extra = radix_help(raw[i:word_end])
+        fail(s, 'a number cannot be followed by letters, an underscore or a dot: ' + raw[i:word_end] + "\n" + extra, i + 1, j, word_end)
     return s
 
 def lex_number(raw: str, i: int, ln: int, toks: list[Token]) -> int:

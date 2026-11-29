@@ -10,3 +10,7 @@ async def main():
         print('no network:', e.message.startswith('requests is not available in the browser'))
     catch requests.RequestError as e:
         print('other', e.message)
+    try:
+        await requests.download('https://example.com', 'x.bin')
+    catch RuntimeError as e:
+        print('no download:', e.id, e.message)

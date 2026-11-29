@@ -5,9 +5,9 @@ big file 4194304
 404 HTTPError 404 E358
 503 HTTPError 503 E358
 after errors old ['big.bin', 'keep.txt', 'out.bin']
-http refused InvalidURL E361
+http refused InvalidURL E361 the url '<base>/hello' must start with https:// (only https is allowed here)
 refused file False
-redirect refused InvalidURL E361
+redirect refused InvalidURL E361 a redirect led to '<base>/redirect/1', whose protocol is not allowed here (Protocol "http" disabled (in redirect))
 redirected file False
 first allowed, no redirect ok 5
 hello hello
@@ -17,7 +17,7 @@ limit RequestError E363 the download is larger than max_bytes (1000 bytes)
 exact limit ok 5
 timeout TimeoutError E360
 unwritable IOError E515
-not a url InvalidURL E361
+not a url InvalidURL E361 the url 'ftp://example.invalid/x' must start with http:// or https://
 negative limit E663
 file refused InvalidURL E361
 file allowed ok 11

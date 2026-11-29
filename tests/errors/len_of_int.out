@@ -1,0 +1,5 @@
+error[E691]: len() takes a text, a list, a tuple, a set, a dict or bytes, but this is int
+ --> tests/errors/len_of_int.tom:3:11
+  |
+3 |     print(len(5))
+  |           ^^^^^^

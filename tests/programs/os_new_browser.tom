@@ -82,7 +82,7 @@ async def main():
         print('sha256_file missing', e.id)
     try:
         await requests.download('https://example.com/x', '/x.bin')
-    catch ConnectionError as e:
+    catch RuntimeError as e:
         print('download', e.id, e.message)
     try:
         sys.run(['true'])

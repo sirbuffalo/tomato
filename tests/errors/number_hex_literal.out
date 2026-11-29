@@ -1,0 +1,6 @@
+error[E154]: a number cannot be followed by letters, an underscore or a dot: 0xFF
+ --> tests/errors/number_hex_literal.tom:3:12
+  |
+3 |     mask = 0xFF
+  |            ^^^^
+  = help: Tomato has no 0o, 0x or 0b number literals: write the number in decimal (0xFF is 255)

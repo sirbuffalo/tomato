@@ -183,6 +183,19 @@ Other messages that used to be rough:
 | --- | --- |
 | `-u` with `u: Angle \| int` | `cannot use '-' on a value that can be math.Angle \| int, because a union has no '-' of its own` (E549), and the help shows `if u is Angle: ... -u` |
 | `min(1, 2.5)`, `max(1, 2.5)` | `min() was given a value of type int first and then one of type float` (E553): the first value sets the type, so put the float first or write `float(...)` around the int (`min(2.5, 1)` works) |
+| `min(2.5, 1)`, `max(2.5, 1)` | the same message the other way round (`... of type float first and then one of type int`, E553): write the int with a point (`1.0`) or `float(n)` (it said `every value given to min() has type int, but float is expected`) |
+| `len(5)` | `len() takes a text, a list, a tuple, a set, a dict or bytes, but this is int` (E691) (it said `the argument of len has type int, but str is expected`) |
+| `n[0]` with `n: int` | `a value of type int cannot be indexed` (E692) with the help `only a text, a list, a tuple, a dict, bytes, or an object with a @get method can` (it said `the value being indexed has type int, but str is expected`) |
+| `os.chmod('x', 0o755)`, `0xFF`, `0b101` | E154 as before, and the help says that Tomato has no `0o`, `0x` or `0b` literals and gives the decimal value (`0o755 is 493`) |
+| `r.status_code` for a field the class does not have (a class of a module too, and in an async function) | `'requests.Response' has no field 'status_code'` (E114) with the caret under `r.status_code` (it was under the whole statement in an async function) and the help `did you mean 'status'?`, else the fields the class has |
+| `catch struct.StructError:` without `import struct` | `'struct' is not an imported module, so 'struct.StructError' cannot be named here` (E693) with the help `write 'import struct' at the top of the file` (it was E335 `expected ':', but found '.'`) |
+| `await asyncio.sleep(0.1)`, `from asyncio import sleep` | E340 (E226) with the help `sleep is built in, and asyncio has no sleep of its own: write await sleep(seconds), without importing it` |
+| `e = 5` after `catch ValueError as e:` ended | the name is free for a variable of any type once the block is over (it said `has type int, but ValueError is expected`); reading it there is still E651 |
+| `def main(x: float = 2.5)` | a float input can have a default (a plain number such as `2.5`, `-1` or `1e-3`; E158 is retired); a default that is anything else is E694 with the caret under it, as E176 and E593 now are; `PROGRAM ENTRY --help` (or `-h`, and no other word) prints what that entry takes, exit status 0 |
+| `d['zz']` with `d: dict[str, int]`, `d[5]` | `KeyError` E06 says which key: `the key 'zz' is not there`, `the key 5 is not there` (a text key is cut at 60 characters; other key types keep `the key is not there`) |
+| `tarfile.entries('n.txt')` for a file that is not a tar archive | E673 `'n.txt' is not a tar archive: its first header does not match its checksum` (or `it is shorter than one header`); `could not could not open` is `could not open` |
+| `tarfile.create` of a folder with a symbolic link that points out of it (an absolute path, too many `..`) | E677 `'DIR/link' is a symbolic link to '/x', which points out of the folder: not archived (extract would refuse it)`, instead of an archive that `extract` refuses |
+| the browser playground | every function that needs the system says `os.copy is not available in the browser playground` (E514), with its module in front (`os.`, `sys.`, `signal.`, `tarfile.`, `requests.download`); a URL that `requests.download` refuses is named in the message (`the url 'ftp://x/y' must start with https:// ...`), and so is the address of a redirect that is not allowed |
 | `a, b = None` | `cannot unpack None into 2 variables` (E185); the hidden variable of the unpack is never named |
 | a wrong argument, or an unknown method, of `Cache[Point, int]` | the type is written as the program wrote it, `cache.Cache[Point, int]`, never with the compiler's internal `@Point` |
 | `print(nothing(xs))`, `str(nothing(xs))`, `f"{nothing(xs)}"`, `nothing(xs) + 1`, `x = nothing(xs)`, `await nothing(xs)` where `nothing` returns nothing | `'nothing' gives no value, so it cannot be used inside an expression` (E652), the caret under the name; one check in the compiler for every place a value is used (D132a). A call on a line of its own is fine |
@@ -217,7 +230,7 @@ The language raises these classes, all of them a `RuntimeError` (so `catch Runti
 | Class | Raised for |
 | --- | --- |
 | `IndexError` | a list, text or range index or slice out of range; `pop()` from an empty list |
-| `KeyError` | a dict key or set element that is not there |
+| `KeyError` | a dict key or set element that is not there (`the key 'zz' is not there` for a text or int key of a dict) |
 | `ValueError` | `int("abc")`, `float("x")`, `chr`/`ord` with a bad argument, a step of 0, a negative shift count, a math domain error such as `sqrt(-1)` |
 | `ZeroDivisionError` | `/`, `//` or `%` by zero |
 | `OverflowError` | integer overflow, a number that does not fit its type, a float result that is infinite |

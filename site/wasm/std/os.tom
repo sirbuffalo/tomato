@@ -82,7 +82,7 @@ def _env_name(name: str):
 
 def _not_in_browser(what: str):
     if sys.platform() == 'wasi':
-        raise RuntimeError(what + ' is not available in the browser playground', 'E514')
+        raise RuntimeError('os.' + what + ' is not available in the browser playground', 'E514')
 
 # The value of the variable, or default when it is not set. An empty name, or one with '=', is a ValueError.
 export def getenv(name: str, default: str | None = None) -> str | None:

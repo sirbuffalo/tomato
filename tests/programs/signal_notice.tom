@@ -1,0 +1,36 @@
+# fifth audit P13 and P27: signal.notice is written to standard error the moment a watched signal comes, and a watched signal ends an
+# `await sleep` early (once). The program runs itself with the word `child`.
+import os
+import signal
+import sys
+
+async def child():
+    signal.watch()    # allow: unstable
+    signal.notice('NOTICE: stopping soon\n')
+    t0 = clock()
+    signal.send(os.getpid(), 'INT')    # allow: unstable
+    await sleep(30)                              # cut short by the signal that has come
+    waited = clock() - t0
+    print('sleep ended early', waited < 10.0)
+    await sleep(0.05)                            # the signal was not taken yet: this sleep is not cut short again
+    try:
+        signal.check()    # allow: unstable
+    catch sys.Interrupted as e:
+        print('interrupted by', e.name)
+    signal.notice('')
+    signal.send(os.getpid(), 'TERM')    # allow: unstable
+    print('no notice now')
+    try:
+        signal.check()    # allow: unstable
+    catch sys.Interrupted as e:
+        print('interrupted by', e.name)
+
+@main
+async def main(*words: tuple[str]):
+    if len(words) == 1 and words[0] == 'child':
+        await child()
+        return
+    r = sys.run([sys.executable(), 'child'])    # allow: unstable
+    print('status', r.status)
+    print('stdout', r.stdout.replace('\n', ' | '))
+    print('stderr', r.stderr.replace('\n', ' | '))

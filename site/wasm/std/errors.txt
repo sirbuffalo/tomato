@@ -155,7 +155,7 @@ CompileError a number cannot be followed by letters, an underscore or a dot: {}
 CompileError a number cannot be followed by letters: {}
 CompileError a positional argument cannot follow a keyword argument
 CompileError the input '{}' of the entry '{}' cannot have the type {}
-CompileError a program input cannot have a float default
+CompileError (retired: an input of type float can have a default since the fifth audit; the id stays so that later ids do not move)
 CompileError '{}' is not a format option that is supported
 CompileError (retired: a set can hold only int, bool or str values; sets hold any hashable type since D78a; never emitted; the id stays so that later ids do not move)
 CompileError a tab cannot be used for indentation
@@ -688,3 +688,7 @@ ConfigError {}: the owner's own server cannot be used: https://DOMAIN/.well-know
 ConfigError {}: a handle request or grant cannot be made: the words of tomato seed request-handle or maintain, a key or an index folder that cannot be used
 ConfigError {}: the handle is refused by an automatic check: not free, a lookalike, too many for the key, a request that is not valid, or a key that is no maintainer's
 CompileError '{}' is a name the language provides, so a module cannot be imported under it
+CompileError len() takes a text, a list, a tuple, a set, a dict or bytes, but this is {}
+CompileError a value of type {} cannot be indexed
+CompileError '{}' is not an imported module, so '{}.{}' cannot be named here
+CompileError the default of a float input must be a plain number such as 2.5 or -1

@@ -1,0 +1,3 @@
+@main
+def main(f: File = None):
+    print(1)

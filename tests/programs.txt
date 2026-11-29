@@ -284,3 +284,7 @@ unset_bool
 iterable_conversions
 union_subclass_narrowing
 signal_flush
+text_polish
+catch_name_reuse
+tarfile_messages
+signal_notice

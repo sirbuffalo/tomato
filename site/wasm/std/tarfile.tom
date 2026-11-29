@@ -72,11 +72,12 @@ def _gzip_text(code: int) -> str:
     return 'the data could not be read'
 
 # the error for what a stream call gave back: 101 to 107 a gzip error, 1 to 6 a failure of the system
+# what is the action, without 'could not' ("read 'a.tar'")
 def _failure(kind: int, what: str) -> Error:
     if kind == 120:
-        return TarError(f'{what}: the archive ends in the middle of an entry', 'E673')
+        return TarError(f'could not {what}: the archive ends in the middle of an entry', 'E673')
     if kind > 100:
-        text = f'{what}: {_gzip_text(kind - 100)}'
+        text = f'could not {what}: {_gzip_text(kind - 100)}'
         if kind == 101:
             return gzip.GzipError(text, 'E664')
         if kind == 102:
@@ -106,18 +107,25 @@ def _failure(kind: int, what: str) -> Error:
 class _Reader:
     h: int = 0
     path: str = ''
+    private headers: int = 0           # the headers read so far (a first one that is wrong means it is no tar archive)
 
     @init
     def make(self, h: int, path: str):
         self.h = h
         self.path = path
 
+    def saw_header(self):
+        self.headers += 1
+
+    def at_first(self) -> bool:
+        return self.headers == 0
+
     # n bytes (fewer only at the end of the archive)
     def read(self, n: int) -> bytes:
         out: list[bytes] = []
         kind = !tomato_zs_read(self.h, n, out)
         if kind != 0:
-            raise _failure(kind, f"could not read '{self.path}'")
+            raise _failure(kind, f"read '{self.path}'")
         return out[0]
 
     # drops n bytes; an archive that ends first is a TarError
@@ -126,7 +134,7 @@ class _Reader:
             return
         got = !tomato_zs_skip(self.h, n)
         if got < 0:
-            raise _failure(-got, f"could not read '{self.path}'")
+            raise _failure(-got, f"read '{self.path}'")
         if got < n:
             raise TarError(f"the archive '{self.path}' ends in the middle of an entry", 'E673')
 
@@ -135,7 +143,7 @@ class _Reader:
         while True:
             got = !tomato_zs_skip(self.h, 1073741824)
             if got < 0:
-                raise _failure(-got, f"could not read '{self.path}'")
+                raise _failure(-got, f"read '{self.path}'")
             if got < 1073741824:
                 return
 
@@ -150,7 +158,7 @@ def _open_reader(path: str) -> _Reader:
         raise ValueError('a path or name cannot contain a NUL character', 'E511')
     h = !tomato_zs_open(path, 0, 2, 6, 0)
     if h <= 0:
-        raise _failure(-h, f"could not open '{path}'")
+        raise _failure(-h, f"open '{path}'")
     return _Reader(h, path)
 
 def _is_zero(b: bytes) -> bool:
@@ -194,7 +202,19 @@ def _checksum_ok(b: bytes, path: str) -> bool:
         total += b[i]
     for i in range(156, 512):
         total += b[i]
-    return total == _number(b, 148, 156, path)
+    stored = 0
+    seen = False
+    for i in range(148, 156):
+        c = b[i]
+        if c == 0 or c == 32:
+            if seen:
+                break
+            continue
+        if c < 48 or c > 55:
+            return False
+        stored = stored * 8 + (c - 48)
+        seen = True
+    return total == stored
 
 def _padded(size: int) -> int:
     return (size + 511) // 512 * 512
@@ -241,11 +261,16 @@ def _next(r: _Reader) -> Entry | None:
         if len(b) == 0:
             return None
         if len(b) < 512:
+            if r.at_first():
+                raise TarError(f"'{r.path}' is not a tar archive: it is shorter than one header (512 bytes)", 'E673')
             raise TarError(f"the archive '{r.path}' ends in the middle of a header", 'E673')
         if _is_zero(b):
             return None
         if not _checksum_ok(b, r.path):
-            raise TarError(f"the archive '{r.path}' is damaged: a header does not match its checksum (is it a tar archive?)", 'E673')
+            if r.at_first():
+                raise TarError(f"'{r.path}' is not a tar archive: its first header does not match its checksum", 'E673')
+            raise TarError(f"the archive '{r.path}' is damaged: a header does not match its checksum", 'E673')
+        r.saw_header()
         flag = chr(b[156])
         size = _number(b, 124, 136, r.path)
         if flag == 'L' or flag == 'K' or flag == 'x' or flag == 'g':
@@ -422,7 +447,7 @@ export def extract(archive: str, dest: str, strip: int = 0, max_size: int | None
                 _clear(here, archive)
                 kind = !tomato_zs_extract(r.h, e.size, here, 384)
                 if kind != 0:
-                    raise _failure(kind, f"could not extract '{e.name}' to '{here}'")
+                    raise _failure(kind, f"extract '{e.name}' to '{here}'")
                 r.skip(_padded(e.size) - e.size)
                 os.chmod(here, e.mode)
                 if e.mtime > 0:
@@ -541,33 +566,36 @@ class _Writer:
     def put(self, data: bytes):
         kind = !tomato_zs_write(self.h, data)
         if kind != 0:
-            raise _failure(kind, f"could not write '{self.path}'")
+            raise _failure(kind, f"write '{self.path}'")
 
     def time_of(self, st_mtime: float) -> int:
         if self.fixed_mtime >= 0:
             return self.fixed_mtime
         return int(st_mtime)
 
-def _add(w: _Writer, folder: str, arc: str):
+# depth: how many folders `folder` is inside the one being archived (a link may go up that many)
+def _add(w: _Writer, folder: str, arc: str, depth: int, stamp: float):
     for name in os.listdir(folder):
         full = folder + '/' + name
         arc_name = arc + name
         link = _link_of(full)
         if link is not None:
-            for block in _header(arc_name, '2', 511, 0, w.time_of(0.0), link):
+            if not _link_stays(link, depth):
+                raise TarError(f"'{full}' is a symbolic link to '{link}', which points out of the folder: not archived (extract would refuse it)", 'E677')
+            for block in _header(arc_name, '2', 511, 0, w.time_of(stamp), link):
                 w.put(block)
             continue
         st = os.stat(full)
         if st.is_dir:
             for block in _header(arc_name + '/', '5', st.mode & 511, 0, w.time_of(st.mtime), ''):
                 w.put(block)
-            _add(w, full, arc_name + '/')
+            _add(w, full, arc_name + '/', depth + 1, st.mtime)
         elif st.is_file:
             for block in _header(arc_name, '0', st.mode & 511, st.size, w.time_of(st.mtime), ''):
                 w.put(block)
             kind = !tomato_zs_write_file(w.h, full, st.size)
             if kind != 0:
-                raise _failure(kind, f"could not archive '{full}' (is it still the same size?)")
+                raise _failure(kind, f"archive '{full}' (is it still the same size?)")
             w.put(bytes(_padded(st.size) - st.size))
         else:
             raise TarError(f"'{full}' is not a file, a folder or a symbolic link: not archived", 'E677')
@@ -588,7 +616,7 @@ export def create(archive: str, folder: str, prefix: str = '', level: int = 6, m
     spare = archive + '.tomato-tar.' + str(os.getpid())
     h = !tomato_zs_open(spare, 1, gz, level, 0)
     if h <= 0:
-        raise _failure(-h, f"could not write '{archive}'")
+        raise _failure(-h, f"write '{archive}'")
     w = _Writer(h, archive, -1 if mtime is None else mtime)
     done = False
     try:
@@ -600,14 +628,14 @@ export def create(archive: str, folder: str, prefix: str = '', level: int = 6, m
             for block in _header(top + '/', '5', 493, 0, w.time_of(os.stat(folder).mtime), ''):
                 w.put(block)
             arc = top + '/'
-        _add(w, folder, arc)
+        _add(w, folder, arc, 0, os.stat(folder).mtime)
         w.put(bytes(1024))
         done = True
     finally:
         closed = !tomato_zs_close(h)
         if done and closed != 0:
             os.remove(spare)
-            raise _failure(closed, f"could not write '{archive}'")
+            raise _failure(closed, f"write '{archive}'")
         if not done:
             os.remove(spare)
     os.rename(spare, archive)

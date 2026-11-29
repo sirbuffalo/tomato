@@ -187,7 +187,7 @@ function submit(text, echoed) {
         var r = relocate(msg, ranges), text = plain(r.text);
         if (isD && at >= 0 && r.where === "session") text += "\nhint: the earlier lines of the session run again with the new " + keyOf(t) + ", and one of them does not work with it; the earlier definition is kept";
         Object.keys(failedDefs).forEach(function (n) {
-          if (new RegExp("^error.*'" + n + "' is not defined", "m").test(text)) text += "\nhint: the " + failedDefs[n].kind + " '" + n + "' was not defined: its definition was refused with " + failedDefs[n].msg;
+          if (new RegExp("^error.*'" + n + "' is not defined", "m").test(text)) text = text.replace(/\n[ ]*= help: did you mean[^\n]*/g, "") + "\nhint: the " + failedDefs[n].kind + " '" + n + "' was not defined: its definition was refused with " + failedDefs[n].msg;
         });
         var first = /^error.*$/m.exec(text);
         if (isD && at < 0 && r.where === "repl" && keyOf(t) && first) failedDefs[keyOf(t)] = { kind: /^(?:export\s+)?(?:async\s+)?def\b/.test(t.split("\n")[t[0] === "@" ? 1 : 0] || "") ? "function" : "class", msg: first[0].slice(0, 300) };

@@ -116,6 +116,11 @@ export def watch_signals():
 export def watch_pipe():
     signal.watch(['PIPE'])                                       # allow: unstable
 
+# What is said, the moment a signal comes, while a stretch of work cannot look for it (the in-process compile; '' ends it): the command stops when
+# that work is done, and a second signal stops it at once.
+export def interrupt_notice(text: str):
+    signal.notice(text)                                          # allow: unstable
+
 # Raises sys.Interrupted when a watched signal has come (for a loop that waits without a sys call that looks).
 export def check_signals():
     signal.check()                                               # allow: unstable

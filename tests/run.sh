@@ -715,7 +715,7 @@ wasm_wanted() { # KIND:NAME (p program, n rejected, r runtime error): is it run 
 wasm_program() { wasm_wanted "p:$1" && spawn_free t_wasm_program "$1"; }
 wasm_neg() { wasm_wanted "n:$1" && spawn_free t_wasm_neg "$@"; }
 wasm_rt() { wasm_wanted "r:$1" && spawn_free t_wasm_rt "$@"; }
-t_wasm_browser() { r="$(tjsc site/wasm run tests/programs/requests_browser.tom 2>&1 | grep "no network")"; check "wasm requests raise ConnectionError" "no network: True" "$r"; }
+t_wasm_browser() { r="$(tjsc site/wasm run tests/programs/requests_browser.tom 2>&1 | grep "no network:")"; check "wasm requests raise ConnectionError" "no network: True" "$r"; r="$(tjsc site/wasm run tests/programs/requests_browser.tom 2>&1 | grep "no download")"; check "wasm requests.download raises RuntimeError" "no download: E514 requests.download is not available in the browser playground (it has no network access or files to write)" "$r"; }
 # the website repl wraps what you type in a program (wrapMain): a piece with only an import must still be checked, not fail with "no @main"
 t_wasm_repl_import() {
   jsc tests/repl_wrap.js -- 'from itertools import progres_bar' > "$work/imp.tom" 2>&1
@@ -745,7 +745,7 @@ e:error[E335]: expected a value or expression, but found the end of the line |  
   printf '%s' '["class A:\n    v: int = \"x\"\n", "v = 3", "A(v)", "class A:\n    v: int = 1\n", "A(2)"]' > "$work/pieces2.json"
   r="$(node tests/play_repl.js < "$work/pieces2.json" 2>&1 | sed 1d | grep -v '^in:')"
   check "website repl: a use of a class whose definition was refused says why it was refused, and a good definition clears that" "e:error[E324]: the default of field v has type str, but int is expected |  --> repl:1:1 |   | | 1 | class A: |   | ^^^^^^^^
-e:error[E340]: the function 'A' is not defined |  --> repl:1:1 |   | | 1 | A(v) |   | ^ |   = help: did you mean 'v'? | hint: the class 'A' was not defined: its definition was refused with error[E324]: the default of field v has type str, but int is expected
+e:error[E340]: the function 'A' is not defined |  --> repl:1:1 |   | | 1 | A(v) |   | ^ | hint: the class 'A' was not defined: its definition was refused with error[E324]: the default of field v has type str, but int is expected
 e:error[E128]: 'A' takes 0 arguments, but 1 given |  --> repl:1:1 |   | | 1 | A(2) |   | ^" "$r"
 }
 t_wasm_sockets() { r="$(tjsc site/wasm run tests/programs/socket_browser.tom 2>&1 | grep '^no ')"; check "wasm sockets raise SocketError" "no sockets: True E446
@@ -869,7 +869,7 @@ if [ -n "$have_js" ]; then
   wasm_rt datetime_overflow "error[E407]: OverflowError: date value out of range" 1
   wasm_rt list_pop_empty "pop from an empty list" 1
   wasm_rt overflow "integer overflow" 1
-  wasm_rt dict_missing_key "the key is not there" 1
+  wasm_rt dict_missing_key "the key 'b' is not there" 1
   wasm_rt caught "caught boom" 0
   wasm_rt async_lock_deadlock "task 1 is waiting at line 6 for a lock held since line 5" 1
   wasm_rt async_lock_deadlock_task "task 2 is waiting at line 4 for a lock held since line 9" 1
@@ -5030,7 +5030,7 @@ rt caught "caught boom" 0
 rt async_unread "in a task nobody awaited" 1
 rt async_lock_deadlock "task 1 is waiting at line 6 for a lock held since line 5" 1
 rt async_lock_deadlock_task "task 2 is waiting at line 4 for a lock held since line 9" 1
-rt dict_missing_key "the key is not there" 1
+rt dict_missing_key "the key 'b' is not there" 1
 rt set_missing "the element is not there" 1
 rt rational_zero "a rational cannot have a zero denominator" 1
 rt progress_bar_live "live: 100%|####| 2/2" 0

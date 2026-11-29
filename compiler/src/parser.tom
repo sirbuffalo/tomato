@@ -1135,6 +1135,9 @@ export class Parser:
                 raise ParseError(MULTI_CATCH, self.cur().line, self.cur().col)
             ctok = self.expect('NAME')
             cls = ctok.text
+            if self.is_op('.') and self.peek(1).kind == 'NAME':
+                # struct.StructError without `import struct`: the lexer joins module.Name only for an imported module
+                raise ParseError(f"'{cls}' is not an imported module, so '{cls}.{self.peek(1).text}' cannot be named here\nwrite 'import {cls}' at the top of the file", ctok.line, ctok.col)
             if self.is_op(','):
                 raise ParseError(MULTI_CATCH, self.cur().line, self.cur().col)
             var = vz()

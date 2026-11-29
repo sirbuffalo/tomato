@@ -1,0 +1,7 @@
+missing E505 could not open '<work>/nonexistent.tar': No such file or directory
+text E673 '<work>/n.txt' is not a tar archive: its first header does not match its checksum
+short E673 '<work>/s.txt' is not a tar archive: it is shorter than one header (512 bytes)
+nodir E505 could not write '<work>/nonexdir/a.tar': No such file or directory
+absolute E677 '<work>/abs/link' is a symbolic link to '/etc/passwd', which points out of the folder: not archived (extract would refuse it)
+escape E677 '<work>/esc/sub/link' is a symbolic link to '../../x', which points out of the folder: not archived (extract would refuse it)
+3

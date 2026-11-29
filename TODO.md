@@ -38,17 +38,9 @@
   Decide 1 handle per key as the tool's default, 5 names per owner, the 90-day hold and "listed first". Then build the recovery (a new key with the delay and the old key's veto) and the release of a handle, with the rest of `maintain` (`name`, `unname`, `unhandle`, `yank`).
 - Fix `t_release_build` in `tests/run.sh`
   It still expects `native/tomato` and `install-native.sh` in the release archive after `native/tomato` was deleted on `main` (two checks fail on `main` as well).
-- Finish the CLI polish of the fifth audit: float defaults of entry inputs (P18), `--help` for an entry of a built program (P19), the silent first Ctrl-C of a long compile (P27)
-  The rest of P1 to P6, P23 and P34 is done (D152a). P18: `def main(x: float = 2.5)` is E158 (the message now says what to do instead; supporting a float default needs a bigfloat constant in the entry wrapper); P19: `./cli stats --help` is E352 with the usage line, only the top-level `-h` lists the entries; P27: `tomato compile` and a big `tomato run` take the first Ctrl-C silently while the in-process compile finishes (a second one stops at once, but nothing says so). `docs/fifth-audit.md`, Polish table.
-- Fix the std and compiler message polish of the fifth audit (P7 to P17, P20 to P22)
-  "could not could not", non-tar files, the browser errors' three wordings, `0o755`, download errors without the URL, tarfile's asymmetries, `signal.watch` with `sleep`, E114's caret for an imported class, E324 wordings, `catch struct.StructError` without the import, a catch name keeping its type, `asyncio.sleep`, `split(sep, maxsplit)` and Unicode spaces, `KeyError` without the key. Rows of the Polish table of `docs/fifth-audit.md`.
-- Fix the dev-tool polish of the fifth audit (P24, P35)
-  (P35's `--help` and usages are done, D152a; `dev/bench.tom` with no argument still starts the whole run.) `freeze_errors.tom freeze` re-freezing an edited frozen line without a word and freezing a file that shrank, and the dev tools with no usage (`dev/bench.tom`, `dev/linux_setup.tom`, `dev/perf_snapshot.tom main --help`, `dev/freeze_errors.tom`). Rows P24 and P35 of the Polish table of `docs/fifth-audit.md`; the repl and registry rows are fixed (D151a).
 
 - Rerun the line-editor half of tests/repl_signals.exp and the final build on Davis's Mac, and delete its scratch folder
   `expect tests/repl_signals.exp` passes its plain-input half on the Mac and both halves on Linux; the line-editor half and the final sources were not run there because his Mac went offline (fifth audit, D151a). Run it when the Mac is online (build from source into a scratch folder with HOME, PATH and TMPDIR overridden, never his real `~/.tomato`), then delete `/tmp/tomato-fifth-mac` there (about 100 MB).
-- Make the website repl drop the "did you mean" help beside its refused-definition hint (fifth audit P33)
-  `tomato repl` no longer shows a "did you mean 'x'?" for a session variable above the hint that says a definition was refused; `site/play.html` still does. Change its hint logic (around `failedDefs`), `tests/play_repl.js` and the wasm repl expectations (`dev/tests_wasm.tom`, `tests/run.sh` `want.append`/the "A(v)" lines).
 - Give `dev/wasm.tom build` a copy fallback when the temporary folder is on another file system than the worktree
   `os.rename` fails with 'Invalid cross-device link' there, so the build needs `TMPDIR` on the same file system as the worktree (found while regenerating `site/wasm` in the fifth-audit CLI task).
 

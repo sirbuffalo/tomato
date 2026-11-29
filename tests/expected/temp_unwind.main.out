@@ -10,7 +10,7 @@ division by zero
 division by zero
 division by zero
 index 5 is out of range for a list of 2 items
-the key is not there
+the key 'b' is not there
 index 40 is out of range for a text of 4 characters
 slice step cannot be zero
 division by zero

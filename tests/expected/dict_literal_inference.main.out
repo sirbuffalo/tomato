@@ -10,5 +10,5 @@ one
 two
 2
 4 4
-caught the key is not there
+caught the key 'missing' is not there
 caught duplicate key in a dict literal

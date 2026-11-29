@@ -1,0 +1,6 @@
+error[E154]: a number cannot be followed by letters, an underscore or a dot: 0o755
+ --> tests/errors/number_octal_literal.tom:3:12
+  |
+3 |     mode = 0o755
+  |            ^^^^^
+  = help: Tomato has no 0o, 0x or 0b number literals: write the number in decimal (0o755 is 493)

@@ -1,0 +1,5 @@
+error[E263]: the default of a text input must be a plain text such as "abc"
+ --> tests/errors/text_input_default_not_text.tom:2:22
+  |
+2 | def main(name: str = 5):
+  |                      ^

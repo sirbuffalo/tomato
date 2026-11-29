@@ -1,0 +1,6 @@
+error[E114]: 'Reply' has no field 'status_code'
+ --> tests/errors/field_missing_in_async.tom:4:11
+  |
+4 |     print(r.status_code)
+  |           ^^^^^^^^^^^^^
+  = help: did you mean 'status'?

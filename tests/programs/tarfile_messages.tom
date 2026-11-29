@@ -1,0 +1,40 @@
+# fifth audit P7, P8, P12: the messages of tar failures say what failed once, a file that is not a tar archive says so, and an archive is not made
+# with a link that its own extract would refuse
+import os
+import tarfile
+
+def attempt(what: str, folder: str):
+    try:
+        if what == 'missing':
+            tarfile.entries(folder + '/nonexistent.tar')    # allow: unstable
+        elif what == 'text':
+            os.write_text(folder + '/n.txt', 'hello world\n' * 100)
+            tarfile.entries(folder + '/n.txt')    # allow: unstable
+        elif what == 'short':
+            os.write_text(folder + '/s.txt', 'hi')
+            tarfile.entries(folder + '/s.txt')    # allow: unstable
+        elif what == 'nodir':
+            tarfile.create(folder + '/nonexdir/a.tar', folder)    # allow: unstable
+        elif what == 'absolute':
+            os.makedirs(folder + '/abs')
+            os.symlink('/etc/passwd', folder + '/abs/link')    # allow: unstable
+            tarfile.create(folder + '/abs.tar', folder + '/abs')    # allow: unstable
+        elif what == 'escape':
+            os.makedirs(folder + '/esc/sub')
+            os.symlink('../../x', folder + '/esc/sub/link')    # allow: unstable
+            tarfile.create(folder + '/esc.tar', folder + '/esc')    # allow: unstable
+        print(what, 'no error')
+    catch Error as e:
+        print(what, e.id, e.message.replace(folder, '<work>'))
+
+@main
+def main():
+    folder = os.mkdtemp(prefix='tarmsg')    # allow: unstable
+    for what in ['missing', 'text', 'short', 'nodir', 'absolute', 'escape']:
+        attempt(what, folder)
+    os.makedirs(folder + '/ok/sub')
+    os.symlink('../a.txt', folder + '/ok/sub/up')    # allow: unstable
+    os.write_text(folder + '/ok/a.txt', 'a')
+    tarfile.create(folder + '/ok.tar', folder + '/ok')    # allow: unstable
+    print(len(tarfile.entries(folder + '/ok.tar')))    # allow: unstable
+    os.rmtree(folder)    # allow: unstable

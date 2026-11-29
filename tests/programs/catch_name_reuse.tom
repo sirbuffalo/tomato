@@ -1,0 +1,28 @@
+# fifth audit P17: after a `catch ... as e` block the name is free again for a variable of another type (reading it was an error already)
+def risky(n: int) -> int:
+    if n < 0:
+        raise ValueError('negative')
+    return n
+
+@main
+def main():
+    try:
+        risky(-1)
+    catch ValueError as e:
+        print('caught', e.message)
+    e = 5
+    e += 1
+    print(e)
+    for i in range(2):
+        try:
+            risky(i - 1)
+        catch ValueError as err:
+            print('again', err.message)
+        err = 'text ' + str(i)
+        print(err)
+    try:
+        risky(-2)
+    catch ValueError as e:
+        print('second', e.message)
+    e = 'done'
+    print(e)

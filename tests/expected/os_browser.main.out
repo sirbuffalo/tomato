@@ -1,11 +1,11 @@
 wasi 1 True
 None dflt False
-putenv E514 putenv is not available in the browser playground
-unsetenv E514 unsetenv is not available in the browser playground
-chdir E514 chdir is not available in the browser playground
-getpid E514 getpid is not available in the browser playground
-run E514 run is not available in the browser playground (it cannot start a process)
-spawn E514 spawn is not available in the browser playground (it cannot start a process)
+putenv E514 os.putenv is not available in the browser playground
+unsetenv E514 os.unsetenv is not available in the browser playground
+chdir E514 os.chdir is not available in the browser playground
+getpid E514 os.getpid is not available in the browser playground
+run E514 sys.run is not available in the browser playground (it cannot start a process)
+spawn E514 sys.spawn is not available in the browser playground (it cannot start a process)
 / /x b
 True True False []
 one|two| 8 True

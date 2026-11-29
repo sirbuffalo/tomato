@@ -1,0 +1,44 @@
+# tier: full
+# The dev tools of the fifth audit (P24, P35): a tool run with no word prints its usage and does nothing (the benchmark, the Linux setup, the error
+# table), `--help` of a tool is its usage and not a version, and `freeze` refuses to freeze an edited frozen line. They are the repository's own
+# programs, so the case runs them from the checkout (the folder above tests/). (compiles a tool per check)
+import os
+import ospath
+from contract import Case
+
+def usage_check(c: Case, what: str, root: str, words: list[str], status: str, first: str):
+    r = c.run([c.tomato, 'run', root + '/dev/' + words[0]] + words[1:])
+    ok_out = r.stdout.startswith(first) if status == '0' else r.stdout == '' and r.stderr.startswith(first)
+    c.verdict(str(r.status) == status and ok_out, what, f'status {r.status}: {r.stdout}{r.stderr}')
+
+@main
+def main():
+    c = Case('devtools5')
+    root = ospath.dirname(ospath.dirname(c.dir))
+    usage_check(c, 'dev/bench.tom with no word prints its usage and runs nothing', root, ['bench.tom'], '2', 'usage: tomato run dev/bench.tom main [run]')
+    usage_check(c, 'dev/bench.tom main with no input is the same', root, ['bench.tom', 'main'], '2', 'usage: tomato run dev/bench.tom main [run]')
+    usage_check(c, 'dev/bench.tom main --help prints the usage, status 0', root, ['bench.tom', 'main', '--help'], '0', 'usage: tomato run dev/bench.tom main [run]')
+    usage_check(c, 'dev/linux_setup.tom main with no word downloads nothing and prints its usage', root, ['linux_setup.tom', 'main'], '2', 'usage: tomato run dev/linux_setup.tom main install')
+    usage_check(c, 'dev/linux_setup.tom main --help prints the usage, status 0', root, ['linux_setup.tom', 'main', '--help'], '0', 'usage: tomato run dev/linux_setup.tom main install')
+    usage_check(c, 'dev/perf_snapshot.tom main --help is its usage, not a version', root, ['perf_snapshot.tom', 'main', '--help'], '0', 'usage: tomato run dev/perf_snapshot.tom main VERSION [DOC]')
+    usage_check(c, 'dev/perf_snapshot.tom main with an option for the version is a usage error', root, ['perf_snapshot.tom', 'main', '--bogus'], '2', 'usage: tomato run dev/perf_snapshot.tom main VERSION [DOC]')
+    usage_check(c, 'dev/freeze_errors.tom with no word prints its usage', root, ['freeze_errors.tom'], '2', 'usage: tomato run dev/freeze_errors.tom check|freeze')
+
+    # freeze: the lines already frozen may not change, and a file that shrank is not frozen
+    c.mkdir('table/std')
+    c.write('table/std/errors.txt', 'ValueError one\nKeyError two\nIndexError three\n')
+    tool = root + '/dev/freeze_errors.tom'
+    frozen = c.path('table/std/errors_frozen.txt')
+    first = c.run([c.tomato, 'run', tool, 'freeze'], cwd='table')
+    c.verdict(first.status == 0 and first.stdout == 'froze the first 3 lines of std/errors.txt (std/errors_frozen.txt)\n', 'freeze: freezes the lines of the table', f'status {first.status}: {first.stdout}{first.stderr}')
+    before = os.read_text(frozen)
+    c.write('table/std/errors.txt', 'ValueError one\nKeyError edited\nIndexError three\n')
+    edited = c.run([c.tomato, 'run', tool, 'freeze'], cwd='table')
+    c.verdict(edited.status == 1 and 'one of its first 3 lines changed or moved' in edited.stderr and edited.stderr.endswith('nothing was frozen\n') and edited.stdout == '', 'freeze: an edited frozen line is refused, in words', f'status {edited.status}: {edited.stdout}{edited.stderr}')
+    c.check('freeze: and the frozen file is as it was', before, os.read_text(frozen))
+    c.write('table/std/errors.txt', 'ValueError one\nKeyError two\n')
+    shrunk = c.run([c.tomato, 'run', tool, 'freeze'], cwd='table')
+    c.verdict(shrunk.status == 1 and 'it has 2 lines and 3 are frozen' in shrunk.stderr and shrunk.stderr.endswith('nothing was frozen\n'), 'freeze: a table that shrank is refused', f'status {shrunk.status}: {shrunk.stdout}{shrunk.stderr}')
+    c.write('table/std/errors.txt', 'ValueError one\nKeyError two\nIndexError three\nOSError four\n')
+    more = c.run([c.tomato, 'run', tool, 'freeze'], cwd='table')
+    c.verdict(more.status == 0 and more.stdout == 'froze the first 4 lines of std/errors.txt (std/errors_frozen.txt)\n', 'freeze: a line added at the end is frozen too', f'status {more.status}: {more.stdout}{more.stderr}')

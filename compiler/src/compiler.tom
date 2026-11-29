@@ -2019,7 +2019,23 @@ class Mod:
         k = field_position(c, name)
         if k >= 0:
             return k
-        raise CompileError(f"'{shown('@' + c.name)}' has no field '{name}'", line)
+        names: list[str] = []
+        for fld in c.fields:
+            if not fld.is_private:
+                names.append(fld.name)
+        text = f"'{shown('@' + c.name)}' has no field '{name}'"
+        near = closest(name, names)
+        if near == '':
+            for known in names:
+                # a field with more written after it (status_code for status) or less (stat for status) is the likely one
+                if len(known) >= 4 and name.startswith(known) or len(name) >= 4 and known.startswith(name):
+                    near = known
+                    break
+        if near != '':
+            text += f"\ndid you mean '{near}'?"
+        elif len(names) > 0:
+            text += '\nthe fields it has are: ' + ', '.join(names)
+        raise CompileError(text, line)
 
     def unsupported_type(self, v: Val) -> str:
         # why a written type has no built form: the error message (first line, then what to do instead), or '' when no
@@ -2567,6 +2583,7 @@ class CompCtx:
 class Gen:
     # one function being compiled
     comps: list[CompCtx] = []     # the list comprehensions being compiled, innermost last
+    retired_catch: list[str] = []       # the names of `catch ... as e` whose block has been compiled: a new value of another type makes `e` a new variable
     catch_stack: list[list[str]] = []   # the catch blocks being compiled, innermost last: the slots of the caught error and of its saved state, or [] when the block has no bare raise (D114a)
     borrowed_unwind: str = ''     # restore a borrowed loop variable before propagating an error
     mod: Mod = Mod()
@@ -5285,11 +5302,16 @@ class Gen:
         if self.mod.mode == 2:
             self.fail_call(cls, message, live, limit, ixs)
         else:
+            named = ''                        # the message that names a key is made while the key is still there
+            if len(ixs) > 0 and ixs[0] in ['3', '4']:
+                named = self.index_text(ixs[0], ixs[1], ixs[2])
             for v in live:
                 self.release(v)
             if limit > 0:
                 text = self.limit_text(limit)
                 self.raise_here(cls, text, True, self.mod.error_id(limit))
+            elif named != '':
+                self.raise_here(cls, named, True, self.mod.error_id(self.mod.error_kind(message)))
             elif len(ixs) > 0:
                 self.raise_here(cls, self.index_text(ixs[0], ixs[1], ixs[2]), True, self.mod.error_id(self.mod.error_kind(message)))
             else:
@@ -5304,7 +5326,13 @@ class Gen:
         return text
 
     def index_text(self, kind: str, idx: str, length: str) -> str:
-        # the message of an index out of range, with the index and the length in it, as a new text
+        # the message of an index out of range, with the index and the length in it, as a new text (kind 3 and 4: the message of a
+        # dict key that is not there, with the text key or the int key in it)
+        if kind == '3' or kind == '4':
+            self.mod.declare('declare ptr @tomato_key_message(i32, i64)')
+            keytext = self.tmp('keytext')
+            self.emit(f'{keytext} = call ptr @tomato_key_message(i32 {kind}, i64 {idx})')
+            return keytext
         self.mod.declare('declare ptr @tomato_index_message(i32, i64, i64)')
         text = self.tmp('ixtext')
         self.emit(f'{text} = call ptr @tomato_index_message(i32 {kind}, i64 {idx}, i64 {length})')
@@ -5335,6 +5363,9 @@ class Gen:
             h = Gen()
             h.mod = self.mod
             sig: list[str] = []
+            named = ''                        # the message that names a key is made while the key is still there
+            if len(ixs) > 0 and ixs[0] in ['3', '4']:
+                named = h.index_text(ixs[0], '%ix', '%lx')
             for k, v in enumerate(values):
                 sig.append(f'{llvm_type(v.ty)} %val.{k}')
                 given = ex(f'%val.{k}', v.ty)
@@ -5346,6 +5377,8 @@ class Gen:
             sig.append('i32 %line')
             if limit > 0:
                 h.raise_here(cls, h.limit_text(limit), True, self.mod.error_id(limit), '%line')
+            elif named != '':
+                h.raise_here(cls, named, True, self.mod.error_id(self.mod.error_kind(message)), '%line')
             elif len(ixs) > 0:
                 h.raise_here(cls, h.index_text(ixs[0], '%ix', '%lx'), True, self.mod.error_id(self.mod.error_kind(message)), '%line')
             else:
@@ -5939,6 +5972,8 @@ class Gen:
                 if is_numeric(first.ty) and is_float(later.ty):
                     # the first value fixes the type of the result, and a later one is wider: say so, not that "every value" has the wider type
                     raise CompileError(f'{name}() was given a value of type {shown(first.ty)} first and then one of type {shown(later.ty)}\nthe first value sets the type, so put the {shown(later.ty)} value first, or convert the first one: write {shown(later.ty)}(...) around it', line)
+                if is_float(first.ty) and later.ty == 'int':
+                    raise CompileError(f'{name}() was given a value of type {shown(first.ty)} first and then one of type {shown(later.ty)}\nthe first value sets the type, so write the {shown(later.ty)} value with a point (5.0) or convert it with float(n)', line)
                 items.append(self.want(later, first.ty, line, 'every value given to ' + name + '()'))
                 self.hold(items[-1])
             self.drop_held(held_before)
@@ -6672,7 +6707,14 @@ class Gen:
             slot = self.dict_find(s, k, [k, s], n.line)
             missing = self.tmp('missing')
             self.emit(f'{missing} = icmp eq ptr {slot}, null')
-            self.fail_if(missing, 'the key is not there', [k, s])
+            key_text: list[str] = []          # a text or int key is named in the message (tomato_key_message); other keys are not
+            if k.ty == 'str':
+                kp = self.tmp('keyp')
+                self.emit(f'{kp} = ptrtoint ptr {k.reg} to i64')
+                key_text = ['3', kp, '0']
+            elif k.ty == 'int':
+                key_text = ['4', k.reg, '0']
+            self.fail_if(missing, 'the key is not there', [k, s], key_text)
             vt = dict_value(s.ty)
             r = self.tmp('val')
             self.emit(f'{r} = load {llvm_type(vt)}, ptr {slot}')
@@ -6754,6 +6796,8 @@ class Gen:
             self.emit(f'{got} = zext i8 {b8} to i64')
             self.release(s)
             return self.tag_small(got)
+        if s.ty != 'str' and not is_union(s.ty) and not is_optional(s.ty):
+            raise CompileError(f'a value of type {shown(s.ty)} cannot be indexed\nonly a text, a list, a tuple, a dict, bytes, or an object with a @get method can', n.line)
         s = self.want(s, 'str', n.line, 'the value being indexed')
         i = self.expr_plain(val_node(n.fields[1]))
         i = self.want(i, 'int', n.line, 'an index')
@@ -8613,7 +8657,7 @@ class Gen:
             self.kw = n.fields[2].items
             return self.helper_call('_bytes_' + name, name, obj, args, n.line)
         if obj.ty == 'str':
-            if name in text_helper_methods():
+            if name in text_helper_methods() or (name == 'split' and (len(args) >= 2 or len(n.fields[2].items) > 0)):
                 self.kw = n.fields[2].items
                 return self.helper_call('_str_' + name, name, obj, args, n.line)
             return self.text_method(obj, name, args, n.line)
@@ -9615,6 +9659,8 @@ class Gen:
     def lift(self, e: Node, out: list[Node], top: bool) -> Node:
         if e.kind == 'Await':
             copy = mk('Await', e.line, [vn(self.lift(val_node(e.fields[0]), out, False))])
+            copy.col = e.col
+            copy.end = e.end
             if top:
                 return copy
             self.lifted += 1
@@ -9644,6 +9690,10 @@ class Gen:
             raise CompileError("an await cannot be in either value of a conditional expression\nuse an if statement and await inside it", e.line)
         copy2 = mk(e.kind, e.line, [self.lift_val(f, out) for f in e.fields])
         copy2.exported = e.exported
+        copy2.core = e.core
+        copy2.col = e.col                 # an error about the expression keeps its place in an async function too
+        copy2.end = e.end
+        copy2.at = e.at
         return copy2
 
     def lift_short_circuit(self, e: Node, out: list[Node]) -> Node:
@@ -9819,6 +9869,8 @@ class Gen:
         elif v.ty == 'bytes':
             self.emit(f'{r} = call i64 @tomato_str_len(ptr {v.reg})')       # (the count of a bytes is its length, D17e)
         else:
+            if v.ty != 'str' and not is_union(v.ty) and not is_optional(v.ty):
+                raise CompileError(f'len() takes a text, a list, a tuple, a set, a dict or bytes, but this is {shown(v.ty)}', line)
             v = self.want(v, 'str', line, 'the argument of len')
             self.emit(f'{r} = call i64 @tomato_str_len(ptr {v.reg})')
         self.release(v)
@@ -10285,7 +10337,7 @@ class Gen:
         known: list[str] = []
         word = shown(ty)
         if ty == 'str':
-            known = ['find', 'rfind', 'count', 'startswith', 'endswith', 'replace', 'split', 'join', 'upper', 'lower', 'strip', 'lstrip', 'rstrip', 'isdigit', 'isalpha', 'isspace', 'splitlines', 'partition', 'rpartition', 'rsplit', 'zfill', 'ljust', 'rjust', 'center', 'title', 'capitalize', 'isalnum', 'removeprefix', 'removesuffix']
+            known = ['find', 'rfind', 'count', 'startswith', 'endswith', 'replace', 'split', 'join', 'upper', 'lower', 'strip', 'lstrip', 'rstrip', 'isdigit', 'isalpha', 'isspace', 'splitlines', 'partition', 'rpartition', 'rsplit', 'zfill', 'ljust', 'rjust', 'center', 'title', 'capitalize', 'isalnum', 'isupper', 'islower', 'removeprefix', 'removesuffix']
             word = 'text'
         elif is_dict(ty):
             known = ['get', 'remove', 'keys', 'values', 'items']
@@ -10730,6 +10782,9 @@ class Gen:
                 return
             self.taken = ex('', '')
             slot_type = v.ty
+            if name in self.retired_catch and name in self.slots and v.ty != self.types[name] and v.ty != '' and v.ty != 'None':
+                self.retired_catch = [c for c in self.retired_catch if c != name]       # the catch block is over: the name is free for a variable of any type (reading it was E651)
+                self.new_slot(name, v.ty)
             if name in self.slots:
                 v = self.want(v, self.types[name], s.line, 'the assigned value')
                 slot_type = self.types[name]
@@ -10981,6 +11036,8 @@ class Gen:
             self.catch_stack.append(kept)
             self.block(val_nodes(h.items[2]))
             self.catch_stack.pop()
+            if h.items[1].tag == 's' and h.items[1].text not in self.retired_catch:
+                self.retired_catch.append(h.items[1].text)
             if not self.terminated:
                 self.br(handled_l)
             self.place(nxt)
@@ -13198,7 +13255,7 @@ def async_symbol(mod: Mod, info: FuncInfo) -> str:
 # the text methods that are written in Tomato, in std/builtin/text.tom as _str_NAME (the others are in the runtime or built in
 # to text_method)
 def text_helper_methods() -> list[str]:
-    return ['splitlines', 'partition', 'rpartition', 'rsplit', 'zfill', 'ljust', 'rjust', 'center', 'isalnum', 'removeprefix', 'removesuffix', 'encode']
+    return ['splitlines', 'partition', 'rpartition', 'rsplit', 'zfill', 'ljust', 'rjust', 'center', 'isalnum', 'isupper', 'islower', 'removeprefix', 'removesuffix', 'encode']
 
 # the methods of bytes (D17e): each is _bytes_NAME in std/builtin/bytes.tom, called like a method (keywords and messages name the method)
 def bytes_methods() -> list[str]:
@@ -14153,11 +14210,38 @@ def declarations(mod: Mod) -> str:
     d += 'declare ptr @tomato_str_from_u64(i64)\n'
     return d
 
+def default_error(message: str, dflt: Node) -> CompileError:
+    # an error about the default of an entry point input: the caret goes under the default, when it is written on one line
+    err = CompileError(message, dflt.line)
+    if dflt.col > 0 and dflt.end > dflt.col:
+        err.col = dflt.col
+        err.end = dflt.end
+    return err
+
+def float_default_text(n: Node) -> str:
+    # the decimal text of the default of a float input, written as 2.5, 1e-3, 3 or -0.5 (a plain literal, with a minus sign allowed), or ''
+    if n.kind == 'UnOp' and n.fields[0].text == '-':
+        inner = float_default_text(val_node(n.fields[1]))
+        if inner == '' or inner.startswith('-'):
+            return ''
+        return '-' + inner
+    if n.kind == 'IntLit':
+        return str(n.fields[0].num)
+    if n.kind != 'FloatLit':
+        return ''
+    digits = str(n.fields[0].num)          # the literal is this number times 10 ** -scale
+    scale = n.fields[1].num
+    if scale <= 0:
+        return digits + 'e' + str(-scale)
+    if len(digits) <= scale:
+        digits = '0' * (scale - len(digits) + 1) + digits
+    return digits[:len(digits) - scale] + '.' + digits[len(digits) - scale:]
+
 def literal_text(n: Node, ty: str) -> str:
     # the IR constant for a default written as a plain literal (entry point inputs)
     if ty == 'int' and n.kind == 'IntLit':
         if n.fields[0].num >= 2 ** 61:
-            raise CompileError('the default of an entry point input must be a whole number below 2 ** 61', n.line)
+            raise default_error('the default of an entry point input must be a whole number below 2 ** 61', n)
         return str(n.fields[0].num * 2 + 1)
     if is_numeric(ty) and n.kind == 'IntLit':
         return str(n.fields[0].num)
@@ -14165,7 +14249,7 @@ def literal_text(n: Node, ty: str) -> str:
         if n.fields[0].flag:
             return '1'
         return '0'
-    raise CompileError('an entry point input default must be a plain number, True or False\nwrite the default as a number such as 3 or -1, or True or False (no calculation, no name)', n.line)
+    raise default_error('an entry point input default must be a plain number, True or False\nwrite the default as a number such as 3 or -1, or True or False (no calculation, no name)', n)
 
 # what a program input can be, for the help line of an error about one
 const INPUT_TYPES_HELP = 'an input can be an int (of any width), a float, a bool, a str or a File; a last *name: tuple[str] or tuple[File] takes the words that are left\nthe words of the command line are text: take a number or a list you need from a str inside the function'
@@ -14279,14 +14363,23 @@ def entry_wrapper(info: FuncInfo, mod: Mod, symbol: str = '') -> str:
         if optional:
             dflt = info.defaults[i - low]
             if t == 'File':
-                raise CompileError('a File input cannot have a default: its word is the path of a file to read (or - for standard input), and there is no file to fall back on\nleave the default out, so the input is required', dflt.line)
-            out += f'  br label %m{si}\nd{si}:\n  br label %m{si}\nm{si}:\n'
+                raise default_error('a File input cannot have a default: its word is the path of a file to read (or - for standard input), and there is no file to fall back on\nleave the default out, so the input is required', dflt)
+            if is_float(t):
+                # the default is parsed from its text at run time, as a word of the command line is: the same exact number
+                text = float_default_text(dflt)
+                if text == '':
+                    raise default_error('the default of a float input must be a plain number such as 2.5 or -1\nwrite it as a number (no calculation, no name)', dflt)
+                out += f'  br label %m{si}\nd{si}:\n  %a{si}.d = call i64 @tomato_bf_parse_cstr(ptr {mod.intern(text)}.c, i32 {str(i + 1)})\n  br label %m{si}\nm{si}:\n'
+                out += f'  %a{si} = phi i64 [ %a{si}.v, %p{si} ], [ %a{si}.d, %d{si} ]\n'
+                owned_floats.append(f'%a{si}')
+            else:
+                out += f'  br label %m{si}\nd{si}:\n  br label %m{si}\nm{si}:\n'
             if t == 'str':
                 if dflt.kind != 'StrLit':
-                    raise CompileError('the default of a text input must be a plain text such as "abc"', dflt.line)
+                    raise default_error('the default of a text input must be a plain text such as "abc"', dflt)
                 out += f'  %a{si} = phi ptr [ %a{si}.v, %p{si} ], [ {mod.intern(dflt.fields[0].text)}, %d{si} ]\n'
             elif is_float(t):
-                raise CompileError('a program input cannot have a float default\nan input of type float is allowed, but only without a default (the word is then required); give an int or a str input a default instead', dflt.line)
+                pass
             else:
                 out += f'  %a{si} = phi {llvm_type(t)} [ %a{si}.v, %p{si} ], [ {literal_text(dflt, t)}, %d{si} ]\n'
                 if t == 'int':
@@ -14360,6 +14453,9 @@ def entries_main(names: list[str], mod: Mod, usages: list[str]) -> str:
     for i, name in enumerate(names):
         help_lines.append((name + ' ' + usages[i]).rstrip(' '))
     out += text_const('.help', '\n'.join(help_lines))
+    for i, name in enumerate(names):
+        out += text_const(f'.usage.{i}', usages[i])
+    mod.declare('declare void @tomato_entry_help(ptr, ptr, ptr)')
     out += '@.opt.h = ' + c_text('-h') + '\n@.opt.help = ' + c_text('--help') + '\n'
     mod.declare('declare void @tomato_entries_help(ptr, ptr)')
     out += 'define i32 @main(i32 %argc, ptr %argv) {\nentry:\n'
@@ -14373,7 +14469,13 @@ def entries_main(names: list[str], mod: Mod, usages: list[str]) -> str:
     out += 'help:\n  call void @tomato_entries_help(ptr %p0, ptr @.help)\n  unreachable\n'
     for i, name in enumerate(names):
         out += f't{i}:\n  %c{i} = call i32 @strcmp(ptr %given, ptr @.entry.{i})\n  %e{i} = icmp eq i32 %c{i}, 0\n  br i1 %e{i}, label %go{i}, label %t{i + 1}\n'
-        out += f'go{i}:\n  call void @tomato_set_args(i32 %argc1, ptr %p1)\n  %r{i} = call i32 @tomato_entry.{name}(i32 %argc1, ptr %p1)\n  ret i32 %r{i}\n'
+        # `PROG ENTRY --help` (or -h, and nothing else after it) says what the entry takes, as the first word does for the program
+        out += f'go{i}:\n  %one{i} = icmp eq i32 %argc1, 2\n  br i1 %one{i}, label %gh{i}, label %gr{i}\n'
+        out += f'gh{i}:\n  %q{i} = getelementptr ptr, ptr %p1, i64 1\n  %w{i} = load ptr, ptr %q{i}\n'
+        out += f'  %x{i}a = call i32 @strcmp(ptr %w{i}, ptr @.opt.h)\n  %x{i}b = call i32 @strcmp(ptr %w{i}, ptr @.opt.help)\n'
+        out += f'  %y{i}a = icmp eq i32 %x{i}a, 0\n  %y{i}b = icmp eq i32 %x{i}b, 0\n  %y{i} = or i1 %y{i}a, %y{i}b\n  br i1 %y{i}, label %eh{i}, label %gr{i}\n'
+        out += f'eh{i}:\n  call void @tomato_entry_help(ptr %p0, ptr @.entry.{i}, ptr @.usage.{i})\n  unreachable\n'
+        out += f'gr{i}:\n  call void @tomato_set_args(i32 %argc1, ptr %p1)\n  %r{i} = call i32 @tomato_entry.{name}(i32 %argc1, ptr %p1)\n  ret i32 %r{i}\n'
     out += f't{len(names)}:\n  call void @tomato_no_entry(ptr %given, ptr @.entries)\n  unreachable\n}}\n'
     return out
 
@@ -15459,6 +15561,8 @@ def std_class_homes(name: str) -> list[str]:
 def moved_name_hint(module: str, name: str) -> str:
     if module == 'math' and name in ['abs', 'min', 'max']:
         return f"'{name}' is built in, and math no longer has its own: call {name}() directly, without importing it from math"
+    if module == 'asyncio' and name == 'sleep':
+        return "sleep is built in, and asyncio has no sleep of its own: write await sleep(seconds), without importing it"
     if module == 'math' and name == 'pow':
         return "math has no pow: write base ** exponent, such as 2 ** 10"
     return ''

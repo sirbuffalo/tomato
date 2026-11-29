@@ -1,0 +1,6 @@
+error[E340]: the function 'asyncio.sleep' is not defined
+ --> tests/errors/asyncio_sleep_is_built_in.tom:5:11
+  |
+5 |     await asyncio.sleep(0.1)
+  |           ^^^^^^^^^^^^^
+  = help: sleep is built in, and asyncio has no sleep of its own: write await sleep(seconds), without importing it

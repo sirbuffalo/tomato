@@ -1,0 +1,3 @@
+@main
+def main(name: str = 5):
+    print(name)

@@ -1,0 +1,38 @@
+# tier: full
+# The CLI polish rows of the fifth audit that are about a built program: a float input can have a default (P18), the default must be a plain
+# number and the error is under it, and `PROGRAM ENTRY --help` says what the entry takes (P19). (links a program per check)
+import os
+import ospath
+from contract import Case
+
+def runp(c: Case, argv: list[str]) -> str:
+    r = c.run(argv)
+    return str(r.status) + ' ' + r.stdout.rstrip('\n') + ' | ' + r.stderr.rstrip('\n')
+
+@main
+def main():
+    c = Case('polish5')
+    c.write('cli.tom', '\n'.join([
+        '@main',
+        'def main(x: float = 2.5, n: int = 3):',
+        '    print(x, n)',
+        '',
+        '@stats',
+        'def stats(count: int, ratio: float = -0.125, scale: float = 1e-3, whole: float = 3, label: str = "x"):',
+        '    print(count, ratio, scale, whole, label)',
+        '',
+        '@echo',
+        'def echo(*words: tuple[str]):',
+        '    print(len(words))',
+        '']))
+    c.run_check('build: a program with float defaults and several entries', '0', 'wrote cli', '', ['build', 'cli.tom', '-o', 'cli'])
+    c.check('a float default is used when the word is left out', '0 2.5 3 | ', runp(c, ['./cli']))
+    c.check('a float default is replaced by a word', '0 4.5 3 | ', runp(c, ['./cli', 'main', '4.5']))
+    c.check('negative, exponent and whole-number defaults', '0 7 -0.125 0.001 3.0 x | ', runp(c, ['./cli', 'stats', '7']))
+    c.check('a float default beside a word that is given after it', '0 7 0.5 0.001 3.0 x | ', runp(c, ['./cli', 'stats', '7', '0.5']))
+    c.check('the usage of an entry with float defaults shows them as optional', '1  | error[E352]: stats takes 1 to 5 inputs (count, ratio, scale, whole, label), but got 0\nusage: cli stats COUNT [RATIO] [SCALE] [WHOLE] [LABEL]', runp(c, ['./cli', 'stats']))
+    c.check('ENTRY --help says what that entry takes, and the status is 0', '0 usage: cli stats COUNT [RATIO] [SCALE] [WHOLE] [LABEL] | ', runp(c, ['./cli', 'stats', '--help']))
+    c.check('ENTRY -h is the same', '0 usage: cli echo [WORDS...] | ', runp(c, ['./cli', 'echo', '-h']))
+    c.check('--help after other words is an input like any other', '0 2 | ', runp(c, ['./cli', 'echo', 'a', '--help']))
+    c.write('bad.tom', '@main\ndef main(ratio: float = 1.0 + 2.0):\n    print(ratio)\n')
+    c.run_check('build: a float default that is no plain number is an error, with the caret under it', '1', '', 'error[E694]: the default of a float input must be a plain number such as 2.5 or -1\n --> bad.tom:2:25\n  |\n2 | def main(ratio: float = 1.0 + 2.0):\n  |                         ^^^^^^^^^\n  = help: write it as a number (no calculation, no name)', ['build', 'bad.tom', '-o', 'bad'])

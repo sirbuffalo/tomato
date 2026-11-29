@@ -64,6 +64,14 @@ def entry_check():
 
 @freeze
 def entry_freeze():
+    # a line that was frozen before may not have changed or gone: freezing again only adds (D142a); refuse, rather than freezing the edit
+    p = ''
+    if ospath.exists('std/errors_frozen.txt'):
+        p = problems()
+    if p != '':
+        sys.write_stderr(p + '\n')
+        sys.write_stderr('nothing was frozen\n')
+        sys.exit(1)
     lines = _table_lines()
     n = len(lines)
     os.write_text('std/errors_frozen.txt', f'{n} {hash_of(n)}\n')

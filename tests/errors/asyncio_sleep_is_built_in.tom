@@ -1,0 +1,5 @@
+import asyncio
+
+@main
+async def main():
+    await asyncio.sleep(0.1)

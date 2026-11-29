@@ -15,7 +15,7 @@ from diag import Diagnostic
 from driver import compile_ir, config_report
 from cli_term import Settings, CliExit, check_color, die, die_usage, die_id, show_error
 from cli_help import help_text
-from cli_sys import std_arg, mkdtemp, rmtree, physical_dir, watch_signals, check_signals, run_in_foreground, run_all, exe_path, cache_dir
+from cli_sys import std_arg, mkdtemp, rmtree, physical_dir, watch_signals, check_signals, interrupt_notice, run_in_foreground, run_all, exe_path, cache_dir
 from cli_config import find_config, Found
 from cli_rtcache import runtime_object, runtime_sources
 from cli_toolchain import require_clang, system_libs, explain_link_failure, lto_line
@@ -334,11 +334,14 @@ async def compile_and_link(s: Settings, r: Request, flags: str, home: str, versi
             die(s, f'{r.file} holds no LLVM IR (no function is defined in it): it is {"empty" if ir.strip() == "" else "not the IR that tomato compile prints"}')
         found = Found()
     else:
+        interrupt_notice('\ntomato: stopping when the compile is done (press Ctrl-C again to stop at once)\n')
         try:
             ir = compile_ir(r.file, r.entry, std_arg(home), r.mode, found.project, found.user, flags, version)
         catch Diagnostic as d:
+            interrupt_notice('')
             show_error(s, d.message)       # the compiler's own error text: what is wrong, where, and the source line (docs/errors.md)
             raise CliExit(1)
+        interrupt_notice('')
     check_signals()                    # (a Ctrl-C during the compile, which cannot stop halfway, stops the command here)
     text = ir + '\n'
     lines = text.split('\n')

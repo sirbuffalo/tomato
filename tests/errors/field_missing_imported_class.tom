@@ -1,0 +1,8 @@
+import requests
+
+def show(r: requests.Response):
+    print(r.status_code)
+
+@main
+def main():
+    pass

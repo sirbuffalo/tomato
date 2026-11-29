@@ -1,0 +1,7 @@
+error[E226]: module 'asyncio' has no 'sleep'
+ --> tests/errors/from_asyncio_import_sleep.tom:1:6
+  |
+1 | from asyncio import sleep
+  |      ^^^^^^^
+  = help: sleep is built in, and asyncio has no sleep of its own: write await sleep(seconds), without importing it
+  = help: module 'asyncio' exports: TimeoutError, gather, wait_all, wait_for, Queue, LockError, Lock, Semaphore, Event
