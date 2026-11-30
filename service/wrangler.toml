@@ -1,0 +1,50 @@
+# The Worker's configuration, for LOCAL development and tests only.
+#
+# Nothing here exists on Cloudflare. Every id below is a placeholder, there is no account_id, no route,
+# no zone and no custom domain, and there is no deploy script in package.json. Davis creates the real
+# resources at launch (stage 13 of docs/seed-registry-architecture.md) and fills the ids in then.
+# test/node/no-deploy.test.ts fails if a real-looking id, an account_id or a route appears here.
+
+name = "tomato-seed-registry"
+main = "src/index.ts"
+compatibility_date = "2026-08-01"  # no later than the workerd of wrangler 4.124.0 (2026-08-22) and of the test plugin
+workers_dev = false          # no *.workers.dev address
+preview_urls = false
+send_metrics = false         # no telemetry to Cloudflare (also WRANGLER_SEND_METRICS=false in the scripts)
+
+[vars]
+ENVIRONMENT = "development"  # development | test | staging | production (src/env.ts)
+
+# Local dev server: loopback only.
+[dev]
+ip = "127.0.0.1"
+local_protocol = "http"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tomato-seeds-placeholder"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "INDEX"
+bucket_name = "tomato-seeds-index-placeholder"
+
+[[r2_buckets]]
+binding = "BACKUPS"
+bucket_name = "tomato-seeds-backups-placeholder"
+
+[[queues.producers]]
+binding = "JOBS"
+queue = "tomato-seeds-jobs-placeholder"
+
+[[queues.consumers]]
+queue = "tomato-seeds-jobs-placeholder"
+
+# Three Cron Triggers (architecture section 8.1). The strings are matched in src/cron.ts.
+[triggers]
+crons = [
+  "* * * * *",    # the poll tick, every minute
+  "*/5 * * * *",  # housekeeping, every 5 minutes
+  "17 3 * * *",   # the daily backup (an off-peak minute)
+]

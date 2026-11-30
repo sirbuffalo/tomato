@@ -649,6 +649,7 @@ one: where a client needs a limit it reads the answer the service gives (an erro
 | `pending_seed_ttl_days` | 14 | a listed seed with no version recorded in this time is `withdrawn` (it stops counting against the cap) |
 | `backup_retention_days` | 90 | the lifecycle of the backup bucket |
 | `index_cache_head_s` | 30 | the cache time of `head.toml` |
+| `idempotency_ttl_s`, `api_max_body_bytes` | 86,400 (24 h), 65,536 | how long an `Idempotency-Key` is remembered (section 7); the largest request body of `/api/v1/` (added in stage 0, `API.md`) |
 
 **What is deliberately not a setting:** the tag grammar and the rule of section 4 (they are the promise), the index format, the hash algorithm, the `-pre.N` rule, the
 rule that the registry never stores ID images, and that the verifier never runs a seed's code.
@@ -686,15 +687,15 @@ Cloudflare's), then everything works offline.
 
 - **Setup.** Node 22 (`~/tools/node-v22.11.0-linux-x64/bin` on the build machines). `cd service && npm ci` with a committed lockfile and **pinned versions**; `WRANGLER_SEND_METRICS=false`;
   **no `CLOUDFLARE_API_TOKEN`, no `wrangler login`**. A `.npmrc` and a README line say so.
-- **The runner:** `npm test` runs **Vitest with `@cloudflare/vitest-pool-workers`**, which executes the Worker's code in **workerd** with **simulated D1, R2, Queues and Durable Objects
-  on the local disk** (Miniflare is its engine; `wrangler dev --local` uses the same). Each test file gets **isolated storage**; the migrations of `service/migrations/` are applied by the pool's
-  helper before each file, so the schema under test is the real one.
-- **Cron and Queues without a clock or a network:** a test calls the Worker's `scheduled` handler with a fake controller (the pool's `createScheduledController`), and the `queue` handler with
+- **The runner:** `npm test` runs **Vitest with `@cloudflare/vitest-plugin`** (stage 0, 2026-11-29: Cloudflare renamed `@cloudflare/vitest-pool-workers` to this package and deprecated the old name; the APIs are the same), which executes the Worker's code in **workerd** with **simulated D1, R2, Queues and Durable Objects
+  on the local disk** (Miniflare is its engine; `wrangler dev --local` uses the same). Each test file gets **isolated storage**; the migrations of `service/migrations/` are applied by the plugin's
+  helper (`applyD1Migrations`) before each file, so the schema under test is the real one.
+- **Cron and Queues without a clock or a network:** a test calls the Worker's `scheduled` handler with a fake controller (the plugin's `createScheduledController`), and the `queue` handler with
   a batch of messages (`createMessageBatch`, `getQueueResult`), and **injects a `Clock`** so "6 hours later" is one line. `npm run dev` is `wrangler dev --local --persist-to .wrangler/state` with
-  `/__scheduled` enabled (`--test-scheduled`) for a person who wants to look.
+  `/__scheduled` enabled (`--test-scheduled`) for a person who wants to look (checked in stage 0 with wrangler 4.124.0; Cloudflare's page now names `/cdn-cgi/local/scheduled?cron=EXPR`, which also works there).
 - **Every outside call is an interface with a fake** (this is the rule that makes the rest possible): `TagSource` and `GitFetcher` (a fake with in-memory repositories, and a real one that
   speaks smart HTTP), `Human` (the one function of 11.1: fakes for pass, fail, expired), `Mailer`, `Clock`, `Random`, `TurnstileApi` (Cloudflare's published test keys, through a fake `fetch`).
-  A test that reaches an unmocked outside address **fails** (the pool's outbound fetch mock is set to `disableNetConnect`).
+  A test that reaches an unmocked outside address **fails**: stage 0 replaces `fetch` in every test file with a function that rejects, and Miniflare's `outboundService` answers 599 to anything that still gets out (the plugin has no `fetchMock` any more; it points to `msw` for mocking, which this project does not need).
 - **Real git, no network:** the verifier and the poller are also tested against **real git servers on `127.0.0.1`**: a small Node server (`service/test/tools/githttp.mjs`) wraps the installed
   `git http-backend` (the CGI that ships with git) over bare repositories the tests build with `git init`, `git commit` and `git tag`. This gives **real packfiles with real deltas**, annotated and
   lightweight tags, moved and deleted tags (`git tag -f`, `git tag -d`), and a host that refuses a wanted commit. These tests need only `git` and `node` on the machine and are marked `integration`
