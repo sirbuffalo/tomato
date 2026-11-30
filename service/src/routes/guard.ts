@@ -10,9 +10,10 @@ import { authenticateBearer, type Principal } from '../auth/tokens';
 import { checkCsrf, csrfForPage, readSession, renewedCookies, type SessionInfo } from '../auth/session';
 import { makeSvc, unavailable, type Svc } from '../auth/svc';
 import { apiError, limitCodeFromError } from '../error-codes';
+import type { Env } from '../env';
 import { ApiError, json } from '../errors';
 import type { Method, RouteContext, Router } from '../router';
-import type { NumericSettingKey } from '../settings';
+import type { NumericSettingKey, Settings } from '../settings';
 import { base64url } from '../crypto/bytes';
 import { esc, page } from '../web/html';
 import type { AppContext } from '../app';
@@ -135,6 +136,10 @@ function submittedCsrf(request: Request, body: Record<string, unknown>): string 
   return typeof body.csrf === 'string' ? body.csrf : null;
 }
 
+export function requestIpKey(env: Pick<Env, 'IP_HMAC_KEY'>, request: Request, now: number, settings: Pick<Settings, 'get'>): Promise<string | null> {
+  return ipHmac(env.IP_HMAC_KEY, clientIp(request), now, settings);
+}
+
 async function run(spec: RouteSpec, rc: RouteContext<AppContext>): Promise<Response> {
   const { env, deps, executionContext } = rc.ctx;
   const svc = await makeSvc(env, deps);
@@ -163,7 +168,7 @@ async function run(spec: RouteSpec, rc: RouteContext<AppContext>): Promise<Respo
     const now = svc.now();
     const ipRules = spec.rate.filter((r) => r.per === 'ip');
     if (ipRules.length > 0 || spec.stateChanging) {
-      req.ipKey = await ipHmac(env.IP_HMAC_KEY, clientIp(rc.request), now, s);
+      req.ipKey = await requestIpKey(env, rc.request, now, s);
       if (req.ipKey === null && ipRules.length > 0) throw unavailable();
     }
     for (const r of ipRules) await limitOrThrow(svc.db, `ip:${req.ipKey}:${r.bucket ?? `${spec.method}:${spec.pattern}`}:${r.windowS}`, r.windowS, s.get(r.setting), now);

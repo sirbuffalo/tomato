@@ -10,7 +10,7 @@
   "scripts": {
     "test": "vitest run --project unit --project static",
     "test:integration": "NODE_OPTIONS=--experimental-sqlite vitest run --project integration",
-    "test:interop": "vitest run --project interop",
+    "test:interop": "NODE_OPTIONS=--experimental-sqlite vitest run --project interop",
     "dev": "WRANGLER_SEND_METRICS=false XDG_CONFIG_HOME=\"$PWD/.wrangler/config\" WRANGLER_LOG_PATH=.wrangler/logs wrangler dev --local --persist-to .wrangler/state --test-scheduled",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "lint": "node tools/lint.mjs",

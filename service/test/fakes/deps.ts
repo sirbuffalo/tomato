@@ -32,7 +32,14 @@ export function fakeDeps(settingsSource: SettingsSource = memorySettings()) {
     notifier: new FakeNotifier(() => Settings.load(settingsSource)),
     deadLetters: new FakeDeadLetters(),
   };
+  const responses = new Map<string, Response>();
   const deps: Deps = {
+    indexCache: {
+      match: async (request) => responses.get(String(request instanceof Request ? request.url : request))?.clone(),
+      put: async (request, response) => {
+        responses.set(String(request instanceof Request ? request.url : request), response);
+      },
+    },
     clock,
     random: fakes.random,
     mailer: fakes.mailer,

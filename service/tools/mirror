@@ -1,0 +1,234 @@
+#!/usr/bin/env node
+import { execFileSync } from 'node:child_process';
+import { createHash, createPublicKey, verify } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { parse } from 'smol-toml';
+
+const sha = (bytes) => createHash('sha256').update(bytes).digest();
+const node = (left, right) => sha(Buffer.concat([Buffer.of(1), left, right]));
+const origin = 'seeds.tomatolang.com/log';
+const width = 256;
+
+class Missing extends Error {}
+
+function openSource(location) {
+  if (!location.startsWith('https://')) {
+    return async (path) => {
+      try {
+        return readFileSync(join(location, path));
+      } catch (error) {
+        if (error.code === 'ENOENT') throw new Missing(path);
+        throw error;
+      }
+    };
+  }
+  const base = new URL(location.replace(/\/?$/, '/'));
+  return async (path) => {
+    const response = await fetch(new URL(path, base), { redirect: 'error' });
+    if (response.status === 404) throw new Missing(path);
+    if (!response.ok) throw new Error(`Cannot read ${path} (HTTP ${response.status}).`);
+    return Buffer.from(await response.arrayBuffer());
+  };
+}
+
+function readKey(line) {
+  const [type, encoded] = line.trim().split(/\s+/);
+  if (type !== 'ssh-ed25519' || !encoded) throw new Error('Supply an OpenSSH Ed25519 registry key.');
+  const blob = Buffer.from(encoded, 'base64');
+  if (blob.length !== 51 || blob.readUInt32BE(0) !== 11 || blob.subarray(4, 15).toString() !== type || blob.readUInt32BE(15) !== 32) {
+    throw new Error('The registry key is malformed.');
+  }
+  const raw = blob.subarray(19);
+  return {
+    id: sha(Buffer.concat([Buffer.from(origin + '\n'), Buffer.of(1), raw])).subarray(0, 4),
+    publicKey: createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: raw.toString('base64url') }, format: 'jwk' }),
+  };
+}
+
+function verifyCheckpoint(bytes, log, keys) {
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  const separator = text.lastIndexOf('\n\n');
+  const body = text.slice(0, separator + 1);
+  const [name, size, root, ...extensions] = body.slice(0, -1).split('\n');
+  if (separator < 0 || !text.endsWith('\n') || /[\x00-\x09\x0b-\x1f]/.test(text) ||
+      name !== origin || log.origin !== origin || size !== String(log.size) ||
+      root !== Buffer.from(log.root, 'hex').toString('base64') || extensions.some((line) => !line)) {
+    throw new Error('Checkpoint and signed head disagree.');
+  }
+  let accepted = false;
+  for (const line of text.slice(separator + 2, -1).split('\n')) {
+    const match = /^— ([^\s+]+) ([A-Za-z0-9+/]+={0,2})$/.exec(line);
+    if (!match) throw new Error('Malformed checkpoint signature line.');
+    const sig = Buffer.from(match[2], 'base64');
+    if (sig.length < 4 || sig.toString('base64') !== match[2]) throw new Error('Malformed checkpoint signature.');
+    const key = keys.find((candidate) => match[1] === origin && candidate.id.equals(sig.subarray(0, 4)));
+    if (!key) continue;
+    if (sig.length !== 68 || !verify(null, Buffer.from(body), key.publicKey, sig.subarray(4))) {
+      throw new Error('Checkpoint signature failed.');
+    }
+    accepted = true;
+  }
+  if (!accepted) throw new Error('Checkpoint is missing a signature from the registry key.');
+}
+
+function bundlePath(index, count) {
+  const digits = String(index);
+  const groups = digits.padStart(Math.ceil(digits.length / 3) * 3, '0').match(/.{3}/g);
+  const path = groups.map((part, at) => at === groups.length - 1 ? part : 'x' + part).join('/');
+  return `log/tile/entries/${path}${count === width ? '' : '.p/' + count}`;
+}
+
+async function reconstruct(read, log) {
+  const leaves = [];
+  const peaks = [];
+  for (let start = 0; start < log.size; start += width) {
+    const count = Math.min(width, log.size - start);
+    const bundle = await read(bundlePath(start / width, count));
+    let offset = 0;
+    for (let i = 0; i < count; i++) {
+      if (offset + 2 > bundle.length) throw new Error('Truncated entry bundle.');
+      const length = bundle.readUInt16BE(offset);
+      offset += 2;
+      if (length < 1 || length > 512 || offset + length > bundle.length) throw new Error('Invalid log entry length.');
+      const leaf = bundle.subarray(offset, offset + length);
+      offset += length;
+      if (leaf.indexOf(10) !== length - 1) throw new Error('A log entry is not one line.');
+      new TextDecoder('utf-8', { fatal: true }).decode(leaf);
+      leaves.push(leaf);
+      let hash = sha(Buffer.concat([Buffer.of(0), leaf]));
+      let height = 0;
+      while (peaks[height]) {
+        hash = node(peaks[height], hash);
+        peaks[height++] = undefined;
+      }
+      peaks[height] = hash;
+    }
+    if (offset !== bundle.length) throw new Error('Entry bundle has extra bytes.');
+  }
+  let root;
+  for (const peak of peaks) if (peak) root = root ? node(peak, root) : peak;
+  if ((root ?? sha(Buffer.alloc(0))).toString('hex') !== log.root) throw new Error('Entries do not reproduce the signed log root.');
+  return Buffer.concat(leaves);
+}
+
+function readHead(bytes) {
+  const head = parse(bytes.toString());
+  if (head.format !== 1 || !Number.isSafeInteger(head.serial) || head.serial < 1 ||
+      !head.log || head.log.origin !== origin || !Number.isSafeInteger(head.log.size) || head.log.size < 0 ||
+      typeof head.log.root !== 'string' || !/^[a-f0-9]{64}$/.test(head.log.root) ||
+      !Array.isArray(head.piece) || !head.piece.length) throw new Error('Invalid head or transparency log.');
+  for (const piece of head.piece) {
+    if (typeof piece.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(piece.sha256) ||
+        piece.path !== `pieces/${piece.sha256}.tar`) throw new Error('Invalid piece path.');
+  }
+  return head;
+}
+
+async function mirror(location, repo, keyPaths) {
+  const keys = keyPaths.map((path) => resolve(path));
+  const keyLines = keys.map((path) => readFileSync(path, 'utf8').trim());
+  const trusted = keyLines.map(readKey);
+  const read = openSource(location);
+  const git = (...args) => execFileSync('git', ['-C', repo, ...args], { stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 512 * 1024 * 1024 });
+  const show = (path) => git('show', `HEAD:${path}`);
+  const managed = ['head.toml', 'head.toml.sig', 'tree', 'log/checkpoint', 'log/entries.txt'];
+  if (git('status', '--porcelain', '--', ...managed).length) throw new Error('Mirror paths have uncommitted changes.');
+  const pieceCache = resolve(repo, git('rev-parse', '--git-path', 'tomato-mirror/pieces').toString().trim());
+  mkdirSync(pieceCache, { recursive: true });
+  let oldBytes;
+  let oldEntries = Buffer.alloc(0);
+  let old;
+  if (git('log', '-1', '--format=%s', '--all').toString().startsWith('index serial ')) {
+    oldBytes = show('head.toml');
+    old = readHead(oldBytes);
+    oldEntries = show('log/entries.txt');
+  }
+  const latestBytes = await read('head.toml');
+  const latest = readHead(latestBytes);
+  if (old && (latest.serial < old.serial || (latest.serial === old.serial && !oldBytes.equals(latestBytes)))) {
+    throw new Error('Registry serial went back or changed.');
+  }
+  if (latest.serial === old?.serial) return;
+  const scratch = mkdtempSync(join(tmpdir(), 'tomato-registry-mirror-'));
+  try {
+    const pieces = join(scratch, 'pieces');
+    mkdirSync(pieces);
+    for (let serial = old ? old.serial + 1 : latest.serial; serial <= latest.serial; serial++) {
+      const headPath = serial === latest.serial ? 'head.toml' : `heads/${serial}.toml`;
+      const bytes = serial === latest.serial ? latestBytes : await read(headPath);
+      const head = readHead(bytes);
+      if (head.serial !== serial || (old && head.previous !== 'sha256:' + sha(oldBytes).toString('hex'))) throw new Error('Registry head does not continue the mirror.');
+      if (old && head.log.size < old.log.size) throw new Error('Registry log got smaller.');
+      let signature;
+      let checkpoint;
+      try {
+        signature = await read(`heads/${serial}.toml.sig`);
+        checkpoint = await read(`heads/${serial}.checkpoint`);
+      } catch (error) {
+        if (!(error instanceof Missing) || serial !== latest.serial) throw error;
+        signature = await read('head.toml.sig');
+        checkpoint = await read('log/checkpoint');
+      }
+      writeFileSync(join(scratch, 'head.toml.sig'), signature);
+      writeFileSync(join(scratch, 'allowed-signers'), keyLines.map((line) => `tomato ${line}\n`).join(''));
+      execFileSync('ssh-keygen', ['-Y', 'verify', '-f', join(scratch, 'allowed-signers'), '-I', 'tomato',
+        '-n', 'tomato-seeds-index-v1', '-s', join(scratch, 'head.toml.sig')], { input: bytes, stdio: ['pipe', 'pipe', 'pipe'] });
+      verifyCheckpoint(checkpoint, head.log, trusted);
+      const entries = await reconstruct(read, head.log);
+      if (old && !entries.subarray(0, oldEntries.length).equals(oldEntries)) throw new Error('Registry log has rewritten the mirror history.');
+      writeFileSync(join(scratch, 'head.toml'), bytes);
+      for (const piece of head.piece) {
+        const path = join(scratch, piece.path);
+        if (existsSync(path)) continue;
+        const cached = join(pieceCache, piece.sha256 + '.tar');
+        let content = existsSync(cached) ? readFileSync(cached) : null;
+        if (content && sha(content).toString('hex') !== piece.sha256) content = null;
+        if (!content) {
+          content = await read(piece.path);
+          if (sha(content).toString('hex') !== piece.sha256) throw new Error('Index piece does not match its signed hash.');
+          writeFileSync(cached, content);
+        }
+        writeFileSync(path, content);
+      }
+      const state = mkdtempSync(join(scratch, 'state-'));
+      const tomato = (...args) => execFileSync('tomato', ['seed', 'registry', ...args], {
+        cwd: scratch, env: { ...process.env, TOMATO_HOME: state }, stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      tomato('add', 'mirror', scratch, ...keyLines.flatMap((key) => ['--key', key]));
+      tomato('update', 'mirror');
+      for (const path of managed) rmSync(join(repo, path), { recursive: true, force: true });
+      mkdirSync(dirname(join(repo, 'log/checkpoint')), { recursive: true });
+      cpSync(join(state, 'seeds/index/mirror/tree'), join(repo, 'tree'), { recursive: true });
+      writeFileSync(join(repo, 'head.toml'), bytes);
+      writeFileSync(join(repo, 'head.toml.sig'), signature);
+      writeFileSync(join(repo, 'log/checkpoint'), checkpoint);
+      writeFileSync(join(repo, 'log/entries.txt'), entries);
+      git('add', '-A', '--', ...managed);
+      git('commit', '-S', '-m', `index serial ${serial} head sha256:${sha(bytes).toString('hex')}`, '--', ...managed);
+      old = head;
+      oldBytes = bytes;
+      oldEntries = entries;
+      const current = new Set(head.piece.map((piece) => piece.sha256 + '.tar'));
+      for (const file of readdirSync(pieceCache)) {
+        if (/^[0-9a-f]{64}\.tar$/.test(file) && !current.has(file)) rmSync(join(pieceCache, file));
+      }
+    }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+const [location, repo, ...keyPaths] = process.argv.slice(2);
+if (!location || !repo || keyPaths.length === 0) {
+  console.error('usage: service/tools/mirror INDEX_FOLDER_OR_HTTPS_URL GIT_REPO REGISTRY_PUBLIC_KEY [REGISTRY_PUBLIC_KEY ...]');
+  process.exitCode = 2;
+} else {
+  try {
+    await mirror(location, resolve(repo), keyPaths);
+  } catch (error) {
+    console.error(error.stderr?.toString().trim() || error.message);
+    process.exitCode = 1;
+  }
+}

@@ -3,7 +3,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { type LogEvent, LeafError, appendLog, buildLeaf, formatTime, leafHash, logStatements, parseLeaf } from '../../src/translog';
-import { addAccount, addSeed, addTag, all, one, T0, versionStatement } from './db-helpers';
+import { addAccount, addSeed, addTag, all, one, run, T0, versionStatement } from './db-helpers';
 
 const COMMIT = '9f2c1d' + '0'.repeat(34);
 const TREE = 'git-sha1:' + '7e3a'.repeat(10);
@@ -159,4 +159,31 @@ describe('appendLog', () => {
     expect(buildLeaf(version())).toBe(buildLeaf(version()));
     expect(T0).toBeGreaterThan(0);
   });
+});
+
+it('appends a yank and its undo with their D1 changes', async () => {
+  const owner = await addAccount();
+  const seed = await addSeed(owner);
+  const tag = await addTag(seed, 'v1.0.0');
+  const recorded = await versionStatement(seed, tag, '1.0.0').run();
+  const versionId = recorded.meta.last_row_id;
+  const yank = await logStatements(env.DB, [{
+    seedId: seed, event: { kind: 'yank', seed: 'dave/thing', version: '1.0.0', yankKind: 'bug', by: 'owner', at: T0 },
+  }]);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO yanks (version_id, by, kind, created_at) VALUES (?, 'owner', 'bug', ?)").bind(versionId, T0),
+    ...yank,
+  ]);
+  const undo = await logStatements(env.DB, [{
+    seedId: seed, event: { kind: 'unyank', seed: 'dave/thing', version: '1.0.0', by: 'owner', at: T0 + 1 },
+  }]);
+  await env.DB.batch([
+    env.DB.prepare('UPDATE yanks SET undone_at = ? WHERE version_id = ?').bind(T0 + 1, versionId),
+    ...undo,
+  ]);
+  expect(await one('SELECT undone_at FROM yanks WHERE version_id = ?', versionId)).toEqual({ undone_at: T0 + 1 });
+  const entries = await all<{ idx: number; kind: string }>('SELECT idx, kind FROM log_entries WHERE seed_id = ? ORDER BY idx', seed);
+  expect(entries.map(({ kind }) => kind)).toEqual(['yank', 'unyank']);
+  expect(entries[1]?.idx).toBe(entries[0]!.idx + 1);
+  await expect(run('DELETE FROM log_entries WHERE seed_id = ?', seed)).rejects.toThrow('immutable:log_entries');
 });

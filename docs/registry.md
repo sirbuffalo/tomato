@@ -137,6 +137,7 @@ format = 1                         # another number stops the client (E680)
 name = "tomato"                    # display only
 serial = 1042                      # a whole number from 1; a client keeps the highest it has seen and refuses a lower one
 generated = 2026-12-01T10:15:00Z   # display only
+previous = "sha256:..."            # omitted for the first serial
 
 [log]                              # optional (D172a): the transparency log's size and root, covered by the head's signature; this client ignores it for now
 origin = "seeds.tomatolang.com/log"
@@ -167,9 +168,9 @@ A `[[version]]` has `version`, `commit` (40 hex digits), `hash` (`sha256:` and 6
 say which. **A file says what is true now; there is no history in it.** Unknown fields and files are ignored, so the registry may add them without a new format; one that changes the meaning of an old one needs a new `format`.
 A tree has no signatures inside: the head's signature covers the hash of every piece, so every byte.
 
-## The transparency log (D172a): what the client will check, not built
+## The transparency log (D172a)
 
-The registry keeps an **append-only Merkle tree** (RFC 6962 hashing) of every recorded version and every yank, unyank and takedown, and the signed head carries its size and root (`[log]`). This is **stage 10 work** and none of it is built; the exact **proof format and paths are not promised** in 1.x. What it will do (`docs/seed-registry-architecture.md` section 24):
+The registry keeps an **append-only Merkle tree** (RFC 6962 hashing) of every recorded version and every yank, unyank and takedown, and the signed head carries its size and root (`[log]`). The Worker serves the checkpoints, tiles and proofs. Client verification is **stage 10 work**. The exact **proof format and paths are not promised** in 1.x. The client will check (`docs/seed-registry-architecture.md` section 24):
 
 - **`tomato seed registry update`** keeps the last log head it accepted and, for a larger size, verifies a **consistency proof** from it; a smaller size, the same size with another root, or a head with no log after one with a log is refused (E687) and the old copy keeps working. The first fetch of a registry stores its head.
 - **`tomato seed verify OWNER/NAME@VERSION`** rebuilds the version's leaf from the local index and verifies its **inclusion proof** against the stored head, fetching the proof from the registry (and storing it, so a later offline check works). Offline with no stored proof it says "not checked" and exits with a status that is not success. (`verify` with no argument keeps its meaning: it re-hashes the store against the lock.)

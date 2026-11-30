@@ -53,6 +53,8 @@ The **code is stable** and a command prints its own line from it; the message is
 | 409 | `account_has_seeds`, `last_method`, `username_unavailable` | an account with a listed seed cannot be deleted; the last sign-in method cannot be removed; the username was taken meanwhile **[stage 5]** | |
 | 403 | `human_check_failed` | the human check refused: `reason` is `missing`, `invalid`, `expired`, `replayed` | `reason`, `challenge` (when the client may try again) |
 | 403 | `package_cap_reached` | listing past the cap of seeds (architecture 11.5) | `cap`, `used`, `verify_url` |
+| 404 | `log_proof_not_found` | a malformed proof range or a size outside the published log | |
+| 503 | `log_proof_limit` | a proof exceeds the configured R2 tile budget | |
 | 404 | `not_found` | no such route (also an unknown seed or version) | |
 | 405 | `method_not_allowed` | known path, wrong method | the `Allow` header |
 | 409 | `seed_exists` | `OWNER/name` is already listed | |
@@ -212,3 +214,12 @@ command-line tool needs. **The website routes stage 5 built** (each is declared 
 `GET/POST /auth/link` (the emailed link: a GET shows a button, the POST uses the token), `GET /account`, `POST /signout`, `POST /account/delete`, `POST /account/notices`,
 `POST /account/methods/unlink`, `GET /auth/PROVIDER/start` (a sign-in) and `POST /auth/PROVIDER/start` (connecting a method), `GET /auth/PROVIDER/callback` (`POST` for Apple) and
 `GET /auth/apple/continue`, `GET/POST /auth/signup/provider`, `GET/POST /device`, and `GET /.well-known/apple-developer-domain-association.txt`. A provider that is off or misconfigured has no route (404). `/index/*` (the signed index) and `/healthz` are outside `/api/v1/`. `GET /healthz` answers `200 {"ok": true, "service": "tomato-seed-registry", "environment": "..."}`, reads no binding and is never cached.
+
+
+## Public index reads
+
+The Worker serves the signed index under `/index/`. The mutable head, its signature and the current checkpoint support `If-None-Match` and return `304` when the representation matches. Pieces, archived heads, log tiles and proofs are immutable. The cache policy is set by `index_cache_head_s`, `index_cache_stale_s` and `index_cache_immutable_s`.
+
+- `GET /index/log/proof/inclusion/SIZE/INDEX` returns TOML with `format`, `kind`, `size`, `index` and a hexadecimal hash `path`.
+- `GET /index/log/proof/consistency/OLD/NEW` returns TOML with `format`, `kind`, `old`, `new` and `path`.
+- Static files, proof cache hits and invalid ranges bypass D1. On valid proof cache misses, `rate.log_proof_per_ip_per_hour` applies with `log_proof_window_s`. Its keyed counters contain no raw IP. Each proof reads at most `log_proof_max_tiles` distinct tiles.

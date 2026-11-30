@@ -1,0 +1,36 @@
+#!/usr/bin/env node
+import { spawnSync } from 'node:child_process';
+import { createHash, generateKeyPairSync } from 'node:crypto';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+
+const directory = process.argv[2];
+if (!directory || process.argv.length !== 3) {
+  console.error('usage: service/tools/keygen NEW_DIRECTORY');
+  process.exit(2);
+}
+const parent = realpathSync(dirname(resolve(directory)));
+const insideGit = spawnSync('git', ['-C', parent, 'rev-parse', '--is-inside-work-tree', '--is-inside-git-dir'], { encoding: 'utf8' });
+if (insideGit.error || insideGit.stdout.trim().split('\n').includes('true')) {
+  console.error('Choose a directory outside git repositories for signing keys.');
+  process.exit(2);
+}
+
+const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+const raw = Buffer.from(publicKey.export({ format: 'jwk' }).x, 'base64url');
+const algorithm = Buffer.from('ssh-ed25519');
+function field(bytes) {
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(bytes.length);
+  return Buffer.concat([length, bytes]);
+}
+const blob = Buffer.concat([field(algorithm), field(raw)]);
+const publicLine = `ssh-ed25519 ${blob.toString('base64')} tomato-seed-registry`;
+const fingerprint = createHash('sha256').update(blob).digest('base64').replace(/=+$/, '');
+const pkcs8 = privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64');
+mkdirSync(directory, { mode: 0o700 });
+writeFileSync(join(directory, 'signing.pkcs8.b64'), pkcs8 + '\n', { mode: 0o600, flag: 'wx' });
+writeFileSync(join(directory, 'signing.pub'), publicLine + '\n', { flag: 'wx' });
+console.log(publicLine);
+console.log(`SHA256:${fingerprint}`);
+console.log(pkcs8);

@@ -14,6 +14,7 @@ import { httpTagSource } from './git/lsrefs';
 import { urlPolicyFor } from './git/url';
 import { consoleLogger, type Logger } from './log';
 import { outboxNotifier } from './poll/notifier';
+import type { IndexCache } from './registry/serve';
 import type { Clock } from './seams/clock';
 import type { GitFetcher } from './seams/git-fetcher';
 import type { HttpFetch } from './seams/provider-http';
@@ -28,6 +29,7 @@ import { d1Settings, Settings } from './settings';
 
 export interface Deps {
   clock: Clock;
+  indexCache: IndexCache;
   random: Random;
   mailer: Mailer;
   human: Human;
@@ -66,6 +68,7 @@ export function productionDeps(env: Env): Deps {
   const log = consoleLogger(() => systemClock.nowMs());
   const deps: Deps = {
     clock: systemClock,
+    indexCache: caches.default,
     random: systemRandom,
     log,
     mailer: cloudflareEmailMailer(env.EMAIL),

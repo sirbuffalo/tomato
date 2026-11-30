@@ -985,7 +985,7 @@ granted = 2026-12-03
 
 **What a client does** (`tomato seed registry update`, built): fetch `head.toml` and `head.toml.sig` with `curl --proto =https` (a local folder or a
 `file://` URL is read directly, for a mirror on a disk), **verify the signature against its own keys** (`ssh-keygen -Y verify`, OpenSSH 8.0 or
-newer), refuse a head whose `serial` is below the one it holds, fetch the pieces it does not already have and check each against its `sha256`,
+newer), refuse a head whose `serial` is below the one it holds, fetch the pieces and check each against its `sha256` (stage 10 adds local reuse of unchanged pieces),
 extract them into a scratch folder with the careful `tarfile.extract` (no absolute name, no `..`, no link), check `config.toml`'s `format`, and
 only then replace its local copy (`seeds/index/NAME/tree`). A failure at any step leaves the old copy working.
 

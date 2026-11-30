@@ -1,7 +1,7 @@
 // The `queue` entry point's logic: one message is one job (architecture section 8.1).
 //   poll      src/poll/poll.ts      (the tag rules of 4.4, the schedule of 8.3, health of 27.2)
 //   verify    src/poll/verify-job.ts (stage 2's verifier, and what the poller owes around it)
-//   generate  stage 4: acknowledged here until the generator exists (`index_state.dirty` stays set, so nothing is lost)
+//   generate  src/registry/generate.ts
 //   mail      stage 5: the outbox sender
 // A send event of the mail provider (a bounce, a complaint) arrives on the same consumer (stage 5, 10.5) and is handled first.
 // A message nobody can ever process is acknowledged and logged (a retry would not fix it). A job that THROWS is retried by the Queue with a
@@ -10,10 +10,13 @@
 // not throws: they are recorded in D1 and acknowledged.
 import type { Deps } from '../deps';
 import type { Env } from '../env';
+import { isErrorCode } from '../error-codes';
+import { ApiError } from '../errors';
 import { makeSvc } from '../auth/svc';
 import { handleMailEvent, isMailEvent } from '../mail/events';
 import { sendDueMail } from '../mail/outbox';
 import { pollSeed } from '../poll/poll';
+import { generate } from '../registry/generate';
 import { verifyJob } from '../poll/verify-job';
 import { type JobMessage, parseJobMessage } from './messages';
 
@@ -25,8 +28,7 @@ export async function runJob(job: JobMessage, env: Pick<Env, 'DB' | 'INDEX'> & P
     case 'verify':
       return verifyJob(deps, { DB: env.DB, INDEX: env.INDEX }, { seedId: job.seedId, tag: job.tag, tagOid: job.tagOid });
     case 'generate':
-      deps.log.log('debug', 'queue.generate_pending_stage4', {});
-      return null;
+      return generate(env, deps);
     case 'mail':
       // the only code that sends mail: what is due in the outbox (the 5-minute housekeeping sweeps too)
       return sendDueMail(await makeSvc(env as Env, deps));
@@ -58,7 +60,7 @@ export async function handleQueue(batch: MessageBatch<unknown>, env: Env, deps: 
     } catch (e) {
       const settings = await deps.loadSettings();
       const retries = message.attempts - 1;
-      const why = e instanceof Error ? e.name : 'unknown';
+      const why = e instanceof ApiError && isErrorCode(e.code) ? e.code : e instanceof Error ? e.name : 'unknown';
       deps.log.log('error', 'queue.job_failed', { kind: job.kind, attempts: message.attempts, error: why });
       if (retries >= settings.get('queue_max_retries')) {
         await deps.deadLetters.send(job, why);

@@ -540,3 +540,90 @@ Not run in a network namespace this time (stage 0 to 2 showed the harness offlin
 3. **`index_state.last_generate_queued_at` now holds the due time** of the queued generate (decision 14): stage 4 should read it so.
 4. **The defaults of the new settings** (decision 19) are proposals, like section 17's.
 5. **Nothing blocks stage 4 or 7.** Stage 7 calls `requestPoll`, `ask` and `viewTrigger`; stage 8 reads poll lag as decision 12 says.
+
+## Stage 4: Registry generator and transparency log (2026-11-30)
+
+### Implementation and decisions
+
+- `src/registry/tree.ts` projects public D1 rows in one batch, serializes the format-1 TOML with the existing pinned BSD-3-Clause `smol-toml`, and writes byte-sorted plain ustar with fixed metadata. Meta is separate. The first byte of SHA-256 of the owner's name selects their shard. Identical shard bytes share an object. The launch policy has level-zero requirements. A newly moved recorded tag queues generation for its public flag.
+- The generator takes a D1 lease and clears the dirty flag before taking the snapshot, so changes can mark the next serial dirty. It writes tiles, bundles and pieces, stages the immutable archive, writes the checkpoint, then conditionally swaps the current head. One R2 object holds the head and signature. A retry can resume the staged archive or reconcile D1 for a head already served. Migration `0010_index_publication.sql` bounds the retained D1 piece serials.
+- `src/registry/sign.ts` alone reads both signing secrets. The current key signs SSHSIG with SHA-512 in the index namespace. During rotation, both keys sign the Ed25519 checkpoint. Test signing keys are ephemeral.
+- `src/log/` implements RFC 6962 construction, RFC 9162 verification and C2SP tiles and bundles. The C2SP grammar allows levels 0–63, although JavaScript safe-integer tree sizes use 0–6. The grouped path for 1,234,067 is `x001/x234/067`. Each entry has a uint16 big-endian length. Only full tiles feed the next level. Signed-note key IDs hash the signer name, LF, type byte `01` and raw public key. C2SP permits pruning replaced partial tiles, which Tomato retains.
+- Generation checks D1's published leaf prefix before signing. `restoreTail` verifies the source bundles against the published root and the retained D1 prefix before returning missing rows to the writer. Stage 11 owns the operator restore entry point, fallback selection and git re-verification of restored version leaves.
+- At Davis's direction, static files and proof cache hits stay off D1. A valid proof miss uses the keyed-IP D1 quota before reading tiles. Invalid proof bounds do no tile reads. A setting caps distinct R2 tiles per proof.
+- `tools/keygen` writes operator-controlled local files outside git repositories and prints the public key, fingerprint and PKCS8. `tools/mirror` checks SSH and note signatures, the prior head hash and leaf prefix, independently reconstructs the log from bundles, runs Tomato's registry checks, and commits with the witness's configured signing key. It caches the latest serial's pieces in the local git directory.
+- The CLI log checks and reuse of downloaded pieces stay in stage 10. Stage 4 checks current CLI compatibility, stable shard hashes and mirror reuse.
+
+### Sources checked on 2026-11-30
+
+- [RFC 6962](https://www.rfc-editor.org/rfc/rfc6962.html), [RFC 9162](https://www.rfc-editor.org/rfc/rfc9162.html), [C2SP tiles](https://c2sp.org/tlog-tiles), [checkpoints](https://c2sp.org/tlog-checkpoint) and [signed notes](https://c2sp.org/signed-note). The pinned reference tree's inputs, roots and paths are in `test/vectors/rfc6962.json`, with source and fetch date. The architecture now records the C2SP path and level rules. The fixed Tomato checkpoint origin keeps the name in §24.4. C2SP recommends but does not require the served URL prefix as the origin.
+- [D1 limits](https://developers.cloudflare.com/d1/platform/limits/), [R2 limits](https://developers.cloudflare.com/r2/platform/limits/), [Worker limits](https://developers.cloudflare.com/workers/platform/limits/), [Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/) and [Queue limits](https://developers.cloudflare.com/queues/platform/limits/). D1 has 100 parameters and 100 KB per statement, and 50 MB per query result. Worker memory is 128 MB. R2 allows 8,192 bytes of metadata and 5 GiB per single upload. Queue consumer wall time is capped at 15 minutes. Cache API entries are local to a data center. The Cache API does not implement stale-while-revalidate for `put` and `match`, so the Worker advertises it to downstream caches and refetches on a local miss.
+
+### Verification scope
+
+- Worker tests use simulated D1 and R2. Interop uses a SQLite fixture, OpenSSH, the checkout's Tomato compiler and file-only git. Cloudflare service behavior and rollout-scale throughput were not measured.
+- The log's D1 leaf scan is paged and its Merkle working set is bounded. Normal generation reads the published prefix before appending. The TOML projection uses one D1 snapshot batch, so D1 result limits and Worker memory need rollout-scale measurement.
+- An old version can lack a log position. The existing Tomato CLI skips a version with a missing seed hash and ignores the log and other new fields.
+
+### Security rules touched
+
+- **S4** — `src/registry/tree.ts` emits the public projection and suppresses contact-bearing yank text. `test/unit/registry.test.ts` scans the resulting piece bytes.
+- **S5** — `src/registry/sign.ts` is the only signing-secret reader. `account-rules.test.ts` checks both bindings and signing methods. `no-secrets.test.ts` scans the worktree.
+- **S6** — `src/app.ts` enforces HTTPS and HSTS on the public reads. `registry.test.ts` checks HSTS and `app.test.ts` checks the HTTPS redirect.
+- **S10** — `src/registry/tree.ts`, `generate.ts` and `src/log/restore.ts` bind SQL parameters. `lint.test.ts` enforces this. `merkle.test.ts` covers authenticated proof comparisons.
+- The keyed-IP quota guards public reads. Stage 4 adds no write route, credential store, audit-admin action or backup.
+
+### Needs Davis
+
+- Confirm the new setting defaults and launch cache and storage budget. Provision the signing and IP HMAC secrets and publish the public key during operations setup.
+- Choose an external git witness and its signing key under open question 15.
+- Carry the CLI checks and piece cache in stage 10, and the operator restore drill and git re-verification in stage 11.
+
+### Acceptance and test output
+
+Branch `byre/tskl7ffAmfQm89`, current with local `main` when checked. The one full run and the targeted reruns were:
+
+```text
+npm test
+  Test Files  2 failed | 48 passed (50)
+  Tests       2 failed | 3123 passed (3125)
+  Duration    260.59s
+Focused reruns after corrections
+  harness.test.ts                              5 passed
+  poller.test.ts                              26 passed
+  registry.test.ts + translog.test.ts          58 passed
+npm run test:interop                           4 passed
+Expanded interop rerun                         1 passed
+Poller integration rerun                       6 passed
+```
+
+The full run's failures were the hard-coded migration list in the harness and a poller fixture that inherited a future scheduled timestamp. Both passed after correction. The final focused registry and log run also covers the new thousand-change case and transactional yank/unyank. Strict type checking and lint passed. The secret guard and branch-history credential-pattern scan found no matches.
+
+| Brief item | Result |
+| ---: | --- |
+| 1 | Pass. The same-clock fixture and its SQLite restore publish identical bytes and metadata. |
+| 2 | Pass. OpenSSH accepts the original head and rejects a one-byte change. |
+| 3 | Pass. The existing CLI adds the registry, updates across serials, lists it, adds and installs the seed, and verifies the lock. CLI piece download reuse is deferred to stage 10. |
+| 4 | Pass. The CLI accepts an unknown head field and an unknown tree file. |
+| 5 | Pass. An owner pin change changes one shard's hash. |
+| 6 | Pass. An interruption before replacement leaves the prior head intact. A retry after replacement reconciles the published serial. |
+| 7 | Pass. Concurrent jobs publish one serial under the lease. Archives are retained by the configured window. |
+| 8, 13 | Pass. One module reads both signing bindings and owns both signers. |
+| 9 | Pass. Mutable and immutable cache headers, conditional head 304, and proof quota on misses. |
+| 10 | Pass. The mirror makes one signed commit per serial and reuses unchanged pieces. |
+| 11 | Pass for stage 4. See the transparency checklist below. |
+| 12 | Pass. Current CLI accepts `[log]`, `tree`, `tag`, `tag_moved`, `log` and `[unreachable]` in a generated index. |
+| 14 | Pass. A thousand requests within a minute publish a single serial. |
+
+| §24.11 item | Result |
+| ---: | --- |
+| 1 | Pass. Published reference vectors for the empty tree, empty leaf, roots and proof paths. |
+| 2 | Pass. Independent recursive model for every root, inclusion proof and consistency proof through size 130, plus malformed proof checks. |
+| 3 | Pass. Distinct hash domains for leaves and internal nodes. |
+| 4 | Pass. Prefix guard, consistency verifier and mirror refuse rewritten, forked or shorter logs. CLI refusal is stage 10. |
+| 5 | Pass. All 1,000 inclusion proofs are served by the Worker and verified against the head and the signed note. CLI verifier is stage 10. |
+| 6 | Pass. Reproducible tile writes, old partials retained, and byte-identical restore output. |
+| 7 | Pass. The head and note agree. Node verifies both rotation signatures and OpenSSH verifies the head. |
+| 8 | Pass. Version recording and rollback, yank and unyank leaf batches, immutable leaves. Production yank endpoints are stage 7. |
+| 9 | Deferred to stage 10 by the brief. |
+| 10 | Pass. Bad bounds return a stable 404 with no tile reads. Valid proofs use a bounded set of tiles. |

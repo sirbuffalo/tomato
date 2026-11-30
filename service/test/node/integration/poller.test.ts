@@ -80,13 +80,13 @@ function rig(settings: Record<string, unknown> = {}) {
       return git(bare, ['rev-parse', `refs/tags/${tag}`]).trim();
     },
     untag: (tag: string): void => void git(bare, ['tag', '-d', tag]),
-    /** Delivers the queued jobs with the real consumer until there are none. */
+    /** Runs the poll and verifier jobs with the real consumer, collecting generation requests. */
     async drain(): Promise<{ job: JobMessage; out: unknown }[]> {
       const ran: { job: JobMessage; out: unknown }[] = [];
       for (let i = 0; i < 100; i++) {
         const msgs = f.jobs.take();
         if (msgs.length === 0) break;
-        for (const job of msgs) ran.push({ job, out: await runJob(job, { DB: d1, INDEX: bucket.asR2() }, f.deps) });
+        for (const job of msgs) ran.push({ job, out: job.kind === 'generate' ? null : await runJob(job, { DB: d1, INDEX: bucket.asR2() }, f.deps) });
       }
       return ran;
     },
@@ -133,7 +133,7 @@ describe('against real git: the tag rules of 4.4', () => {
     const c2 = r.commit('1.0.0', 'other = 1\n');
     r.tag('v1.0.0', c2);
     const ran = await r.poll();
-    expect(ran.map((x) => x.job.kind)).toEqual(['poll']);
+    expect(ran.map((x) => x.job.kind)).toEqual(['poll', 'generate']);
     expect(r.one('SELECT * FROM versions')).toEqual(v);
     expect(r.one<{ commit_oid: string; moved_commit_oid: string; state: string }>("SELECT commit_oid, moved_commit_oid, state FROM tags WHERE tag = 'v1.0.0'")).toEqual({ commit_oid: c1, moved_commit_oid: c2, state: 'recorded' });
     expect(r.q('SELECT kind, old_commit, new_commit FROM tag_events')).toEqual([{ kind: 'moved', old_commit: c1, new_commit: c2 }]);

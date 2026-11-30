@@ -52,7 +52,7 @@ export const TABLE_BOUNDS: Record<string, TableBound> = {
   pow_used: { kind: 'ttl', by: 'one per solved challenge, challenges per IP limited, deleted after expiry', settings: ['pow.ttl_s', 'rate.challenge_per_ip_per_hour'] },
   rate_counters: { kind: 'ttl', by: 'counter rows expire after rate_counter_keep_s; the key space is bounded by the rates that create keys', settings: ['rate_counter_keep_s'] },
   index_state: { kind: 'singleton', by: 'one row (id = 1)' },
-  index_pieces: { kind: 'trigger', by: 'pieces per serial, serials kept', triggers: ['index_pieces_per_serial'], settings: ['index_keep_serials', 'index_shards'] },
+  index_pieces: { kind: 'trigger', by: 'pieces per serial, serials kept', triggers: ['index_pieces_per_serial', 'index_pieces_retained_serials'], settings: ['index_keep_serials', 'index_shards'] },
   outbox_mail: { kind: 'trigger', by: 'unsent mails per account; erased after outbox_retention_days', triggers: ['outbox_per_account'], settings: ['outbox_per_account_max', 'outbox_retention_days'] },
   log_entries: { kind: 'trigger', by: 'leaves per day (cannot be trimmed: bounded at the source)', triggers: ['log_entries_per_day'], settings: ['log_leaves_per_day_max'] },
   log_heads: { kind: 'derived', by: 'one per serial; at most one serial per generate_min_gap_s', settings: ['generate_min_gap_s'] },

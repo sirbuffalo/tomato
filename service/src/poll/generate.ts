@@ -17,8 +17,9 @@ export async function requestGenerate(deps: Deps, db: D1Database): Promise<boole
   const settings = await deps.loadSettings();
   const claimed = await db
     .prepare(
-      `UPDATE index_state SET last_generate_queued_at = MAX(?1 + ?2, COALESCE(last_generate_queued_at, 0) + ?3)
-       WHERE id = 1 AND dirty = 1 AND (last_generate_queued_at IS NULL OR last_generate_queued_at <= ?1)
+      `UPDATE index_state SET last_generate_queued_at = MAX(?1 + ?2, COALESCE(last_generate_queued_at, 0) + ?3, COALESCE(generated_at, 0) + ?3)
+       WHERE id = 1 AND (dirty = 1 OR (lease_until > 0 AND lease_until <= ?1))
+         AND (last_generate_queued_at IS NULL OR last_generate_queued_at <= ?1)
        RETURNING last_generate_queued_at AS due`,
     )
     .bind(now, settings.get('generate_debounce_s'), settings.get('generate_min_gap_s'))

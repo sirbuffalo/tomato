@@ -63,9 +63,10 @@ class Stmt {
 
 export class NodeD1 {
   readonly sqlite: DatabaseSync;
-  constructor(migrationsDir: string) {
-    this.sqlite = new DatabaseSync(':memory:');
+  constructor(migrationsDir: string, restoredPath?: string) {
+    this.sqlite = new DatabaseSync(restoredPath ?? ':memory:');
     this.sqlite.exec('PRAGMA foreign_keys = ON');
+    if (restoredPath !== undefined) return;
     for (const f of fs.readdirSync(migrationsDir).filter((n) => n.endsWith('.sql')).sort()) this.sqlite.exec(fs.readFileSync(path.join(migrationsDir, f), 'utf8'));
   }
   prepare(sql: string): Stmt {

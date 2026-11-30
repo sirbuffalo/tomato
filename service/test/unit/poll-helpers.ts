@@ -100,13 +100,13 @@ export interface Ran {
   out: unknown;
 }
 
-/** Runs every queued job with the real consumer's `runJob`, and the jobs they queue, until the queue is empty (delays are ignored). */
+/** Drains the poll and verifier jobs with the real consumer. Records generate requests for the separate publishing tests. */
 export async function drain(f: Fakes, maxRounds = 100, e: Pick<Env, 'DB' | 'INDEX'> & Partial<Env> = env as unknown as Env): Promise<Ran[]> {
   const ran: Ran[] = [];
   for (let round = 0; round < maxRounds; round++) {
     const msgs = f.jobs.take();
     if (msgs.length === 0) break;
-    for (const job of msgs) ran.push({ job, out: await runJob(job, e, f.deps) });
+    for (const job of msgs) ran.push({ job, out: job.kind === 'generate' ? null : await runJob(job, e, f.deps) });
   }
   return ran;
 }

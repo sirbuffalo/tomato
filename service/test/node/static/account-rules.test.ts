@@ -29,6 +29,10 @@ describe('where things live (S5, S10, acceptance 9)', () => {
   });
 
   it('each Worker secret is read by the module that owns it', () => {
+    expect(using(/\.INDEX_SIGNING_KEY(?:_NEXT)?\b/, ['registry/sign.ts'])).toEqual([]);
+    const signer = FILES.find(({ rel }) => rel === 'registry/sign.ts')?.text;
+    expect(signer).toMatch(/signHead\(/);
+    expect(signer).toMatch(/signCheckpoint\(/);
     expect(using(/\.SEAL_KEY\b/, ['auth/svc.ts'])).toEqual([]);
     expect(using(/\.EMAIL_HMAC_KEY\b/, ['auth/email.ts', 'auth/links.ts', 'auth/provider-flow.ts', 'mail/events.ts', 'routes/auth.ts'])).toEqual([]);
     expect(using(/\.IP_HMAC_KEY\b/, ['routes/guard.ts'])).toEqual([]);

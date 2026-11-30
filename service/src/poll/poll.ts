@@ -192,11 +192,18 @@ async function pollLeased(deps: Deps, db: D1Database, job: PollJob, settings: Se
     result = applyTagRules(known, res.tags, { ...ctx, eventRoom: readOnly ? 0 : Math.max(0, settings.get('tag_events_per_seed_max') - held) });
   }
   const seedName = `${seed.owner}/${seed.name}`;
+  const moved = result.actions.filter((a): a is Extract<TagAction, { kind: 'moved' }> => a.kind === 'moved');
+  const newlyMoved = moved.filter(({ newMove }) => newMove).map(({ tag }) => tag);
   const statements = applyStatements(db, seed.id, seedName, result.actions, now);
+  if (newlyMoved.length > 0) {
+    statements.push(db.prepare(`UPDATE index_state SET dirty = 1 WHERE id = 1 AND EXISTS (
+      SELECT 1 FROM versions v JOIN tags t ON t.id = v.tag_id
+      WHERE v.seed_id = ? AND t.tag IN (SELECT value FROM json_each(?)))`).bind(seed.id, JSON.stringify(newlyMoved)));
+  }
   if (statements.length > 0) await db.batch(statements);
+  if (newlyMoved.length > 0) await requestGenerate(deps, db);
 
   // a moved tag is a SAFETY notice to the owner, at once (27.3); called on every read that still sees the move (the Notifier mails each state once)
-  const moved = result.actions.filter((a): a is Extract<TagAction, { kind: 'moved' }> => a.kind === 'moved');
   for (const m of moved) {
     await deps.notifier.notify({
       accountId: seed.owner_id,

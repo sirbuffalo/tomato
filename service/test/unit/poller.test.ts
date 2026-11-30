@@ -63,6 +63,8 @@ describe('(2) the same tag again: no write beyond last_seen_at', () => {
 
 describe('(3) a moved tag', () => {
   it('leaves the version (commit and hash) as first recorded, flags the tag, opens a moved event and tells the owner once per move', async () => {
+    // The fake queue and clock start fresh, while the D1 fixture is shared by this file.
+    await run('UPDATE index_state SET last_generate_queued_at = NULL');
     const { f, s, repo } = await listed();
     const first = await repo.release('1.0.0');
     await pollAndDrain(f, s.seedId);
@@ -72,7 +74,7 @@ describe('(3) a moved tag', () => {
     const other = await repo.commit('1.0.0', { files: [{ path: 'src/thing_extra.tom', content: 'y = 2\n' }] });
     await repo.tag('v1.0.0', other); // git tag -f v1.0.0 OTHER && git push -f --tags
     const ran = await pollAndDrain(f, s.seedId);
-    expect(ran.map((r) => r.job.kind)).toEqual(['poll']); // nothing is verified again
+    expect(ran.map((r) => r.job.kind)).toEqual(['poll', 'generate']); // only the moved flag changes publicly
     expect(await versionRow(s.seedId, '1.0.0')).toEqual(v);
     expect(await tagRow(s.seedId, 'v1.0.0')).toMatchObject({ state: 'recorded', commit_oid: first.commit, moved_commit_oid: other, moved_seen_at: f.clock.nowSeconds() });
     expect(await all('SELECT kind, old_commit, new_commit, review FROM tag_events WHERE seed_id = ?', s.seedId)).toEqual([{ kind: 'moved', old_commit: first.commit, new_commit: other, review: 'open' }]);

@@ -4,6 +4,7 @@
 import { ApiError, errorResponse, json } from './errors';
 import type { Deps } from './deps';
 import type { Env } from './env';
+import { serveIndex } from './registry/serve';
 import { Router } from './router';
 import { API_ROUTES } from './routes/api-account';
 import { WEBSITE_ROUTES } from './routes/auth';
@@ -46,7 +47,8 @@ export async function handleFetch(request: Request, env: Env, deps: Deps, execut
       url.protocol = 'https:';
       response = new Response(null, { status: 308, headers: { location: url.toString() } });
     } else {
-      response = await router.dispatch(request, { env, deps, executionContext });
+      const ctx = { env, deps, executionContext };
+      response = url.pathname.startsWith('/index/') ? await serveIndex(request, url, ctx) : await router.dispatch(request, ctx);
     }
   } catch (e) {
     if (e instanceof ApiError) {
