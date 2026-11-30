@@ -1,34 +1,22 @@
-import type { FetchError, FetchLimits, FetchResult, GitFetcher, TreeEntry } from '../../src/seams/git-fetcher';
+import { httpGitFetcher } from '../../src/git/fetch';
+import type { GitHttpConfig } from '../../src/git/discover';
+import { urlPolicyFor } from '../../src/git/url';
+import type { Fallible, FetchLimits, GitFetcher, GitSession } from '../../src/seams/git-fetcher';
+import { FakeGitHost } from './fake-git-host';
 
-export interface FakeCommit {
-  commit: string;
-  commitDate: number;
-  entries: TreeEntry[];
-}
+export const TEST_GIT_CONFIG: GitHttpConfig = { policy: urlPolicyFor('test', 512), maxRedirects: 2, userAgent: 'tomato-seed-registry-test/1' };
 
-/** In-memory commits keyed by `readUrl` and the wanted object id (the tag's advertised oid). */
+/**
+ * The seam's fake: in-memory repositories behind a fake smart-HTTP host, read by the REAL fetcher (so a test of the verifier also runs the
+ * url rules, the pack reader and the protocol code). `host` is where a test adds repositories, hostile answers and sees the requests.
+ */
 export class FakeGitFetcher implements GitFetcher {
-  private readonly commits = new Map<string, FakeCommit>();
-  readonly failures = new Map<string, FetchError>();
-  readonly fetches: { readUrl: string; wantOid: string }[] = [];
-
-  add(readUrl: string, wantOid: string, commit: FakeCommit): void {
-    this.commits.set(`${readUrl}\n${wantOid}`, commit);
-  }
-  async fetchTree(readUrl: string, wantOid: string, limits: FetchLimits): Promise<FetchResult> {
-    this.fetches.push({ readUrl, wantOid });
-    const failure = this.failures.get(readUrl);
-    if (failure) return { ok: false, error: failure };
-    const c = this.commits.get(`${readUrl}\n${wantOid}`);
-    if (!c) return { ok: false, error: 'not_found' };
-    const bytes = c.entries.reduce((n, e) => n + (e.content?.length ?? 0), 0);
-    if (c.entries.length > limits.maxFiles || bytes > limits.maxTreeBytes) return { ok: false, error: 'too_large' };
-    return {
-      ok: true,
-      commit: c.commit,
-      commitDate: c.commitDate,
-      entries: c.entries,
-      stats: { bytes, objects: c.entries.length },
-    };
+  readonly host = new FakeGitHost();
+  readonly opens: string[] = [];
+  private readonly inner = httpGitFetcher(this.host, async () => TEST_GIT_CONFIG);
+  /// the sessions' request counts, for "never downloaded in full" assertions: every `want` line sent
+  async open(readUrl: string, limits: FetchLimits): Promise<Fallible<{ session: GitSession }>> {
+    this.opens.push(readUrl);
+    return this.inner.open(readUrl, limits);
   }
 }

@@ -58,6 +58,11 @@ export const ERROR_CODES = {
   unreachable: reason('the repository could not be read for a long time'),
   skipped_backfill: reason('older than the backfill cap on a first listing'),
   conflict: reason('another tag already recorded this version at a different commit'),
+  manifest_invalid: reason('tomato.toml is not valid, or has a table or key the manifest does not define'),
+  unregistered_dependency: reason('[seeds] or [test-seeds] has a git or path form: only a project may use one'),
+  bad_modules: reason('a module that does not fit the seed name, has no file, or has the name of a standard module'),
+  secret_in_tree: reason('a private-key block in a file the verifier read'),
+  tag_not_a_commit: reason('the tag does not name a commit'),
   seed_too_large_to_verify: reason('the verifier\'s read caps were exceeded: a limit of the verifier, not a fault of the seed (29.6)'),
   // limits of section 29: reasons of a rejected tag
   manifest_too_large: reason('tomato.toml is over manifest_max_bytes'),

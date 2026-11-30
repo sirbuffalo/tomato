@@ -39,12 +39,45 @@ describe('a recorded version never changes (acceptance 2 and 3)', () => {
   it('rejects an UPDATE of commit_oid, content_hash and version, and of any other column, and a DELETE', async () => {
     const seed = await addSeed(await addAccount());
     const id = await addVersion(seed, '1.2.0');
-    for (const set of ["commit_oid = 'd'", "content_hash = 'sha256:x'", "version = '1.2.1'", "description = 'x'", "notes = 'x'", 'listed_at = 5', 'is_pre = 1']) {
+    for (const set of ["commit_oid = 'd'", "tree_oid = 'git-sha1:' || printf('%040d', 8)", "content_hash = 'sha256:x'", "version = '1.2.1'", "description = 'x'", "notes = 'x'", 'listed_at = 5', 'is_pre = 1']) {
       expect(await failure(`UPDATE versions SET ${set} WHERE id = ?`, id), set).toContain('immutable:versions');
     }
     expect(await failure('DELETE FROM versions WHERE id = ?', id)).toContain('immutable:versions');
     const row = await one<{ commit_oid: string; version: string }>('SELECT commit_oid, version FROM versions WHERE id = ?', id);
     expect(row).toEqual({ commit_oid: 'b'.repeat(40), version: '1.2.0' });
+  });
+
+  it('the tree oid is always recorded and well formed; the seed hash v1 may be absent, and a NULL stays NULL (D177a)', async () => {
+    const seed = await addSeed(await addAccount());
+    const insert = async (version: string, tree: string | null, hash: string | null): Promise<string | null> => {
+      const tag = await addTag(seed, `v${version}`);
+      return failure(
+        "INSERT INTO versions (seed_id, version, is_pre, tag_id, commit_oid, tree_oid, content_hash, tomato_min, modules, requires, published_at, listed_at) VALUES (?, ?, 0, ?, ?, ?, ?, '0.52', '[]', '{}', 1, 1)",
+        seed, version, tag, 'b'.repeat(40), tree, hash,
+      );
+    };
+    const sha1 = 'git-sha1:' + 'a'.repeat(40);
+    const sha256 = 'git-sha256:' + 'a'.repeat(64);
+    expect(await insert('4.0.0', sha1, 'sha256:' + 'c'.repeat(64))).toBeNull();
+    expect(await insert('4.0.1', sha1, null)).toBeNull(); // a large tree: a tree oid and no seed hash
+    expect(await insert('4.0.2', sha256, null)).toBeNull(); // a SHA-256 repository
+    expect(await insert('4.1.0', null, 'sha256:' + 'c'.repeat(64))).toContain('NOT NULL');
+    for (const [n, bad] of [
+      ['4.1.1', 'a'.repeat(40)], // no algorithm
+      ['4.1.2', 'sha1:' + 'a'.repeat(40)], // not the git- name
+      ['4.1.3', 'git-sha1:' + 'a'.repeat(39)],
+      ['4.1.4', 'git-sha1:' + 'a'.repeat(64)], // the width of the other algorithm
+      ['4.1.5', 'git-sha256:' + 'a'.repeat(40)],
+      ['4.1.6', 'git-sha1:' + 'A'.repeat(40)], // uppercase
+      ['4.1.7', 'git-sha1:' + 'g'.repeat(40)],
+      ['4.1.8', 'git-sha512:' + 'a'.repeat(128)],
+    ] as const) {
+      expect(await insert(n, bad, null), bad).toContain('CHECK');
+    }
+    // a version recorded without a seed hash never gets one later: no UPDATE of a version exists
+    const id = (await one<{ id: number }>("SELECT id FROM versions WHERE version = '4.0.1' AND seed_id = ?", seed))?.id;
+    expect(await failure("UPDATE versions SET content_hash = 'sha256:' || printf('%064d', 1) WHERE id = ?", id)).toContain('immutable:versions');
+    expect((await one<{ content_hash: string | null }>('SELECT content_hash FROM versions WHERE id = ?', id))?.content_hash).toBeNull();
   });
 
   it('a second row for the same (seed, version) fails, even for another tag', async () => {
@@ -290,7 +323,7 @@ describe('every text column has a length limit (section 29)', () => {
     const seed = await addSeed(await addAccount());
     const tag = await addTag(seed, 'v3.0.0');
     const bad = (col: string, value: string): Promise<string | null> =>
-      failure(`INSERT INTO versions (seed_id, version, is_pre, tag_id, commit_oid, content_hash, tomato_min, modules, requires, published_at, listed_at, ${col}) VALUES (?, '3.0.0', 0, ?, 'c', 'h', '0.52', '[]', '{}', 1, 1, ?)`, seed, tag, value);
+      failure(`INSERT INTO versions (seed_id, version, is_pre, tag_id, commit_oid, tree_oid, content_hash, tomato_min, modules, requires, published_at, listed_at, ${col}) VALUES (?, '3.0.0', 0, ?, 'c', 'git-sha1:' || printf('%040d', 7), 'h', '0.52', '[]', '{}', 1, 1, ?)`, seed, tag, value);
     expect(await bad('description', 'x'.repeat(1001))).toContain('CHECK');
     expect(await bad('notes', 'é'.repeat(32_769))).toContain('CHECK'); // 65,538 bytes
     expect(await bad('license', 'x'.repeat(201))).toContain('CHECK');

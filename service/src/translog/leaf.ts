@@ -17,7 +17,17 @@ export type TakedownKind = 'legal' | 'abuse';
 export type LogKind = 'version' | 'yank' | 'unyank' | 'takedown';
 
 export type LogEvent =
-  | { kind: 'version'; seed: string; version: string; commit: string; hash: string; at: number }
+  | {
+      kind: 'version';
+      seed: string;
+      version: string;
+      commit: string;
+      /** git's tree oid of the commit, always: `git-sha1:` + 40 hex or `git-sha256:` + 64 hex (D177a). */
+      tree: string;
+      /** The client's seed hash v1 (`sha256:` + 64 hex), or null when the registry did not compute it (the tree was too large to read). */
+      hash: string | null;
+      at: number;
+    }
   | { kind: 'yank'; seed: string; version: string; yankKind: YankKind; by: YankBy; at: number }
   | { kind: 'unyank'; seed: string; version: string; by: YankBy; at: number }
   | { kind: 'takedown'; seed: string; takedownKind: TakedownKind; at: number };
@@ -68,6 +78,20 @@ function hexField(name: string, value: string, lengths: readonly number[], prefi
   return value;
 }
 
+/** The tree oid of a version leaf: the algorithm is named (`git-sha1:` + 40 hex, `git-sha256:` + 64 hex), lowercase hex only. */
+function treeField(value: string): string {
+  checkField('tree', value);
+  if (!/^(git-sha1:[0-9a-f]{40}|git-sha256:[0-9a-f]{64})$/.test(value)) {
+    throw new LeafError('leaf field tree is not git-sha1: and 40, or git-sha256: and 64, lowercase hexadecimal digits');
+  }
+  return value;
+}
+
+/** The seed hash field: `sha256:` and 64 hex, or `-` when the registry did not compute seed hash v1 (a field cannot be empty). */
+function hashOrDashField(hash: string | null): string {
+  return hash === null || hash === '-' ? '-' : hexField('hash', hash, [64], 'sha256:');
+}
+
 const pad = (n: number, width = 2): string => String(n).padStart(width, '0');
 
 /** Unix seconds as `YYYY-MM-DDTHH:MM:SSZ` (UTC), by the civil-calendar arithmetic (no Date: the Clock seam is the only source of time). */
@@ -94,7 +118,7 @@ export function buildLeaf(e: LogEvent): string {
   let fields: string[];
   switch (e.kind) {
     case 'version':
-      fields = ['version', seedField(e.seed), versionField(e.version), hexField('commit', e.commit, [40, 64]), hexField('hash', e.hash, [64], 'sha256:'), t];
+      fields = ['version', seedField(e.seed), versionField(e.version), hexField('commit', e.commit, [40, 64]), treeField(e.tree), hashOrDashField(e.hash), t];
       break;
     case 'yank':
       fields = ['yank', seedField(e.seed), versionField(e.version), pick('kind', e.yankKind, YANK_KINDS), pick('by', e.by, YANK_BY), t];

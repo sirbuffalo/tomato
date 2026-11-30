@@ -66,7 +66,7 @@ The **code is stable** and a command prints its own line from it; the message is
 | 503 | `service_unavailable` | maintenance or a dependency is down | `retry_after` |
 
 The tag and verification **reason codes** that `GET` calls return (architecture 4.4, 8.2, 9.3): `manifest_name_mismatch`, `manifest_version_mismatch`, `not_a_seed`,
-`host_unavailable`, `host_unsupported`, `bad_tree`, `not_text`, `too_many_tags`, `response_too_large`, `unreachable`, `skipped_backfill`, `conflict`. They are **codes, never free text from a git host**.
+`host_unavailable`, `host_unsupported`, `bad_tree`, `not_text`, `too_many_tags`, `response_too_large`, `unreachable`, `skipped_backfill`, `conflict`, and (stage 2) `manifest_invalid`, `unregistered_dependency`, `bad_modules`, `secret_in_tree`, `tag_not_a_commit`, `seed_too_large_to_verify` (a limit of the verifier, not of the seed), `manifest_too_large`, `manifest_field_too_long`, `too_many_dependencies`, `too_many_modules`, `too_many_targets`, `version_limit_reached`. They are **codes, never free text from a git host**.
 
 ## Endpoints
 
@@ -112,7 +112,7 @@ The numbers in the first column are the rows of the table in architecture sectio
 #### 4b. `GET /api/v1/seeds/OWNER/NAME/versions/V`: one version's status
 - **Auth:** none. **Response:** `200` `{"seed": "dave/thing", "version": "1.2.0", "status": "pending|listed|rejected|skipped_backfill", "reason": null, "tag": "v1.2.0", "yanked": false, "index_serial": 1042}`. `listed` carries `index_serial`: the serial that includes the version, so a client may fetch the head again until its serial is at least that.
 - **Errors:** `invalid_version`, `not_found`. May be cached for a few seconds.
-- **The seed page's facts (architecture 28.1, 28.6) [proposal, stage 7 builds it]:** both `GET` calls above also carry what the seed page shows, from the columns stage 1 created: `description`, `license`, `latest`, `owner` with `verified`, the versions with `published_at`, `listed_at`, `commit`, `hash`, yank state, `notes`, `tomato_min`, `targets` (or null), `requires` and `requires_test`, the page text of the version as Markdown with its `source`, `dependents_count`, and the health (`last_ok_poll_at`, `health`, `unreachable_since`). **No download counts.** A call for a listed seed that is stale queues a background refresh and never waits for it (8.4).
+- **The seed page's facts (architecture 28.1, 28.6) [proposal, stage 7 builds it]:** both `GET` calls above also carry what the seed page shows, from the columns stage 1 created: `description`, `license`, `latest`, `owner` with `verified`, the versions with `published_at`, `listed_at`, `commit`, `tree` (git's tree oid, always, written `git-sha1:...` or `git-sha256:...`), `hash` (the client's seed hash v1, **present only when the registry computed it**: a tree too large to read has a `tree` and no `hash`; D177a), yank state, `notes`, `tomato_min`, `targets` (or null), `requires` and `requires_test`, the page text of the version as Markdown with its `source`, `dependents_count`, and the health (`last_ok_poll_at`, `health`, `unreachable_since`). **No download counts.** A call for a listed seed that is stale queues a background refresh and never waits for it (8.4).
 
 #### 4c. `GET /api/v1/seeds/OWNER/NAME/dependents` (`?after=CURSOR`): the "used by" list
 - **Auth:** none. **Response:** `200` `{"seed": "dave/thing", "count": 12, "test_only_count": 3, "dependents": [{"seed": "acme/json5", "version": "1.4.0", "kind": "seeds"}], "next": "CURSOR|null"}`. Only listed seeds count, from the latest listed version of each (28.1); paged by the opaque cursor `after`. Not promised.
@@ -121,7 +121,7 @@ The numbers in the first column are the rows of the table in architecture sectio
 #### 5. `PUT /api/v1/seeds/OWNER/NAME/source`: a new location
 - **Auth:** token with scope `publish`, and the owner. Human check: no.
 - **Request:** `{"git": "https://...", "subdir": "optional", "read": "https://..."}` (the same fields and rules as call 1).
-- **Does:** **allowed only if** every recorded version's tag is found at the new location with the same commit (and so the same hash): a move can never swap content.
+- **Does:** **allowed only if** every recorded version's tag is found at the new location with the same commit (and so the same tree and, where recorded, the same hash): a move can never swap content.
 - **Response:** `200` `{"seed": "dave/thing", "git": "...", "read": "...", "subdir": null}`. **Errors:** `bad_request`, `bad_git_url`, `unauthorized`, `forbidden`, `not_found`, `source_move_refused`, `rate_limited`.
 - **Limits:** `rate.source_change_per_seed_per_day`.
 

@@ -1,4 +1,4 @@
-// The TypeScript rules against the vectors that tools/make-vectors.sh made from the repository's own Tomato code
+// The TypeScript rules against the vectors that tools/make-vectors.mjs made from the repository's own Tomato code
 // (compiler/src/manifest.tom, index.tom, modnames.tom) and from the independent Tomato implementations named in each file's `made_by`.
 // Both directions: every accepted case must be accepted, every refused case refused (with the Tomato code's own message where it has one).
 import { describe, expect, it } from 'vitest';

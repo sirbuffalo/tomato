@@ -694,6 +694,8 @@ top-level `builds/` folder, what `tomato build` writes, are left out of the hash
 `git cat-file`, never a checkout. The algorithm is small enough to cross-check in tests with `sha256sum`/`shasum` and a
 loop, independent of the Tomato implementation.
 
+**The service's second pin (D177a).** The definition above is unchanged. A registry service cannot download a large library, so it also records **git's tree oid** of the commit (it hashes every file and needs no blob to read) and records seed hash v1 only for a tree small enough to read; an index entry of a large seed has a tree oid and no seed hash (`docs/seed-registry-architecture.md` 9.2 and question 43).
+
 ### Any git host
 
 A seed's git URL is **plain data**. Nothing in the fetch, the hash or the lock knows which host it is: GitHub, GitLab,

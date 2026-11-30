@@ -5,6 +5,7 @@ import { systemClock } from '../../src/adapters/system-clock';
 import { systemRandom } from '../../src/adapters/system-random';
 import { FakeClock } from '../fakes/fake-clock';
 import { FakeGitFetcher } from '../fakes/fake-git-fetcher';
+import { MemRepo } from '../fakes/git-objects';
 import { FakeHuman } from '../fakes/fake-human';
 import { FakeMailer } from '../fakes/fake-mailer';
 import { FakeRandom } from '../fakes/fake-random';
@@ -12,7 +13,7 @@ import { FakeTagSource } from '../fakes/fake-tag-source';
 import { TURNSTILE_TEST_SECRET_FAIL, TURNSTILE_TEST_SECRET_PASS, TURNSTILE_TEST_SECRET_SPENT, fakeSiteverify } from '../fakes/fake-turnstile';
 
 const LIMITS = { maxTags: 2, maxBytes: 1000, maxMs: 1000 };
-const FETCH_LIMITS = { maxBytes: 1e6, maxMs: 1000, maxObjects: 100, maxFileBytes: 1e6, maxTreeBytes: 100, maxFiles: 2, maxDepth: 4 };
+const FETCH_LIMITS = { maxBytes: 1e6, maxMs: 1000, maxObjects: 100, maxObjectBytes: 1e6, maxInflatedBytes: 1e6, maxDeltaDepth: 50 };
 
 describe('Clock', () => {
   it('the fake moves only when told: "six hours later" is one line', () => {
@@ -93,15 +94,23 @@ describe('TagSource', () => {
 });
 
 describe('GitFetcher', () => {
-  it('the fake returns a stored commit, refuses an unknown one, and honours the tree limits', async () => {
+  it('the fake is the real fetcher over an in-memory smart-HTTP host: it reads a skeleton, then a blob by id, and refuses an unknown want', async () => {
     const g = new FakeGitFetcher();
-    const toml = new TextEncoder().encode('[seed]\nname = "dave/thing"\n');
-    g.add('u', 'oid1', { commit: 'c1', commitDate: 1_700_000_000, entries: [{ path: 'tomato.toml', mode: '100644', content: toml }] });
-    expect(await g.fetchTree('u', 'oid1', FETCH_LIMITS)).toMatchObject({ ok: true, commit: 'c1', commitDate: 1_700_000_000 });
-    expect(await g.fetchTree('u', 'other', FETCH_LIMITS)).toEqual({ ok: false, error: 'not_found' });
-    g.add('u', 'big', { commit: 'c2', commitDate: 0, entries: [{ path: 'x', mode: '100644', content: new Uint8Array(200) }] });
-    expect(await g.fetchTree('u', 'big', FETCH_LIMITS)).toEqual({ ok: false, error: 'too_large' });
-    expect(g.fetches).toHaveLength(3);
+    const repo = new MemRepo();
+    const tree = await repo.fromFiles([{ path: 'tomato.toml', content: '[seed]\nname = "dave/thing"\n' }, { path: 'src/thing.tom', content: 'x = 1\n' }]);
+    const commit = await repo.commit({ tree, date: 1_700_000_000 });
+    g.host.add('https://git.test/dave/thing', repo, [{ name: 'refs/tags/v1.0.0', oid: commit }]);
+    const opened = await g.open('https://git.test/dave/thing', FETCH_LIMITS);
+    if (!opened.ok) throw new Error('open failed');
+    expect(opened.session.partialFetch).toBe(true);
+    const sk = await opened.session.fetchSkeleton(commit);
+    expect(sk).toMatchObject({ ok: true, skeleton: { commitOid: commit, commit: { treeOid: tree, authorDate: 1_700_000_000 } } });
+    if (!sk.ok) throw new Error('skeleton failed');
+    expect(sk.skeleton.blobs.size).toBe(0); // blob:none: not one blob came
+    expect(sk.skeleton.trees.size).toBe(2);
+    expect(await opened.session.fetchSkeleton('f'.repeat(40))).toEqual({ ok: false, error: 'want_refused' });
+    expect(g.opens).toEqual(['https://git.test/dave/thing']);
+    expect(await g.open('https://git.test/none', FETCH_LIMITS)).toEqual({ ok: false, error: 'not_found' });
   });
 });
 

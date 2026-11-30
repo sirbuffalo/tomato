@@ -13,7 +13,8 @@
     "test:interop": "vitest run --project interop",
     "dev": "WRANGLER_SEND_METRICS=false XDG_CONFIG_HOME=\"$PWD/.wrangler/config\" WRANGLER_LOG_PATH=.wrangler/logs wrangler dev --local --persist-to .wrangler/state --test-scheduled",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
-    "lint": "node tools/lint.mjs"
+    "lint": "node tools/lint.mjs",
+    "vectors": "node tools/make-vectors.mjs"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.9.2",
@@ -22,5 +23,8 @@
     "typescript": "5.9.3",
     "vitest": "4.1.12",
     "wrangler": "4.124.0"
+  },
+  "dependencies": {
+    "smol-toml": "1.9.1"
   }
 }

@@ -83,13 +83,20 @@ export const SETTING_DEFS = {
   tags_max: int(2_000, 1, 1_000_000, 'most tags read from one repository'),
   ls_refs_max_bytes: int(2_000_000, 1_000, 1_000_000_000, 'largest ls-refs answer accepted'),
   // verifier limits (9.2, 9.3)
-  fetch_max_bytes: int(8_000_000, 1_000, 1_000_000_000, 'largest fetch response, counted while streaming'),
+  // These are PER-JOB READ CAPS that protect the Worker, not limits on a seed (section 29.6, D177a): a seed over them is still recorded
+  // (with its tree oid and no seed hash v1) unless even its trees cannot be read (`seed_too_large_to_verify`).
+  fetch_max_bytes: int(8_000_000, 1_000, 1_000_000_000, 'largest fetch response, counted while streaming and aborted at the cap'),
   fetch_max_ms: int(25_000, 100, 900_000, 'wall time of one fetch'),
   pack_max_objects: int(5_000, 1, 10_000_000, 'objects in one pack'),
-  max_file_bytes: int(1_000_000, 1, 1_000_000_000, 'one inflated file'),
-  max_tree_bytes: int(5_000_000, 1, 1_000_000_000, 'inflated total of a tree'),
-  max_files: int(500, 1, 1_000_000, 'files in a tree'),
-  max_depth: int(16, 1, 1_000, 'directory depth'),
+  max_file_bytes: int(1_000_000, 1, 1_000_000_000, 'the largest object the verifier inflates and keeps (a bigger one is skipped, never kept)'),
+  max_tree_bytes: int(5_000_000, 1, 1_000_000_000, 'the most inflated bytes of one verifier job, all objects together'),
+  max_files: int(500, 1, 1_000_000, 'seed hash v1 is computed only for a tree of at most this many files'),
+  max_depth: int(16, 1, 1_000, 'deepest directory the verifier walks'),
+  tree_max_entries: int(100_000, 100, 10_000_000, 'tree entries the verifier visits in one job (a tree can share subtrees, so this is not the pack size)'),
+  manifest_accept_targets: bool(false, '[seed] targets is accepted (open question 39): off until the compiler\'s manifest reader accepts the key'),
+  pack_max_delta_depth: int(50, 1, 10_000, 'longest chain of deltas in a pack'),
+  fetch_max_redirects: int(2, 0, 10, 'redirects followed on one request, each re-checked as a read URL (9.1)'),
+  git_user_agent: str('tomato-seed-registry/1 (+https://seeds.tomatolang.com/about)', 'the User-Agent of every git request: it names the registry and a contact page, never credentials'),
   verify_attempts: int(6, 1, 100, 'tries of a transient failure'),
   verify_retry_base_s: int(600, 1, DAY, 'first retry delay, doubled each time'),
   // generator (6)

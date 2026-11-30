@@ -6,8 +6,9 @@ import { type LogEvent, LeafError, appendLog, buildLeaf, formatTime, leafHash, l
 import { addAccount, addSeed, addTag, all, one, T0, versionStatement } from './db-helpers';
 
 const COMMIT = '9f2c1d' + '0'.repeat(34);
+const TREE = 'git-sha1:' + '7e3a'.repeat(10);
 const HASH = 'sha256:' + 'ab12'.repeat(16);
-const version = (over: Partial<Extract<LogEvent, { kind: 'version' }>> = {}): LogEvent => ({ kind: 'version', seed: 'dave/thing', version: '1.2.0', commit: COMMIT, hash: HASH, at: 1_796_120_100, ...over });
+const version = (over: Partial<Extract<LogEvent, { kind: 'version' }>> = {}): LogEvent => ({ kind: 'version', seed: 'dave/thing', version: '1.2.0', commit: COMMIT, tree: TREE, hash: HASH, at: 1_796_120_100, ...over });
 
 describe('formatTime', () => {
   it.each([
@@ -29,7 +30,8 @@ describe('formatTime', () => {
 
 describe('the leaves of 24.2', () => {
   it('builds the four shapes, one line each, ending in a newline', () => {
-    expect(buildLeaf(version())).toBe(`v1 version dave/thing 1.2.0 ${COMMIT} ${HASH} 2026-12-01T10:15:00Z\n`);
+    expect(buildLeaf(version())).toBe(`v1 version dave/thing 1.2.0 ${COMMIT} ${TREE} ${HASH} 2026-12-01T10:15:00Z\n`);
+    expect(buildLeaf(version({ hash: null }))).toBe(`v1 version dave/thing 1.2.0 ${COMMIT} ${TREE} - 2026-12-01T10:15:00Z\n`);
     expect(buildLeaf({ kind: 'yank', seed: 'dave/thing', version: '1.1.0', yankKind: 'security', by: 'reviewer', at: 1_796_630_400 })).toBe('v1 yank dave/thing 1.1.0 security reviewer 2026-12-07T08:00:00Z\n');
     expect(buildLeaf({ kind: 'unyank', seed: 'dave/thing', version: '1.1.0', by: 'owner', at: 1_796_722_200 })).toBe('v1 unyank dave/thing 1.1.0 owner 2026-12-08T09:30:00Z\n');
     expect(buildLeaf({ kind: 'takedown', seed: 'dave/thing', takedownKind: 'legal', at: 1_796_817_600 })).toBe('v1 takedown dave/thing legal 2026-12-09T12:00:00Z\n');
@@ -37,6 +39,11 @@ describe('the leaves of 24.2', () => {
 
   it('accepts a pre-release and a 64-digit (sha-256 repository) commit', () => {
     expect(buildLeaf(version({ version: '1.3.0-pre.2', commit: 'a'.repeat(64) }))).toContain(' 1.3.0-pre.2 ' + 'a'.repeat(64) + ' ');
+  });
+
+  it('a SHA-256 repository (64-digit commit and tree) with a hash still fits in 512 bytes, with the longest seed and version', () => {
+    const leaf = buildLeaf(version({ seed: 'a'.repeat(32) + '/' + 'b'.repeat(64), version: '999999999.999999999.999999999-pre.999999999', commit: 'a'.repeat(64), tree: 'git-sha256:' + 'b'.repeat(64) }));
+    expect(new TextEncoder().encode(leaf).length).toBeLessThanOrEqual(512);
   });
 
   const refused: Array<[string, LogEvent]> = [
@@ -52,6 +59,14 @@ describe('the leaves of 24.2', () => {
     ['an empty seed', version({ seed: '' })],
     ['a seed with no owner', version({ seed: 'thing' })],
     ['a seed with a dotted owner', version({ seed: 'acme.example/thing' })],
+    ['a tree with no algorithm', version({ tree: '7e3a'.repeat(10) })],
+    ['a tree with the algorithm named wrong', version({ tree: 'sha1:' + '7e3a'.repeat(10) })],
+    ['a tree with an unknown algorithm', version({ tree: 'git-sha512:' + 'a'.repeat(128) })],
+    ['a sha1 tree of 64 digits', version({ tree: 'git-sha1:' + 'a'.repeat(64) })],
+    ['a sha256 tree of 40 digits', version({ tree: 'git-sha256:' + 'a'.repeat(40) })],
+    ['an upper-case tree', version({ tree: 'git-sha1:' + 'A'.repeat(40) })],
+    ['a space in the tree', version({ tree: 'git-sha1:' + 'a'.repeat(39) + ' ' })],
+    ['an empty tree', version({ tree: '' })],
     ['an upper-case hash', version({ hash: 'sha256:' + 'A'.repeat(64) })],
     ['a short commit', version({ commit: 'abc123' })],
     ['a hash with no prefix', version({ hash: 'ab12'.repeat(16) })],
@@ -68,7 +83,7 @@ describe('the leaves of 24.2', () => {
   });
 
   it('parseLeaf counts a leaf of a format or kind it does not know and keeps its fields', () => {
-    expect(parseLeaf('v1 version dave/thing 1.2.0 c h t\n')).toEqual({ format: 'v1', kind: 'version', fields: ['dave/thing', '1.2.0', 'c', 'h', 't'] });
+    expect(parseLeaf('v1 version dave/thing 1.2.0 c tr h t\n')).toEqual({ format: 'v1', kind: 'version', fields: ['dave/thing', '1.2.0', 'c', 'tr', 'h', 't'] });
     expect(parseLeaf('v9 whatever a b\n').kind).toBe('whatever');
     for (const bad of ['v1 version x', 'v1  version x\n', 'v1 a\nv1 b\n', '\n', '']) expect(() => parseLeaf(bad)).toThrow(LeafError);
   });

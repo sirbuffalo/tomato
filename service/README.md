@@ -45,6 +45,6 @@ npm run dev               # wrangler dev --local on 127.0.0.1:8787, state in .wr
 | `src/translog/`, `src/notices/`, `src/mail/` | the log's leaves and `appendLog`; `decideNotice()`; the notice templates |
 | `src/db/` | enums, the registry of limits (`limits.ts`), the storage rule, the audit writer |
 | `src/error-codes.ts` | the error code table |
-| `test/vectors/` | cases made from the repository's own Tomato code by `tools/make-vectors.sh` (needs a compiling `tomato`) |
+| `test/vectors/` | cases made from the repository's own Tomato code by `tools/make-vectors.mjs` (needs a compiling `tomato`) |
 | `test/unit/` | tests that run in workerd; `test/fakes/` the fakes; `test/node/` the Node-side tests (static checks, integration, interop) |
-| `tools/` | `no-deploy.mjs`, `no-secrets.mjs` (the guards), `lint.mjs`, `sync-reserved.mjs`, `make-vectors.sh` and `make_vectors.tom` |
+| `tools/` | `no-deploy.mjs`, `no-secrets.mjs` (the guards), `lint.mjs`, `sync-reserved.mjs`, `make-vectors.mjs` and `make_vectors.tom` |

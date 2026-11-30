@@ -79,11 +79,11 @@ export async function addTag(seed: number, tag: string, over: Partial<{ state: s
   return r.meta.last_row_id;
 }
 
-export function versionStatement(seed: number, tag: number, version: string, over: Partial<{ commit: string }> = {}): D1PreparedStatement {
+export function versionStatement(seed: number, tag: number, version: string, over: Partial<{ commit: string; contentHash: string | null }> = {}): D1PreparedStatement {
   return env.DB.prepare(
-    `INSERT INTO versions (seed_id, version, is_pre, tag_id, commit_oid, content_hash, tomato_min, modules, requires, published_at, listed_at)
-     VALUES (?, ?, ?, ?, ?, ?, '0.52', '[]', '{}', ?, ?)`,
-  ).bind(seed, version, version.includes('-') ? 1 : 0, tag, over.commit ?? 'b'.repeat(40), 'sha256:' + 'c'.repeat(64), T0, T0);
+    `INSERT INTO versions (seed_id, version, is_pre, tag_id, commit_oid, tree_oid, content_hash, tomato_min, modules, requires, published_at, listed_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, '0.52', '[]', '{}', ?, ?)`,
+  ).bind(seed, version, version.includes('-') ? 1 : 0, tag, over.commit ?? 'b'.repeat(40), 'git-sha1:' + 'd'.repeat(40), over.contentHash === undefined ? 'sha256:' + 'c'.repeat(64) : over.contentHash, T0, T0);
 }
 
 export async function addVersion(seed: number, version: string): Promise<number> {

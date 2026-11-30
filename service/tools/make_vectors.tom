@@ -1,6 +1,6 @@
 # Makes the test vectors of test/vectors/*.json from THIS REPOSITORY'S OWN Tomato code (compiler/src/manifest.tom, compiler/src/index.tom,
 # compiler/src/modnames.tom: the name rules of `tomato seed check`, E561, E580 and E621, the version rules and SemVer precedence), so the
-# TypeScript of the service cannot drift from the compiler. Run by tools/make-vectors.sh, which puts a copy of compiler/src beside this file.
+# TypeScript of the service cannot drift from the compiler. Run by tools/make-vectors.mjs, which puts a copy of compiler/src beside this file.
 #
 # Where the repository's code has no rule yet (the lookalike SKELETON of design 1.2, the one-edit flag, the registry's tag grammar of
 # architecture 4.2, and the std_/builtin prefix rule), this script holds a SECOND, independent implementation written in Tomato, in the

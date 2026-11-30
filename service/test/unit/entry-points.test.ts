@@ -17,7 +17,8 @@ async function tableCounts(): Promise<Record<string, number>> {
 function expectNothingHappened(f: ReturnType<typeof fakeDeps>) {
   expect(f.mailer.sent).toEqual([]);
   expect(f.tagSource.reads.size).toBe(0);
-  expect(f.gitFetcher.fetches).toEqual([]);
+  expect(f.gitFetcher.opens).toEqual([]);
+  expect(f.gitFetcher.host.requests).toEqual([]);
   expect(f.human.calls).toEqual([]);
   expect(f.siteverify.calls).toEqual([]);
 }

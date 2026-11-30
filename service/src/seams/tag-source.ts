@@ -20,6 +20,8 @@ export type TagReadError =
   | 'too_many_tags'
   | 'response_too_large'
   | 'bad_url'
+  | 'bad_redirect'
+  | 'timeout'
   | 'bad_response';
 
 export type TagReadResult =
