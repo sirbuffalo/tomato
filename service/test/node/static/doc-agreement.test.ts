@@ -29,7 +29,8 @@ function expandNames(names: string[]): string[] {
     else last = n;
     if (n.endsWith('.HOST')) n = n.slice(0, -5);
     // Apple can never link by a verified email (10.4), so it has no such setting
-    if (n.includes('PROVIDER')) out.push(...PROVIDERS.filter((p) => !(p === 'apple' && n.includes('link_by_verified_email'))).map((p) => n.replace('PROVIDER', p)));
+    // Apple's client id is its Services ID (`signin.apple.services_id`), so it has no `client_id` setting either
+    if (n.includes('PROVIDER')) out.push(...PROVIDERS.filter((p) => !(p === 'apple' && (n.includes('link_by_verified_email') || n.endsWith('.client_id')))).map((p) => n.replace('PROVIDER', p)));
     else out.push(n);
   }
   return out;

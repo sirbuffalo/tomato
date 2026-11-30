@@ -5,7 +5,11 @@ import { ApiError, errorResponse, json } from './errors';
 import type { Deps } from './deps';
 import type { Env } from './env';
 import { Router } from './router';
+import { API_ROUTES } from './routes/api-account';
+import { WEBSITE_ROUTES } from './routes/auth';
+import { mountRoutes } from './routes/guard';
 import { healthz } from './routes/healthz';
+import { environmentName } from './env';
 
 export interface AppContext {
   env: Env;
@@ -13,8 +17,13 @@ export interface AppContext {
   executionContext: ExecutionContext;
 }
 
+/** Every route of the account side, declared with its auth, CSRF mode and limits (src/routes/guard.ts). Exported for the tests that walk the table (S7, S8). */
+export const ACCOUNT_ROUTES = [...WEBSITE_ROUTES, ...API_ROUTES];
+
 export function buildRouter(): Router<AppContext> {
-  return new Router<AppContext>().get('/healthz', healthz);
+  const router = new Router<AppContext>().get('/healthz', healthz);
+  mountRoutes(router, ACCOUNT_ROUTES);
+  return router;
 }
 
 const router = buildRouter();
@@ -23,12 +32,22 @@ const router = buildRouter();
 const COMMON_HEADERS: Record<string, string> = {
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
+  // HSTS on every response (25.2 rule 6): a year, includeSubDomains; `preload` only if Davis decides
+  'strict-transport-security': 'max-age=31536000; includeSubDomains',
 };
 
 export async function handleFetch(request: Request, env: Env, deps: Deps, executionContext: ExecutionContext): Promise<Response> {
   let response: Response;
   try {
-    response = await router.dispatch(request, { env, deps, executionContext });
+    // HTTPS only (25.2 rule 6): over plain HTTP the Worker answers with nothing but a redirect. Local development and the tests are exempt.
+    const name = environmentName(env);
+    const url = new URL(request.url);
+    if (name !== 'development' && name !== 'test' && url.protocol === 'http:') {
+      url.protocol = 'https:';
+      response = new Response(null, { status: 308, headers: { location: url.toString() } });
+    } else {
+      response = await router.dispatch(request, { env, deps, executionContext });
+    }
   } catch (e) {
     if (e instanceof ApiError) {
       response = errorResponse(e);

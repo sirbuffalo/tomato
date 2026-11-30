@@ -183,5 +183,90 @@ export function renderTemplate(kind: NoticeKind, fields: Readonly<Record<string,
   return { subject, text, html };
 }
 
+
+// ---- Link mails (architecture 10, 25.1): the mails that carry a one-time link. Not notices (section 27: a notice never carries a link). Each
+// kind lists the exact fields it may print; the `link` is the ONLY place a raw link token is ever written, and it is written into the mail
+// and nowhere else (the outbox row that holds it is sealed and erased when sent). Plain text with a small HTML part, like the notices.
+
+export const LINK_MAIL_KINDS = ['signup_link', 'signup_link_provider', 'login_link', 'link_no_account'] as const;
+export type LinkMailKind = (typeof LINK_MAIL_KINDS)[number];
+export type MailTemplateName = NoticeKind | LinkMailKind;
+
+export const LINK_MAIL_FIELDS: Readonly<Record<LinkMailKind, readonly string[]>> = {
+  signup_link: ['username', 'link', 'minutes'],
+  signup_link_provider: ['username', 'provider', 'link', 'minutes'],
+  login_link: ['link', 'minutes'],
+  link_no_account: ['signup_url'],
+};
+
+const LINK_TEMPLATES: Readonly<Record<LinkMailKind, Template>> = {
+  signup_link: {
+    subject: 'Confirm your new seeds account',
+    paragraphs: [
+      'Someone asked to create the account "{{username}}" with this address. To finish, open this link within {{minutes}} minutes. It works once:',
+      '{{link}}',
+      'If this was not you, ignore this mail: no account exists until the link is used.',
+    ],
+  },
+  signup_link_provider: {
+    subject: 'Confirm your new seeds account',
+    paragraphs: [
+      'Someone asked to create the account "{{username}}" with this address, and to connect a {{provider}} account to it so it can be used to sign in. To finish, open this link within {{minutes}} minutes, in the same browser that asked. It works once:',
+      '{{link}}',
+      'If this was not you, ignore this mail: no account exists until the link is used.',
+    ],
+  },
+  login_link: {
+    subject: 'Your sign-in link',
+    paragraphs: [
+      'To sign in, open this link within {{minutes}} minutes. It works once:',
+      '{{link}}',
+      'If this was not you, ignore this mail: nothing happens until the link is used.',
+    ],
+  },
+  link_no_account: {
+    subject: 'Sign-in attempt with this address',
+    paragraphs: [
+      'Someone asked to sign in with this address, but it has no account here. If that was you, you can create one: {{signup_url}}',
+      'If it was not you, ignore this mail.',
+    ],
+  },
+};
+
+export function isLinkMailKind(k: string): k is LinkMailKind {
+  return (LINK_MAIL_KINDS as readonly string[]).includes(k);
+}
+
+export function linkTemplateFieldReferences(kind: LinkMailKind): string[] {
+  const t = LINK_TEMPLATES[kind];
+  const found = new Set<string>();
+  for (const src of [t.subject, ...t.paragraphs]) for (const m of src.matchAll(PLACEHOLDER)) found.add(m[1] as string);
+  return [...found];
+}
+
+export function renderLinkMail(kind: LinkMailKind, fields: Readonly<Record<string, string>>): RenderedMail {
+  const allowed = LINK_MAIL_FIELDS[kind];
+  for (const name of Object.keys(fields)) if (!allowed.includes(name)) throw new Error(`link mail ${kind}: field "${name}" is not on the list of this kind`);
+  for (const name of allowed) if (typeof fields[name] !== 'string') throw new Error(`link mail ${kind}: field "${name}" is missing`);
+  for (const name of linkTemplateFieldReferences(kind)) if (!allowed.includes(name)) throw new Error(`link mail ${kind}: the template names field "${name}", which is not on the list`);
+  const t = LINK_TEMPLATES[kind];
+  const clean: Record<string, string> = {};
+  for (const name of allowed) clean[name] = plain(fields[name] as string);
+  const subject = fill(t.subject, clean, (x) => x);
+  const text = t.paragraphs.map((p) => fill(p, clean, (x) => x)).join('\n\n') + '\n';
+  const html =
+    '<!doctype html><html><body>' +
+    t.paragraphs.map((p) => `<p>${fill(escapeHtml(p), clean, escapeHtml)}</p>`).join('') +
+    '</body></html>';
+  return { subject, text, html };
+}
+
+/** Renders any mail template of the registry: a notice or a link mail. */
+export function renderMail(template: string, fields: Readonly<Record<string, string>>): RenderedMail {
+  if (isLinkMailKind(template)) return renderLinkMail(template, fields);
+  if ((NOTICE_KINDS as readonly string[]).includes(template)) return renderTemplate(template as NoticeKind, fields);
+  throw new Error('unknown mail template');
+}
+
 /** All kinds have a template (a test walks this). */
 export const TEMPLATE_KINDS: readonly NoticeKind[] = NOTICE_KINDS;

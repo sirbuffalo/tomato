@@ -2,6 +2,7 @@
 // Secrets are declared here as optional strings and are NEVER given a value in this repository
 // (docs/seed-registry-architecture.md rule 6): an operator sets them with Cloudflare's tooling at launch (stage 13).
 
+import type { EmailBinding } from './adapters/cloudflare-email';
 import type { JobMessage } from './jobs/messages';
 
 export type EnvironmentName = 'development' | 'test' | 'staging' | 'production';
@@ -12,6 +13,8 @@ export interface Env {
   INDEX: R2Bucket;
   BACKUPS: R2Bucket;
   JOBS: Queue<JobMessage>;
+  // the Cloudflare Email Service binding `[[send_email]] name = "EMAIL"` (10.5): added to the production configuration at launch (26.2); absent here
+  EMAIL?: EmailBinding;
   // plain variable
   ENVIRONMENT: string;
   // secrets (declared, never valued here; the names of architecture 26.4, the code's Env is the truth). Each is read by exactly one module of a later stage.

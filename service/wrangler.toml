@@ -41,6 +41,15 @@ queue = "tomato-seeds-jobs-placeholder"
 [[queues.consumers]]
 queue = "tomato-seeds-jobs-placeholder"
 
+# Mail (architecture 10.5, 26.2): the Cloudflare Email Service binding is added to the PRODUCTION configuration at launch, not here, so local runs
+# and the tests never hold a sender. Its shape, read from Cloudflare's Workers API page on 2026-11-30:
+#
+#   [[send_email]]
+#   name = "EMAIL"
+#
+# and the event subscription of the sending domain delivers bounces and complaints to a Queue that this Worker also consumes (src/jobs/consumer.ts
+# tells those messages apart by their `type`, `cf.email.sending.message.*`): one more `[[queues.consumers]]` for that queue, set up by Davis (26.2 step 6).
+
 # Three Cron Triggers (architecture section 8.1). The strings are matched in src/cron.ts.
 [triggers]
 crons = [

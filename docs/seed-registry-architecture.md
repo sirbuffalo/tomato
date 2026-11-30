@@ -496,10 +496,14 @@ type ProviderIdentity = {
 };
 interface IdentityProvider {
   readonly id: ProviderId;
-  begin(req: Request, ctx: { purpose: 'signin' | 'link'; sealed: SealedState }): Promise<Response>;   // the redirect to the provider
-  complete(req: Request, ctx: { sealed: SealedState }): Promise<ProviderIdentity>;                    // code exchange and validation; every token dropped
+  readonly crossSiteCallback: boolean;                                     // true for Apple: the callback is a cross-site POST (10.3)
+  authorizationUrl(start: OAuthStart): Promise<string>;                    // the redirect to the provider; start = state, nonce, PKCE verifier, redirect URI
+  readCallback(request: Request): Promise<CallbackParams>;                 // a GET's query, or Apple's POSTed form: state, code, error, the unsigned `user` address
+  complete(params: CallbackParams, start: OAuthStart): Promise<ProviderIdentity>;  // code exchange and validation; every token dropped; throws ProviderError
 }
 ```
+
+*(Stage 5 built the flow ONCE for all five providers, in `service/src/auth/provider-flow.ts`: the cookies, `state`, `oauth_used` and the four outcomes of 10.3 are not the adapters' business, so an adapter has the three methods above instead of the `begin`/`complete(req, ctx)` sketched in the first version of this document.)*
 
 | Provider | Protocol | Adapter | What is special (the stage's agent reads the provider's **current** documentation; nothing here is a promise) |
 | --- | --- | --- | --- |
@@ -518,8 +522,8 @@ compared exactly. All calls to the provider go through the registry's `Fetch` in
 
 - **Start**: `GET /auth/PROVIDER/start?purpose=signin|link`. The Worker makes `state`, `nonce` and the PKCE verifier (random, 256 bits), **seals them (AES-GCM under a subkey of the Worker secret `SEAL_KEY`) into a
   `__Host-oauth` cookie** (`HttpOnly`, `Secure`, 10 minutes, deleted on first use) and redirects. **Nothing is written to D1.** The cookie is `SameSite=Lax`, **except for Apple, whose callback is a cross-site
-  POST and so needs `SameSite=None`** (a reasoned exception for a cookie that holds nothing but the sealed state). `purpose=link` needs a valid session and its CSRF value and **binds the account id into the sealed state**.
-- **Callback**: `GET /auth/PROVIDER/callback` (`POST` for Apple). A missing, expired (`oauth_state_ttl_s`) or mismatching `state` is refused; the hash of `state` goes into `oauth_used`, so a callback is accepted
+  POST and so needs `SameSite=None`** (a reasoned exception for a cookie that holds nothing but the sealed state). `purpose=link` needs a valid session and its CSRF value (so it is a `POST` from the account page, which answers a page that sends the person on: the CSP's `form-action 'self'` also covers a form's redirects) and **binds the account id into the sealed state**.
+- **Callback**: `GET /auth/PROVIDER/callback` (`POST` for Apple; **Apple's POST arrives without the `SameSite=Lax` session cookie, so the callback validates everything, hands the result over in a sealed `__Host-oauthres` cookie of `signin.result_ttl_s` and redirects to `GET /auth/apple/continue`, a same-site page that sees the session and then runs the four outcomes**). A missing, expired (`oauth_state_ttl_s`) or mismatching `state` is refused; the hash of `state` goes into `oauth_used`, so a callback is accepted
   **once**; the code is exchanged, the ID token or user data validated, **every token dropped**, and one of four outcomes follows. This is the one POST route without a form's CSRF token: the sealed `state` is its protection
   (a test says so, in the table-driven CSRF test of stage 5).
 - **The four outcomes**:
@@ -586,7 +590,8 @@ Apple is the awkward one, and each point below is a reason for a rule above:
   abandons the form must revoke the app at appleid.apple.com to be sent them again; the page says so. **The registry never stores the name** (it stores no names), only the address and `sub`.
 - **The address may be a private-relay address** (`...@privaterelay.appleid.com`). It reaches the person only if the sender is registered with Apple's relay, so it is **not treated as verified, not used to link and not stored as the account's address**: it
   is shown to nobody and kept nowhere (`emailIsRelay`). A sign-up with Apple therefore asks for a real address (outcome 4), and **Apple is linked only from inside a signed-in account** (10.4). Whether to register the sending domain with Apple's relay is open question 26.
-- **The domain verification file** Apple gives is served by the Worker at `/.well-known/apple-developer-domain-association.txt` from the setting `signin.apple.domain_association` (404 while empty), so adding it needs no deploy.
+- **No PKCE is sent to Apple**: its documentation (read 2026-11-30) lists no `code_verifier` and its discovery document no `code_challenge_methods_supported`. `state` and `nonce` are, and the nonce is what refuses a code taken from another flow.
+- **The domain verification file** Apple gives (Apple's current page says no file needs uploading to register a domain; the route stays because it costs nothing) is served by the Worker at `/.well-known/apple-developer-domain-association.txt` from the setting `signin.apple.domain_association` (404 while empty), so adding it needs no deploy.
 
 ### 10.7 What is stored, in one place
 
@@ -671,6 +676,10 @@ IP addresses are stored only as a keyed HMAC, section 16). Defaults are proposal
 | a token's requests | 60 per minute, burst 10 |
 | reports | 10 per IP per day |
 | per-account new quota (optional, **off by default**): fewer listings in the first days | the rising quota of design 9.7 stays as a setting; the **flat cap of 11.5 is the decision** |
+| *(stage 5)* a link asked for (sign-up or sign-in, one bucket per IP) | 20 per IP per hour (`rate.signin_link_per_ip_per_hour`); clicks on a link 60 per IP per hour (`rate.link_confirm_per_ip_per_hour`) |
+| *(stage 5)* a provider's callback, a provider sign-up form | 60 per IP per hour (`rate.provider_callback_per_ip_per_hour`); 20 per IP per hour (`rate.provider_signup_per_ip_per_hour`; the day's sign-ups per IP are the **same bucket** as an email sign-up's) |
+| *(stage 5)* device login: the user-code tries, the polls | 30 per account per hour (`rate.device_approve_per_account_per_hour`); 2,000 per IP per hour (`rate.device_token_per_ip_per_hour`, the interval is the real limit) |
+| *(stage 5)* changes to an account (a token made or revoked, a method unlinked, preferences, sign-out, deletion) | 60 per account per hour (`rate.account_change_per_account_per_hour`) |
 
 ### 11.5 The cap of 25 seeds, and manual verification
 
@@ -850,11 +859,18 @@ one: where a client needs a limit it reads the answer the service gives (an erro
 | `index_cache_head_s` | 30 | the cache time of `head.toml` (and of `log/checkpoint`) |
 | `view_refresh_after_s`, `view_refresh_min_gap_s` | 900, 300 | refresh on view (8.4) |
 | `view_poll_per_ip_per_hour`, `view_poll_per_minute` | 20, 30 | limits on view-triggered polls |
-| `signin.PROVIDER.enabled`, `signin.PROVIDER.client_id` | off, empty | the five optional providers (10.1); **a provider's secret is a Worker secret, never a setting** |
+| `signin.PROVIDER.enabled`, `signin.PROVIDER.client_id` | off, empty | the five optional providers (10.1); **a provider's secret is a Worker secret, never a setting**. Apple has no `client_id`: its client id is `signin.apple.services_id` |
 | `signin.apple.team_id`, `.key_id`, `.services_id`, `.secret_ttl_s`, `.domain_association` | empty; 300 s | Apple (10.6) |
 | `signin.gitlab.issuer` | `https://gitlab.com` | a self-managed GitLab |
 | `signin.link_by_verified_email.PROVIDER` | on for `github`, `gitlab`, `google`; off for `microsoft`; Apple can never | 10.4 (open question 25) |
 | `signin.stepup_s`, `oauth_state_ttl_s`, `jwks_cache_s` | 600, 600, 3,600 | recent sign-in needed to link or unlink; the life of a callback state; the cache of a provider's keys |
+| `signin.pending_ttl_s`, `signin.result_ttl_s` | 900, 120 | the sealed cookie that holds a provider identity until the sign-up form or link is done (10.3); the sealed hand-over of Apple's callback |
+| `jwt_skew_s`, `jwks_refetch_min_s`, `provider_fetch_timeout_ms`, `provider_response_max_bytes` | 60, 60, 10,000, 65,536 | the clock skew on an ID token; the fewest seconds between two refetches of a provider's keys; the wall time of one call to a provider; the largest answer read from one |
+| `site_origin`, `turnstile.site_key` | `https://seeds.tomatolang.com`, empty | the public origin (links in mail, the providers' redirect URIs); the public Turnstile site key drawn on the forms |
+| `session_touch_s`, `csrf_anon_ttl_s` | 300, 3,600 | a session slides at most this often; the life of the CSRF cookie of a visitor with no session |
+| `device_interval_s`, `device_slow_down_s`, `device_poll_max_per_code` | 5, 5, 2,000 | device login: the poll interval, what `slow_down` adds, the polls of one code |
+| `token_expired_keep_days`, `token_touch_s`, `token_label_max_chars`, `token_seeds_max`, `email_max_chars` | 30, 300, 64, 50, 254 | an expired token is deleted this long after it expired; `last_used_at` is written at most this often; the longest label; seeds one token may be limited to; the longest address |
+| `outbox_max_attempts`, `outbox_retry_base_s`, `outbox_send_batch`, `outbox_lease_s`, `notice_digest_gap_s` | 6, 60, 20, 300, 3,600 | the outbox: tries of one mail, the first retry delay (doubled), mails per sender run, the lease on a mail being sent; the wait before folded notices become one digest |
 | `mail.provider`, `mail.domain`, `mail.from`, `mail.reply_to`, `outbox_retention_days` | `cloudflare`, set at onboarding, `no-reply@tomatolang.com` (a proposal), none, 7 | the mailer, the sending domain and the visible sender are **settings, not promises** (10.5) |
 | `page_text_max_bytes`, `notes_max_bytes`, `seed_page_file` | 65,536; 4,096; `SEED.md` | the seed page (28); `SEEDPAGE.md` is the alternative name, and the name is not promised |
 | `verify_extract_api` | off | the optional public-function scan (28.5) |
@@ -1616,6 +1632,7 @@ Listing a seed's public functions with their doc comments would need the verifie
 | `sessions_per_account`, `session_ttl_days` | 20, 30 | sessions (sign-in removes the oldest first, in the same batch) and their sliding life | `session_limit_reached` | trigger; code |
 | (five providers) | 5 | provider links of one account: `UNIQUE (account_id, provider)` | | schema |
 | `device_codes_per_account_max`, `device_code_ttl_s`, `rate.device_per_ip_per_hour` | 5, 600, 10 | pending or approved device-login codes of one account; their life; starts per IP | `device_code_limit_reached` | trigger; route |
+| `device_codes_open_max` | 20,000 | device-login codes open in all (a start needs no sign-in, so the total is bounded as well as the starts per IP; an IPv6 address counts as its /64) | `device_codes_full` | trigger |
 | `link_ttl_s`, `rate.link_per_mailbox_per_day` | 900, 10 | an email link's life; links per mailbox per day | `rate_limited` | trigger `login_links_per_mailbox` |
 | `outbox_per_account_max`, `outbox_retention_days` | 50, 7 | mails waiting for one account; a mail is erased after this even if unsent | `outbox_full` | trigger; housekeeping |
 | `notices_per_account_max`, `notice_account_per_hour`, `notice_account_per_day`, `notice_global_per_day`, `notice_safety_global_per_day` | 500, 6, 24, 300, 2,000 | notice rows of an account; notices an hour and a day per account (the rest are folded into a digest or suppressed as `throttled`); in all a day (ordinary ones wait, safety ones alarm) | `notice_limit_reached` | trigger; `decideNotice()` |

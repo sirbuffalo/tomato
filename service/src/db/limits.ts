@@ -30,7 +30,7 @@ export const TABLE_BOUNDS: Record<string, TableBound> = {
   recovery_codes: { kind: 'trigger', by: 'recovery codes per account', triggers: ['recovery_codes_per_account'], settings: ['recovery_codes_per_account'] },
   sessions: { kind: 'trigger', by: 'sessions per account, sliding life', triggers: ['sessions_per_account'], settings: ['sessions_per_account', 'session_ttl_days'] },
   api_tokens: { kind: 'trigger', by: 'tokens per account', triggers: ['api_tokens_per_account'], settings: ['tokens_per_account', 'token_max_ttl_days'] },
-  device_codes: { kind: 'ttl', by: '10-minute life, starts per IP limited, approved codes per account', triggers: ['device_codes_per_account'], settings: ['device_code_ttl_s', 'rate.device_per_ip_per_hour', 'device_codes_per_account_max'] },
+  device_codes: { kind: 'ttl', by: '10-minute life, starts per IP (/64) limited, a total of open codes, approved codes per account', triggers: ['device_codes_per_account', 'device_codes_open_total'], settings: ['device_code_ttl_s', 'rate.device_per_ip_per_hour', 'device_codes_per_account_max', 'device_codes_open_max'] },
   provider_identities: { kind: 'unique', by: 'one per (account, provider): at most five per account' },
   oauth_used: { kind: 'ttl', by: 'one per provider sign-in start; start rate per IP; deleted after expiry', settings: ['oauth_state_ttl_s', 'rate.provider_start_per_ip_per_hour'] },
   reserved_words: { kind: 'trigger', by: 'the reviewers\' list', triggers: ['reserved_words_max'], settings: ['reserved_words_max'] },
@@ -69,6 +69,8 @@ export interface ColumnSetting {
 }
 
 export const COLUMN_SETTINGS: readonly ColumnSetting[] = [
+  { table: 'api_tokens', column: 'label', setting: 'token_label_max_chars', unit: 'chars' },
+  { table: 'device_codes', column: 'label', setting: 'token_label_max_chars', unit: 'chars' },
   { table: 'versions', column: 'description', setting: 'description_max_chars', unit: 'chars' },
   { table: 'versions', column: 'license', setting: 'license_max_chars', unit: 'chars' },
   { table: 'versions', column: 'notes', setting: 'notes_max_bytes', unit: 'bytes' },

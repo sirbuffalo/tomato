@@ -47,6 +47,10 @@ The **code is stable** and a command prints its own line from it; the message is
 | 401 | `unauthorized` | no token, or a token that is unknown, expired or revoked | |
 | 403 | `forbidden` | the token lacks the scope, is limited to other seeds, or the caller is not the owner | `needs`: the scope |
 | 403 | `session_required` | `/api/v1/tokens`: a token cannot make a token | |
+| 403 | `csrf_failed` | a state-changing call of a session with no, or a wrong, CSRF value (the cookie `__Host-csrf` and the header `X-CSRF-Token` must match, and hash to the session's) **[stage 5]** | `reason`: `missing`, `mismatch`, `origin` |
+| 403 | `step_up_required` | a change that needs a sign-in within the last `signin.stepup_s` (linking or unlinking a method, deleting the account) **[stage 5]** | |
+| 400 | `authorization_pending`, `slow_down`, `expired_token`, `access_denied` | device login, as RFC 8628 (below) **[stage 5]** | `slow_down` carries the new `interval` |
+| 409 | `account_has_seeds`, `last_method`, `username_unavailable` | an account with a listed seed cannot be deleted; the last sign-in method cannot be removed; the username was taken meanwhile **[stage 5]** | |
 | 403 | `human_check_failed` | the human check refused: `reason` is `missing`, `invalid`, `expired`, `replayed` | `reason`, `challenge` (when the client may try again) |
 | 403 | `package_cap_reached` | listing past the cap of seeds (architecture 11.5) | `cap`, `used`, `verify_url` |
 | 404 | `not_found` | no such route (also an unknown seed or version) | |
@@ -172,7 +176,7 @@ The numbers in the first column are the rows of the table in architecture sectio
 
 #### 12a. `POST /api/v1/device`: start
 - **Auth:** none. Human check: no. **Request:** `{"scopes": ["publish", "yank"], "label": "optional name of the machine"}`.
-- **Response:** `200` `{"device_code": "SECRET", "user_code": "ABCD2345", "verification_uri": "https://seeds.tomatolang.com/device", "expires_in": 600, "interval": 5}` (the `expires_in` and `interval` are the server's; a client uses what it is told). The user approves the named scopes in a signed-in browser.
+- **Response:** `200` `{"device_code": "SECRET", "user_code": "BCDF-GH2K", "verification_uri": "https://seeds.tomatolang.com/device", "expires_in": 600, "interval": 5}` (the `expires_in` and `interval` are the server's; a client uses what it is told). The user approves the named scopes in a signed-in browser.
 - **Errors:** `bad_request`, `rate_limited`. **Limits:** `rate.device_per_ip_per_hour`.
 
 #### 12b. `POST /api/v1/device/token`: poll for the token
@@ -204,4 +208,7 @@ The numbers in the first column are the rows of the table in architecture sectio
 ## Not in this API
 
 Account creation, sign-in, passkeys, recovery, the device approval page, the seed pages and forms, and `/admin` are **website routes** (server-rendered HTML), not part of what a
-command-line tool needs. `/index/*` (the signed index) and `/healthz` are outside `/api/v1/`. `GET /healthz` answers `200 {"ok": true, "service": "tomato-seed-registry", "environment": "..."}`, reads no binding and is never cached.
+command-line tool needs. **The website routes stage 5 built** (each is declared in `src/routes/auth.ts` with its auth, CSRF mode and rate limits): `GET/POST /signup`, `GET/POST /signin`,
+`GET/POST /auth/link` (the emailed link: a GET shows a button, the POST uses the token), `GET /account`, `POST /signout`, `POST /account/delete`, `POST /account/notices`,
+`POST /account/methods/unlink`, `GET /auth/PROVIDER/start` (a sign-in) and `POST /auth/PROVIDER/start` (connecting a method), `GET /auth/PROVIDER/callback` (`POST` for Apple) and
+`GET /auth/apple/continue`, `GET/POST /auth/signup/provider`, `GET/POST /device`, and `GET /.well-known/apple-developer-domain-association.txt`. A provider that is off or misconfigured has no route (404). `/index/*` (the signed index) and `/healthz` are outside `/api/v1/`. `GET /healthz` answers `200 {"ok": true, "service": "tomato-seed-registry", "environment": "..."}`, reads no binding and is never cached.

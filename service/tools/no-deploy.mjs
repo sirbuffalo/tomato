@@ -9,7 +9,7 @@ import path from 'node:path';
 
 /** URLs on cloudflare.com that the code may name: Turnstile's siteverify and Cloudflare's documentation. */
 export const ALLOWED_CLOUDFLARE_URL_PREFIXES = [
-  'https://challenges.cloudflare.com/turnstile/v0/siteverify',
+  'https://challenges.cloudflare.com',  // Turnstile: its siteverify and the widget's origin in the CSP
   'https://developers.cloudflare.com/',
 ];
 

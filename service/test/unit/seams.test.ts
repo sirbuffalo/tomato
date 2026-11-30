@@ -49,11 +49,12 @@ describe('Random', () => {
 });
 
 describe('Mailer', () => {
+  const msg = { to: 'a@example.test', from: 'no-reply@example.test', subject: 's', text: 't', html: '<p>t</p>' };
   it('the fake keeps what was sent and can fail the next sends', async () => {
     const m = new FakeMailer();
     m.failNext({ ok: false, retryable: true, reason: 'provider_down' });
-    expect(await m.send({ to: 'a@example.test', template: 't', data: {} })).toEqual({ ok: false, retryable: true, reason: 'provider_down' });
-    expect(await m.send({ to: 'a@example.test', template: 't', data: { link: 'x' } })).toEqual({ ok: true });
+    expect(await m.send(msg)).toEqual({ ok: false, retryable: true, reason: 'provider_down' });
+    expect(await m.send(msg)).toMatchObject({ ok: true });
     expect(m.sent).toHaveLength(1);
   });
 });

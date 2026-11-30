@@ -8,6 +8,8 @@ import { FakeHuman } from './fake-human';
 import { FakeMailer } from './fake-mailer';
 import { FakeRandom } from './fake-random';
 import { FakeTagSource } from './fake-tag-source';
+import { FakeHttp } from './fake-http';
+import { FakeJobs } from './fake-jobs';
 import { fakeSiteverify } from './fake-turnstile';
 
 /** Every seam as its fake, in one object the test keeps to inspect them afterwards. */
@@ -23,6 +25,8 @@ export function fakeDeps(settingsSource: SettingsSource = memorySettings()) {
     tagSource: new FakeTagSource(),
     gitFetcher: new FakeGitFetcher(),
     siteverify,
+    http: new FakeHttp(),
+    jobs: new FakeJobs(),
     log,
   };
   const deps: Deps = {
@@ -33,6 +37,8 @@ export function fakeDeps(settingsSource: SettingsSource = memorySettings()) {
     tagSource: fakes.tagSource,
     gitFetcher: fakes.gitFetcher,
     turnstile: cloudflareTurnstile(siteverify),
+    providerHttp: (url, init) => fakes.http.fetch(url, init),
+    jobs: fakes.jobs,
     log,
     loadSettings: () => Settings.load(settingsSource),
   };

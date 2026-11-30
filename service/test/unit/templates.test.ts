@@ -83,3 +83,21 @@ describe('template registry (27.1)', () => {
     }
   });
 });
+
+describe('link mails (stage 5): the mails that carry a one-time link', () => {
+  it('each prints only the fields on its list, escapes them in the HTML part, and names no field that is not on the list', async () => {
+    const { LINK_MAIL_KINDS, LINK_MAIL_FIELDS, linkTemplateFieldReferences, renderLinkMail, renderMail } = await import('../../src/mail/templates');
+    for (const kind of LINK_MAIL_KINDS) {
+      expect(linkTemplateFieldReferences(kind).sort(), kind).toEqual([...LINK_MAIL_FIELDS[kind]].sort());
+      const fields = Object.fromEntries(LINK_MAIL_FIELDS[kind].map((f) => [f, f === 'link' ? 'https://seeds.test/auth/link?t=A&p=B<script>' : `x<${f}>`]));
+      const m = renderLinkMail(kind, fields);
+      expect(m.html).not.toContain('<script>');
+      expect(m.subject).not.toContain('http');
+      expect(m.subject).not.toMatch(/[\r\n]/);
+      expect(() => renderLinkMail(kind, { ...fields, extra: 'x' })).toThrow(/not on the list/);
+      expect(() => renderLinkMail(kind, {})).toThrow(/missing/);
+      expect(renderMail(kind, fields).text).toBe(m.text);
+    }
+    expect(() => renderMail('nope', {})).toThrow();
+  });
+});

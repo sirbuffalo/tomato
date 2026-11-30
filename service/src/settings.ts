@@ -132,6 +132,13 @@ export const SETTING_DEFS = {
   'rate.source_change_per_seed_per_day': int(2, 0, HUGE, 'source moves per seed per day'),
   'rate.yank_per_account_per_day': int(30, 0, HUGE, 'yanks per account per day'),
   'rate.name_requests_open_per_account': int(5, 0, HUGE, 'open short-name requests per account'),
+  'rate.signin_link_per_ip_per_hour': int(20, 0, HUGE, 'email links (sign-up or sign-in) asked for per IP per hour'),
+  'rate.link_confirm_per_ip_per_hour': int(60, 0, HUGE, 'clicks on an email link per IP per hour'),
+  'rate.provider_callback_per_ip_per_hour': int(60, 0, HUGE, 'provider callbacks per IP per hour'),
+  'rate.provider_signup_per_ip_per_hour': int(20, 0, HUGE, 'provider sign-up forms submitted per IP per hour'),
+  'rate.device_approve_per_account_per_hour': int(30, 0, HUGE, 'device user-code tries per account per hour'),
+  'rate.device_token_per_ip_per_hour': int(2_000, 0, HUGE, 'device-code polls per IP per hour (the interval is the real limit)'),
+  'rate.account_change_per_account_per_hour': int(60, 0, HUGE, 'changes to an account (tokens, sign-in methods, preferences, sign-out) per account per hour'),
   'rate.verification_open_per_account': int(1, 0, HUGE, 'open verification requests per account'),
   // accounts and tokens (10, design 1.3)
   email_key_strip_plus: bool(true, 'one account per mailbox: remove +tag'),
@@ -164,7 +171,6 @@ export const SETTING_DEFS = {
   'signin.github.client_id': str('', 'GitHub OAuth client id (public)'),
   'signin.gitlab.client_id': str('', 'GitLab OAuth client id (public)'),
   'signin.google.client_id': str('', 'Google OAuth client id (public)'),
-  'signin.apple.client_id': str('', 'Apple client id (public)'),
   'signin.microsoft.client_id': str('', 'Microsoft client id (public)'),
   'signin.apple.team_id': str('', 'Apple developer team id'),
   'signin.apple.key_id': str('', 'Apple key id'),
@@ -178,6 +184,25 @@ export const SETTING_DEFS = {
   'signin.link_by_verified_email.microsoft': bool(false, 'link a Microsoft sign-in to the account with the same verified email'),
   'signin.stepup_s': int(600, 0, DAY, 'a sign-in this recent is needed to link or unlink a method'),
   oauth_state_ttl_s: int(600, 30, DAY, 'life of a provider callback state'),
+  'signin.pending_ttl_s': int(900, 60, DAY, 'life of the sealed cookie that holds a provider identity between the callback and the sign-up form or link (10.3)'),
+  'signin.result_ttl_s': int(120, 10, 3_600, 'life of the sealed hand-over from Apple\'s cross-site callback to the same-site page that finishes it (10.3)'),
+  jwt_skew_s: int(60, 0, 3_600, 'clock skew allowed on exp and iat of a provider ID token'),
+  jwks_refetch_min_s: int(60, 0, DAY, 'fewest seconds between two refetches of a provider\'s keys for an unknown kid'),
+  provider_fetch_timeout_ms: int(10_000, 500, 60_000, 'wall time of one call to a sign-in provider'),
+  provider_response_max_bytes: int(65_536, 1_024, 1_000_000, 'largest answer accepted from a sign-in provider (counted while reading)'),
+  // sessions, links, devices (10, 25.1)
+  site_origin: str('https://seeds.tomatolang.com', 'the public origin of the site: links in mail and the redirect URIs of the providers (a proposal)'),
+  session_touch_s: int(300, 0, DAY, 'a session is slid forward at most this often'),
+  csrf_anon_ttl_s: int(3_600, 60, DAY, 'life of the CSRF cookie of a visitor with no session (the sign-up and link forms)'),
+  device_interval_s: int(5, 1, 60, 'seconds a device-login client must wait between two polls (RFC 8628)'),
+  device_slow_down_s: int(5, 1, 60, 'seconds added to the interval when a client polls too fast (slow_down)'),
+  device_poll_max_per_code: int(2_000, 10, 100_000, 'polls of one device code accepted before it is refused as expired (a bound on one row\'s writes)'),
+  token_expired_keep_days: int(30, 0, 3650, 'an expired API token is deleted this many days after it expired (it counts against tokens_per_account until then)'),
+  token_touch_s: int(300, 0, DAY, 'last_used_at of an API token is written at most this often'),
+  token_label_max_chars: int(64, 1, 64, 'longest label of an API token or device'),
+  token_seeds_max: int(50, 1, 100, 'seeds one API token may be limited to'),
+  email_max_chars: int(254, 3, 254, 'longest email address accepted'),
+  'turnstile.site_key': str('', 'the public Turnstile site key drawn on the sign-up and sign-in forms (stage 7 owns the check itself)'),
   jwks_cache_s: int(3600, 0, 7 * DAY, 'cache of a provider\'s signing keys'),
   // mail (10.5)
   'mail.provider': choice('cloudflare', ['cloudflare', 'resend', 'ses', 'fake'], 'the mailer behind the Mailer interface'),
@@ -185,6 +210,11 @@ export const SETTING_DEFS = {
   'mail.from': str('no-reply@tomatolang.com', 'the visible sender (a proposal)'),
   'mail.reply_to': str('', 'reply-to address, none by default'),
   outbox_retention_days: int(7, 1, 3650, 'a mail not sent in this time is erased from the outbox anyway'),
+  outbox_max_attempts: int(6, 1, 100, 'tries of one mail before it is given up (dead) and erased'),
+  outbox_retry_base_s: int(60, 1, DAY, 'first retry delay of a mail, doubled each time'),
+  outbox_send_batch: int(20, 1, 1_000, 'mails one sender run takes'),
+  outbox_lease_s: int(300, 30, DAY, 'a mail marked sending longer than this is tried again'),
+  notice_digest_gap_s: int(3_600, 60, DAY, 'the wait before folded notices of one account are mailed as one digest'),
   // the seed page (28)
   page_text_max_bytes: int(65_536, 1_024, 1_000_000, 'largest page text (SEED.md or README.md) kept; longer is cut'),
   notes_max_bytes: int(4_096, 256, 65_536, 'largest release notes kept'),
@@ -215,6 +245,7 @@ export const SETTING_DEFS = {
   recovery_codes_per_account: int(10, 1, 100, 'recovery codes of one account'),
   sessions_per_account: int(20, 1, 1_000, 'sessions of one account: the oldest is removed first (session_limit_reached)'),
   device_codes_per_account_max: int(5, 1, 100, 'device-login codes pending or approved for one account (device_code_limit_reached)'),
+  device_codes_open_max: int(20_000, 10, 10_000_000, 'device-login codes open in all, started with no sign-in (device_codes_full)'),
   device_code_ttl_s: int(600, 60, 3_600, 'life of a device-login code'),
   link_ttl_s: int(900, 60, 86_400, 'life of an email link'),
   outbox_per_account_max: int(50, 1, 10_000, 'mails waiting for one account (outbox_full)'),
@@ -265,6 +296,9 @@ export type SettingKey = keyof typeof SETTING_DEFS;
 type DefOf<K extends SettingKey> = (typeof SETTING_DEFS)[K];
 /** The value type of a setting: the literal union for an enum, number, boolean, or string[]. */
 export type SettingValue<K extends SettingKey> = DefOf<K> extends SettingDef<infer V> ? (V extends readonly string[] ? string[] : V extends string ? string : V) : never;
+
+/** The settings whose value is a number (a limit, a window, a size). */
+export type NumericSettingKey = { [K in SettingKey]: SettingValue<K> extends number ? K : never }[SettingKey];
 
 export const SETTING_KEYS = Object.keys(SETTING_DEFS) as SettingKey[];
 

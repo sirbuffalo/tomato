@@ -65,3 +65,13 @@ export function auditStatement(db: D1Database, e: AuditEntry): D1PreparedStateme
     .prepare('INSERT INTO audit_log (at, actor_kind, actor_id, action, target, detail, public) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .bind(e.at, e.actorKind, e.actorId, e.action, e.target ?? null, detail, e.public === true ? 1 : 0);
 }
+
+/** Like `auditStatement`, for an ACCOUNT actor whose id is not known yet (the same batch creates the account): the id is read by username. */
+export function auditStatementForUsername(db: D1Database, e: Omit<AuditEntry, 'actorKind' | 'actorId'>, username: string): D1PreparedStatement {
+  if (!ACTION.test(e.action)) throw new AuditDetailError('audit action is a dotted lower-case word');
+  if (e.target !== undefined && EMAIL.test(e.target)) throw new AuditDetailError('audit target looks like an email address');
+  const detail = checkAuditDetail(e.detail);
+  return db
+    .prepare("INSERT INTO audit_log (at, actor_kind, actor_id, action, target, detail, public) SELECT ?, 'account', id, ?, ?, ?, ? FROM accounts WHERE username = ?")
+    .bind(e.at, e.action, e.target ?? null, detail, e.public === true ? 1 : 0, username);
+}

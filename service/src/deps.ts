@@ -1,6 +1,7 @@
 // The dependencies of one invocation: every outside call of the service is one of these (architecture
 // section 19). Production wires the real ones (`productionDeps`); tests wire the fakes (test/fakes).
 
+import { cloudflareEmailMailer } from './adapters/cloudflare-email';
 import { cloudflareTurnstile } from './adapters/cloudflare-turnstile';
 import { fetchHttp } from './adapters/fetch-http';
 import { systemClock } from './adapters/system-clock';
@@ -10,9 +11,11 @@ import type { GitHttpConfig } from './git/discover';
 import { httpGitFetcher } from './git/fetch';
 import { httpTagSource } from './git/lsrefs';
 import { urlPolicyFor } from './git/url';
+import type { JobMessage } from './jobs/messages';
 import { consoleLogger, type Logger } from './log';
 import type { Clock } from './seams/clock';
 import type { GitFetcher } from './seams/git-fetcher';
+import type { HttpFetch } from './seams/provider-http';
 import type { Human } from './seams/human';
 import type { Mailer } from './seams/mailer';
 import type { Random } from './seams/random';
@@ -28,6 +31,10 @@ export interface Deps {
   tagSource: TagSource;
   gitFetcher: GitFetcher;
   turnstile: TurnstileApi;
+  /** Every call to a sign-in provider (token endpoints, key sets, GitHub's API) goes through this one function (10.2). */
+  providerHttp: HttpFetch;
+  /** Sends a job to the Queue (a failure is logged by the caller and never fails a request: the cron sweeps). */
+  jobs: { send(message: JobMessage): Promise<void> };
   log: Logger;
   /** Loads the settings for this invocation (defaults overlaid with the `settings` table). */
   loadSettings(): Promise<Settings>;
@@ -53,11 +60,17 @@ export function productionDeps(env: Env): Deps {
     clock: systemClock,
     random: systemRandom,
     log: consoleLogger(() => systemClock.nowMs()),
-    mailer: { send: async () => ({ ok: false, retryable: false, reason: 'mailer_not_configured' }) },
+    mailer: cloudflareEmailMailer(env.EMAIL),
     human: { requireHuman: async () => ({ ok: false, reason: 'unavailable' }) },
     tagSource: httpTagSource(http, gitConfig),
     gitFetcher: httpGitFetcher(http, gitConfig),
     turnstile: cloudflareTurnstile((input, init) => fetch(input, init)),
+    providerHttp: (input, init) => fetch(input, init),
+    jobs: {
+      send: async (m) => {
+        await env.JOBS.send(m);
+      },
+    },
     loadSettings: () => Settings.load(d1Settings(env.DB)),
   };
 }

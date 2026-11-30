@@ -4,7 +4,8 @@
 export type JobMessage =
   | { kind: 'poll'; seedId: number }
   | { kind: 'verify'; seedId: number; tag: string; commit: string }
-  | { kind: 'generate' };
+  | { kind: 'generate' }
+  | { kind: 'mail' }; // stage 5: send what is due in `outbox_mail` (the only code that calls the Mailer)
 
 export type JobKind = JobMessage['kind'];
 
@@ -28,6 +29,8 @@ export function parseJobMessage(body: unknown): JobMessage | null {
         : null;
     case 'generate':
       return { kind: 'generate' };
+    case 'mail':
+      return { kind: 'mail' };
     default:
       return null;
   }

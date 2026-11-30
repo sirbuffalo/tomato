@@ -23,7 +23,7 @@ function expectNothingHappened(f: ReturnType<typeof fakeDeps>) {
   expect(f.siteverify.calls).toEqual([]);
 }
 
-describe('scheduled handler (stage 0: does nothing yet)', () => {
+describe('scheduled handler (stage 0: does nothing yet; stage 5: the housekeeping tick tidies the account side, and with nothing to tidy changes nothing)', () => {
   it('maps the three cron strings of wrangler.toml to three jobs', () => {
     expect(cronJob(CRON_TICK)).toBe('poll_tick');
     expect(cronJob(CRON_HOUSEKEEPING)).toBe('housekeeping');
@@ -37,7 +37,7 @@ describe('scheduled handler (stage 0: does nothing yet)', () => {
     await handleScheduled(createScheduledController({ cron, scheduledTime: f.clock.nowMs() }), env, f.deps);
     expect(await tableCounts()).toEqual(before);
     expectNothingHappened(f);
-    expect(f.log.lines.some((l) => l.includes('cron.noop'))).toBe(true);
+    expect(f.log.lines.some((l) => l.includes(cron === CRON_HOUSEKEEPING ? 'cron.housekeeping_done' : 'cron.noop'))).toBe(true);
   });
 
   it('logs and ignores an unknown cron string', async () => {
