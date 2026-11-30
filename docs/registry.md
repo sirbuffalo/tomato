@@ -155,7 +155,7 @@ The pieces are tar files (`std/tarfile`: plain or gzip) of the **tree**: all the
 | `yanks.toml` | `[[yank]]` (`seed`, `version`, `kind`, `reason`, `yanked`): the reviewers' emergency yanks that stand now (listing only) |
 
 A `[[version]]` has `version`, `commit` (40 hex digits), `hash` (`sha256:` and 64 hex digits), `tomato`, `modules` (at least one), `seeds` (a table of name to minimum version) and optionally `published` (the author's date) and
-`listed` (when it entered the index). An entry that is not well formed (a bad commit, a version that is not one, a version twice: the first stands) is **left out and noted**; `tomato seed add NAME@VERSION` and `info`
+`listed` (when it entered the index), and, for the service of D167a (versions come from git tags), `tag` (the tag it was recorded from) and `tag_moved` (the date the tag was later seen on another commit; the registry kept the first). The client ignores both for now. An entry that is not well formed (a bad commit, a version that is not one, a version twice: the first stands) is **left out and noted**; `tomato seed add NAME@VERSION` and `info`
 say which. **A file says what is true now; there is no history in it.** Unknown fields and files are ignored, so the registry may add them without a new format; one that changes the meaning of an old one needs a new `format`.
 A tree has no signatures inside: the head's signature covers the hash of every piece, so every byte.
 

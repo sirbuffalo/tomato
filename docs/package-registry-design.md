@@ -26,6 +26,18 @@ number, endpoint and field below that is not marked *decided* is a proposal, and
 What the earlier updates (D89a, D100a, D117a, D124a, D141a, D144a, D146a, D148a) built and decided is in `docs/decisions.md`; where they say
 git repository, domain owner, handle, maintainer key, pull request or the owner's own server, **this document replaces them**.
 
+**Update, 2026-11-29 (D165a to D169a in `docs/decisions.md`): how the service is built, and that versions come from git tags.** Davis decided that
+**nothing requires GitHub** and seed code stays on any git host (the registry stores only a pointer; uploading code is not in scope now, and a fallback
+copy of each version in R2 is a post-launch idea: D165a); that accounts are **email link and passkeys, with `tomato seed login` by device flow** (D166a);
+that **publishing needs no GitHub Action, CI or webhook**: the owner lists a seed once and **versions are found from git tags** (`vMAJOR.MINOR.PATCH` or
+without the `v`) that the registry reads itself, on a schedule, on `refresh` and `publish`, and when a user asks for an unseen version; a tag becomes a
+version only if `tomato.toml` at that commit names the same seed and version; **a recorded version never changes, a moved tag is refused and flagged, a
+deleted tag removes nothing** (D167a); that abuse is met by **Turnstile (web) or a proof of work (command line) behind one function, 25 seeds per account,
+and manual verification beyond that, never storing ID images** (D168a); and that **limits, intervals and caps are settings, not part of the 1.x promise**
+(D169a). **`docs/seed-registry-architecture.md` is the architecture and build plan of the service** (components, D1 schema, read path, write endpoints,
+the tag poller, the verifier, keys, backups, the reviewers' page, privacy, the staged plan, the build briefs and the open questions). Sections 1.3, 9, 10,
+12, 15, 17 and 19 below are changed to match; where the two documents differ, the architecture document is the newer.
+
 ## The requirement
 
 Davis wants to share Tomato code the way other languages share packages, with these decisions already taken:
@@ -201,7 +213,7 @@ This is the same trust a user already gives PyPI, crates.io and npm; the differe
 
 - **Sign-up** is a web form: a username and an email address. The service sends a one-time link (valid 15 minutes, single use, stored hashed);
   clicking it creates the account, then asks for a **passkey** (WebAuthn, a discoverable credential) and shows ten **recovery codes** once.
-  A Turnstile challenge guards the form (section 9.7). No password exists anywhere.
+  A Turnstile challenge guards the form (section 9.7; D168a), and a command-line client that cannot show one answers a proof-of-work challenge instead, behind one internal function (`docs/seed-registry-architecture.md` section 11). No password exists anywhere.
 - **Sign-in** is a passkey, or a one-time email link when there is no passkey. A session is a `__Host-` cookie (`HttpOnly`, `Secure`,
   `SameSite=Lax`), stored hashed in D1, 30 days sliding.
 - **Why not GitHub (or any other) sign-in:** Davis's rule is that nothing requires GitHub, and a host login would also make that host the
@@ -520,8 +532,9 @@ also the only one of the two whose solver is small enough to write, test and tru
 ### Rules
 
 - **Compatible line.** Versions are semver 2.0.0. For major version 1 and up the line is the major number; for
-  `0.y.z` the line is `0.y` (a minor bump in 0.x is a breaking change). Pre-release versions (`1.3.0-rc.1`) are never
-  picked unless a requirement names one exactly.
+  `0.y.z` the line is `0.y` (a minor bump in 0.x is a breaking change). Pre-release versions (`1.3.0-pre.1`) are never
+  picked unless a requirement names one exactly. (The registry lists only the `-pre.N` form, D167a; a manifest may write another word, which the registry
+  does not list.)
 - **Resolution.** Start from the project's requirements. Repeat: for each seed, take the highest version required
   anywhere; add the requirements of **that version's entry** (listed in the index entry, so no source is fetched to
   resolve); until nothing changes. Two requirements on different lines of one seed are an error that names the
@@ -799,7 +812,9 @@ stronger than the compiler's own.
 
 **The client (section 9.3 and 9.4) is built (D158a). Everything else in this section is a proposal for the service, which is not built and not
 deployed; no account, bucket, database or domain exists on Cloudflare.** The numbers are settings of the service and the shapes are a
-starting point (Davis: freeze less).
+starting point (Davis: freeze less). **The detailed architecture, schema, limits and build plan are in `docs/seed-registry-architecture.md`; where this
+section and that document differ (sections 9.5 to 9.9 especially), that document is the newer** (D165a to D169a: versions come from git tags, which
+the registry reads itself; the abuse controls; the cap and manual verification).
 
 ### 9.1 The shape
 
@@ -815,7 +830,8 @@ starting point (Davis: freeze less).
   same hostname under `/index/` (the address is the client's `index` setting, so it can move to a bucket's own domain without any client
   change).
 - **D1** (SQLite) is the source of truth for everything that changes. **R2** holds the published index and nothing else. A **Queue** carries
-  work to the **verifier** (a version's source check) and the **generator** (the index files).
+  work to the **tag reader** (it reads a seed's git tags, section 9.6), the **verifier** (a candidate version's source check) and the **generator**
+  (the index files); **Cron Triggers** feed it (a tick every minute for the seeds that are due), as `docs/seed-registry-architecture.md` section 8 chooses.
 - **Email** is sent by a provider's API (the provider is a setting; Cloudflare's own sending, once generally available, or a service such as
   Postmark or Resend): the Worker has no mail server and the registry sends only links, security notices and reviewers' answers.
 - **Cloudflare Turnstile** guards sign-up, link requests and reports. **Cloudflare Access** guards the reviewers' page (section 9.8).
@@ -900,6 +916,8 @@ modules = ["json5", "json5_pretty"]
 seeds = { "other/strutil" = "0.4.1" }
 published = 2026-12-01              # the author's date, display only
 listed = 2026-12-01T10:15:00Z       # when it entered the index: the service's clock
+tag = "v1.2.0"                      # optional (D167a): the git tag the registry recorded this version from; clients ignore it for now
+tag_moved = 2026-12-03              # optional: the tag was later seen on another commit; the registry kept the first one (D167a)
 
 [[yank]]                            # the owner's yank, while it stands
 version = "1.1.0"
@@ -962,60 +980,77 @@ only then replace its local copy (`seeds/index/NAME/tree`). A failure at any ste
   which `tomato seed registry add NAME ./index-1042.tar --key KEY` could unpack (**not built**: the client reads a folder or a URL; a tar of a
   mirror is one `tar -x` away).
 
-### 9.5 The write API (proposed)
+### 9.5 The write API (proposed; the detail is in `docs/seed-registry-architecture.md` section 7)
 
 JSON over https at `/api/v1/`, `Authorization: Bearer TOKEN` (or the session cookie from the website, which also needs a CSRF token). Every write
 is **idempotent** with an `Idempotency-Key` header. None of it is read by the client; the commands of section 12 that call it (`login`, `publish`,
-`yank`, `request-name`) are **not built** in this repository (TODO), and the website does the same through forms.
+`refresh`, `yank`, `request-name`, `verify-request`) are **not built** in this repository (TODO), and the website does the same through forms.
+**No endpoint takes a version, a commit or a hash from the client** (D167a): the registry reads them from git itself (section 9.6).
 
 | Request | Scope | Does |
 | --- | --- | --- |
-| `POST /api/v1/seeds` `{name, git, path?}` | `publish` | creates `OWNER/name` under the token's account with its source; the name rules of section 1.2 |
-| `PUT /api/v1/seeds/OWNER/NAME/source` `{git, path?, mirrors?}` | `publish` | a new source (the verifier must find every listed commit there with the same hash, so a move cannot swap content) |
-| `POST /api/v1/seeds/OWNER/NAME/versions` `{version, commit, hash, tomato, modules, seeds}` | `publish` | adds a version as **pending**; answers 202 with its status URL |
-| `GET /api/v1/seeds/OWNER/NAME/versions/V` | any, or none | the status: `pending`, `listed`, or `rejected` with the rule that failed |
+| `POST /api/v1/seeds` `{name, git, subdir?, read?}` | `publish` | **lists** `OWNER/name` under the token's account with its source (a Turnstile or proof-of-work check, section 9.7; the account's seed cap); the registry reads the repository's tags at once. **Done once per seed** |
+| `POST /api/v1/seeds/OWNER/NAME/refresh` | `publish` | reads the repository's tags **now** (`tomato seed refresh`; limited to once a minute per seed) |
+| `POST /api/v1/ask` `{seed, version}` | none | **a user asked for a version the index does not have** (`add owner/name@VERSION`): reads that repository at once; one read per seed a minute for everyone, rate limited per IP |
+| `PUT /api/v1/seeds/OWNER/NAME/source` `{git, subdir?, read?}` | `publish` | a new location, **allowed only if every recorded version's tag is found there at the same commit**, so a move cannot swap content |
+| `GET /api/v1/seeds/OWNER/NAME` and `.../versions/V` | any, or none | the state: its tags and the reason for each (`listed`, `rejected` with the rule, `skipped_backfill`, `pending`) |
 | `POST /api/v1/seeds/OWNER/NAME/versions/V/yank` `{kind, reason}` and `DELETE` | `yank` | the owner's yank, and its undoing |
 | `POST /api/v1/names` `{seed, name}`, `GET`, `DELETE` | `names` | a request for a short name (to the queue), its state, and a release |
+| `POST /api/v1/verification` | session or `read-account` | a request for **manual verification** to go past the seed cap (D168a) |
 | `POST /api/v1/reports` `{seed, version?, kind, text, contact?}` | none (Turnstile, rate limit) | a report: malware, a leaked secret, a lookalike, a legal demand (section 17.10) |
 | `POST /api/v1/device`, `POST /api/v1/device/token` | none | the device-login flow of section 1.3 |
 | `GET/POST/DELETE /api/v1/tokens` | session only | list, make and revoke tokens: a token cannot make a token |
 | `GET /api/v1/me` | `read-account` | the account, its seeds and their statuses |
 
-Account, sign-in, passkey and recovery routes belong to the website and are not part of the API a command-line tool needs.
+The earlier `POST .../versions` (the author posts a version, a commit and a hash) is **gone** (D167a): publishing is a git tag, not a request. Account,
+sign-in, passkey and recovery routes belong to the website and are not part of the API a command-line tool needs.
 
-### 9.6 Publishing a version: the pipeline and the verifier
+### 9.6 Publishing a version: git tags, the tag reader and the verifier (D167a)
 
-1. **The author's tool** (`tomato seed publish`, **not built**) runs the seed checks of section 11 locally, computes the content hash (section 6)
-   and posts the version. Nothing the author's tool says is believed.
-2. **The Worker checks what it can without the network**: the token and its scope and seeds, the username's rules, the version is new and a valid
-   semver, quotas (section 9.7), and the requirement names are valid. A new version is **pending** and a message goes to the queue.
-3. **The verifier** (a Worker on the queue, with a time and a size limit) **fetches the source itself**: it does a shallow git fetch of the commit
-   over https (git's smart HTTP protocol, written in JavaScript; no `git` binary, no code from the seed runs), refuses a tree with a symlink,
-   a `..` or a `.git` part, a file over 1 MB or a tree over 5 MB, computes the seed hash v1, and compares it with the one posted. It reads
-   `tomato.toml` at that commit and requires the same `owner/name` (**this is the repository's half of the two-way link, section 1.4**), the
-   same version, `[seeds]` (`[test-seeds]` is not in the index) and module list, and applies the seed checks of section 11 (module names,
-   parse, no secret-looking file). A host that does not allow fetching a commit by its id is reported to the author, who can publish a tag.
-   SSRF is bounded because the verifier fetches only `https` URLs of public hosts, and the Worker cannot reach a private network.
-4. **On success** the version becomes **listed** when the policy (section 18.3) says so (at level 0 at once), and the generator writes the new pieces and
-   the head. **On failure** it becomes **rejected** with the rule, shown to the author on the website and by the status call. A rejected version
-   can be fixed by a new version number; a number is not reused once listed.
-5. **The verifier never runs a seed's tests or code** (section 11): running a stranger's code on the registry would be a remote-execution service.
-   Tests are the sandboxed runner's business (section 18.4), separate from the registry.
+**A version is a git tag; no CI, Action or webhook is needed.** The owner lists the seed once (`tomato seed publish GIT_URL`, or a web form) and then tags
+releases in their own repository, on any host. The registry **reads all the repository's tags** (the semantics of `git ls-remote --tags`, over https, with no
+`git` binary) on a schedule (spread out, less often for quiet seeds), on `tomato seed refresh owner/name`, on `tomato seed publish`, and when a user asks for
+an unseen version with `add owner/name@VERSION`. **Plain commits and branches never create versions.**
+
+1. **Which tags count.** `vMAJOR.MINOR.PATCH` or `MAJOR.MINOR.PATCH`, and pre-releases `-pre.N` (never picked by default). Every other tag is ignored.
+2. **When a tag becomes a version.** Only if `tomato.toml` **at the tag's commit** has `[seed]` with the **same `owner/name`** and the **same version** as the tag
+   (this is the repository's half of the two-way link, section 1.4), and the manifest and tree pass the structural checks (sections 2, 6 and 11 that need no
+   parser).
+3. **THE RULE.** The registry **records every new tag it sees once and never changes a recorded version.** A **moved tag** is refused and flagged for a reviewer
+   (the first recorded commit and content hash win); a **deleted tag never removes a recorded version** (only a yank hides one); two tags that name one version at
+   different commits keep the first. A tag whose manifest disagrees is `rejected` for good; the owner publishes the next version.
+4. **The verifier** (a Queue consumer, with limits) fetches the tag's commit itself: a shallow fetch over smart HTTP, written in JavaScript (no `git` binary, no
+   code from the seed runs), refuses a tree with a symlink, a `..` or a `.git` part, a file over 1 MB or a tree over 5 MB (settings), **computes the seed hash v1
+   itself**, reads `tomato.toml`, and checks the seed checks of section 11 that need no parser. **It does not parse or compile `.tom` files** (a later sandboxed
+   checker does). It fetches only `https` URLs of public hosts, never sends credentials, and stores no commit message, author name or email.
+5. **First listing** reads all the old tags but verifies only the newest N (a server setting; the rest are verified when someone asks for that version).
+6. **On success** the version is recorded in D1 (the source of truth), and the generator writes the new pieces and the signed head. **The versions are in D1 and in the generated signed index;**
+   the user's `tomato.lock` pins the version, the commit and the hash.
+7. **The verifier never runs a seed's tests or code** (section 11): running a stranger's code on the registry would be a remote-execution service. Tests are the
+   sandboxed runner's business (section 18.4), separate from the registry.
+8. **An unlisted or branch-following seed** (`--unlisted --git URL`) never meets the registry at all.
+
+The full state machine, the schedule, the limits and the tests are in `docs/seed-registry-architecture.md` sections 4, 8 and 9.
 
 ### 9.7 Abuse limits (proposed numbers, all settings)
 
-- **Sign-up:** Turnstile; at most 5 sign-ups per IP and 3 links per email address per hour and per day; a list of disposable-email domains is refused
+- **Sign-up and listing a seed:** **Turnstile** on the web forms and, for command-line clients that cannot show it, an **ALTCHA-style proof of work**, both behind
+  **one internal function** so the scheme can be swapped (D168a). The proof of work only raises the cost of each request; it is combined with email verification
+  (no account without a clicked link), per-IP and per-account limits, the cap below and a reviewer's look at short names (`docs/seed-registry-architecture.md`
+  section 11). At most 5 sign-ups per IP and 3 links per email address per hour and per day; a list of disposable-email domains is refused
   (a setting a reviewer can edit); a username that fails the lookalike rule is refused (section 1.2).
-- **New accounts** have a small quota that rises with the account's age and the versions it has had listed: for example 3 seeds and 10 versions
-  in the first week, 20 seeds and 100 versions a day after 30 days, with a ceiling of 100 seeds per account until a reviewer raises it. A seed with
-  no listed version for 90 days counts against the quota and may be removed by a reviewer.
-- **Publishing:** 30 new versions per account per day, 10 per seed per day; a version's metadata at most 64 KB; 5 MB of tree, 1 MB per file;
-  `seeds` at most 200 entries; a token 60 requests a minute and a burst of 10.
+- **A cap of 25 seeds per account** (D168a; a **server setting, not a promise**). Past it the listing is refused with a message that says how to ask for **manual
+  verification**: the owner submits whatever evidence they have (a link to a known profile or site, a domain they control, a message from a known email, a short
+  video call, or an ID if they choose) and Davis or a reviewer decides. **The registry never stores ID images**: they go to a person by a private channel and are
+  deleted; the registry keeps only a note of who verified, how and when. (The rising quota for new accounts that this paragraph used to propose is an optional
+  setting, off by default.)
+- **Versions and tags:** a version's metadata at most 64 KB; 5 MB of tree, 1 MB per file; `seeds` at most 200 entries; a token 60 requests a minute and a burst of 10;
+  per seed a read of its tags at most once a minute whoever asks (so the registry cannot be used to hammer a git host).
 - **Requests:** 5 open short-name requests and 5 short names per account (the numbers of question 7 of section 19 are still open).
 - **Reports:** 10 per IP per day; a report from an account counts for more than one with none.
 - **Reads** are static and cached: a flood hits Cloudflare's cache, not D1. Cloudflare's rate limiting and WAF rules protect the Worker routes.
-- **Everything is logged** (account, token, IP hash, action, time) for 90 days in D1 so that a reviewer can see a pattern; the IP is stored as a
-  salted hash, and the log is never published.
+- **Everything is logged** (account, token, IP hash, action, time) for 90 days in D1 so that a reviewer can see a pattern; the IP is stored only as a
+  keyed hash with a rotating key, and the log is never published (`docs/seed-registry-architecture.md` section 16 lists the personal data and how long it is kept).
 
 ### 9.8 The reviewers' page
 
@@ -1026,6 +1061,8 @@ either needs a second admin once there is one: **proposed**). At first the only 
 
 | Queue or action | What the reviewer sees and can do |
 | --- | --- |
+| **Moved, conflicting and rejected tags** (D167a) | the first recorded commit and hash, the commit the tag points to now; **keep the first** (default), **yank the version**, or **re-arm** a *rejected* tag at the owner's request; a recorded version is never edited |
+| **Verification requests** (D168a) | the evidence offered; **approve** (how, a short note), **ask for more**, **decline**; never an ID image or number: look elsewhere and delete |
 | **Short-name requests** | the seed, the name asked for, the account's age, the seed's listed versions and age, endorsements, similar names and lookalike hits, the repository and whether it agrees (section 1.4); **Approve**, **Decline** with a reason (mailed to the account), or **Ask** a question. The automatic checks (section 18.9.2) have already run; the reviewer decides what they cannot. Approve writes the `[[name]]` |
 | **Sign-ups flagged as lookalikes** | the new username, the older one it resembles, both accounts' details; **Allow** (it stays `similar`), **Reserve for the older**, or **Suspend** |
 | **Reports** | the report, the seed and version, the account; **Yank** (an emergency yank, below), **Ask the owner to yank**, **Suspend the account**, or **Close** with a reason |
@@ -1040,11 +1077,14 @@ build, or see an account's token or passkey (section 18.9.3 lists the powers and
 
 ### 9.9 Running it, and what is not decided
 
-- **Backups:** D1's time travel, and R2 object versioning for the head; the index is also a pure function of D1, so it can be regenerated.
+- **Backups:** D1's time travel (7 days on the Free plan, 30 on Paid), a nightly encrypted dump of the tables to a separate R2 bucket and a copy off the account, and the
+  index as a pure function of D1 (the generator is deterministic, so a restore regenerates the same pieces); a read-only audit mirror in a git repository, pulled by any machine
+  (`docs/seed-registry-architecture.md` sections 6 and 13).
 - **Moving off Cloudflare:** the index is static files and the client takes any URL, so another host can serve the same bytes; the Worker is the part
   that would be rewritten. The git source never moves.
 - **Not decided:** the email provider, the offline-key scheme, the numbers of section 9.7, whether the index is served by the Worker or by a bucket's own
-  domain, the exact shape of a snapshot tar, the paths of the API above, and the website's design. None of them reaches a client.
+  domain, the exact shape of a snapshot tar, the paths of the API above, and the website's design. None of them reaches a client. The questions for Davis are
+  listed in `docs/seed-registry-architecture.md` section 22.
 - **Costs** (not measured here): a Workers plan, D1 and R2 inside their included usage at the start, and a mail provider's free tier; reads are
   cached, so the cost grows with writes and sign-ups, not with users of the seeds.
 
@@ -1052,11 +1092,12 @@ build, or see an account's token or passkey (section 18.9.3 lists the powers and
 
 1. **Sign up** on the website (a username, an email, a passkey) and, for the command line, **make a token or run `tomato seed login`** (section 1.3).
 2. `tomato seed init dave/thing` makes `tomato.toml` and `src/` (the `[seed] name` is `dave/thing`).
-3. The author tags a release in their own repository, on any host.
-4. `tomato seed check` lints the seed (section 11) and `tomato seed hash` prints its content hash.
-5. `tomato seed publish [--rev TAG]` (**not built**) posts the version (section 9.5); the verifier fetches the source and the version is listed, or
-   rejected with the rule, in minutes. The first version of a seed also needs its git URL, which the first `publish` takes from `--git URL`.
-6. A later version is steps 3 to 5 only.
+3. `tomato seed check` lints the seed (section 11) and `tomato seed hash` prints its content hash.
+4. **List the seed once:** `tomato seed publish GIT_URL` (or the web form). The registry reads the repository's tags (section 9.6). Nothing more is needed: **no
+   Action, no CI, no webhook** (D167a). Listing is refused past 25 seeds until the account is verified by a person (section 9.7).
+5. **Tag a release** in the author's own repository, on any host: `git tag v1.2.0 && git push --tags`. The tag's `tomato.toml` must name `dave/thing` and `1.2.0`.
+   The registry finds the tag on its schedule, or at once with `tomato seed refresh dave/thing`, or when a user asks for `dave/thing@1.2.0`; the version is listed, or
+   rejected with the rule, in minutes. A later version is step 5 only.
 
 `tomato seed yank dave/thing 1.1.0 --kind security --reason "..."` (**not built**) posts the owner's yank; a reviewer's emergency yank is made on
 the reviewers' page (section 9.8).
@@ -1067,7 +1108,7 @@ this is needed to publish, to be listed or to use a seed.
 
 ## 11. Seed checks
 
-`tomato seed check` is what the index also runs, so a seed that passes it locally is accepted:
+`tomato seed check` is what the index also runs, except the parse and the compile (the registry's verifier never parses or compiles a seed's `.tom` files, section 9.6), so a seed that passes it locally is accepted:
 
 - `tomato.toml` is valid; `[seed]` name, version and `tomato` are consistent with it and the tree;
 - every file in `src/` is `name.tom` or `name_*.tom`; nothing else is a module;
@@ -1113,7 +1154,9 @@ tomato seed registry list                   the registries, the serial each loca
 # for a seed's author (not built: they call the service, section 9.5; the website does the same):
 tomato seed login [--token] | logout        store or remove a token (section 1.3)
 tomato seed check                           the seed checks (section 11);  tomato seed hash    print the content hash
-tomato seed publish [--rev REV]             post a version; the service verifies the source and lists it
+tomato seed publish GIT_URL                 list a seed once (D167a); versions then come from its git tags (a name from the local tomato.toml)
+tomato seed refresh NAME                    ask the registry to read the repository's tags now
+tomato seed verify-request                  ask a person to verify the account, to list past the cap of 25 seeds (D168a)
 tomato seed yank NAME VERSION --kind K --reason TEXT      the owner's yank;  tomato seed unyank NAME VERSION
 tomato seed request-name NAME               ask for a short name (to the reviewers' queue)
 tomato seed endorse NAME | unendorse NAME   a recommendation ("star") of a seed (section 18.6)
@@ -1246,7 +1289,7 @@ local package workflow. Sizes are rough guesses of hand-written lines, not measu
 | 2 | **Compiler**: module map argument, the lookup order, seed names in errors, hidden warnings from seeds (**built**, D95a) | 350 + 300 test | medium |
 | 3 | `tomato.lock`, the store, `add --git`, `add --path`, `install`, `verify`, `vendor`, `--offline`/`--locked`, the hardened fetch (**built**, D101a, D103a, D104a) | 900 + 400 test | medium |
 | 4 | **The index client** (**built**: D141a, D144a, D146a, D148a for the git design; **D158a replaces them**): `registry add|update|list` over the signed head and pieces of section 9.3, the registry keys, `add NAME` (an alias, a short name or a full name), unlisted seeds with `--unlisted` and the shortcut rule of section 1.7, the `# seeds:` rule, minimal version selection, lock entries with the owner's pin, `install`, `verify`, `vendor`, `update`, `outdated`, `tree`, `why`, `search`, `info`, the yank warnings; tested against a signed fixture served by a `curl` stand-in. **Not built:** the author's commands (`login`, `publish`, `yank`, `request-name`, `endorse`, `score`) | 900 + 500 test | medium |
-| 5 | **The service** (section 9): the Worker, D1 schema, sign-up and sign-in, tokens and the device flow, the write API, the verifier, the generator and the signed head, the website's forms, the reviewers' page, Turnstile and the limits, `POLICY.md` and `SECURITY.md`, the first registry key (Davis), the default registry's key in the client. Then the author's commands in the client. **Separate repository or folder; not part of this repository's build** | large | **high**: it takes strangers' input and holds the signing key |
+| 5 | **The service** (section 9; **`docs/seed-registry-architecture.md` section 20 splits it into stages 0 to 13, each an agent task with a brief**): the Worker, D1 schema, sign-up and sign-in, tokens and the device flow, the tag reader, the verifier, the generator and the signed head, the write API, Turnstile and the limits, the reviewers' page, the website's forms, `POLICY.md` and `SECURITY.md`, the first registry key (Davis), the default registry's key in the client. Then the author's commands in the client. **Separate folder (`service/`); not part of this repository's build or suite** | large (about 14,000 lines and 8,000 of tests) | **high**: it takes strangers' input and holds the signing key |
 | 5b | **Signals and the ramp machinery (section 18.3 to 18.6)**: the sandboxed runner and its test results, host star counts, the score function with test vectors, the shadow score in the index, `score`. Still gates nothing until Davis raises a number | 1,000 + 600 test | **high** for the runner (it runs strangers' code), medium for the rest |
 | 6 | A snapshot tar for mirrors, the offline key, archives of source by hash, an account-less passkey login, DNS or other extra proofs (all optional) | separate design | medium |
 | 7 | The compiler enforces which seeds a module may import; seeds in the playground and the repl through `extra`; in-Tomato ed25519 verification | separate design | medium |
@@ -1295,7 +1338,7 @@ These are the written rules. Most are enforced by the service, so they do not de
    building** (a warning at `install`, `verify` and `outdated`, none at `run` or `build`, which never read the index). **No yank stops a build.** An owner's
    `malware` yank also makes `install` refuse to fetch that version unless `--allow-yanked` is given (section 4, proposed). A reviewer's yank is public,
    carries a reason, and is not for ordinary bugs.
-4. **Immutable versions.** A version number is published once. Fixing it is a new version.
+4. **Immutable versions.** A version number is published once: **the registry records a git tag once and never changes a recorded version; a moved tag is refused and flagged, a deleted tag removes nothing** (D167a). Fixing a version is a new version.
 5. **Honest metadata.** The version entry must equal the seed's own `tomato.toml` at the commit, including its `owner/name`; the verifier checks it.
 6. **No secrets, no binaries.** A tree with a file that looks like a private key, or a file that is not text up to the size cap, is rejected.
 7. **Naming.** Usernames and names follow section 1.2: ASCII only, no std names, no lookalike collisions. A **short name** has at most 5 per account
@@ -1578,3 +1621,7 @@ service with its own accounts (question 2, again), listing is automatic for an a
 16. **Verifier and the hosts (D157a).** The verifier fetches by commit id over https (section 9.6). *Open:* what to do for a host that does not allow it (a tag, a bundle, the author uploads a tarball); whether the service ever stores a copy of the source by hash (archives, stage 6).
 17. **Where the index is served.** Through the Worker at `/index/` (section 9.1) or from a bucket's own domain. *Not frozen;* the client takes any URL.
 18. **Email provider and costs.** Not chosen (section 9.9); needs an account and a sending domain, which this task did not create.
+19. **Questions from the architecture (D165a to D169a).** `docs/seed-registry-architecture.md` section 22 lists 24 questions that are **not decided**, among them: whether `service/` is a folder of this repository,
+    Workers Paid from the first verified seed (the verifier does not fit the Free plan's 10 ms of CPU), the default numbers (25 seeds, a backfill of 50 tags, the poll schedule), who may verify accounts and the size of a verified
+    cap, a power to take a seed pointer down for a legal demand, ssh-only repositories, a git host that blocks the Worker, monorepo tags, the `-pre.N`-only rule against the manifest's freer pre-release words, and the audit mirror. Question 16 above is
+    **narrowed by D165a**: the registry never stores the source (a fallback copy in R2 is post-launch) and the verifier wants the tag's own object, which every host allows.
