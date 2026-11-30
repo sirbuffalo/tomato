@@ -1,0 +1,2262 @@
+{
+ "cases": [
+  {
+   "handle_problem": "",
+   "name": "dave",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "a username is 2 to 32 characters",
+   "name": "a",
+   "owner_problem": "a username is 2 to 32 characters"
+  },
+  {
+   "handle_problem": "",
+   "name": "ab",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "abc",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "a username starts with a lowercase letter",
+   "name": "Dave",
+   "owner_problem": "a username starts with a lowercase letter"
+  },
+  {
+   "handle_problem": "a username starts with a lowercase letter",
+   "name": "DAVE",
+   "owner_problem": "a username starts with a lowercase letter"
+  },
+  {
+   "handle_problem": "a username has lowercase letters, digits and hyphens only (a dot would make it a domain)",
+   "name": "da_ve",
+   "owner_problem": "a username has lowercase letters, digits and hyphens only (a dot would make it a domain)"
+  },
+  {
+   "handle_problem": "a username has lowercase letters, digits and hyphens only (a dot would make it a domain)",
+   "name": "da.ve",
+   "owner_problem": "a username has no dot: an owner is a registry username, not a domain"
+  },
+  {
+   "handle_problem": "",
+   "name": "da-ve",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "a username starts with a lowercase letter",
+   "name": "-dave",
+   "owner_problem": "a username starts with a lowercase letter"
+  },
+  {
+   "handle_problem": "",
+   "name": "dave-",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "a username starts with a lowercase letter",
+   "name": "1dave",
+   "owner_problem": "a username starts with a lowercase letter"
+  },
+  {
+   "handle_problem": "",
+   "name": "d1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "d-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "d--1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "dave1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "x9",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "zz",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "a username starts with a lowercase letter",
+   "name": "--",
+   "owner_problem": "a username starts with a lowercase letter"
+  },
+  {
+   "handle_problem": "a username is 2 to 32 characters",
+   "name": "-",
+   "owner_problem": "a username is 2 to 32 characters"
+  },
+  {
+   "handle_problem": "a username is 2 to 32 characters",
+   "name": "9",
+   "owner_problem": "a username is 2 to 32 characters"
+  },
+  {
+   "handle_problem": "a username starts with a lowercase letter",
+   "name": "99",
+   "owner_problem": "a username starts with a lowercase letter"
+  },
+  {
+   "handle_problem": "a username starts with a lowercase letter",
+   "name": "_x",
+   "owner_problem": "a username starts with a lowercase letter"
+  },
+  {
+   "handle_problem": "",
+   "name": "me",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "local",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "std",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "tomato",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "admin",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "json",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "math",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "os",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "re",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "http",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "queue",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "log",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "io",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "hex",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "a username starts with a lowercase letter",
+   "name": "Json",
+   "owner_problem": "a username starts with a lowercase letter"
+  },
+  {
+   "handle_problem": "a username has lowercase letters, digits and hyphens only (a dot would make it a domain)",
+   "name": "dave@x",
+   "owner_problem": "a username has lowercase letters, digits and hyphens only (a dot would make it a domain)"
+  },
+  {
+   "handle_problem": "a username has lowercase letters, digits and hyphens only (a dot would make it a domain)",
+   "name": "dave/x",
+   "owner_problem": "a username has lowercase letters, digits and hyphens only (a dot would make it a domain)"
+  },
+  {
+   "handle_problem": "a username has lowercase letters, digits and hyphens only (a dot would make it a domain)",
+   "name": "dave\\x",
+   "owner_problem": "a username has lowercase letters, digits and hyphens only (a dot would make it a domain)"
+  },
+  {
+   "handle_problem": "a username has lowercase letters, digits and hyphens only (a dot would make it a domain)",
+   "name": "d\\u00e9",
+   "owner_problem": "a username has lowercase letters, digits and hyphens only (a dot would make it a domain)"
+  },
+  {
+   "handle_problem": "",
+   "name": "ab-cd-ef",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "nopqrst",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "the-quick-brown-fox",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "lower",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "a username has lowercase letters, digits and hyphens only (a dot would make it a domain)",
+   "name": "upperX",
+   "owner_problem": "a username has lowercase letters, digits and hyphens only (a dot would make it a domain)"
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "asyncio",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "asynciox",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "asyncio-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xasyncio",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "base64",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "base64x",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "base64-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xbase64",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "bitarray",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "bitarrayx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "bitarray-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xbitarray",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "bytearray",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "bytearrayx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "bytearray-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xbytearray",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "cache",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "cachex",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "cache-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xcache",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "csv",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "csvx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "csv-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xcsv",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "datetime",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "datetimex",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "datetime-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xdatetime",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "gzip",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "gzipx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "gzip-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xgzip",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "hashlib",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "hashlibx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "hashlib-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xhashlib",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "hex",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "hexx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "hex-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xhex",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "hmac",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "hmacx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "hmac-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xhmac",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "html",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "htmlx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "html-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xhtml",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "io",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "iox",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "io-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xio",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "itertools",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "itertoolsx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "itertools-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xitertools",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "json",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "jsonx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "json-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xjson",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "lineedit",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "lineeditx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "lineedit-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xlineedit",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "math",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "mathx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "math-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xmath",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "os",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "osx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "os-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xos",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "ospath",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "ospathx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "ospath-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xospath",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "random",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "randomx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "random-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xrandom",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "rational",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "rationalx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "rational-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xrational",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "re",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "rex",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "re-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xre",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "requests",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "requestsx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "requests-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xrequests",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "secrets",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "secretsx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "secrets-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xsecrets",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "signal",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "signalx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "signal-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xsignal",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "socket",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "socketx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "socket-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xsocket",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "statistics",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "statisticsx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "statistics-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xstatistics",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "struct",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "structx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "struct-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xstruct",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "sys",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "sysx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "sys-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xsys",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "tarfile",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "tarfilex",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "tarfile-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xtarfile",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "terminal",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "terminalx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "terminal-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xterminal",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "testing",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "testingx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "testing-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xtesting",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "textwrap",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "textwrapx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "textwrap-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xtextwrap",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "time",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "timex",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "time-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xtime",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "toml",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "tomlx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "toml-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xtoml",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "urlparse",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "urlparsex",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "urlparse-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xurlparse",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "utf8",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "utf8x",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "utf8-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xutf8",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "uuid",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "uuidx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "uuid-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xuuid",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "value",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "valuex",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "value-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xvalue",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "zlib",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "zlibx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "zlib-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xzlib",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "http",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "httpx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "http-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xhttp",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "https",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "httpsx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "https-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xhttps",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "log",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "logx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "log-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xlog",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "logging",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "loggingx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "logging-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xlogging",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "argparse",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "argparsex",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "argparse-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xargparse",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "cli",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "clix",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "cli-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xcli",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "subprocess",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "subprocessx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "subprocess-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xsubprocess",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "process",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "processx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "process-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xprocess",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "path",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "pathx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "path-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xpath",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "pathlib",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "pathlibx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "pathlib-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xpathlib",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "string",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "stringx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "string-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xstring",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "types",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "typesx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "types-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xtypes",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "typing",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "typingx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "typing-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xtyping",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "enum",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "enumx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "enum-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xenum",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "dataclasses",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "dataclassesx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "dataclasses-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xdataclasses",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "collections",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "collectionsx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "collections-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xcollections",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "functools",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "functoolsx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "functools-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xfunctools",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "operator",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "operatorx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "operator-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xoperator",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "bytes",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "bytesx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "bytes-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xbytes",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "array",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "arrayx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "array-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xarray",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "queue",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "queuex",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "queue-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xqueue",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "threading",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "threadingx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "threading-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xthreading",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "tempfile",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "tempfilex",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "tempfile-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xtempfile",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "shutil",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "shutilx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "shutil-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xshutil",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "glob",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "globx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "glob-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xglob",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "fnmatch",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "fnmatchx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "fnmatch-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xfnmatch",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "heapq",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "heapqx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "heapq-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xheapq",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "bisect",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "bisectx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "bisect-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xbisect",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "copy",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "copyx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "copy-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xcopy",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "pickle",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "picklex",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "pickle-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xpickle",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "sqlite",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "sqlitex",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "sqlite-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xsqlite",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "xml",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "xmlx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xml-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xxml",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "yaml",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "yamlx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "yaml-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xyaml",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "unittest",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "unittestx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "unittest-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xunittest",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "inspect",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "inspectx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "inspect-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xinspect",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "gc",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "gcx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "gc-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xgc",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "abc",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "abcx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "abc-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xabc",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "contextlib",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "contextlibx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "contextlib-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xcontextlib",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "weakref",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "weakrefx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "weakref-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xweakref",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "decimal",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "decimalx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "decimal-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xdecimal",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "fractions",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "fractionsx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "fractions-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xfractions",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "numbers",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "numbersx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "numbers-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xnumbers",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "locale",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "localex",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "locale-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xlocale",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "gettext",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "gettextx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "gettext-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xgettext",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "codecs",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "codecsx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "codecs-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xcodecs",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "unicodedata",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "unicodedatax",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "unicodedata-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xunicodedata",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "ssl",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "sslx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "ssl-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xssl",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "select",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "selectx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "select-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xselect",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "ipaddress",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "ipaddressx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "ipaddress-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xipaddress",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "email",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "emailx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "email-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xemail",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "that name is reserved",
+   "name": "smtplib",
+   "owner_problem": "that name is reserved"
+  },
+  {
+   "handle_problem": "",
+   "name": "smtplibx",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "smtplib-1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "xsmtplib",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "a username is 2 to 32 characters",
+   "name": "",
+   "owner_problem": "a username is 2 to 32 characters"
+  },
+  {
+   "handle_problem": "a username is 2 to 32 characters",
+   "name": "a",
+   "owner_problem": "a username is 2 to 32 characters"
+  },
+  {
+   "handle_problem": "",
+   "name": "aa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaaaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaaaaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaaaaaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaaaaaaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaaaaaaaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaaaaaaaaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "a username is 2 to 32 characters",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "owner_problem": "a username is 2 to 32 characters"
+  },
+  {
+   "handle_problem": "a username is 2 to 32 characters",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "owner_problem": "a username is 2 to 32 characters"
+  },
+  {
+   "handle_problem": "a username is 2 to 32 characters",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "owner_problem": "a username is 2 to 32 characters"
+  },
+  {
+   "handle_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "a username is 2 to 32 characters",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-",
+   "owner_problem": "a username is 2 to 32 characters"
+  },
+  {
+   "handle_problem": "",
+   "name": "a-------------------------------",
+   "owner_problem": ""
+  },
+  {
+   "handle_problem": "a username is 2 to 32 characters",
+   "name": "a--------------------------------",
+   "owner_problem": "a username is 2 to 32 characters"
+  }
+ ],
+ "count": 451,
+ "made_by": "handle_problem and owner_problem of compiler/src/manifest.tom and compiler/src/index.tom",
+ "rule": "usernames"
+}

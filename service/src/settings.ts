@@ -5,15 +5,18 @@
 // to confirm (open question 3). Code reads a setting through `Settings.get`; it never hard-codes a limit
 // (tools/lint.mjs cannot see that rule, a reviewer does).
 //
-// The table is a STUB in stage 0: the keys and defaults of section 17 and of the limits of sections 7 and 11.4.
-// Stage 1 adds the real `settings` migration (stage 0's migration holds the table of section 5, nothing else),
-// and later stages add the keys they need. A key that is not here is a bug in the stage that uses it.
+// Stage 1: every setting of section 17 is here with its default (a test fails when the document names one that is
+// not), plus the limits of sections 7, 8.3, 11.4 and 27. Later stages add the keys they need; a key that is not here
+// is a bug in the stage that uses it. A stored value that is unknown, of the wrong type or out of range is IGNORED
+// (the code default is used) and listed in `rejected`, so a bad row can never stop the service.
 
 export type SettingKind =
   | { type: 'int'; min: number; max: number }
   | { type: 'bool' }
   | { type: 'enum'; values: readonly string[] }
-  | { type: 'string_list' };
+  | { type: 'string_list' }
+  | { type: 'string' }
+  | { type: 'ratio' };
 
 export interface SettingDef<V> {
   readonly default: V;
@@ -33,6 +36,7 @@ const choice = <T extends string>(def: T, values: readonly T[], about: string): 
   kind: { type: 'enum', values },
   about,
 });
+const str = (def: string, about: string): SettingDef<string> => ({ default: def, kind: { type: 'string' }, about });
 const list = (def: readonly string[], about: string): SettingDef<readonly string[]> => ({
   default: def,
   kind: { type: 'string_list' },
@@ -42,18 +46,38 @@ const list = (def: readonly string[], about: string): SettingDef<readonly string
 const DAY = 86_400;
 const HUGE = 2 ** 31;
 
-/** The defaults of section 17 (and of 7, 8.3 and 11.4). Keys with a dot are the doc's own names. */
+/** The defaults of section 17 (and of 7, 8.3, 11.4 and 27). Keys with a dot are the doc's own names. */
 export const SETTING_DEFS = {
   // accounts and caps (11.5)
   package_cap: int(25, 0, 100_000, 'seeds an unverified account may hold (pending, active, suspended)'),
   verified_cap: int(500, 0, 1_000_000, 'seeds a verified account may hold'),
-  // polling (8.2, 8.3)
   backfill_max_versions: int(50, 0, 10_000, 'tags verified on the first read of a new seed'),
-  poll_base_s: int(6 * 3600, 60, 365 * DAY, 'the shortest time between two reads of a seed'),
-  poll_max_s: int(7 * DAY, 60, 365 * DAY, 'the longest time between two reads of a seed'),
+  // polling (8.2, 8.3: the daily floor, the tiers)
+  poll_floor_s: int(DAY, 60, 365 * DAY, 'the daily floor: the longest interval of any listed seed'),
+  poll_hot_s: int(3 * 3600, 60, 365 * DAY, 'interval of the hot tier'),
+  poll_warm_s: int(6 * 3600, 60, 365 * DAY, 'interval of the warm tier'),
+  poll_hot_days: int(7, 0, 3650, 'a new tag in this many days puts a seed in the hot tier'),
+  poll_warm_days: int(60, 0, 3650, 'a new tag in this many days puts a seed in the warm tier'),
+  poll_viewed_days: int(3, 0, 3650, 'a view in this many days puts a seed in the warm tier'),
+  poll_pending_s: int(3600, 60, 365 * DAY, 'interval of a seed with no recorded version yet'),
+  poll_overdue_s: int(2 * DAY, 60, 365 * DAY, 'past this a seed shows as poll lag'),
+  poll_seeds_per_message: int(1, 1, 100, 'seeds per Queue message'),
   poll_batch: int(60, 1, 10_000, 'seeds sent to the queue by one minute tick'),
   verify_per_poll: int(10, 1, 1_000, 'candidate tags queued by one read'),
-  poll_dead_days: int(60, 1, 3650, 'days of failures before a seed is marked unreachable'),
+  poll_lease_s: int(600, 10, 86_400, 'the lease a tick or a view takes on a seed before it queues the poll (8.3)'),
+  poll_jitter_pct: int(10, 0, 50, 'plus or minus this percent of jitter on a seed\'s next poll'),
+  // seed health and notices (27)
+  health_warn_failures: int(6, 1, 1_000, 'consecutive failures before the warning mail'),
+  health_warn_days: int(3, 0, 3650, 'days of failure before the warning mail'),
+  health_unreachable_days: int(30, 1, 3650, 'days of failure before a seed is marked unreachable'),
+  health_unreachable_grace_days: int(14, 0, 3650, 'days after the warning before a seed is marked unreachable'),
+  host_incident_ratio: { default: 0.5, kind: { type: 'ratio' }, about: 'share of a host\'s seeds failing at once that counts against nobody' } as SettingDef<number>,
+  host_incident_min_seeds: int(20, 1, 1_000_000, 'fewest seeds of one host for the incident rule to apply'),
+  notice_reminder_days: int(30, 1, 3650, 'gap before a reminder of an unresolved health problem'),
+  notice_reminder_max: int(3, 0, 100, 'most reminders of one problem'),
+  notice_account_per_hour: int(6, 0, 10_000, 'ordinary notices to one account in an hour; the rest are folded into a digest'),
+  notice_global_per_day: int(300, 0, 10_000_000, 'ordinary notices in a day; beyond it they wait for the next day'),
+  notice_safety_global_per_day: int(2_000, 0, 10_000_000, 'hard ceiling of safety notices in a day (a breach is an alarm)'),
   host_reads_per_minute: int(30, 1, 100_000, 'the per-host politeness bucket'),
   refresh_cooldown_s: int(60, 0, DAY, 'floor between two reads of one seed from refresh, ask or publish'),
   tags_max: int(2_000, 1, 1_000_000, 'most tags read from one repository'),
@@ -70,8 +94,9 @@ export const SETTING_DEFS = {
   verify_retry_base_s: int(600, 1, DAY, 'first retry delay, doubled each time'),
   // generator (6)
   generate_debounce_s: int(20, 0, 3600, 'a burst of changes makes one serial'),
+  generate_min_gap_s: int(60, 0, 3600, 'the fewest seconds between two serials'),
   index_shards: int(16, 1, 256, 'pieces for owners/ and seeds/'),
-  index_cache_head_s: int(30, 0, 3600, 'cache time of head.toml'),
+  index_cache_head_s: int(30, 0, 3600, 'cache time of head.toml and log/checkpoint'),
   // abuse (11)
   'human_check.web': choice('turnstile', ['turnstile', 'pow', 'both', 'off'], 'scheme for web forms'),
   'human_check.cli': choice('pow', ['turnstile', 'pow', 'both', 'off'], 'scheme for command-line clients'),
@@ -86,6 +111,8 @@ export const SETTING_DEFS = {
   'rate.signup_per_ip_per_day': int(5, 0, HUGE, 'sign-ups per IP per day'),
   'rate.link_per_mailbox_per_hour': int(3, 0, HUGE, 'sign-in or sign-up links per mailbox per hour'),
   'rate.link_per_mailbox_per_day': int(10, 0, HUGE, 'sign-in or sign-up links per mailbox per day'),
+  'rate.provider_start_per_ip_per_hour': int(30, 0, HUGE, 'provider sign-in starts per IP per hour'),
+  'rate.log_proof_per_ip_per_hour': int(600, 0, HUGE, 'transparency-log proof requests per IP per hour'),
   'rate.list_seed_per_account_per_day': int(5, 0, HUGE, 'listings per account per day'),
   'rate.list_seed_per_ip_per_day': int(10, 0, HUGE, 'listings per IP per day'),
   'rate.refresh_per_account_per_hour': int(20, 0, HUGE, 'refreshes per account per hour'),
@@ -102,6 +129,7 @@ export const SETTING_DEFS = {
   // accounts and tokens (10, design 1.3)
   email_key_strip_plus: bool(true, 'one account per mailbox: remove +tag'),
   disposable_domains: list([], 'refused mail domains (a reviewer edits the list)'),
+  username_similar_min_len: int(4, 2, 32, 'shortest username that the one-edit lookalike flag applies to (design 1.2)'),
   token_default_ttl_days: int(365, 1, 3650, 'default life of an API token'),
   token_max_ttl_days: int(730, 1, 3650, 'longest life of an API token'),
   tokens_per_account: int(20, 1, 10_000, 'API tokens per account'),
@@ -115,7 +143,113 @@ export const SETTING_DEFS = {
   // housekeeping
   pending_seed_ttl_days: int(14, 1, 3650, 'a listed seed with no version is withdrawn after this'),
   backup_retention_days: int(90, 1, 36_500, 'lifecycle of the backup bucket'),
-  // the idempotency window of section 7
+  // refresh on view (8.4)
+  view_refresh_after_s: int(900, 0, DAY, 'a view of a seed whose last good poll is older than this queues a refresh'),
+  view_refresh_min_gap_s: int(300, 0, DAY, 'the fewest seconds between two view-triggered refreshes of one seed'),
+  view_poll_per_ip_per_hour: int(20, 0, HUGE, 'view-triggered polls per IP per hour'),
+  view_poll_per_minute: int(30, 0, HUGE, 'view-triggered polls per minute, all visitors together'),
+  // sign-in providers (10.1): five optional extra ways in, each off until switched on. A secret is a Worker secret, never a setting.
+  'signin.github.enabled': bool(false, 'GitHub sign-in (needs its secret)'),
+  'signin.gitlab.enabled': bool(false, 'GitLab sign-in (needs its secret)'),
+  'signin.google.enabled': bool(false, 'Google sign-in (needs its secret)'),
+  'signin.apple.enabled': bool(false, 'Apple sign-in (needs its secret)'),
+  'signin.microsoft.enabled': bool(false, 'Microsoft sign-in (needs its secret)'),
+  'signin.github.client_id': str('', 'GitHub OAuth client id (public)'),
+  'signin.gitlab.client_id': str('', 'GitLab OAuth client id (public)'),
+  'signin.google.client_id': str('', 'Google OAuth client id (public)'),
+  'signin.apple.client_id': str('', 'Apple client id (public)'),
+  'signin.microsoft.client_id': str('', 'Microsoft client id (public)'),
+  'signin.apple.team_id': str('', 'Apple developer team id'),
+  'signin.apple.key_id': str('', 'Apple key id'),
+  'signin.apple.services_id': str('', 'Apple Services id'),
+  'signin.apple.secret_ttl_s': int(300, 60, 15_777_000, 'life of the signed client secret made for each Apple call'),
+  'signin.apple.domain_association': str('', 'text served at /.well-known/apple-developer-domain-association.txt'),
+  'signin.gitlab.issuer': str('https://gitlab.com', 'GitLab issuer (a self-managed GitLab)'),
+  'signin.link_by_verified_email.github': bool(true, 'link a GitHub sign-in to the account with the same verified email'),
+  'signin.link_by_verified_email.gitlab': bool(true, 'link a GitLab sign-in to the account with the same verified email'),
+  'signin.link_by_verified_email.google': bool(true, 'link a Google sign-in to the account with the same verified email'),
+  'signin.link_by_verified_email.microsoft': bool(false, 'link a Microsoft sign-in to the account with the same verified email'),
+  'signin.stepup_s': int(600, 0, DAY, 'a sign-in this recent is needed to link or unlink a method'),
+  oauth_state_ttl_s: int(600, 30, DAY, 'life of a provider callback state'),
+  jwks_cache_s: int(3600, 0, 7 * DAY, 'cache of a provider\'s signing keys'),
+  // mail (10.5)
+  'mail.provider': choice('cloudflare', ['cloudflare', 'resend', 'ses', 'fake'], 'the mailer behind the Mailer interface'),
+  'mail.domain': str('', 'the sending domain (set at onboarding)'),
+  'mail.from': str('no-reply@tomatolang.com', 'the visible sender (a proposal)'),
+  'mail.reply_to': str('', 'reply-to address, none by default'),
+  outbox_retention_days: int(7, 1, 3650, 'a mail not sent in this time is erased from the outbox anyway'),
+  // the seed page (28)
+  page_text_max_bytes: int(65_536, 1_024, 1_000_000, 'largest page text (SEED.md or README.md) kept; longer is cut'),
+  notes_max_bytes: int(4_096, 256, 65_536, 'largest release notes kept'),
+  seed_page_file: str('SEED.md', 'the page-text file name (SEEDPAGE.md is the alternative); not promised'),
+  verify_extract_api: bool(false, 'the optional public-function scan (28.5)'),
+  // ---- LIMITS (section 29, common rule 12). Group A: what the registry STORES or READS as metadata. Tight. Seed CODE is never stored here and is not limited.
+  // per-text sizes (a larger manifest string is rejected: manifest_field_too_long; page text and notes are cut and say so)
+  manifest_max_bytes: int(65_536, 1_024, 1_000_000, 'largest tomato.toml the verifier reads (manifest_too_large)'),
+  description_max_chars: int(500, 10, 1_000, 'longest description (manifest_field_too_long)'),
+  license_max_chars: int(100, 10, 200, 'longest license string'),
+  manifest_string_max_chars: int(256, 16, 1_000, 'longest other string of a manifest (names, versions, module names)'),
+  manifest_deps_max: int(100, 1, 200, 'entries in [seeds] and in [test-seeds] of one manifest each (too_many_dependencies)'),
+  manifest_modules_max: int(200, 1, 250, 'modules of one manifest (too_many_modules)'),
+  manifest_targets_max: int(8, 1, 32, 'targets of one manifest (too_many_targets)'),
+  changelog_file_max_bytes: int(262_144, 1_024, 4_000_000, 'largest CHANGELOG.md the verifier reads to find one version\'s section'),
+  git_url_max_chars: int(512, 32, 512, 'longest git or read URL (bad_git_url)'),
+  subdir_max_chars: int(256, 1, 256, 'longest subdir'),
+  report_text_max_bytes: int(4_096, 100, 8_192, 'longest report text (body_too_large)'),
+  report_contact_max_chars: int(256, 0, 256, 'longest report contact'),
+  verification_text_max_bytes: int(4_096, 100, 8_192, 'longest verification evidence text'),
+  verification_links_max_bytes: int(2_048, 100, 4_096, 'longest verification links field'),
+  // counts per owner
+  versions_per_seed_max: int(1_000, 1, 100_000, 'versions of one seed (version_limit_reached)'),
+  tag_rows_per_seed_max: int(4_000, 1, 100_000, 'tag rows kept for one seed (tag_limit_reached)'),
+  tag_events_per_seed_max: int(500, 1, 100_000, 'reviewers\' queue rows of one seed (tag_events_limit_reached)'),
+  yanks_per_version_max: int(20, 1, 1_000, 'yanks and undoings of one version (yank_limit_reached)'),
+  passkeys_per_account: int(10, 1, 100, 'passkeys of one account (passkey_limit_reached)'),
+  recovery_codes_per_account: int(10, 1, 100, 'recovery codes of one account'),
+  sessions_per_account: int(20, 1, 1_000, 'sessions of one account: the oldest is removed first (session_limit_reached)'),
+  device_codes_per_account_max: int(5, 1, 100, 'device-login codes pending or approved for one account (device_code_limit_reached)'),
+  device_code_ttl_s: int(600, 60, 3_600, 'life of a device-login code'),
+  link_ttl_s: int(900, 60, 86_400, 'life of an email link'),
+  outbox_per_account_max: int(50, 1, 10_000, 'mails waiting for one account (outbox_full)'),
+  notices_per_account_max: int(500, 1, 100_000, 'notice rows of one account (notice_limit_reached)'),
+  notice_account_per_day: int(24, 0, 10_000, 'ordinary notices to one account in a day; the rest are suppressed as throttled'),
+  verification_requests_per_account_max: int(20, 1, 1_000, 'verification requests of one account, all time'),
+  short_names_per_seed_max: int(3, 1, 100, 'active short names of one seed'),
+  reports_open_max: int(5_000, 1, 1_000_000, 'open reports in all (reports_full)'),
+  reserved_words_max: int(5_000, 1, 100_000, 'rows of the reviewers\' reserved-words list (reserved_words_full)'),
+  disposable_domains_max: int(20_000, 1, 1_000_000, 'rows of the disposable-domains list (disposable_domains_full)'),
+  accounts_per_day_max: int(500, 0, 1_000_000, 'sign-ups in a day in all (signups_paused)'),
+  audit_per_actor_per_day: int(2_000, 1, 1_000_000, 'audit rows one account, token or reviewer writes in a day (audit_rate)'),
+  audit_archive_after_days: int(90, 1, 36_500, 'audit rows older than this are archived to R2 and then removed from D1'),
+  log_leaves_per_day_max: int(20_000, 1, 10_000_000, 'transparency-log leaves in a day (log_leaves_per_day)'),
+  index_keep_serials: int(200, 2, 100_000, 'serials whose index_pieces rows and heads/ files are kept'),
+  rate_counter_keep_s: int(172_800, 3_600, 30 * DAY, 'rate_counters rows older than this are deleted'),
+  poll_failures_max: int(10_000, 1, 1_000_000, 'the failure counter of a seed stops counting here'),
+  housekeeping_delete_batch: int(1_000, 10, 100_000, 'rows one housekeeping run deletes from one table'),
+  // jobs and queue (8, 18)
+  queue_max_inflight: int(1_000, 1, 1_000_000, 'jobs sent and not finished; past it no more are sent (queue_full)'),
+  queue_max_retries: int(5, 0, 100, 'retries of one queue message before it goes to the dead-letter queue'),
+  queue_message_max_bytes: int(4_096, 256, 131_072, 'largest job message the service sends (Cloudflare\'s limit is 128 KB)'),
+  // request bodies and lists (7): the global limit above, and one per endpoint
+  'body_max.seeds': int(4_096, 256, 65_536, 'POST /seeds body'),
+  'body_max.ask': int(1_024, 128, 65_536, 'POST /ask body'),
+  'body_max.source': int(4_096, 256, 65_536, 'PUT .../source body'),
+  'body_max.yank': int(4_096, 256, 65_536, 'yank body'),
+  'body_max.names': int(2_048, 128, 65_536, 'short-name body'),
+  'body_max.verification': int(16_384, 256, 65_536, 'verification request body'),
+  'body_max.reports': int(16_384, 256, 65_536, 'report body'),
+  'body_max.tokens': int(2_048, 128, 65_536, 'token body'),
+  'body_max.device': int(1_024, 128, 65_536, 'device-login body'),
+  page_size_default: int(50, 1, 1_000, 'rows a list call returns when no limit is asked'),
+  page_size_max: int(200, 1, 1_000, 'most rows a list call returns, however many are asked'),
+  // storage budgets and the kill switch (29): the PLAN limit in bytes (the default is the Free plan), the percent that alerts, the percent that stops writes
+  'storage.d1_limit_bytes': int(500_000_000, 1_000_000, 10_000_000_000_000, 'the D1 database size limit of the plan in use (Free: 500 MB, Paid: 10 GB)'),
+  'storage.r2_limit_bytes': int(10_000_000_000, 1_000_000, 1_000_000_000_000_000, 'the R2 storage the plan includes or Davis budgets (Free: 10 GB-month)'),
+  'storage.alert_pct': int(70, 1, 100, 'percent of a limit at which an alert is raised'),
+  'storage.readonly_pct': int(90, 1, 100, 'percent of a limit at which the service stops writes that grow storage'),
+  'storage.measure_interval_s': int(3_600, 60, DAY, 'how often the size is measured'),
+  'service.read_only': bool(false, 'the manual kill switch: stop every write that grows storage'),
+  // the idempotency window of section 7, and the body limit (stage 0)
   idempotency_ttl_s: int(DAY, 60, 30 * DAY, 'how long an Idempotency-Key is remembered'),
   api_max_body_bytes: int(65_536, 1_024, 10_000_000, 'largest request body of /api/v1/'),
 } as const satisfies Record<string, SettingDef<unknown>>;
@@ -137,6 +271,10 @@ function validate(kind: SettingKind, value: unknown): boolean {
       return typeof value === 'string' && kind.values.includes(value);
     case 'string_list':
       return Array.isArray(value) && value.every((v) => typeof v === 'string');
+    case 'string':
+      return typeof value === 'string';
+    case 'ratio':
+      return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
   }
 }
 

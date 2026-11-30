@@ -1,0 +1,2067 @@
+{
+ "cases": [
+  {
+   "name": "dave",
+   "skeleton": "dave"
+  },
+  {
+   "name": "Dave",
+   "skeleton": "dave"
+  },
+  {
+   "name": "DAVE",
+   "skeleton": "dave"
+  },
+  {
+   "name": "d4ve",
+   "skeleton": "d4ve"
+  },
+  {
+   "name": "d-a-v-e",
+   "skeleton": "dave"
+  },
+  {
+   "name": "da-ve",
+   "skeleton": "dave"
+  },
+  {
+   "name": "rnoney",
+   "skeleton": "money"
+  },
+  {
+   "name": "money",
+   "skeleton": "money"
+  },
+  {
+   "name": "m0ney",
+   "skeleton": "money"
+  },
+  {
+   "name": "moriey",
+   "skeleton": "moriey"
+  },
+  {
+   "name": "rn",
+   "skeleton": "m"
+  },
+  {
+   "name": "m",
+   "skeleton": "m"
+  },
+  {
+   "name": "vv",
+   "skeleton": "w"
+  },
+  {
+   "name": "w",
+   "skeleton": "w"
+  },
+  {
+   "name": "vvv",
+   "skeleton": "wv"
+  },
+  {
+   "name": "wv",
+   "skeleton": "wv"
+  },
+  {
+   "name": "vw",
+   "skeleton": "vw"
+  },
+  {
+   "name": "vvvv",
+   "skeleton": "ww"
+  },
+  {
+   "name": "rnrn",
+   "skeleton": "mm"
+  },
+  {
+   "name": "mm",
+   "skeleton": "mm"
+  },
+  {
+   "name": "rnn",
+   "skeleton": "mn"
+  },
+  {
+   "name": "mn",
+   "skeleton": "mn"
+  },
+  {
+   "name": "rrn",
+   "skeleton": "rm"
+  },
+  {
+   "name": "rm",
+   "skeleton": "rm"
+  },
+  {
+   "name": "r-n",
+   "skeleton": "m"
+  },
+  {
+   "name": "m-m",
+   "skeleton": "mm"
+  },
+  {
+   "name": "v-v",
+   "skeleton": "w"
+  },
+  {
+   "name": "vvm",
+   "skeleton": "wm"
+  },
+  {
+   "name": "vv-v",
+   "skeleton": "wv"
+  },
+  {
+   "name": "l1",
+   "skeleton": "ll"
+  },
+  {
+   "name": "11",
+   "skeleton": "ll"
+  },
+  {
+   "name": "ll",
+   "skeleton": "ll"
+  },
+  {
+   "name": "il",
+   "skeleton": "il"
+  },
+  {
+   "name": "li",
+   "skeleton": "li"
+  },
+  {
+   "name": "o0",
+   "skeleton": "oo"
+  },
+  {
+   "name": "00",
+   "skeleton": "oo"
+  },
+  {
+   "name": "oo",
+   "skeleton": "oo"
+  },
+  {
+   "name": "0o",
+   "skeleton": "oo"
+  },
+  {
+   "name": "admin",
+   "skeleton": "admin"
+  },
+  {
+   "name": "adm1n",
+   "skeleton": "admln"
+  },
+  {
+   "name": "adrnin",
+   "skeleton": "admin"
+  },
+  {
+   "name": "aclrnin",
+   "skeleton": "aclmin"
+  },
+  {
+   "name": "1og",
+   "skeleton": "log"
+  },
+  {
+   "name": "log",
+   "skeleton": "log"
+  },
+  {
+   "name": "l0g",
+   "skeleton": "log"
+  },
+  {
+   "name": "lOg",
+   "skeleton": "log"
+  },
+  {
+   "name": "tornato",
+   "skeleton": "tomato"
+  },
+  {
+   "name": "t0rnato",
+   "skeleton": "tomato"
+  },
+  {
+   "name": "tomato",
+   "skeleton": "tomato"
+  },
+  {
+   "name": "torn-ato",
+   "skeleton": "tomato"
+  },
+  {
+   "name": "rnicro",
+   "skeleton": "micro"
+  },
+  {
+   "name": "micro",
+   "skeleton": "micro"
+  },
+  {
+   "name": "n",
+   "skeleton": "n"
+  },
+  {
+   "name": "m",
+   "skeleton": "m"
+  },
+  {
+   "name": "nn",
+   "skeleton": "nn"
+  },
+  {
+   "name": "rrnn",
+   "skeleton": "rmn"
+  },
+  {
+   "name": "r-rn",
+   "skeleton": "rm"
+  },
+  {
+   "name": "a",
+   "skeleton": "a"
+  },
+  {
+   "name": "b",
+   "skeleton": "b"
+  },
+  {
+   "name": "abc",
+   "skeleton": "abc"
+  },
+  {
+   "name": "asyncio",
+   "skeleton": "asyncio"
+  },
+  {
+   "name": "asynci0",
+   "skeleton": "asyncio"
+  },
+  {
+   "name": "asyncio",
+   "skeleton": "asyncio"
+  },
+  {
+   "name": "asyncio",
+   "skeleton": "asyncio"
+  },
+  {
+   "name": "asyncio",
+   "skeleton": "asyncio"
+  },
+  {
+   "name": "base64",
+   "skeleton": "base64"
+  },
+  {
+   "name": "base64",
+   "skeleton": "base64"
+  },
+  {
+   "name": "base64",
+   "skeleton": "base64"
+  },
+  {
+   "name": "base64",
+   "skeleton": "base64"
+  },
+  {
+   "name": "base64",
+   "skeleton": "base64"
+  },
+  {
+   "name": "bitarray",
+   "skeleton": "bitarray"
+  },
+  {
+   "name": "bitarray",
+   "skeleton": "bitarray"
+  },
+  {
+   "name": "bitarray",
+   "skeleton": "bitarray"
+  },
+  {
+   "name": "bitarray",
+   "skeleton": "bitarray"
+  },
+  {
+   "name": "bitarray",
+   "skeleton": "bitarray"
+  },
+  {
+   "name": "bytearray",
+   "skeleton": "bytearray"
+  },
+  {
+   "name": "bytearray",
+   "skeleton": "bytearray"
+  },
+  {
+   "name": "bytearray",
+   "skeleton": "bytearray"
+  },
+  {
+   "name": "bytearray",
+   "skeleton": "bytearray"
+  },
+  {
+   "name": "bytearray",
+   "skeleton": "bytearray"
+  },
+  {
+   "name": "cache",
+   "skeleton": "cache"
+  },
+  {
+   "name": "cache",
+   "skeleton": "cache"
+  },
+  {
+   "name": "cache",
+   "skeleton": "cache"
+  },
+  {
+   "name": "cache",
+   "skeleton": "cache"
+  },
+  {
+   "name": "cache",
+   "skeleton": "cache"
+  },
+  {
+   "name": "csv",
+   "skeleton": "csv"
+  },
+  {
+   "name": "csv",
+   "skeleton": "csv"
+  },
+  {
+   "name": "csv",
+   "skeleton": "csv"
+  },
+  {
+   "name": "csv",
+   "skeleton": "csv"
+  },
+  {
+   "name": "csv",
+   "skeleton": "csv"
+  },
+  {
+   "name": "datetime",
+   "skeleton": "datetime"
+  },
+  {
+   "name": "datetime",
+   "skeleton": "datetime"
+  },
+  {
+   "name": "datetime",
+   "skeleton": "datetime"
+  },
+  {
+   "name": "datetirne",
+   "skeleton": "datetime"
+  },
+  {
+   "name": "datetime",
+   "skeleton": "datetime"
+  },
+  {
+   "name": "gzip",
+   "skeleton": "gzip"
+  },
+  {
+   "name": "gzip",
+   "skeleton": "gzip"
+  },
+  {
+   "name": "gzip",
+   "skeleton": "gzip"
+  },
+  {
+   "name": "gzip",
+   "skeleton": "gzip"
+  },
+  {
+   "name": "gzip",
+   "skeleton": "gzip"
+  },
+  {
+   "name": "hashlib",
+   "skeleton": "hashlib"
+  },
+  {
+   "name": "hashlib",
+   "skeleton": "hashlib"
+  },
+  {
+   "name": "hash1ib",
+   "skeleton": "hashlib"
+  },
+  {
+   "name": "hashlib",
+   "skeleton": "hashlib"
+  },
+  {
+   "name": "hashlib",
+   "skeleton": "hashlib"
+  },
+  {
+   "name": "hex",
+   "skeleton": "hex"
+  },
+  {
+   "name": "hex",
+   "skeleton": "hex"
+  },
+  {
+   "name": "hex",
+   "skeleton": "hex"
+  },
+  {
+   "name": "hex",
+   "skeleton": "hex"
+  },
+  {
+   "name": "hex",
+   "skeleton": "hex"
+  },
+  {
+   "name": "hmac",
+   "skeleton": "hmac"
+  },
+  {
+   "name": "hmac",
+   "skeleton": "hmac"
+  },
+  {
+   "name": "hmac",
+   "skeleton": "hmac"
+  },
+  {
+   "name": "hrnac",
+   "skeleton": "hmac"
+  },
+  {
+   "name": "hmac",
+   "skeleton": "hmac"
+  },
+  {
+   "name": "html",
+   "skeleton": "html"
+  },
+  {
+   "name": "html",
+   "skeleton": "html"
+  },
+  {
+   "name": "htm1",
+   "skeleton": "html"
+  },
+  {
+   "name": "htrnl",
+   "skeleton": "html"
+  },
+  {
+   "name": "html",
+   "skeleton": "html"
+  },
+  {
+   "name": "io",
+   "skeleton": "io"
+  },
+  {
+   "name": "i0",
+   "skeleton": "io"
+  },
+  {
+   "name": "io",
+   "skeleton": "io"
+  },
+  {
+   "name": "io",
+   "skeleton": "io"
+  },
+  {
+   "name": "io",
+   "skeleton": "io"
+  },
+  {
+   "name": "itertools",
+   "skeleton": "itertools"
+  },
+  {
+   "name": "itert00ls",
+   "skeleton": "itertools"
+  },
+  {
+   "name": "itertoo1s",
+   "skeleton": "itertools"
+  },
+  {
+   "name": "itertools",
+   "skeleton": "itertools"
+  },
+  {
+   "name": "itertools",
+   "skeleton": "itertools"
+  },
+  {
+   "name": "json",
+   "skeleton": "json"
+  },
+  {
+   "name": "js0n",
+   "skeleton": "json"
+  },
+  {
+   "name": "json",
+   "skeleton": "json"
+  },
+  {
+   "name": "json",
+   "skeleton": "json"
+  },
+  {
+   "name": "json",
+   "skeleton": "json"
+  },
+  {
+   "name": "lineedit",
+   "skeleton": "lineedit"
+  },
+  {
+   "name": "lineedit",
+   "skeleton": "lineedit"
+  },
+  {
+   "name": "1ineedit",
+   "skeleton": "lineedit"
+  },
+  {
+   "name": "lineedit",
+   "skeleton": "lineedit"
+  },
+  {
+   "name": "lineedit",
+   "skeleton": "lineedit"
+  },
+  {
+   "name": "math",
+   "skeleton": "math"
+  },
+  {
+   "name": "math",
+   "skeleton": "math"
+  },
+  {
+   "name": "math",
+   "skeleton": "math"
+  },
+  {
+   "name": "rnath",
+   "skeleton": "math"
+  },
+  {
+   "name": "math",
+   "skeleton": "math"
+  },
+  {
+   "name": "os",
+   "skeleton": "os"
+  },
+  {
+   "name": "0s",
+   "skeleton": "os"
+  },
+  {
+   "name": "os",
+   "skeleton": "os"
+  },
+  {
+   "name": "os",
+   "skeleton": "os"
+  },
+  {
+   "name": "os",
+   "skeleton": "os"
+  },
+  {
+   "name": "ospath",
+   "skeleton": "ospath"
+  },
+  {
+   "name": "0spath",
+   "skeleton": "ospath"
+  },
+  {
+   "name": "ospath",
+   "skeleton": "ospath"
+  },
+  {
+   "name": "ospath",
+   "skeleton": "ospath"
+  },
+  {
+   "name": "ospath",
+   "skeleton": "ospath"
+  },
+  {
+   "name": "random",
+   "skeleton": "random"
+  },
+  {
+   "name": "rand0m",
+   "skeleton": "random"
+  },
+  {
+   "name": "random",
+   "skeleton": "random"
+  },
+  {
+   "name": "randorn",
+   "skeleton": "random"
+  },
+  {
+   "name": "random",
+   "skeleton": "random"
+  },
+  {
+   "name": "rational",
+   "skeleton": "rational"
+  },
+  {
+   "name": "rati0nal",
+   "skeleton": "rational"
+  },
+  {
+   "name": "rationa1",
+   "skeleton": "rational"
+  },
+  {
+   "name": "rational",
+   "skeleton": "rational"
+  },
+  {
+   "name": "rational",
+   "skeleton": "rational"
+  },
+  {
+   "name": "re",
+   "skeleton": "re"
+  },
+  {
+   "name": "re",
+   "skeleton": "re"
+  },
+  {
+   "name": "re",
+   "skeleton": "re"
+  },
+  {
+   "name": "re",
+   "skeleton": "re"
+  },
+  {
+   "name": "re",
+   "skeleton": "re"
+  },
+  {
+   "name": "requests",
+   "skeleton": "requests"
+  },
+  {
+   "name": "requests",
+   "skeleton": "requests"
+  },
+  {
+   "name": "requests",
+   "skeleton": "requests"
+  },
+  {
+   "name": "requests",
+   "skeleton": "requests"
+  },
+  {
+   "name": "requests",
+   "skeleton": "requests"
+  },
+  {
+   "name": "secrets",
+   "skeleton": "secrets"
+  },
+  {
+   "name": "secrets",
+   "skeleton": "secrets"
+  },
+  {
+   "name": "secrets",
+   "skeleton": "secrets"
+  },
+  {
+   "name": "secrets",
+   "skeleton": "secrets"
+  },
+  {
+   "name": "secrets",
+   "skeleton": "secrets"
+  },
+  {
+   "name": "signal",
+   "skeleton": "signal"
+  },
+  {
+   "name": "signal",
+   "skeleton": "signal"
+  },
+  {
+   "name": "signa1",
+   "skeleton": "signal"
+  },
+  {
+   "name": "signal",
+   "skeleton": "signal"
+  },
+  {
+   "name": "signal",
+   "skeleton": "signal"
+  },
+  {
+   "name": "socket",
+   "skeleton": "socket"
+  },
+  {
+   "name": "s0cket",
+   "skeleton": "socket"
+  },
+  {
+   "name": "socket",
+   "skeleton": "socket"
+  },
+  {
+   "name": "socket",
+   "skeleton": "socket"
+  },
+  {
+   "name": "socket",
+   "skeleton": "socket"
+  },
+  {
+   "name": "statistics",
+   "skeleton": "statistics"
+  },
+  {
+   "name": "statistics",
+   "skeleton": "statistics"
+  },
+  {
+   "name": "statistics",
+   "skeleton": "statistics"
+  },
+  {
+   "name": "statistics",
+   "skeleton": "statistics"
+  },
+  {
+   "name": "statistics",
+   "skeleton": "statistics"
+  },
+  {
+   "name": "struct",
+   "skeleton": "struct"
+  },
+  {
+   "name": "struct",
+   "skeleton": "struct"
+  },
+  {
+   "name": "struct",
+   "skeleton": "struct"
+  },
+  {
+   "name": "struct",
+   "skeleton": "struct"
+  },
+  {
+   "name": "struct",
+   "skeleton": "struct"
+  },
+  {
+   "name": "sys",
+   "skeleton": "sys"
+  },
+  {
+   "name": "sys",
+   "skeleton": "sys"
+  },
+  {
+   "name": "sys",
+   "skeleton": "sys"
+  },
+  {
+   "name": "sys",
+   "skeleton": "sys"
+  },
+  {
+   "name": "sys",
+   "skeleton": "sys"
+  },
+  {
+   "name": "tarfile",
+   "skeleton": "tarfile"
+  },
+  {
+   "name": "tarfile",
+   "skeleton": "tarfile"
+  },
+  {
+   "name": "tarfi1e",
+   "skeleton": "tarfile"
+  },
+  {
+   "name": "tarfile",
+   "skeleton": "tarfile"
+  },
+  {
+   "name": "tarfile",
+   "skeleton": "tarfile"
+  },
+  {
+   "name": "terminal",
+   "skeleton": "terminal"
+  },
+  {
+   "name": "terminal",
+   "skeleton": "terminal"
+  },
+  {
+   "name": "termina1",
+   "skeleton": "terminal"
+  },
+  {
+   "name": "terrninal",
+   "skeleton": "terminal"
+  },
+  {
+   "name": "terminal",
+   "skeleton": "terminal"
+  },
+  {
+   "name": "testing",
+   "skeleton": "testing"
+  },
+  {
+   "name": "testing",
+   "skeleton": "testing"
+  },
+  {
+   "name": "testing",
+   "skeleton": "testing"
+  },
+  {
+   "name": "testing",
+   "skeleton": "testing"
+  },
+  {
+   "name": "testing",
+   "skeleton": "testing"
+  },
+  {
+   "name": "textwrap",
+   "skeleton": "textwrap"
+  },
+  {
+   "name": "textwrap",
+   "skeleton": "textwrap"
+  },
+  {
+   "name": "textwrap",
+   "skeleton": "textwrap"
+  },
+  {
+   "name": "textwrap",
+   "skeleton": "textwrap"
+  },
+  {
+   "name": "textvvrap",
+   "skeleton": "textwrap"
+  },
+  {
+   "name": "time",
+   "skeleton": "time"
+  },
+  {
+   "name": "time",
+   "skeleton": "time"
+  },
+  {
+   "name": "time",
+   "skeleton": "time"
+  },
+  {
+   "name": "tirne",
+   "skeleton": "time"
+  },
+  {
+   "name": "time",
+   "skeleton": "time"
+  },
+  {
+   "name": "toml",
+   "skeleton": "toml"
+  },
+  {
+   "name": "t0ml",
+   "skeleton": "toml"
+  },
+  {
+   "name": "tom1",
+   "skeleton": "toml"
+  },
+  {
+   "name": "tornl",
+   "skeleton": "toml"
+  },
+  {
+   "name": "toml",
+   "skeleton": "toml"
+  },
+  {
+   "name": "urlparse",
+   "skeleton": "urlparse"
+  },
+  {
+   "name": "urlparse",
+   "skeleton": "urlparse"
+  },
+  {
+   "name": "ur1parse",
+   "skeleton": "urlparse"
+  },
+  {
+   "name": "urlparse",
+   "skeleton": "urlparse"
+  },
+  {
+   "name": "urlparse",
+   "skeleton": "urlparse"
+  },
+  {
+   "name": "utf8",
+   "skeleton": "utf8"
+  },
+  {
+   "name": "utf8",
+   "skeleton": "utf8"
+  },
+  {
+   "name": "utf8",
+   "skeleton": "utf8"
+  },
+  {
+   "name": "utf8",
+   "skeleton": "utf8"
+  },
+  {
+   "name": "utf8",
+   "skeleton": "utf8"
+  },
+  {
+   "name": "uuid",
+   "skeleton": "uuid"
+  },
+  {
+   "name": "uuid",
+   "skeleton": "uuid"
+  },
+  {
+   "name": "uuid",
+   "skeleton": "uuid"
+  },
+  {
+   "name": "uuid",
+   "skeleton": "uuid"
+  },
+  {
+   "name": "uuid",
+   "skeleton": "uuid"
+  },
+  {
+   "name": "value",
+   "skeleton": "value"
+  },
+  {
+   "name": "value",
+   "skeleton": "value"
+  },
+  {
+   "name": "va1ue",
+   "skeleton": "value"
+  },
+  {
+   "name": "value",
+   "skeleton": "value"
+  },
+  {
+   "name": "value",
+   "skeleton": "value"
+  },
+  {
+   "name": "zlib",
+   "skeleton": "zlib"
+  },
+  {
+   "name": "zlib",
+   "skeleton": "zlib"
+  },
+  {
+   "name": "z1ib",
+   "skeleton": "zlib"
+  },
+  {
+   "name": "zlib",
+   "skeleton": "zlib"
+  },
+  {
+   "name": "zlib",
+   "skeleton": "zlib"
+  },
+  {
+   "name": "http",
+   "skeleton": "http"
+  },
+  {
+   "name": "http",
+   "skeleton": "http"
+  },
+  {
+   "name": "http",
+   "skeleton": "http"
+  },
+  {
+   "name": "http",
+   "skeleton": "http"
+  },
+  {
+   "name": "http",
+   "skeleton": "http"
+  },
+  {
+   "name": "https",
+   "skeleton": "https"
+  },
+  {
+   "name": "https",
+   "skeleton": "https"
+  },
+  {
+   "name": "https",
+   "skeleton": "https"
+  },
+  {
+   "name": "https",
+   "skeleton": "https"
+  },
+  {
+   "name": "https",
+   "skeleton": "https"
+  },
+  {
+   "name": "log",
+   "skeleton": "log"
+  },
+  {
+   "name": "l0g",
+   "skeleton": "log"
+  },
+  {
+   "name": "1og",
+   "skeleton": "log"
+  },
+  {
+   "name": "log",
+   "skeleton": "log"
+  },
+  {
+   "name": "log",
+   "skeleton": "log"
+  },
+  {
+   "name": "logging",
+   "skeleton": "logging"
+  },
+  {
+   "name": "l0gging",
+   "skeleton": "logging"
+  },
+  {
+   "name": "1ogging",
+   "skeleton": "logging"
+  },
+  {
+   "name": "logging",
+   "skeleton": "logging"
+  },
+  {
+   "name": "logging",
+   "skeleton": "logging"
+  },
+  {
+   "name": "argparse",
+   "skeleton": "argparse"
+  },
+  {
+   "name": "argparse",
+   "skeleton": "argparse"
+  },
+  {
+   "name": "argparse",
+   "skeleton": "argparse"
+  },
+  {
+   "name": "argparse",
+   "skeleton": "argparse"
+  },
+  {
+   "name": "argparse",
+   "skeleton": "argparse"
+  },
+  {
+   "name": "cli",
+   "skeleton": "cli"
+  },
+  {
+   "name": "cli",
+   "skeleton": "cli"
+  },
+  {
+   "name": "c1i",
+   "skeleton": "cli"
+  },
+  {
+   "name": "cli",
+   "skeleton": "cli"
+  },
+  {
+   "name": "cli",
+   "skeleton": "cli"
+  },
+  {
+   "name": "subprocess",
+   "skeleton": "subprocess"
+  },
+  {
+   "name": "subpr0cess",
+   "skeleton": "subprocess"
+  },
+  {
+   "name": "subprocess",
+   "skeleton": "subprocess"
+  },
+  {
+   "name": "subprocess",
+   "skeleton": "subprocess"
+  },
+  {
+   "name": "subprocess",
+   "skeleton": "subprocess"
+  },
+  {
+   "name": "process",
+   "skeleton": "process"
+  },
+  {
+   "name": "pr0cess",
+   "skeleton": "process"
+  },
+  {
+   "name": "process",
+   "skeleton": "process"
+  },
+  {
+   "name": "process",
+   "skeleton": "process"
+  },
+  {
+   "name": "process",
+   "skeleton": "process"
+  },
+  {
+   "name": "path",
+   "skeleton": "path"
+  },
+  {
+   "name": "path",
+   "skeleton": "path"
+  },
+  {
+   "name": "path",
+   "skeleton": "path"
+  },
+  {
+   "name": "path",
+   "skeleton": "path"
+  },
+  {
+   "name": "path",
+   "skeleton": "path"
+  },
+  {
+   "name": "pathlib",
+   "skeleton": "pathlib"
+  },
+  {
+   "name": "pathlib",
+   "skeleton": "pathlib"
+  },
+  {
+   "name": "path1ib",
+   "skeleton": "pathlib"
+  },
+  {
+   "name": "pathlib",
+   "skeleton": "pathlib"
+  },
+  {
+   "name": "pathlib",
+   "skeleton": "pathlib"
+  },
+  {
+   "name": "string",
+   "skeleton": "string"
+  },
+  {
+   "name": "string",
+   "skeleton": "string"
+  },
+  {
+   "name": "string",
+   "skeleton": "string"
+  },
+  {
+   "name": "string",
+   "skeleton": "string"
+  },
+  {
+   "name": "string",
+   "skeleton": "string"
+  },
+  {
+   "name": "types",
+   "skeleton": "types"
+  },
+  {
+   "name": "types",
+   "skeleton": "types"
+  },
+  {
+   "name": "types",
+   "skeleton": "types"
+  },
+  {
+   "name": "types",
+   "skeleton": "types"
+  },
+  {
+   "name": "types",
+   "skeleton": "types"
+  },
+  {
+   "name": "typing",
+   "skeleton": "typing"
+  },
+  {
+   "name": "typing",
+   "skeleton": "typing"
+  },
+  {
+   "name": "typing",
+   "skeleton": "typing"
+  },
+  {
+   "name": "typing",
+   "skeleton": "typing"
+  },
+  {
+   "name": "typing",
+   "skeleton": "typing"
+  },
+  {
+   "name": "enum",
+   "skeleton": "enum"
+  },
+  {
+   "name": "enum",
+   "skeleton": "enum"
+  },
+  {
+   "name": "enum",
+   "skeleton": "enum"
+  },
+  {
+   "name": "enurn",
+   "skeleton": "enum"
+  },
+  {
+   "name": "enum",
+   "skeleton": "enum"
+  },
+  {
+   "name": "dataclasses",
+   "skeleton": "dataclasses"
+  },
+  {
+   "name": "dataclasses",
+   "skeleton": "dataclasses"
+  },
+  {
+   "name": "datac1asses",
+   "skeleton": "dataclasses"
+  },
+  {
+   "name": "dataclasses",
+   "skeleton": "dataclasses"
+  },
+  {
+   "name": "dataclasses",
+   "skeleton": "dataclasses"
+  },
+  {
+   "name": "collections",
+   "skeleton": "collections"
+  },
+  {
+   "name": "c0llecti0ns",
+   "skeleton": "collections"
+  },
+  {
+   "name": "co11ections",
+   "skeleton": "collections"
+  },
+  {
+   "name": "collections",
+   "skeleton": "collections"
+  },
+  {
+   "name": "collections",
+   "skeleton": "collections"
+  },
+  {
+   "name": "functools",
+   "skeleton": "functools"
+  },
+  {
+   "name": "funct00ls",
+   "skeleton": "functools"
+  },
+  {
+   "name": "functoo1s",
+   "skeleton": "functools"
+  },
+  {
+   "name": "functools",
+   "skeleton": "functools"
+  },
+  {
+   "name": "functools",
+   "skeleton": "functools"
+  },
+  {
+   "name": "operator",
+   "skeleton": "operator"
+  },
+  {
+   "name": "0perat0r",
+   "skeleton": "operator"
+  },
+  {
+   "name": "operator",
+   "skeleton": "operator"
+  },
+  {
+   "name": "operator",
+   "skeleton": "operator"
+  },
+  {
+   "name": "operator",
+   "skeleton": "operator"
+  },
+  {
+   "name": "bytes",
+   "skeleton": "bytes"
+  },
+  {
+   "name": "bytes",
+   "skeleton": "bytes"
+  },
+  {
+   "name": "bytes",
+   "skeleton": "bytes"
+  },
+  {
+   "name": "bytes",
+   "skeleton": "bytes"
+  },
+  {
+   "name": "bytes",
+   "skeleton": "bytes"
+  },
+  {
+   "name": "array",
+   "skeleton": "array"
+  },
+  {
+   "name": "array",
+   "skeleton": "array"
+  },
+  {
+   "name": "array",
+   "skeleton": "array"
+  },
+  {
+   "name": "array",
+   "skeleton": "array"
+  },
+  {
+   "name": "array",
+   "skeleton": "array"
+  },
+  {
+   "name": "queue",
+   "skeleton": "queue"
+  },
+  {
+   "name": "queue",
+   "skeleton": "queue"
+  },
+  {
+   "name": "queue",
+   "skeleton": "queue"
+  },
+  {
+   "name": "queue",
+   "skeleton": "queue"
+  },
+  {
+   "name": "queue",
+   "skeleton": "queue"
+  },
+  {
+   "name": "threading",
+   "skeleton": "threading"
+  },
+  {
+   "name": "threading",
+   "skeleton": "threading"
+  },
+  {
+   "name": "threading",
+   "skeleton": "threading"
+  },
+  {
+   "name": "threading",
+   "skeleton": "threading"
+  },
+  {
+   "name": "threading",
+   "skeleton": "threading"
+  },
+  {
+   "name": "tempfile",
+   "skeleton": "tempfile"
+  },
+  {
+   "name": "tempfile",
+   "skeleton": "tempfile"
+  },
+  {
+   "name": "tempfi1e",
+   "skeleton": "tempfile"
+  },
+  {
+   "name": "ternpfile",
+   "skeleton": "tempfile"
+  },
+  {
+   "name": "tempfile",
+   "skeleton": "tempfile"
+  },
+  {
+   "name": "shutil",
+   "skeleton": "shutil"
+  },
+  {
+   "name": "shutil",
+   "skeleton": "shutil"
+  },
+  {
+   "name": "shuti1",
+   "skeleton": "shutil"
+  },
+  {
+   "name": "shutil",
+   "skeleton": "shutil"
+  },
+  {
+   "name": "shutil",
+   "skeleton": "shutil"
+  },
+  {
+   "name": "glob",
+   "skeleton": "glob"
+  },
+  {
+   "name": "gl0b",
+   "skeleton": "glob"
+  },
+  {
+   "name": "g1ob",
+   "skeleton": "glob"
+  },
+  {
+   "name": "glob",
+   "skeleton": "glob"
+  },
+  {
+   "name": "glob",
+   "skeleton": "glob"
+  },
+  {
+   "name": "fnmatch",
+   "skeleton": "fnmatch"
+  },
+  {
+   "name": "fnmatch",
+   "skeleton": "fnmatch"
+  },
+  {
+   "name": "fnmatch",
+   "skeleton": "fnmatch"
+  },
+  {
+   "name": "fnrnatch",
+   "skeleton": "fnmatch"
+  },
+  {
+   "name": "fnmatch",
+   "skeleton": "fnmatch"
+  },
+  {
+   "name": "heapq",
+   "skeleton": "heapq"
+  },
+  {
+   "name": "heapq",
+   "skeleton": "heapq"
+  },
+  {
+   "name": "heapq",
+   "skeleton": "heapq"
+  },
+  {
+   "name": "heapq",
+   "skeleton": "heapq"
+  },
+  {
+   "name": "heapq",
+   "skeleton": "heapq"
+  },
+  {
+   "name": "bisect",
+   "skeleton": "bisect"
+  },
+  {
+   "name": "bisect",
+   "skeleton": "bisect"
+  },
+  {
+   "name": "bisect",
+   "skeleton": "bisect"
+  },
+  {
+   "name": "bisect",
+   "skeleton": "bisect"
+  },
+  {
+   "name": "bisect",
+   "skeleton": "bisect"
+  },
+  {
+   "name": "copy",
+   "skeleton": "copy"
+  },
+  {
+   "name": "c0py",
+   "skeleton": "copy"
+  },
+  {
+   "name": "copy",
+   "skeleton": "copy"
+  },
+  {
+   "name": "copy",
+   "skeleton": "copy"
+  },
+  {
+   "name": "copy",
+   "skeleton": "copy"
+  },
+  {
+   "name": "pickle",
+   "skeleton": "pickle"
+  },
+  {
+   "name": "pickle",
+   "skeleton": "pickle"
+  },
+  {
+   "name": "pick1e",
+   "skeleton": "pickle"
+  },
+  {
+   "name": "pickle",
+   "skeleton": "pickle"
+  },
+  {
+   "name": "pickle",
+   "skeleton": "pickle"
+  },
+  {
+   "name": "sqlite",
+   "skeleton": "sqlite"
+  },
+  {
+   "name": "sqlite",
+   "skeleton": "sqlite"
+  },
+  {
+   "name": "sq1ite",
+   "skeleton": "sqlite"
+  },
+  {
+   "name": "sqlite",
+   "skeleton": "sqlite"
+  },
+  {
+   "name": "sqlite",
+   "skeleton": "sqlite"
+  },
+  {
+   "name": "xml",
+   "skeleton": "xml"
+  },
+  {
+   "name": "xml",
+   "skeleton": "xml"
+  },
+  {
+   "name": "xm1",
+   "skeleton": "xml"
+  },
+  {
+   "name": "xrnl",
+   "skeleton": "xml"
+  },
+  {
+   "name": "xml",
+   "skeleton": "xml"
+  },
+  {
+   "name": "yaml",
+   "skeleton": "yaml"
+  },
+  {
+   "name": "yaml",
+   "skeleton": "yaml"
+  },
+  {
+   "name": "yam1",
+   "skeleton": "yaml"
+  },
+  {
+   "name": "yarnl",
+   "skeleton": "yaml"
+  },
+  {
+   "name": "yaml",
+   "skeleton": "yaml"
+  },
+  {
+   "name": "unittest",
+   "skeleton": "unittest"
+  },
+  {
+   "name": "unittest",
+   "skeleton": "unittest"
+  },
+  {
+   "name": "unittest",
+   "skeleton": "unittest"
+  },
+  {
+   "name": "unittest",
+   "skeleton": "unittest"
+  },
+  {
+   "name": "unittest",
+   "skeleton": "unittest"
+  },
+  {
+   "name": "inspect",
+   "skeleton": "inspect"
+  },
+  {
+   "name": "inspect",
+   "skeleton": "inspect"
+  },
+  {
+   "name": "inspect",
+   "skeleton": "inspect"
+  },
+  {
+   "name": "inspect",
+   "skeleton": "inspect"
+  },
+  {
+   "name": "inspect",
+   "skeleton": "inspect"
+  },
+  {
+   "name": "gc",
+   "skeleton": "gc"
+  },
+  {
+   "name": "gc",
+   "skeleton": "gc"
+  },
+  {
+   "name": "gc",
+   "skeleton": "gc"
+  },
+  {
+   "name": "gc",
+   "skeleton": "gc"
+  },
+  {
+   "name": "gc",
+   "skeleton": "gc"
+  },
+  {
+   "name": "abc",
+   "skeleton": "abc"
+  },
+  {
+   "name": "abc",
+   "skeleton": "abc"
+  },
+  {
+   "name": "abc",
+   "skeleton": "abc"
+  },
+  {
+   "name": "abc",
+   "skeleton": "abc"
+  },
+  {
+   "name": "abc",
+   "skeleton": "abc"
+  },
+  {
+   "name": "contextlib",
+   "skeleton": "contextlib"
+  },
+  {
+   "name": "c0ntextlib",
+   "skeleton": "contextlib"
+  },
+  {
+   "name": "context1ib",
+   "skeleton": "contextlib"
+  },
+  {
+   "name": "contextlib",
+   "skeleton": "contextlib"
+  },
+  {
+   "name": "contextlib",
+   "skeleton": "contextlib"
+  },
+  {
+   "name": "weakref",
+   "skeleton": "weakref"
+  },
+  {
+   "name": "weakref",
+   "skeleton": "weakref"
+  },
+  {
+   "name": "weakref",
+   "skeleton": "weakref"
+  },
+  {
+   "name": "weakref",
+   "skeleton": "weakref"
+  },
+  {
+   "name": "vveakref",
+   "skeleton": "weakref"
+  },
+  {
+   "name": "decimal",
+   "skeleton": "decimal"
+  },
+  {
+   "name": "decimal",
+   "skeleton": "decimal"
+  },
+  {
+   "name": "decima1",
+   "skeleton": "decimal"
+  },
+  {
+   "name": "decirnal",
+   "skeleton": "decimal"
+  },
+  {
+   "name": "decimal",
+   "skeleton": "decimal"
+  },
+  {
+   "name": "fractions",
+   "skeleton": "fractions"
+  },
+  {
+   "name": "fracti0ns",
+   "skeleton": "fractions"
+  },
+  {
+   "name": "fractions",
+   "skeleton": "fractions"
+  },
+  {
+   "name": "fractions",
+   "skeleton": "fractions"
+  },
+  {
+   "name": "fractions",
+   "skeleton": "fractions"
+  },
+  {
+   "name": "numbers",
+   "skeleton": "numbers"
+  },
+  {
+   "name": "numbers",
+   "skeleton": "numbers"
+  },
+  {
+   "name": "numbers",
+   "skeleton": "numbers"
+  },
+  {
+   "name": "nurnbers",
+   "skeleton": "numbers"
+  },
+  {
+   "name": "numbers",
+   "skeleton": "numbers"
+  },
+  {
+   "name": "locale",
+   "skeleton": "locale"
+  },
+  {
+   "name": "l0cale",
+   "skeleton": "locale"
+  },
+  {
+   "name": "1oca1e",
+   "skeleton": "locale"
+  },
+  {
+   "name": "locale",
+   "skeleton": "locale"
+  },
+  {
+   "name": "locale",
+   "skeleton": "locale"
+  },
+  {
+   "name": "gettext",
+   "skeleton": "gettext"
+  },
+  {
+   "name": "gettext",
+   "skeleton": "gettext"
+  },
+  {
+   "name": "gettext",
+   "skeleton": "gettext"
+  },
+  {
+   "name": "gettext",
+   "skeleton": "gettext"
+  },
+  {
+   "name": "gettext",
+   "skeleton": "gettext"
+  },
+  {
+   "name": "codecs",
+   "skeleton": "codecs"
+  },
+  {
+   "name": "c0decs",
+   "skeleton": "codecs"
+  },
+  {
+   "name": "codecs",
+   "skeleton": "codecs"
+  },
+  {
+   "name": "codecs",
+   "skeleton": "codecs"
+  },
+  {
+   "name": "codecs",
+   "skeleton": "codecs"
+  },
+  {
+   "name": "unicodedata",
+   "skeleton": "unicodedata"
+  },
+  {
+   "name": "unic0dedata",
+   "skeleton": "unicodedata"
+  },
+  {
+   "name": "unicodedata",
+   "skeleton": "unicodedata"
+  },
+  {
+   "name": "unicodedata",
+   "skeleton": "unicodedata"
+  },
+  {
+   "name": "unicodedata",
+   "skeleton": "unicodedata"
+  },
+  {
+   "name": "ssl",
+   "skeleton": "ssl"
+  },
+  {
+   "name": "ssl",
+   "skeleton": "ssl"
+  },
+  {
+   "name": "ss1",
+   "skeleton": "ssl"
+  },
+  {
+   "name": "ssl",
+   "skeleton": "ssl"
+  },
+  {
+   "name": "ssl",
+   "skeleton": "ssl"
+  },
+  {
+   "name": "select",
+   "skeleton": "select"
+  },
+  {
+   "name": "select",
+   "skeleton": "select"
+  },
+  {
+   "name": "se1ect",
+   "skeleton": "select"
+  },
+  {
+   "name": "select",
+   "skeleton": "select"
+  },
+  {
+   "name": "select",
+   "skeleton": "select"
+  },
+  {
+   "name": "ipaddress",
+   "skeleton": "ipaddress"
+  },
+  {
+   "name": "ipaddress",
+   "skeleton": "ipaddress"
+  },
+  {
+   "name": "ipaddress",
+   "skeleton": "ipaddress"
+  },
+  {
+   "name": "ipaddress",
+   "skeleton": "ipaddress"
+  },
+  {
+   "name": "ipaddress",
+   "skeleton": "ipaddress"
+  },
+  {
+   "name": "email",
+   "skeleton": "email"
+  },
+  {
+   "name": "email",
+   "skeleton": "email"
+  },
+  {
+   "name": "emai1",
+   "skeleton": "email"
+  },
+  {
+   "name": "ernail",
+   "skeleton": "email"
+  },
+  {
+   "name": "email",
+   "skeleton": "email"
+  },
+  {
+   "name": "smtplib",
+   "skeleton": "smtplib"
+  },
+  {
+   "name": "smtplib",
+   "skeleton": "smtplib"
+  },
+  {
+   "name": "smtp1ib",
+   "skeleton": "smtplib"
+  },
+  {
+   "name": "srntplib",
+   "skeleton": "smtplib"
+  },
+  {
+   "name": "smtplib",
+   "skeleton": "smtplib"
+  }
+ ],
+ "count": 515,
+ "made_by": "this script: an independent implementation of design 1.2 (hyphens dropped first, one pass left to right)",
+ "rule": "skeleton"
+}

@@ -112,6 +112,11 @@ The numbers in the first column are the rows of the table in architecture sectio
 #### 4b. `GET /api/v1/seeds/OWNER/NAME/versions/V`: one version's status
 - **Auth:** none. **Response:** `200` `{"seed": "dave/thing", "version": "1.2.0", "status": "pending|listed|rejected|skipped_backfill", "reason": null, "tag": "v1.2.0", "yanked": false, "index_serial": 1042}`. `listed` carries `index_serial`: the serial that includes the version, so a client may fetch the head again until its serial is at least that.
 - **Errors:** `invalid_version`, `not_found`. May be cached for a few seconds.
+- **The seed page's facts (architecture 28.1, 28.6) [proposal, stage 7 builds it]:** both `GET` calls above also carry what the seed page shows, from the columns stage 1 created: `description`, `license`, `latest`, `owner` with `verified`, the versions with `published_at`, `listed_at`, `commit`, `hash`, yank state, `notes`, `tomato_min`, `targets` (or null), `requires` and `requires_test`, the page text of the version as Markdown with its `source`, `dependents_count`, and the health (`last_ok_poll_at`, `health`, `unreachable_since`). **No download counts.** A call for a listed seed that is stale queues a background refresh and never waits for it (8.4).
+
+#### 4c. `GET /api/v1/seeds/OWNER/NAME/dependents` (`?after=CURSOR`): the "used by" list
+- **Auth:** none. **Response:** `200` `{"seed": "dave/thing", "count": 12, "test_only_count": 3, "dependents": [{"seed": "acme/json5", "version": "1.4.0", "kind": "seeds"}], "next": "CURSOR|null"}`. Only listed seeds count, from the latest listed version of each (28.1); paged by the opaque cursor `after`. Not promised.
+- **Errors:** `bad_request` (a cursor that does not parse), `not_found`, `rate_limited`. May be cached for a few seconds.
 
 #### 5. `PUT /api/v1/seeds/OWNER/NAME/source`: a new location
 - **Auth:** token with scope `publish`, and the owner. Human check: no.

@@ -1,0 +1,3439 @@
+{
+ "cases": [
+  {
+   "manifest_name_problem": "",
+   "name": "thing",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "json5",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "json-5",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "json_5",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "a",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "z",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "a0",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "a-b",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "a_b",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "a--b",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "a__b",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "a-_b",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the name starts with a lowercase letter",
+   "name": "0a",
+   "registry": "shape",
+   "seed_name_problem": "a seed name starts with a lowercase letter"
+  },
+  {
+   "manifest_name_problem": "the name starts with a lowercase letter",
+   "name": "9",
+   "registry": "shape",
+   "seed_name_problem": "a seed name starts with a lowercase letter"
+  },
+  {
+   "manifest_name_problem": "the name starts with a lowercase letter",
+   "name": "A",
+   "registry": "shape",
+   "seed_name_problem": "a seed name starts with a lowercase letter"
+  },
+  {
+   "manifest_name_problem": "the name starts with a lowercase letter",
+   "name": "Thing",
+   "registry": "shape",
+   "seed_name_problem": "a seed name starts with a lowercase letter"
+  },
+  {
+   "manifest_name_problem": "the name has lowercase letters, digits, underscores and hyphens only",
+   "name": "thing!",
+   "registry": "shape",
+   "seed_name_problem": "a seed name has lowercase letters, digits, underscores and hyphens only"
+  },
+  {
+   "manifest_name_problem": "the name has lowercase letters, digits, underscores and hyphens only",
+   "name": "thing.",
+   "registry": "shape",
+   "seed_name_problem": "a seed name has lowercase letters, digits, underscores and hyphens only"
+  },
+  {
+   "manifest_name_problem": "a seed name is owner/name with exactly one slash",
+   "name": "thing/x",
+   "registry": "shape",
+   "seed_name_problem": "a seed name has lowercase letters, digits, underscores and hyphens only"
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "th",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "ing",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the name starts with a lowercase letter",
+   "name": "-x",
+   "registry": "shape",
+   "seed_name_problem": "a seed name starts with a lowercase letter"
+  },
+  {
+   "manifest_name_problem": "the name starts with a lowercase letter",
+   "name": "_x",
+   "registry": "shape",
+   "seed_name_problem": "a seed name starts with a lowercase letter"
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x_",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "std_x",
+   "registry": "prefix",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "std-x",
+   "registry": "prefix",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "std",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "builtin",
+   "registry": "prefix",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "builtins",
+   "registry": "prefix",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "builtin_x",
+   "registry": "prefix",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "built_in",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "my-queue",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name queue is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as queue_x",
+   "name": "queue",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "queue-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "queue_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name log is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as log_x",
+   "name": "log",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "logger",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name logging is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as logging_x",
+   "name": "logging",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name http is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as http_x",
+   "name": "http",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "http-client",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "strings",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name string is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as string_x",
+   "name": "string",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name types is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as types_x",
+   "name": "types",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name dataclasses is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as dataclasses_x",
+   "name": "dataclasses",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name xml is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as xml_x",
+   "name": "xml",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name yaml is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as yaml_x",
+   "name": "yaml",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name sqlite is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as sqlite_x",
+   "name": "sqlite",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "asyncio",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "asyncio",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "asyncio-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "asyncio_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-asyncio",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "base64",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "base64",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "base64-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "base64_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-base64",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "bitarray",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "bitarray",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "bitarray-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "bitarray_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-bitarray",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "bytearray",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "bytearray",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "bytearray-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "bytearray_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-bytearray",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "cache",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "cache",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "cache-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "cache_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-cache",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "csv",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "csv",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "csv-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "csv_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-csv",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "datetime",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "datetime",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "datetime-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "datetime_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-datetime",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "gzip",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "gzip",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "gzip-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "gzip_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-gzip",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "hashlib",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "hashlib",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "hashlib-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "hashlib_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-hashlib",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "hex",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "hex",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "hex-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "hex_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-hex",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "hmac",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "hmac",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "hmac-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "hmac_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-hmac",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "html",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "html",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "html-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "html_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-html",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "io",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "io",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "io-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "io_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-io",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "itertools",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "itertools",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "itertools-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "itertools_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-itertools",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "json",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "json",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "json-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "json_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-json",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "lineedit",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "lineedit",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "lineedit-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "lineedit_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-lineedit",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "math",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "math",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "math-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "math_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-math",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "os",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "os",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "os-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "os_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-os",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "ospath",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "ospath",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "ospath-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "ospath_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-ospath",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "random",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "random",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "random-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "random_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-random",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "rational",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "rational",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "rational-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "rational_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-rational",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "re",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "re",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "re-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "re_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-re",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "requests",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "requests",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "requests-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "requests_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-requests",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "secrets",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "secrets",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "secrets-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "secrets_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-secrets",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "signal",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "signal",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "signal-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "signal_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-signal",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "socket",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "socket",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "socket-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "socket_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-socket",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "statistics",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "statistics",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "statistics-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "statistics_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-statistics",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "struct",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "struct",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "struct-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "struct_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-struct",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "sys",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "sys",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "sys-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "sys_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-sys",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "tarfile",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "tarfile",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "tarfile-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "tarfile_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-tarfile",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "terminal",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "terminal",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "terminal-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "terminal_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-terminal",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "testing",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "testing",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "testing-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "testing_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-testing",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "textwrap",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "textwrap",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "textwrap-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "textwrap_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-textwrap",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "time",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "time",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "time-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "time_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-time",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "toml",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "toml",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "toml-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "toml_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-toml",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "urlparse",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "urlparse",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "urlparse-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "urlparse_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-urlparse",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "utf8",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "utf8",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "utf8-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "utf8_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-utf8",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "uuid",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "uuid",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "uuid-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "uuid_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-uuid",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "value",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "value",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "value-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "value_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-value",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "zlib",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "zlib",
+   "registry": "std",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "zlib-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "zlib_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-zlib",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name http is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as http_x",
+   "name": "http",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name http is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as http_x",
+   "name": "http",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "http-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "http_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-http",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name https is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as https_x",
+   "name": "https",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name https is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as https_x",
+   "name": "https",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "https-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "https_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-https",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name log is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as log_x",
+   "name": "log",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name log is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as log_x",
+   "name": "log",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "log-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "log_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-log",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name logging is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as logging_x",
+   "name": "logging",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name logging is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as logging_x",
+   "name": "logging",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "logging-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "logging_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-logging",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name argparse is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as argparse_x",
+   "name": "argparse",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name argparse is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as argparse_x",
+   "name": "argparse",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "argparse-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "argparse_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-argparse",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name cli is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as cli_x",
+   "name": "cli",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name cli is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as cli_x",
+   "name": "cli",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "cli-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "cli_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-cli",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name subprocess is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as subprocess_x",
+   "name": "subprocess",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name subprocess is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as subprocess_x",
+   "name": "subprocess",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "subprocess-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "subprocess_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-subprocess",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name process is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as process_x",
+   "name": "process",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name process is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as process_x",
+   "name": "process",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "process-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "process_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-process",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name path is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as path_x",
+   "name": "path",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name path is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as path_x",
+   "name": "path",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "path-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "path_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-path",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name pathlib is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as pathlib_x",
+   "name": "pathlib",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name pathlib is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as pathlib_x",
+   "name": "pathlib",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "pathlib-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "pathlib_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-pathlib",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name string is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as string_x",
+   "name": "string",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name string is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as string_x",
+   "name": "string",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "string-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "string_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-string",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name types is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as types_x",
+   "name": "types",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name types is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as types_x",
+   "name": "types",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "types-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "types_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-types",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name typing is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as typing_x",
+   "name": "typing",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name typing is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as typing_x",
+   "name": "typing",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "typing-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "typing_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-typing",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name enum is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as enum_x",
+   "name": "enum",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name enum is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as enum_x",
+   "name": "enum",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "enum-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "enum_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-enum",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name dataclasses is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as dataclasses_x",
+   "name": "dataclasses",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name dataclasses is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as dataclasses_x",
+   "name": "dataclasses",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "dataclasses-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "dataclasses_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-dataclasses",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name collections is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as collections_x",
+   "name": "collections",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name collections is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as collections_x",
+   "name": "collections",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "collections-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "collections_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-collections",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name functools is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as functools_x",
+   "name": "functools",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name functools is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as functools_x",
+   "name": "functools",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "functools-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "functools_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-functools",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name operator is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as operator_x",
+   "name": "operator",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name operator is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as operator_x",
+   "name": "operator",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "operator-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "operator_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-operator",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name bytes is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as bytes_x",
+   "name": "bytes",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name bytes is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as bytes_x",
+   "name": "bytes",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "bytes-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "bytes_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-bytes",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name array is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as array_x",
+   "name": "array",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name array is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as array_x",
+   "name": "array",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "array-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "array_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-array",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name queue is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as queue_x",
+   "name": "queue",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name queue is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as queue_x",
+   "name": "queue",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "queue-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "queue_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-queue",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name threading is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as threading_x",
+   "name": "threading",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name threading is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as threading_x",
+   "name": "threading",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "threading-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "threading_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-threading",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name tempfile is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as tempfile_x",
+   "name": "tempfile",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name tempfile is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as tempfile_x",
+   "name": "tempfile",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "tempfile-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "tempfile_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-tempfile",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name shutil is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as shutil_x",
+   "name": "shutil",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name shutil is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as shutil_x",
+   "name": "shutil",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "shutil-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "shutil_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-shutil",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name glob is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as glob_x",
+   "name": "glob",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name glob is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as glob_x",
+   "name": "glob",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "glob-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "glob_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-glob",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name fnmatch is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as fnmatch_x",
+   "name": "fnmatch",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name fnmatch is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as fnmatch_x",
+   "name": "fnmatch",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "fnmatch-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "fnmatch_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-fnmatch",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name heapq is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as heapq_x",
+   "name": "heapq",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name heapq is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as heapq_x",
+   "name": "heapq",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "heapq-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "heapq_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-heapq",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name bisect is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as bisect_x",
+   "name": "bisect",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name bisect is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as bisect_x",
+   "name": "bisect",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "bisect-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "bisect_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-bisect",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name copy is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as copy_x",
+   "name": "copy",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name copy is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as copy_x",
+   "name": "copy",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "copy-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "copy_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-copy",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name pickle is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as pickle_x",
+   "name": "pickle",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name pickle is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as pickle_x",
+   "name": "pickle",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "pickle-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "pickle_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-pickle",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name sqlite is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as sqlite_x",
+   "name": "sqlite",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name sqlite is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as sqlite_x",
+   "name": "sqlite",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "sqlite-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "sqlite_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-sqlite",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name xml is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as xml_x",
+   "name": "xml",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name xml is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as xml_x",
+   "name": "xml",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "xml-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "xml_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-xml",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name yaml is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as yaml_x",
+   "name": "yaml",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name yaml is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as yaml_x",
+   "name": "yaml",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "yaml-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "yaml_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-yaml",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name unittest is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as unittest_x",
+   "name": "unittest",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name unittest is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as unittest_x",
+   "name": "unittest",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "unittest-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "unittest_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-unittest",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name inspect is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as inspect_x",
+   "name": "inspect",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name inspect is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as inspect_x",
+   "name": "inspect",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "inspect-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "inspect_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-inspect",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name gc is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as gc_x",
+   "name": "gc",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name gc is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as gc_x",
+   "name": "gc",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "gc-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "gc_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-gc",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name abc is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as abc_x",
+   "name": "abc",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name abc is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as abc_x",
+   "name": "abc",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "abc-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "abc_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-abc",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name contextlib is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as contextlib_x",
+   "name": "contextlib",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name contextlib is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as contextlib_x",
+   "name": "contextlib",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "contextlib-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "contextlib_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-contextlib",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name weakref is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as weakref_x",
+   "name": "weakref",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name weakref is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as weakref_x",
+   "name": "weakref",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "weakref-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "weakref_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-weakref",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name decimal is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as decimal_x",
+   "name": "decimal",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name decimal is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as decimal_x",
+   "name": "decimal",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "decimal-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "decimal_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-decimal",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name fractions is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as fractions_x",
+   "name": "fractions",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name fractions is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as fractions_x",
+   "name": "fractions",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "fractions-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "fractions_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-fractions",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name numbers is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as numbers_x",
+   "name": "numbers",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name numbers is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as numbers_x",
+   "name": "numbers",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "numbers-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "numbers_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-numbers",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name locale is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as locale_x",
+   "name": "locale",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name locale is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as locale_x",
+   "name": "locale",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "locale-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "locale_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-locale",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name gettext is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as gettext_x",
+   "name": "gettext",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name gettext is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as gettext_x",
+   "name": "gettext",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "gettext-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "gettext_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-gettext",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name codecs is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as codecs_x",
+   "name": "codecs",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name codecs is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as codecs_x",
+   "name": "codecs",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "codecs-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "codecs_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-codecs",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name unicodedata is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as unicodedata_x",
+   "name": "unicodedata",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name unicodedata is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as unicodedata_x",
+   "name": "unicodedata",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "unicodedata-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "unicodedata_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-unicodedata",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name ssl is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as ssl_x",
+   "name": "ssl",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name ssl is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as ssl_x",
+   "name": "ssl",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "ssl-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "ssl_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-ssl",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name select is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as select_x",
+   "name": "select",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name select is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as select_x",
+   "name": "select",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "select-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "select_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-select",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name ipaddress is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as ipaddress_x",
+   "name": "ipaddress",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name ipaddress is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as ipaddress_x",
+   "name": "ipaddress",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "ipaddress-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "ipaddress_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-ipaddress",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name email is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as email_x",
+   "name": "email",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name email is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as email_x",
+   "name": "email",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "email-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "email_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-email",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name smtplib is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as smtplib_x",
+   "name": "smtplib",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the module name smtplib is one the standard library keeps for a module it may add (std/reserved.txt), so a seed cannot provide it: choose another name, such as smtplib_x",
+   "name": "smtplib",
+   "registry": "planned",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "smtplib-x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "smtplib_x",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "x-smtplib",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the name after the slash is 1 to 64 characters",
+   "name": "",
+   "registry": "shape",
+   "seed_name_problem": "a seed name is 1 to 64 characters"
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "a",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the name after the slash is 1 to 64 characters",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "shape",
+   "seed_name_problem": "a seed name is 1 to 64 characters"
+  },
+  {
+   "manifest_name_problem": "the name after the slash is 1 to 64 characters",
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "registry": "shape",
+   "seed_name_problem": "a seed name is 1 to 64 characters"
+  },
+  {
+   "manifest_name_problem": "",
+   "name": "a---------------------------------------------------------------",
+   "registry": "",
+   "seed_name_problem": ""
+  },
+  {
+   "manifest_name_problem": "the name after the slash is 1 to 64 characters",
+   "name": "a________________________________________________________________",
+   "registry": "shape",
+   "seed_name_problem": "a seed name is 1 to 64 characters"
+  }
+ ],
+ "count": 572,
+ "made_by": "seed_name_problem (index.tom) and name_problem (manifest.tom); the `registry` field is this script's own rule (design 1.2: std names and std_ / builtin refused)",
+ "rule": "seed names"
+}

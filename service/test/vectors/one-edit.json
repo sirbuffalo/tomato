@@ -1,0 +1,5407 @@
+{
+ "cases": [
+  {
+   "a": "dave",
+   "b": "dave",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "dave",
+   "b": "daves",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "dave",
+   "b": "dav",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "dave",
+   "b": "ave",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "dave",
+   "b": "dvae",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "dave",
+   "b": "davi",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "dave",
+   "b": "bob",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dave",
+   "b": "bobb",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dave",
+   "b": "bo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dave",
+   "b": "abc",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "dave",
+   "b": "abd",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "dave",
+   "b": "abcd",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dave",
+   "b": "abdc",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dave",
+   "b": "ab",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "dave",
+   "b": "a",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "dave",
+   "b": "aa",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "dave",
+   "b": "aaa",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "dave",
+   "b": "x",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dave",
+   "b": "xy",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dave",
+   "b": "yx",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dave",
+   "b": "thing",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "dave",
+   "b": "things",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "dave",
+   "b": "thin",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dave",
+   "b": "thng",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dave",
+   "b": "thinq",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "dave",
+   "b": "hello",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "dave",
+   "b": "hallo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dave",
+   "b": "hell",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dave",
+   "b": "helo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dave",
+   "b": "help",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "dave",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "daves",
+   "b": "daves",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "dav",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "ave",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "dvae",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "davi",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "bob",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "bobb",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "bo",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "abc",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "abd",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "abcd",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "abdc",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "ab",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "a",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "aa",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "aaa",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "x",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "xy",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "yx",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "thing",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "things",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "thin",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "thng",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "thinq",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "hello",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "hallo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "hell",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "helo",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "daves",
+   "b": "help",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "dave",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "dav",
+   "b": "daves",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "dav",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "ave",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "dvae",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "davi",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "dav",
+   "b": "bob",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "bobb",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "bo",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "abc",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "abd",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "abcd",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "abdc",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "ab",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "a",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "aa",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "aaa",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "x",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "xy",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "yx",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "thing",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "things",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "thin",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "thng",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "thinq",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "hello",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "hallo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "hell",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "helo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dav",
+   "b": "help",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "dave",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "ave",
+   "b": "daves",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "dav",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "ave",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "dvae",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "davi",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "bob",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "bobb",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "bo",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "abc",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "abd",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "abcd",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "abdc",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "ab",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "a",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "aa",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "aaa",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "x",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "xy",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "yx",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "thing",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "things",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "thin",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "thng",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "thinq",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "hello",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "hallo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "hell",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "helo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "ave",
+   "b": "help",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "dave",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "daves",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "dav",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "ave",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "dvae",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "davi",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "bob",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "bobb",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "bo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "abc",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "abd",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "abcd",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "abdc",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "ab",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "a",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "aa",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "aaa",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "x",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "xy",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "yx",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "thing",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "things",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "thin",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "thng",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "thinq",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "hello",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "hallo",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "hell",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "helo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "dvae",
+   "b": "help",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "dave",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "davi",
+   "b": "daves",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "dav",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "davi",
+   "b": "ave",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "dvae",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "davi",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "bob",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "bobb",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "bo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "abc",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "abd",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "abcd",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "abdc",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "ab",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "a",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "aa",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "aaa",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "x",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "xy",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "yx",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "thing",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "things",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "thin",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "thng",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "thinq",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "hello",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "hallo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "hell",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "helo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "davi",
+   "b": "help",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "dave",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "daves",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "dav",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "ave",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "dvae",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "davi",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "bob",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "bobb",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "bob",
+   "b": "bo",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "bob",
+   "b": "abc",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "abd",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "abcd",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "abdc",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "ab",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "a",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "aa",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "aaa",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "x",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "xy",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "yx",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "thing",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "things",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "thin",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "thng",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "thinq",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "hello",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "hallo",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "hell",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "helo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bob",
+   "b": "help",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "dave",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "daves",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "dav",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "ave",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "dvae",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "davi",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "bob",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "bobb",
+   "b": "bobb",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "bo",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "abc",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "abd",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "abcd",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "abdc",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "ab",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "a",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "aa",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "aaa",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "x",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "xy",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "yx",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "thing",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "things",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "thin",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "thng",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "thinq",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "hello",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "hallo",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "hell",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "helo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bobb",
+   "b": "help",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "dave",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "daves",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "dav",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "ave",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "dvae",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "davi",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "bob",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "bo",
+   "b": "bobb",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "bo",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "abc",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "abd",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "abcd",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "abdc",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "ab",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "a",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "aa",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "aaa",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "x",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "xy",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "yx",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "thing",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "things",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "thin",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "thng",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "thinq",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "hello",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "hallo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "hell",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "helo",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "bo",
+   "b": "help",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abc",
+   "b": "dave",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abc",
+   "b": "daves",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abc",
+   "b": "dav",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abc",
+   "b": "ave",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "abc",
+   "b": "dvae",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abc",
+   "b": "davi",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abc",
+   "b": "bob",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abc",
+   "b": "bobb",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abc",
+   "b": "bo",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "abc",
+   "b": "abc",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "abc",
+   "b": "abd",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "abc",
+   "b": "abcd",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "abc",
+   "b": "abdc",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "abc",
+   "b": "ab",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "abc",
+   "b": "a",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "abc",
+   "b": "aa",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "abc",
+   "b": "aaa",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "abc",
+   "b": "x",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abc",
+   "b": "xy",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abc",
+   "b": "yx",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abc",
+   "b": "thing",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "abc",
+   "b": "things",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "abc",
+   "b": "thin",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abc",
+   "b": "thng",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abc",
+   "b": "thinq",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "abc",
+   "b": "hello",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "abc",
+   "b": "hallo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abc",
+   "b": "hell",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abc",
+   "b": "helo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abc",
+   "b": "help",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abd",
+   "b": "dave",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abd",
+   "b": "daves",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abd",
+   "b": "dav",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abd",
+   "b": "ave",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "abd",
+   "b": "dvae",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abd",
+   "b": "davi",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abd",
+   "b": "bob",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abd",
+   "b": "bobb",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abd",
+   "b": "bo",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "abd",
+   "b": "abc",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "abd",
+   "b": "abd",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "abd",
+   "b": "abcd",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "abd",
+   "b": "abdc",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "abd",
+   "b": "ab",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "abd",
+   "b": "a",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "abd",
+   "b": "aa",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "abd",
+   "b": "aaa",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "abd",
+   "b": "x",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abd",
+   "b": "xy",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abd",
+   "b": "yx",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abd",
+   "b": "thing",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "abd",
+   "b": "things",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "abd",
+   "b": "thin",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abd",
+   "b": "thng",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abd",
+   "b": "thinq",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "abd",
+   "b": "hello",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "abd",
+   "b": "hallo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abd",
+   "b": "hell",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abd",
+   "b": "helo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abd",
+   "b": "help",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "dave",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "daves",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "dav",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "ave",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "dvae",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "davi",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "bob",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "bobb",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "bo",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "abc",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "abcd",
+   "b": "abd",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "abcd",
+   "b": "abcd",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "abdc",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "ab",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "a",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "aa",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "aaa",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "x",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "xy",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "yx",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "thing",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "things",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "thin",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "thng",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "thinq",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "hello",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "hallo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "hell",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "helo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abcd",
+   "b": "help",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "dave",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "daves",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "dav",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "ave",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "dvae",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "davi",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "bob",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "bobb",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "bo",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "abc",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "abdc",
+   "b": "abd",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "abdc",
+   "b": "abcd",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "abdc",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "ab",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "a",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "aa",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "aaa",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "x",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "xy",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "yx",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "thing",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "things",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "thin",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "thng",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "thinq",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "hello",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "hallo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "hell",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "helo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "abdc",
+   "b": "help",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "ab",
+   "b": "dave",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "ab",
+   "b": "daves",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "ab",
+   "b": "dav",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "ab",
+   "b": "ave",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "ab",
+   "b": "dvae",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "ab",
+   "b": "davi",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "ab",
+   "b": "bob",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "ab",
+   "b": "bobb",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "ab",
+   "b": "bo",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "ab",
+   "b": "abc",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "ab",
+   "b": "abd",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "ab",
+   "b": "abcd",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "ab",
+   "b": "abdc",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "ab",
+   "b": "ab",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "ab",
+   "b": "a",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "ab",
+   "b": "aa",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "ab",
+   "b": "aaa",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "ab",
+   "b": "x",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "ab",
+   "b": "xy",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "ab",
+   "b": "yx",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "ab",
+   "b": "thing",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "ab",
+   "b": "things",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "ab",
+   "b": "thin",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "ab",
+   "b": "thng",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "ab",
+   "b": "thinq",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "ab",
+   "b": "hello",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "ab",
+   "b": "hallo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "ab",
+   "b": "hell",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "ab",
+   "b": "helo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "ab",
+   "b": "help",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "dave",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "daves",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "dav",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "ave",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "dvae",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "davi",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "bob",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "bobb",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "bo",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "abc",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "abd",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "abcd",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "abdc",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "ab",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "a",
+   "b": "a",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "aa",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "a",
+   "b": "aaa",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "x",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "a",
+   "b": "xy",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "yx",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "thing",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "things",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "thin",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "thng",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "thinq",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "hello",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "hallo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "hell",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "helo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "a",
+   "b": "help",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "dave",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "daves",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "dav",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "ave",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "dvae",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "davi",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "bob",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "bobb",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "bo",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "abc",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "abd",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "abcd",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "abdc",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "ab",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "aa",
+   "b": "a",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "aa",
+   "b": "aa",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "aaa",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "aa",
+   "b": "x",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "xy",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "yx",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "thing",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "things",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "thin",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "thng",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "thinq",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "hello",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "hallo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "hell",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "helo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "aa",
+   "b": "help",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "dave",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "daves",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "dav",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "ave",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "dvae",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "davi",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "bob",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "bobb",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "bo",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "abc",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "abd",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "abcd",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "abdc",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "ab",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "a",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "aa",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "aaa",
+   "b": "aaa",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "x",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "xy",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "yx",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "thing",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "things",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "thin",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "thng",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "thinq",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "hello",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "hallo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "hell",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "helo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "aaa",
+   "b": "help",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "dave",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "daves",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "dav",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "ave",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "dvae",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "davi",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "bob",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "bobb",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "bo",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "abc",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "abd",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "abcd",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "abdc",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "ab",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "a",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "x",
+   "b": "aa",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "aaa",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "x",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "xy",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "x",
+   "b": "yx",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "x",
+   "b": "thing",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "things",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "thin",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "thng",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "thinq",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "hello",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "hallo",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "hell",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "helo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "x",
+   "b": "help",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "dave",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "daves",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "dav",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "ave",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "dvae",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "davi",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "bob",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "bobb",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "bo",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "abc",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "abd",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "abcd",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "abdc",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "ab",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "a",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "aa",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "aaa",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "x",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "xy",
+   "b": "xy",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "yx",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "thing",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "things",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "thin",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "thng",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "thinq",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "hello",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "hallo",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "hell",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "helo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "xy",
+   "b": "help",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "dave",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "daves",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "dav",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "ave",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "dvae",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "davi",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "bob",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "bobb",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "bo",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "abc",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "abd",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "abcd",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "abdc",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "ab",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "a",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "aa",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "aaa",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "x",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "yx",
+   "b": "xy",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "yx",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "thing",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "things",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "thin",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "thng",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "thinq",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "hello",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "hallo",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "hell",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "helo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "yx",
+   "b": "help",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thing",
+   "b": "dave",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thing",
+   "b": "daves",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thing",
+   "b": "dav",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thing",
+   "b": "ave",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thing",
+   "b": "dvae",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thing",
+   "b": "davi",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thing",
+   "b": "bob",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thing",
+   "b": "bobb",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thing",
+   "b": "bo",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thing",
+   "b": "abc",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thing",
+   "b": "abd",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thing",
+   "b": "abcd",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thing",
+   "b": "abdc",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thing",
+   "b": "ab",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thing",
+   "b": "a",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thing",
+   "b": "aa",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thing",
+   "b": "aaa",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thing",
+   "b": "x",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thing",
+   "b": "xy",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thing",
+   "b": "yx",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thing",
+   "b": "thing",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "thing",
+   "b": "things",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "thing",
+   "b": "thin",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "thing",
+   "b": "thng",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "thing",
+   "b": "thinq",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "thing",
+   "b": "hello",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thing",
+   "b": "hallo",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thing",
+   "b": "hell",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thing",
+   "b": "helo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thing",
+   "b": "help",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "dave",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "daves",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "dav",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "ave",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "dvae",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "davi",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "bob",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "bobb",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "bo",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "abc",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "abd",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "abcd",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "abdc",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "ab",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "a",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "aa",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "aaa",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "x",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "xy",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "yx",
+   "distance": 6,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "thing",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "things",
+   "b": "things",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "thin",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "thng",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "thinq",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "hello",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "hallo",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "hell",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "helo",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "things",
+   "b": "help",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "dave",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "daves",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "dav",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "ave",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "dvae",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "davi",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "bob",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "bobb",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "bo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "abc",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "abd",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "abcd",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "abdc",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "ab",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "a",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "aa",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "aaa",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "x",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "xy",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "yx",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "thing",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "thin",
+   "b": "things",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "thin",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "thng",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "thinq",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "thin",
+   "b": "hello",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "hallo",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "hell",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "helo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thin",
+   "b": "help",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "dave",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "daves",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "dav",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "ave",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "dvae",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "davi",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "bob",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "bobb",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "bo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "abc",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "abd",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "abcd",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "abdc",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "ab",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "a",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "aa",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "aaa",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "x",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "xy",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "yx",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "thing",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "thng",
+   "b": "things",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "thin",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "thng",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "thinq",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "hello",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "hallo",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "hell",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "helo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thng",
+   "b": "help",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "dave",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "daves",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "dav",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "ave",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "dvae",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "davi",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "bob",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "bobb",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "bo",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "abc",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "abd",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "abcd",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "abdc",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "ab",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "a",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "aa",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "aaa",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "x",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "xy",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "yx",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "thing",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "thinq",
+   "b": "things",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "thin",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "thinq",
+   "b": "thng",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "thinq",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "hello",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "hallo",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "hell",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "helo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "thinq",
+   "b": "help",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "dave",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "daves",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "dav",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "ave",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "dvae",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "davi",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "bob",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "bobb",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "bo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "abc",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "abd",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "abcd",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "abdc",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "ab",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "a",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "aa",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "aaa",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "x",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "xy",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "yx",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "thing",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "things",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "thin",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "thng",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "thinq",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "hello",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "hello",
+   "b": "hallo",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "hello",
+   "b": "hell",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "hello",
+   "b": "helo",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "hello",
+   "b": "help",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "dave",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "daves",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "dav",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "ave",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "dvae",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "davi",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "bob",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "bobb",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "bo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "abc",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "abd",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "abcd",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "abdc",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "ab",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "a",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "aa",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "aaa",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "x",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "xy",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "yx",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "thing",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "things",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "thin",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "thng",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "thinq",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "hello",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "hallo",
+   "b": "hallo",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "hell",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "helo",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "hallo",
+   "b": "help",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "dave",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "daves",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "dav",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "ave",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "dvae",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "davi",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "bob",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "bobb",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "bo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "abc",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "abd",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "abcd",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "abdc",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "ab",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "a",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "aa",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "aaa",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "x",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "xy",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "yx",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "thing",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "things",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "thin",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "thng",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "thinq",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "hello",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "hell",
+   "b": "hallo",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "hell",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "hell",
+   "b": "helo",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "hell",
+   "b": "help",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "helo",
+   "b": "dave",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "daves",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "dav",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "ave",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "dvae",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "davi",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "bob",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "bobb",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "bo",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "abc",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "abd",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "abcd",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "abdc",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "ab",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "a",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "aa",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "aaa",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "x",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "xy",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "yx",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "thing",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "things",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "thin",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "thng",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "thinq",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "hello",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "helo",
+   "b": "hallo",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "hell",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "helo",
+   "b": "helo",
+   "distance": 0,
+   "one_edit": false
+  },
+  {
+   "a": "helo",
+   "b": "help",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "help",
+   "b": "dave",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "daves",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "dav",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "ave",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "dvae",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "davi",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "bob",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "bobb",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "bo",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "abc",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "abd",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "abcd",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "abdc",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "ab",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "a",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "aa",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "aaa",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "x",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "xy",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "yx",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "thing",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "things",
+   "distance": 5,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "thin",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "thng",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "thinq",
+   "distance": 4,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "hello",
+   "distance": 2,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "hallo",
+   "distance": 3,
+   "one_edit": false
+  },
+  {
+   "a": "help",
+   "b": "hell",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "help",
+   "b": "helo",
+   "distance": 1,
+   "one_edit": true
+  },
+  {
+   "a": "help",
+   "b": "help",
+   "distance": 0,
+   "one_edit": false
+  }
+ ],
+ "count": 900,
+ "made_by": "this script: the textbook edit-distance table; one_edit is distance == 1",
+ "rule": "one edit"
+}

@@ -1,0 +1,651 @@
+{
+ "cases": [
+  {
+   "full": "dave/thing",
+   "full_name_problem": ""
+  },
+  {
+   "full": "dave/json5",
+   "full_name_problem": ""
+  },
+  {
+   "full": "dave/json-5",
+   "full_name_problem": ""
+  },
+  {
+   "full": "dave/queue",
+   "full_name_problem": ""
+  },
+  {
+   "full": "dave/a",
+   "full_name_problem": ""
+  },
+  {
+   "full": "dave/Thing",
+   "full_name_problem": "a seed name starts with a lowercase letter"
+  },
+  {
+   "full": "dave/0x",
+   "full_name_problem": "a seed name starts with a lowercase letter"
+  },
+  {
+   "full": "dave/std_x",
+   "full_name_problem": ""
+  },
+  {
+   "full": "dave/th_ing",
+   "full_name_problem": ""
+  },
+  {
+   "full": "ab/thing",
+   "full_name_problem": ""
+  },
+  {
+   "full": "ab/json5",
+   "full_name_problem": ""
+  },
+  {
+   "full": "ab/json-5",
+   "full_name_problem": ""
+  },
+  {
+   "full": "ab/queue",
+   "full_name_problem": ""
+  },
+  {
+   "full": "ab/a",
+   "full_name_problem": ""
+  },
+  {
+   "full": "ab/Thing",
+   "full_name_problem": "a seed name starts with a lowercase letter"
+  },
+  {
+   "full": "ab/0x",
+   "full_name_problem": "a seed name starts with a lowercase letter"
+  },
+  {
+   "full": "ab/std_x",
+   "full_name_problem": ""
+  },
+  {
+   "full": "ab/th_ing",
+   "full_name_problem": ""
+  },
+  {
+   "full": "a/thing",
+   "full_name_problem": "the owner a: a username is 2 to 32 characters"
+  },
+  {
+   "full": "a/json5",
+   "full_name_problem": "the owner a: a username is 2 to 32 characters"
+  },
+  {
+   "full": "a/json-5",
+   "full_name_problem": "the owner a: a username is 2 to 32 characters"
+  },
+  {
+   "full": "a/queue",
+   "full_name_problem": "the owner a: a username is 2 to 32 characters"
+  },
+  {
+   "full": "a/a",
+   "full_name_problem": "the owner a: a username is 2 to 32 characters"
+  },
+  {
+   "full": "a/Thing",
+   "full_name_problem": "the owner a: a username is 2 to 32 characters"
+  },
+  {
+   "full": "a/0x",
+   "full_name_problem": "the owner a: a username is 2 to 32 characters"
+  },
+  {
+   "full": "a/std_x",
+   "full_name_problem": "the owner a: a username is 2 to 32 characters"
+  },
+  {
+   "full": "a/th_ing",
+   "full_name_problem": "the owner a: a username is 2 to 32 characters"
+  },
+  {
+   "full": "Dave/thing",
+   "full_name_problem": "the owner Dave: a username starts with a lowercase letter"
+  },
+  {
+   "full": "Dave/json5",
+   "full_name_problem": "the owner Dave: a username starts with a lowercase letter"
+  },
+  {
+   "full": "Dave/json-5",
+   "full_name_problem": "the owner Dave: a username starts with a lowercase letter"
+  },
+  {
+   "full": "Dave/queue",
+   "full_name_problem": "the owner Dave: a username starts with a lowercase letter"
+  },
+  {
+   "full": "Dave/a",
+   "full_name_problem": "the owner Dave: a username starts with a lowercase letter"
+  },
+  {
+   "full": "Dave/Thing",
+   "full_name_problem": "the owner Dave: a username starts with a lowercase letter"
+  },
+  {
+   "full": "Dave/0x",
+   "full_name_problem": "the owner Dave: a username starts with a lowercase letter"
+  },
+  {
+   "full": "Dave/std_x",
+   "full_name_problem": "the owner Dave: a username starts with a lowercase letter"
+  },
+  {
+   "full": "Dave/th_ing",
+   "full_name_problem": "the owner Dave: a username starts with a lowercase letter"
+  },
+  {
+   "full": "acme.example/thing",
+   "full_name_problem": "the owner acme.example: a username has no dot: an owner is a registry username, not a domain"
+  },
+  {
+   "full": "acme.example/json5",
+   "full_name_problem": "the owner acme.example: a username has no dot: an owner is a registry username, not a domain"
+  },
+  {
+   "full": "acme.example/json-5",
+   "full_name_problem": "the owner acme.example: a username has no dot: an owner is a registry username, not a domain"
+  },
+  {
+   "full": "acme.example/queue",
+   "full_name_problem": "the owner acme.example: a username has no dot: an owner is a registry username, not a domain"
+  },
+  {
+   "full": "acme.example/a",
+   "full_name_problem": "the owner acme.example: a username has no dot: an owner is a registry username, not a domain"
+  },
+  {
+   "full": "acme.example/Thing",
+   "full_name_problem": "the owner acme.example: a username has no dot: an owner is a registry username, not a domain"
+  },
+  {
+   "full": "acme.example/0x",
+   "full_name_problem": "the owner acme.example: a username has no dot: an owner is a registry username, not a domain"
+  },
+  {
+   "full": "acme.example/std_x",
+   "full_name_problem": "the owner acme.example: a username has no dot: an owner is a registry username, not a domain"
+  },
+  {
+   "full": "acme.example/th_ing",
+   "full_name_problem": "the owner acme.example: a username has no dot: an owner is a registry username, not a domain"
+  },
+  {
+   "full": "da.ve/thing",
+   "full_name_problem": "the owner da.ve: a username has no dot: an owner is a registry username, not a domain"
+  },
+  {
+   "full": "da.ve/json5",
+   "full_name_problem": "the owner da.ve: a username has no dot: an owner is a registry username, not a domain"
+  },
+  {
+   "full": "da.ve/json-5",
+   "full_name_problem": "the owner da.ve: a username has no dot: an owner is a registry username, not a domain"
+  },
+  {
+   "full": "da.ve/queue",
+   "full_name_problem": "the owner da.ve: a username has no dot: an owner is a registry username, not a domain"
+  },
+  {
+   "full": "da.ve/a",
+   "full_name_problem": "the owner da.ve: a username has no dot: an owner is a registry username, not a domain"
+  },
+  {
+   "full": "da.ve/Thing",
+   "full_name_problem": "the owner da.ve: a username has no dot: an owner is a registry username, not a domain"
+  },
+  {
+   "full": "da.ve/0x",
+   "full_name_problem": "the owner da.ve: a username has no dot: an owner is a registry username, not a domain"
+  },
+  {
+   "full": "da.ve/std_x",
+   "full_name_problem": "the owner da.ve: a username has no dot: an owner is a registry username, not a domain"
+  },
+  {
+   "full": "da.ve/th_ing",
+   "full_name_problem": "the owner da.ve: a username has no dot: an owner is a registry username, not a domain"
+  },
+  {
+   "full": "json/thing",
+   "full_name_problem": "the owner json: that name is reserved"
+  },
+  {
+   "full": "json/json5",
+   "full_name_problem": "the owner json: that name is reserved"
+  },
+  {
+   "full": "json/json-5",
+   "full_name_problem": "the owner json: that name is reserved"
+  },
+  {
+   "full": "json/queue",
+   "full_name_problem": "the owner json: that name is reserved"
+  },
+  {
+   "full": "json/a",
+   "full_name_problem": "the owner json: that name is reserved"
+  },
+  {
+   "full": "json/Thing",
+   "full_name_problem": "the owner json: that name is reserved"
+  },
+  {
+   "full": "json/0x",
+   "full_name_problem": "the owner json: that name is reserved"
+  },
+  {
+   "full": "json/std_x",
+   "full_name_problem": "the owner json: that name is reserved"
+  },
+  {
+   "full": "json/th_ing",
+   "full_name_problem": "the owner json: that name is reserved"
+  },
+  {
+   "full": "queue/thing",
+   "full_name_problem": "the owner queue: that name is reserved"
+  },
+  {
+   "full": "queue/json5",
+   "full_name_problem": "the owner queue: that name is reserved"
+  },
+  {
+   "full": "queue/json-5",
+   "full_name_problem": "the owner queue: that name is reserved"
+  },
+  {
+   "full": "queue/queue",
+   "full_name_problem": "the owner queue: that name is reserved"
+  },
+  {
+   "full": "queue/a",
+   "full_name_problem": "the owner queue: that name is reserved"
+  },
+  {
+   "full": "queue/Thing",
+   "full_name_problem": "the owner queue: that name is reserved"
+  },
+  {
+   "full": "queue/0x",
+   "full_name_problem": "the owner queue: that name is reserved"
+  },
+  {
+   "full": "queue/std_x",
+   "full_name_problem": "the owner queue: that name is reserved"
+  },
+  {
+   "full": "queue/th_ing",
+   "full_name_problem": "the owner queue: that name is reserved"
+  },
+  {
+   "full": "local/thing",
+   "full_name_problem": "the owner local: that name is reserved"
+  },
+  {
+   "full": "local/json5",
+   "full_name_problem": "the owner local: that name is reserved"
+  },
+  {
+   "full": "local/json-5",
+   "full_name_problem": "the owner local: that name is reserved"
+  },
+  {
+   "full": "local/queue",
+   "full_name_problem": "the owner local: that name is reserved"
+  },
+  {
+   "full": "local/a",
+   "full_name_problem": "the owner local: that name is reserved"
+  },
+  {
+   "full": "local/Thing",
+   "full_name_problem": "the owner local: that name is reserved"
+  },
+  {
+   "full": "local/0x",
+   "full_name_problem": "the owner local: that name is reserved"
+  },
+  {
+   "full": "local/std_x",
+   "full_name_problem": "the owner local: that name is reserved"
+  },
+  {
+   "full": "local/th_ing",
+   "full_name_problem": "the owner local: that name is reserved"
+  },
+  {
+   "full": "std/thing",
+   "full_name_problem": "the owner std: that name is reserved"
+  },
+  {
+   "full": "std/json5",
+   "full_name_problem": "the owner std: that name is reserved"
+  },
+  {
+   "full": "std/json-5",
+   "full_name_problem": "the owner std: that name is reserved"
+  },
+  {
+   "full": "std/queue",
+   "full_name_problem": "the owner std: that name is reserved"
+  },
+  {
+   "full": "std/a",
+   "full_name_problem": "the owner std: that name is reserved"
+  },
+  {
+   "full": "std/Thing",
+   "full_name_problem": "the owner std: that name is reserved"
+  },
+  {
+   "full": "std/0x",
+   "full_name_problem": "the owner std: that name is reserved"
+  },
+  {
+   "full": "std/std_x",
+   "full_name_problem": "the owner std: that name is reserved"
+  },
+  {
+   "full": "std/th_ing",
+   "full_name_problem": "the owner std: that name is reserved"
+  },
+  {
+   "full": "tomato/thing",
+   "full_name_problem": "the owner tomato: that name is reserved"
+  },
+  {
+   "full": "tomato/json5",
+   "full_name_problem": "the owner tomato: that name is reserved"
+  },
+  {
+   "full": "tomato/json-5",
+   "full_name_problem": "the owner tomato: that name is reserved"
+  },
+  {
+   "full": "tomato/queue",
+   "full_name_problem": "the owner tomato: that name is reserved"
+  },
+  {
+   "full": "tomato/a",
+   "full_name_problem": "the owner tomato: that name is reserved"
+  },
+  {
+   "full": "tomato/Thing",
+   "full_name_problem": "the owner tomato: that name is reserved"
+  },
+  {
+   "full": "tomato/0x",
+   "full_name_problem": "the owner tomato: that name is reserved"
+  },
+  {
+   "full": "tomato/std_x",
+   "full_name_problem": "the owner tomato: that name is reserved"
+  },
+  {
+   "full": "tomato/th_ing",
+   "full_name_problem": "the owner tomato: that name is reserved"
+  },
+  {
+   "full": "admin/thing",
+   "full_name_problem": ""
+  },
+  {
+   "full": "admin/json5",
+   "full_name_problem": ""
+  },
+  {
+   "full": "admin/json-5",
+   "full_name_problem": ""
+  },
+  {
+   "full": "admin/queue",
+   "full_name_problem": ""
+  },
+  {
+   "full": "admin/a",
+   "full_name_problem": ""
+  },
+  {
+   "full": "admin/Thing",
+   "full_name_problem": "a seed name starts with a lowercase letter"
+  },
+  {
+   "full": "admin/0x",
+   "full_name_problem": "a seed name starts with a lowercase letter"
+  },
+  {
+   "full": "admin/std_x",
+   "full_name_problem": ""
+  },
+  {
+   "full": "admin/th_ing",
+   "full_name_problem": ""
+  },
+  {
+   "full": "-dave/thing",
+   "full_name_problem": "the owner -dave: a username starts with a lowercase letter"
+  },
+  {
+   "full": "-dave/json5",
+   "full_name_problem": "the owner -dave: a username starts with a lowercase letter"
+  },
+  {
+   "full": "-dave/json-5",
+   "full_name_problem": "the owner -dave: a username starts with a lowercase letter"
+  },
+  {
+   "full": "-dave/queue",
+   "full_name_problem": "the owner -dave: a username starts with a lowercase letter"
+  },
+  {
+   "full": "-dave/a",
+   "full_name_problem": "the owner -dave: a username starts with a lowercase letter"
+  },
+  {
+   "full": "-dave/Thing",
+   "full_name_problem": "the owner -dave: a username starts with a lowercase letter"
+  },
+  {
+   "full": "-dave/0x",
+   "full_name_problem": "the owner -dave: a username starts with a lowercase letter"
+  },
+  {
+   "full": "-dave/std_x",
+   "full_name_problem": "the owner -dave: a username starts with a lowercase letter"
+  },
+  {
+   "full": "-dave/th_ing",
+   "full_name_problem": "the owner -dave: a username starts with a lowercase letter"
+  },
+  {
+   "full": "dave-/thing",
+   "full_name_problem": ""
+  },
+  {
+   "full": "dave-/json5",
+   "full_name_problem": ""
+  },
+  {
+   "full": "dave-/json-5",
+   "full_name_problem": ""
+  },
+  {
+   "full": "dave-/queue",
+   "full_name_problem": ""
+  },
+  {
+   "full": "dave-/a",
+   "full_name_problem": ""
+  },
+  {
+   "full": "dave-/Thing",
+   "full_name_problem": "a seed name starts with a lowercase letter"
+  },
+  {
+   "full": "dave-/0x",
+   "full_name_problem": "a seed name starts with a lowercase letter"
+  },
+  {
+   "full": "dave-/std_x",
+   "full_name_problem": ""
+  },
+  {
+   "full": "dave-/th_ing",
+   "full_name_problem": ""
+  },
+  {
+   "full": "d1/thing",
+   "full_name_problem": ""
+  },
+  {
+   "full": "d1/json5",
+   "full_name_problem": ""
+  },
+  {
+   "full": "d1/json-5",
+   "full_name_problem": ""
+  },
+  {
+   "full": "d1/queue",
+   "full_name_problem": ""
+  },
+  {
+   "full": "d1/a",
+   "full_name_problem": ""
+  },
+  {
+   "full": "d1/Thing",
+   "full_name_problem": "a seed name starts with a lowercase letter"
+  },
+  {
+   "full": "d1/0x",
+   "full_name_problem": "a seed name starts with a lowercase letter"
+  },
+  {
+   "full": "d1/std_x",
+   "full_name_problem": ""
+  },
+  {
+   "full": "d1/th_ing",
+   "full_name_problem": ""
+  },
+  {
+   "full": "x9/thing",
+   "full_name_problem": ""
+  },
+  {
+   "full": "x9/json5",
+   "full_name_problem": ""
+  },
+  {
+   "full": "x9/json-5",
+   "full_name_problem": ""
+  },
+  {
+   "full": "x9/queue",
+   "full_name_problem": ""
+  },
+  {
+   "full": "x9/a",
+   "full_name_problem": ""
+  },
+  {
+   "full": "x9/Thing",
+   "full_name_problem": "a seed name starts with a lowercase letter"
+  },
+  {
+   "full": "x9/0x",
+   "full_name_problem": "a seed name starts with a lowercase letter"
+  },
+  {
+   "full": "x9/std_x",
+   "full_name_problem": ""
+  },
+  {
+   "full": "x9/th_ing",
+   "full_name_problem": ""
+  },
+  {
+   "full": "nopq_r/thing",
+   "full_name_problem": "the owner nopq_r: a username has lowercase letters, digits and hyphens only (a dot would make it a domain)"
+  },
+  {
+   "full": "nopq_r/json5",
+   "full_name_problem": "the owner nopq_r: a username has lowercase letters, digits and hyphens only (a dot would make it a domain)"
+  },
+  {
+   "full": "nopq_r/json-5",
+   "full_name_problem": "the owner nopq_r: a username has lowercase letters, digits and hyphens only (a dot would make it a domain)"
+  },
+  {
+   "full": "nopq_r/queue",
+   "full_name_problem": "the owner nopq_r: a username has lowercase letters, digits and hyphens only (a dot would make it a domain)"
+  },
+  {
+   "full": "nopq_r/a",
+   "full_name_problem": "the owner nopq_r: a username has lowercase letters, digits and hyphens only (a dot would make it a domain)"
+  },
+  {
+   "full": "nopq_r/Thing",
+   "full_name_problem": "the owner nopq_r: a username has lowercase letters, digits and hyphens only (a dot would make it a domain)"
+  },
+  {
+   "full": "nopq_r/0x",
+   "full_name_problem": "the owner nopq_r: a username has lowercase letters, digits and hyphens only (a dot would make it a domain)"
+  },
+  {
+   "full": "nopq_r/std_x",
+   "full_name_problem": "the owner nopq_r: a username has lowercase letters, digits and hyphens only (a dot would make it a domain)"
+  },
+  {
+   "full": "nopq_r/th_ing",
+   "full_name_problem": "the owner nopq_r: a username has lowercase letters, digits and hyphens only (a dot would make it a domain)"
+  },
+  {
+   "full": "dave",
+   "full_name_problem": "a seed name is owner/name with exactly one slash"
+  },
+  {
+   "full": "dave/",
+   "full_name_problem": "a seed name is 1 to 64 characters"
+  },
+  {
+   "full": "/thing",
+   "full_name_problem": "the owner : a username is 2 to 32 characters"
+  },
+  {
+   "full": "dave/thing/x",
+   "full_name_problem": "a seed name is owner/name with exactly one slash"
+  },
+  {
+   "full": "",
+   "full_name_problem": "a seed name is owner/name with exactly one slash"
+  },
+  {
+   "full": "/",
+   "full_name_problem": "the owner : a username is 2 to 32 characters"
+  },
+  {
+   "full": "dave//thing",
+   "full_name_problem": "a seed name is owner/name with exactly one slash"
+  },
+  {
+   "full": "a/b/c/d",
+   "full_name_problem": "a seed name is owner/name with exactly one slash"
+  }
+ ],
+ "count": 161,
+ "made_by": "full_name_problem of compiler/src/index.tom",
+ "rule": "full names"
+}

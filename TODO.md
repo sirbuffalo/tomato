@@ -33,3 +33,7 @@
 
 - Make the repl incremental, so a long earlier cell is not run again for every later cell
   Keep the compiled session between cells (the website repl and `tomato repl` both re-run the whole session from the top for every piece, D163a; only the output of the earlier lines is hidden). A finished cell that takes ten minutes makes every later cell take ten minutes too.
+- Give Davis's limits rule a D number in docs/decisions.md
+  Section 29 of `docs/seed-registry-architecture.md` and common rule 12 record the rule (every stored or queued thing has a bounded size and count; tight limits on metadata, none on a seed's code) as "Davis, 2026-11-29, no D number yet". Add the decision to `docs/decisions.md` and replace the "to be recorded" in section 1's table (row 13). Stage 1 did not touch `decisions.md`.
+- A CI check that regenerates `service/test/vectors` with a compiling tomato and fails on a diff
+  The vectors are made from `compiler/src/` by `service/tools/make-vectors.sh` and committed; `npm test` only checks the TypeScript against them, so a compiler-side change to the name or version rules is not caught until someone regenerates. Run the script in CI (it needs a `tomato` built from `compiler/bootstrap/tomato.ll`, hence clang) and fail when `git diff service/test/vectors` is not empty.

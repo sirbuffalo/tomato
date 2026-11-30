@@ -1,0 +1,276 @@
+# Makes the test vectors of test/vectors/*.json from THIS REPOSITORY'S OWN Tomato code (compiler/src/manifest.tom, compiler/src/index.tom,
+# compiler/src/modnames.tom: the name rules of `tomato seed check`, E561, E580 and E621, the version rules and SemVer precedence), so the
+# TypeScript of the service cannot drift from the compiler. Run by tools/make-vectors.sh, which puts a copy of compiler/src beside this file.
+#
+# Where the repository's code has no rule yet (the lookalike SKELETON of design 1.2, the one-edit flag, the registry's tag grammar of
+# architecture 4.2, and the std_/builtin prefix rule), this script holds a SECOND, independent implementation written in Tomato, in the
+# simplest possible way (not the way the TypeScript does it), and says so in the file's "made_by" field. The inputs are lists written here
+# and lists built from std/reserved.txt, so a new reserved name makes new cases.
+#
+# Output: one JSON file per rule in ./out/ (the wrapper copies them to test/vectors/). No network, no clock, no randomness.
+import json
+from value import Value, Dict, List, Str, Int, Bool
+from manifest import handle_problem, name_problem, version_problem, compare_versions, same_line
+from index import owner_problem, full_name_problem, seed_name_problem
+from modnames import std_modules, reserved_modules
+
+def words(text: str) -> list[str]:
+    return text.split(' ')
+
+def vstrs(xs: list[str]) -> list[Value]:
+    out: list[Value] = []
+    for x in xs:
+        out.append(Str(x))
+    return out
+
+def row(fields: dict[str, Value]) -> Value:
+    return Dict(fields)
+
+def doc(rule: str, made_by: str, rows: list[Value]) -> Value:
+    return Dict({'rule': Str(rule), 'made_by': Str(made_by), 'count': Int(len(rows)), 'cases': List(rows)})
+
+def repeat(c: str, n: int) -> str:
+    s = ''
+    for i in range(n):
+        s += c
+    return s
+
+# --- the independent implementations -----------------------------------------------------------------------------------------------
+
+# design 1.2: lowercase, 0->o, 1->l, rn->m, vv->w, hyphens dropped (hyphens first; one pass left to right)
+def skeleton(name: str) -> str:
+    s = name.lower().replace('-', '')
+    out = ''
+    i = 0
+    while i < len(s):
+        pair = s[i:i + 2]
+        if pair == 'rn':
+            out += 'm'
+            i += 2
+        elif pair == 'vv':
+            out += 'w'
+            i += 2
+        elif s[i] == '0':
+            out += 'o'
+            i += 1
+        elif s[i] == '1':
+            out += 'l'
+            i += 1
+        else:
+            out += s[i]
+            i += 1
+    return out
+
+# the edit distance by the textbook table (insert, delete, substitute; a swap of two letters is two edits)
+def distance(a: str, b: str) -> int:
+    prev: list[int] = []
+    for j in range(len(b) + 1):
+        prev.append(j)
+    for i in range(len(a)):
+        cur: list[int] = [i + 1]
+        for j in range(len(b)):
+            cost = 1
+            if a[i] == b[j]:
+                cost = 0
+            best = prev[j] + cost
+            if prev[j + 1] + 1 < best:
+                best = prev[j + 1] + 1
+            if cur[j] + 1 < best:
+                best = cur[j] + 1
+            cur.append(best)
+        prev = cur
+    return prev[len(b)]
+
+def all_digits(s: str) -> bool:
+    if s == '':
+        return False
+    for c in s:
+        if not ('0' <= c and c <= '9'):
+            return False
+    return True
+
+# architecture 4.2: `v?MAJOR.MINOR.PATCH(-pre.N)?` and nothing else; the version part is the repository's version_problem; the registry adds:
+# only the pre-release word `pre` with one number, and at most nine digits in a number, and at most 64 characters
+def tag_version(tag: str) -> str:
+    t = tag
+    if t.startswith('v'):
+        t = t[1:]
+    if len(t) > 64:
+        return ''
+    if version_problem(t, True) != '':
+        return ''
+    at = t.find('-')
+    core = t
+    if at >= 0:
+        core = t[:at]
+        pre = t[at + 1:].split('.')
+        if len(pre) != 2 or pre[0] != 'pre' or not all_digits(pre[1]) or len(pre[1]) > 9:
+            return ''
+    for n in core.split('.'):
+        if len(n) > 9:
+            return ''
+    return t
+
+# --- usernames ---------------------------------------------------------------------------------------------------------------------
+
+def username_cases() -> list[Value]:
+    names: list[str] = words('dave a ab abc Dave DAVE da_ve da.ve da-ve -dave dave- 1dave d1 d-1 d--1 dave1 x9 zz -- - 9 99 _x me local std tomato admin json math os re http queue log io hex Json dave@x dave/x dave\\x d\\u00e9 ab-cd-ef nopqrst the-quick-brown-fox lower upperX')
+    for m in reserved_modules():
+        names.append(m)
+        names.append(m + 'x')
+        names.append(m + '-1')
+        names.append('x' + m)
+    for k in range(0, 36):
+        names.append(repeat('a', k))
+    names.append(repeat('a', 31) + '1')
+    names.append(repeat('a', 32) + '-')
+    names.append('a' + repeat('-', 31))
+    names.append('a' + repeat('-', 32))
+    rows: list[Value] = []
+    for n in names:
+        rows.append(row({'name': Str(n), 'handle_problem': Str(handle_problem(n)), 'owner_problem': Str(owner_problem(n))}))
+    return rows
+
+# --- seed names --------------------------------------------------------------------------------------------------------------------
+
+def registry_seed_name_problem(name: str) -> str:
+    if seed_name_problem(name) != '':
+        return 'shape'
+    if name_problem('dave/' + name) != '':
+        return 'planned'
+    stem = name.replace('-', '_')
+    if stem in std_modules():
+        return 'std'
+    if stem.startswith('std_') or stem.startswith('builtin'):
+        return 'prefix'
+    return ''
+
+def seed_name_cases() -> list[Value]:
+    names: list[str] = words('thing json5 json-5 json_5 a z a0 a-b a_b a--b a__b a-_b 0a 9 A Thing thing! thing. thing/x th ing -x _x x- x_ std_x std-x std builtin builtins builtin_x built_in my-queue queue queue-x queue_x log logger logging http http-client strings string types dataclasses xml yaml sqlite')
+    for m in reserved_modules():
+        names.append(m)
+        names.append(m.replace('_', '-'))
+        names.append(m + '-x')
+        names.append(m + '_x')
+        names.append('x-' + m)
+    for k in range(0, 67):
+        names.append(repeat('a', k))
+    names.append('a' + repeat('-', 63))
+    names.append('a' + repeat('_', 64))
+    rows: list[Value] = []
+    for n in names:
+        rows.append(row({
+            'name': Str(n),
+            'seed_name_problem': Str(seed_name_problem(n)),
+            'manifest_name_problem': Str(name_problem('dave/' + n)),
+            'registry': Str(registry_seed_name_problem(n)),
+        }))
+    return rows
+
+def full_name_cases() -> list[Value]:
+    owners = words('dave ab a Dave acme.example da.ve json queue local std tomato admin -dave dave- d1 x9 nopq_r')
+    names = words('thing json5 json-5 queue a Thing 0x std_x th_ing')
+    rows: list[Value] = []
+    for o in owners:
+        for n in names:
+            full = o + '/' + n
+            rows.append(row({'full': Str(full), 'full_name_problem': Str(full_name_problem(full))}))
+    for odd in ['dave', 'dave/', '/thing', 'dave/thing/x', '', '/', 'dave//thing', 'a/b/c/d']:
+        rows.append(row({'full': Str(odd), 'full_name_problem': Str(full_name_problem(odd))}))
+    return rows
+
+# --- versions and tags -------------------------------------------------------------------------------------------------------------
+
+def version_list() -> list[str]:
+    return words('0.0.0 0.0.1 0.1.0 0.9.9 0.10.0 1.0.0 1.0.1 1.2.0 1.2.3 1.10.0 1.2.10 2.0.0 10.0.0 100.200.300 1.0.0-pre.1 1.0.0-pre.2 1.0.0-pre.10 1.2.0-pre.0 1.2.0-pre.3 1.3.0-pre.2 1.0.0-alpha 1.0.0-alpha.1 1.0.0-beta 1.0.0-beta.2 1.0.0-beta.11 1.0.0-rc.1 1.0.0-rc.2 1.0.0-rc.10 1.2.0-rc.1 2.0.0-pre.1 1.0.0-x-y 1.0.0-0 1.0.0-1 1.0.0-0.3.7 1.0.0-a.b.c 1.0.0-Alpha 1.0.0-ALPHA.1')
+
+def version_cases() -> list[Value]:
+    texts: list[str] = version_list()
+    texts.extend(words('1.2 1 1.2.3.4 1.2.x 01.2.3 1.02.3 1.2.03 -1.2.3 1.-2.3 1..3 .1.2 1.2. 1.2.3- 1.2.3-. 1.2.3-a..b 1.2.3-01 1.2.3-a.01 1.2.3-0 1.2.3-a$b 1.2.3+b 1.2.3-pre.1+b 1.2.3+ v1.2.3 1.2.3v 1.2.3-pre. 1.2.3-pre.-1 a.b.c 1.2.3-é  1.2.3 1,2,3 1.2.3-pre.1.2 1.2.3-pre..1 999999999.999999999.999999999 1000000000.0.0 1.0.0-pre.1000000000 0.0.0-0 00.0.0 0.00.0 0.0.00'))
+    for c in words('0 1 9 10 99 100 007 01 00 12345678901234567890 a A - 0a a0 a-b a.b 1.1 -1'):
+        texts.append(c + '.0.0')
+        texts.append('0.' + c + '.0')
+        texts.append('0.0.' + c)
+        texts.append('1.2.3-' + c)
+        texts.append('1.2.3-x.' + c)
+        texts.append('1.2.3-' + c + '.x')
+    rows: list[Value] = []
+    for t in texts:
+        rows.append(row({'text': Str(t), 'full': Bool(True), 'problem': Str(version_problem(t, True))}))
+        rows.append(row({'text': Str(t), 'full': Bool(False), 'problem': Str(version_problem(t, False))}))
+    return rows
+
+def compare_cases() -> list[Value]:
+    vs = version_list()
+    rows: list[Value] = []
+    for a in vs:
+        for b in vs:
+            rows.append(row({'a': Str(a), 'b': Str(b), 'cmp': Int(compare_versions(a, b)), 'same_line': Bool(same_line(a, b))}))
+    return rows
+
+def tag_cases() -> list[Value]:
+    tags: list[str] = words('v1.2.0 1.2.0 v1.2.0-pre.3 1.2.0-pre.3 v1.2.0-rc.1 1.2.0-rc.1 v01.2.0 01.2.0 1.2 v1.2 v1 1 v1.2.0+b 1.2.0+b v1.2.0-pre v1.2.0-pre. v1.2.0-pre.x v1.2.0-pre.01 v1.2.0-pre.0 v1.2.0-pre.1.2 v1.2.0-alpha latest release-3 v V vv1.2.0 V1.2.0 v1.2.0.0 v1.2.x v1.2.0- -v1.2.0 v-1.2.0 v1.2.0/ refs/tags/v1.2.0 tag v1.2.0-PRE.1 v1.2.0-Pre.1 v0.0.0 v0.0.0-pre.0 v10.20.30 v10.20.30-pre.40 v999999999.999999999.999999999 v1000000000.0.0 v1.0.0-pre.999999999 v1.0.0-pre.1000000000 v1.2.0-pre.1-pre.2 v1.2.0--pre.1 v1.2.0-pre.1  v1.2.0 1.2.0\n')
+    for a in range(0, 12):
+        for b in [0, 1, 7]:
+            tags.append('v' + str(a) + '.' + str(b) + '.0')
+            tags.append(str(a) + '.' + str(b) + '.' + str(a + b) + '-pre.' + str(a))
+    for c in words('0 1 9 10 99 100 12345 123456789 1234567890 01 007'):
+        tags.append('v' + c + '.0.0')
+        tags.append(c + '.0.0')
+        tags.append('v0.' + c + '.0')
+        tags.append('v0.0.' + c)
+        tags.append('v1.0.0-pre.' + c)
+        tags.append('1.0.0-pre.' + c)
+        tags.append('v1.0.0-rc.' + c)
+        tags.append('v1.0.0-' + c)
+    tags.append(repeat('1', 70) + '.0.0')
+    tags.append('v1.0.0-pre.' + repeat('1', 60))
+    rows: list[Value] = []
+    for t in tags:
+        v = tag_version(t)
+        rows.append(row({'tag': Str(t), 'counts': Bool(v != ''), 'version': Str(v), 'pre': Bool('-' in v)}))
+    return rows
+
+# --- skeleton and the one-edit flag ------------------------------------------------------------------------------------------------
+
+def skeleton_cases() -> list[Value]:
+    names: list[str] = words('dave Dave DAVE d4ve d-a-v-e da-ve rnoney money m0ney moriey rn m vv w vvv wv vw vvvv rnrn mm rnn mn rrn rm r-n m-m v-v vvm vv-v l1 11 ll il li o0 00 oo 0o admin adm1n adrnin aclrnin 1og log l0g lOg tornato t0rnato tomato torn-ato rnicro micro n m nn rrnn r-rn a b abc')
+    for m in reserved_modules():
+        names.append(m)
+        names.append(m.replace('o', '0'))
+        names.append(m.replace('l', '1'))
+        names.append(m.replace('m', 'rn'))
+        names.append(m.replace('w', 'vv'))
+    rows: list[Value] = []
+    for n in names:
+        rows.append(row({'name': Str(n), 'skeleton': Str(skeleton(n))}))
+    return rows
+
+def edit_cases() -> list[Value]:
+    base = words('dave daves dav ave dvae davi bob bobb bo abc abd abcd abdc ab a aa aaa x xy yx thing things thin thng thinq hello hallo hell helo help')
+    rows: list[Value] = []
+    for a in base:
+        for b in base:
+            d = distance(a, b)
+            rows.append(row({'a': Str(a), 'b': Str(b), 'distance': Int(d), 'one_edit': Bool(d == 1)}))
+    return rows
+
+@main
+def main():
+    d1 = doc('usernames', 'handle_problem and owner_problem of compiler/src/manifest.tom and compiler/src/index.tom', username_cases())
+    d2 = doc('seed names', 'seed_name_problem (index.tom) and name_problem (manifest.tom); the `registry` field is this script\'s own rule (design 1.2: std names and std_ / builtin refused)', seed_name_cases())
+    d3 = doc('full names', 'full_name_problem of compiler/src/index.tom', full_name_cases())
+    d4 = doc('versions', 'version_problem of compiler/src/manifest.tom', version_cases())
+    d5 = doc('version order', 'compare_versions and same_line of compiler/src/manifest.tom', compare_cases())
+    d6 = doc('tags', 'this script (architecture 4.2) on top of version_problem of compiler/src/manifest.tom', tag_cases())
+    d7 = doc('skeleton', 'this script: an independent implementation of design 1.2 (hyphens dropped first, one pass left to right)', skeleton_cases())
+    d8 = doc('one edit', 'this script: the textbook edit-distance table; one_edit is distance == 1', edit_cases())
+    json.dump(d1, 'out/usernames.json', 1, True)
+    json.dump(d2, 'out/seed-names.json', 1, True)
+    json.dump(d3, 'out/full-names.json', 1, True)
+    json.dump(d4, 'out/versions.json', 1, True)
+    json.dump(d5, 'out/version-order.json', 1, True)
+    json.dump(d6, 'out/tags.json', 1, True)
+    json.dump(d7, 'out/skeleton.json', 1, True)
+    json.dump(d8, 'out/one-edit.json', 1, True)
+    print('vectors written: ' + str(d1['count'].as_int()) + ' usernames, ' + str(d2['count'].as_int()) + ' seed names, ' + str(d3['count'].as_int()) + ' full names, ' + str(d4['count'].as_int()) + ' versions, ' + str(d5['count'].as_int()) + ' orders, ' + str(d6['count'].as_int()) + ' tags, ' + str(d7['count'].as_int()) + ' skeletons, ' + str(d8['count'].as_int()) + ' edit pairs')

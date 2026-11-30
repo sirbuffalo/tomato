@@ -54,9 +54,25 @@ function walk(dir, rel) {
   return out;
 }
 
+/** S10: bound parameters only. A `.prepare(` whose text is built (a `${...}` in a template, or a `+`) is flagged; whole-file because a template spans lines. */
+export function lintSql(rel, text) {
+  const out = [];
+  const stripped = stripComments(text);
+  const re = /\.prepare\(\s*(`[^`]*`|'[^']*'|"[^"]*"|[^)]*)\s*([+),])/g;
+  for (const m of stripped.matchAll(re)) {
+    const arg = m[1];
+    const line = stripped.slice(0, m.index).split('\n').length;
+    if ((arg.startsWith('`') && arg.includes('${')) || m[2] === '+' || (!/^[`'"]/.test(arg))) out.push(`${rel}:${line}: [sql] a built SQL string: use a literal and bound parameters (S10)`);
+  }
+  return out;
+}
+
 export function lintProject(root) {
   const out = [];
-  for (const rel of walk(root, 'src')) out.push(...lintFile(rel, fs.readFileSync(path.join(root, rel), 'utf8')));
+  for (const rel of walk(root, 'src')) {
+    const text = fs.readFileSync(path.join(root, rel), 'utf8');
+    out.push(...lintFile(rel, text), ...lintSql(rel, text));
+  }
   return out;
 }
 

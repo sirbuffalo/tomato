@@ -8,11 +8,12 @@ describe('settings reader', () => {
     expect(s.get('package_cap')).toBe(25);
     expect(s.get('verified_cap')).toBe(500);
     expect(s.get('backfill_max_versions')).toBe(50);
-    expect(s.get('poll_base_s')).toBe(21_600);
-    expect(s.get('poll_max_s')).toBe(604_800);
+    expect(s.get('poll_floor_s')).toBe(86_400);
+    expect(s.get('poll_hot_s')).toBe(10_800);
+    expect(s.get('poll_warm_s')).toBe(21_600);
     expect(s.get('poll_batch')).toBe(60);
     expect(s.get('verify_per_poll')).toBe(10);
-    expect(s.get('poll_dead_days')).toBe(60);
+    expect(s.get('health_unreachable_days')).toBe(30);
     expect(s.get('host_reads_per_minute')).toBe(30);
     expect(s.get('refresh_cooldown_s')).toBe(60);
     expect(s.get('tags_max')).toBe(2_000);
@@ -46,7 +47,7 @@ describe('settings reader', () => {
         return new Map<string, string>([
           ['package_cap', '30'],
           ['verified_cap', '"lots"'],
-          ['poll_base_s', '5'], // below the minimum
+          ['poll_floor_s', '5'], // below the minimum
           ['no_such_setting', '1'],
           ['poll_batch', 'not json'],
           ['human_check.web', '"both"'],
@@ -57,11 +58,11 @@ describe('settings reader', () => {
     const s = await Settings.load(source);
     expect(s.get('package_cap')).toBe(30);
     expect(s.get('verified_cap')).toBe(500);
-    expect(s.get('poll_base_s')).toBe(21_600);
+    expect(s.get('poll_floor_s')).toBe(86_400);
     expect(s.get('poll_batch')).toBe(60);
     expect(s.get('human_check.web')).toBe('both');
     expect(s.get('disposable_domains')).toEqual(['mailinator.example']);
-    expect(s.rejected.sort()).toEqual(['no_such_setting', 'poll_base_s', 'poll_batch', 'verified_cap']);
+    expect(s.rejected.sort()).toEqual(['no_such_setting', 'poll_batch', 'poll_floor_s', 'verified_cap']);
   });
 
   it('reads the `settings` table of the simulated D1', async () => {

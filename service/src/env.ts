@@ -14,13 +14,24 @@ export interface Env {
   JOBS: Queue<JobMessage>;
   // plain variable
   ENVIRONMENT: string;
-  // secrets (declared, never valued here). Each is read by exactly one module of a later stage.
-  INDEX_SIGNING_KEY?: string; // stage 4: signHead only
+  // secrets (declared, never valued here; the names of architecture 26.4, the code's Env is the truth). Each is read by exactly one module of a later stage.
+  INDEX_SIGNING_KEY?: string; // stage 4: signHead and signCheckpoint only
+  INDEX_SIGNING_KEY_NEXT?: string; // stage 4: during a key rotation only
+  SEAL_KEY?: string; // stage 5: the sealed outbox
+  EMAIL_HMAC_KEY?: string; // stage 5: email_hash
+  IP_HMAC_KEY?: string; // stage 7: ip_hmac
+  POW_HMAC_SECRET?: string; // stage 7: proof-of-work challenges
   TURNSTILE_SECRET?: string; // stage 7: abuse/human.ts only
-  POW_SECRET?: string; // stage 7
-  IP_HMAC_SECRET?: string; // stage 7
+  OAUTH_GITHUB_CLIENT_SECRET?: string; // stage 5
+  OAUTH_GITLAB_CLIENT_SECRET?: string; // stage 5
+  OAUTH_GOOGLE_CLIENT_SECRET?: string; // stage 5
+  OAUTH_MICROSOFT_CLIENT_SECRET?: string; // stage 5
+  APPLE_PRIVATE_KEY?: string; // stage 5: the Apple .p8
   MAIL_API_KEY?: string; // stage 5: the mail adapter only
-  BACKUP_ENCRYPTION_KEY?: string; // stage 11
+  // configuration that is not secret but is set at launch (26.4)
+  BACKUP_PUBLIC_KEY?: string; // stage 11: the key backups are encrypted TO (the private half stays with Davis)
+  ACCESS_TEAM_DOMAIN?: string; // stage 8
+  ACCESS_AUDIENCE?: string; // stage 8
 }
 
 const ENVIRONMENTS: readonly string[] = ['development', 'test', 'staging', 'production'];

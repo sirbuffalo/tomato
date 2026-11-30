@@ -1,7 +1,7 @@
 # service/: the seed registry service
 
 A Cloudflare Worker (TypeScript, D1, R2, one Queue, three Cron Triggers). **Read `docs/seed-registry-architecture.md` first**; this folder is built in the
-stages of its section 20, each from its brief in section 21. This is **stage 0: the scaffold and the test harness**. Nothing here is deployed, nothing exists on
+stages of its section 20, each from its brief in section 21. This is **stage 1: the schema and the domain rules** on top of stage 0's scaffold and test harness (see `NOTES.md`). Nothing here is deployed, nothing exists on
 Cloudflare, and nothing in this folder is part of `dev/test.tom` or of any release.
 
 ## Rules of this folder
@@ -40,6 +40,11 @@ npm run dev               # wrangler dev --local on 127.0.0.1:8787, state in .wr
 | `src/adapters/` | the real implementations that exist so far (system clock and random, Turnstile) |
 | `src/settings.ts` | every setting with its default in code; the reader |
 | `src/log.ts` | structured logging that keeps personal data out |
-| `migrations/` | D1 migrations (stage 0: only the `settings` table; stage 1 owns the schema) |
+| `migrations/` | the D1 schema of section 5: `0001` to `0004` the tables (every text column bounded), `0005` the triggers that make facts final, `0006` the limits of section 29 and the read-only switch |
+| `src/rules/` | the pure rules: usernames, skeleton, reserved words, seed names, tag grammar, SemVer (`reserved-std.ts` is generated from `std/reserved.txt`) |
+| `src/translog/`, `src/notices/`, `src/mail/` | the log's leaves and `appendLog`; `decideNotice()`; the notice templates |
+| `src/db/` | enums, the registry of limits (`limits.ts`), the storage rule, the audit writer |
+| `src/error-codes.ts` | the error code table |
+| `test/vectors/` | cases made from the repository's own Tomato code by `tools/make-vectors.sh` (needs a compiling `tomato`) |
 | `test/unit/` | tests that run in workerd; `test/fakes/` the fakes; `test/node/` the Node-side tests (static checks, integration, interop) |
-| `tools/` | `no-deploy.mjs` (the guard) and `lint.mjs` |
+| `tools/` | `no-deploy.mjs`, `no-secrets.mjs` (the guards), `lint.mjs`, `sync-reserved.mjs`, `make-vectors.sh` and `make_vectors.tom` |

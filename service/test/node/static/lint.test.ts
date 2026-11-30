@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain JavaScript module without types
-import { lintFile, lintProject } from '../../../tools/lint.mjs';
+import { lintFile, lintProject, lintSql } from '../../../tools/lint.mjs';
 
 const lint = lintFile as (rel: string, text: string) => string[];
 const ROOT = path.resolve(import.meta.dirname, '../../..');
@@ -42,5 +42,24 @@ describe('lint (the rules the type checker cannot see)', () => {
     expect(lint('src/x.ts', '// Date.now() is not allowed\n/* console.log */ const a = 1;')).toEqual([]);
     expect(lint('src/index.ts', '  fetch(request, env, ctx) {\n    return 1;\n  },')).toEqual([]);
     expect(lint('src/x.ts', 'const r = deps.fetch(1); const g = gitFetcher.fetchTree(a); const p = prefetch(1);')).toEqual([]);
+  });
+});
+
+describe('lint: bound parameters only (S10)', () => {
+  const sql = lintSql as (rel: string, text: string) => string[];
+  it.each([
+    'db.prepare(`SELECT * FROM t WHERE a = ${x}`)',
+    "db.prepare('SELECT * FROM t WHERE a = ' + x)",
+    'db.prepare(query)',
+    "db.prepare(\n  `SELECT ${cols} FROM t`,\n)",
+  ])('flags %s', (code) => {
+    expect(sql('src/x.ts', code).length).toBeGreaterThan(0);
+  });
+  it.each([
+    "db.prepare('SELECT * FROM t WHERE a = ?').bind(x)",
+    'db.prepare(`SELECT * FROM t\n WHERE a = ?1`).bind(x)',
+    'db.prepare("INSERT INTO t (a) VALUES (?)")',
+  ])('passes %s', (code) => {
+    expect(sql('src/x.ts', code)).toEqual([]);
   });
 });

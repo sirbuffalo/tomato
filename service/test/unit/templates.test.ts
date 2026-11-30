@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import { NOTICE_KINDS, NOTICE_KIND_DEFS, type NoticeKind, renderTemplate, templateFieldReferences, templateFor } from '../../src/notices';
+
+const SIGNIN = 'https://seeds.example.test/signin';
+
+function sample(kind: NoticeKind): Record<string, string> {
+  const f: Record<string, string> = {};
+  for (const name of NOTICE_KIND_DEFS[kind].fields) f[name] = name === 'signin_url' ? SIGNIN : `value-of-${name}`;
+  return f;
+}
+
+describe('template registry (27.1)', () => {
+  it.each(NOTICE_KINDS)('%s has a template that uses exactly the fields of its kind', (kind) => {
+    const refs = templateFieldReferences(kind).sort();
+    const listed = [...NOTICE_KIND_DEFS[kind].fields].sort();
+    for (const r of refs) expect(listed, `${kind} names ${r}`).toContain(r);
+    expect(templateFor(kind).paragraphs.length).toBeGreaterThan(0);
+    const mail = renderTemplate(kind, sample(kind));
+    expect(mail.subject.length).toBeGreaterThan(3);
+    expect(mail.text.length).toBeGreaterThan(20);
+    expect(mail.html).toContain('<p>');
+  });
+
+  it('refuses a field that is not on the list of the kind', () => {
+    expect(() => renderTemplate('seed_recovered', { ...sample('seed_recovered'), email: 'a@b.example' })).toThrow(/not on the list/);
+  });
+
+  it('refuses a missing field', () => {
+    const f = sample('seed_recovered');
+    delete f.host;
+    expect(() => renderTemplate('seed_recovered', f)).toThrow(/missing/);
+  });
+
+  it('escapes every field in the HTML part and keeps control characters out of the subject', () => {
+    const f = { ...sample('seed_recovered'), seed: '<script>alert(1)</script>"&\'', host: 'h\r\nBcc: x' };
+    const mail = renderTemplate('seed_recovered', f);
+    expect(mail.html).not.toContain('<script>');
+    expect(mail.html).toContain('&lt;script&gt;');
+    expect(mail.html).toContain('&quot;');
+    expect(mail.subject).not.toMatch(/[\r\n]/);
+    expect(mail.text).not.toMatch(/\r/);
+  });
+
+  it('prints each field where the template says, in text and in html', () => {
+    const mail = renderTemplate('tag_moved', { seed: 'dave/thing', host: 'git.example.test', tag: 'v1.2.0', date: '2026-12-01', signin_url: SIGNIN });
+    expect(mail.subject).toBe('A tag of dave/thing now points at another commit');
+    expect(mail.text).toContain('git.example.test');
+    expect(mail.text).toContain('first recorded commit and hash stay');
+    expect(mail.text).toContain(SIGNIN);
+    expect(mail.html).toContain('v1.2.0');
+  });
+
+  it('the health warning carries the fix of 27.2', () => {
+    const mail = renderTemplate('seed_health_warning', sample('seed_health_warning'));
+    expect(mail.text).toContain('tomato seed publish NEW_URL');
+    expect(mail.text).toContain('still exists and is public');
+  });
+
+  it('no template source holds an address, a token, a code or a link of its own', () => {
+    for (const kind of NOTICE_KINDS) {
+      const t = templateFor(kind);
+      const src = [t.subject, ...t.paragraphs].join('\n');
+      expect(src, kind).not.toMatch(/@/);
+      expect(src, kind).not.toMatch(/https?:\/\//i);
+      expect(src, kind).not.toMatch(/tsd_|Bearer|one-click|click here/i);
+    }
+  });
+
+  it('a rendered mail contains no address and no link except the sign-in page passed in', () => {
+    for (const kind of NOTICE_KINDS) {
+      const mail = renderTemplate(kind, sample(kind));
+      const all = `${mail.subject}\n${mail.text}\n${mail.html}`;
+      expect(all, kind).not.toMatch(/@/);
+      const links = [...all.matchAll(/https?:\/\/[^\s<"]+/g)].map((m) => m[0]);
+      for (const l of links) expect(l, kind).toBe(SIGNIN);
+    }
+  });
+
+  it('only kinds that ask for signin_url print a link, and "not you?" never links anywhere else', () => {
+    for (const kind of NOTICE_KINDS) {
+      const hasField = NOTICE_KIND_DEFS[kind].fields.includes('signin_url');
+      expect(templateFieldReferences(kind).includes('signin_url'), kind).toBe(hasField);
+    }
+  });
+});

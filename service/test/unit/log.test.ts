@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { REDACTED, formatLogLine, memoryLogger, scrubFields } from '../../src/log';
+import { LogFieldRefused, REDACTED, formatLogLine, memoryLogger, scrubFields } from '../../src/log';
 
 describe('structured logging', () => {
   it('writes one JSON object per line with level, event and the time in seconds', () => {
@@ -36,5 +36,31 @@ describe('structured logging', () => {
     const l = memoryLogger(() => 2000);
     l.log('warn', 'x', { a: 1 });
     expect(l.lines).toEqual(['{"level":"warn","event":"x","at":2,"a":1}']);
+  });
+
+  // acceptance 7 of the stage 0 brief (done in stage 1): the logger refuses a field named email, token, code or secret, and scrubs addresses and tokens out of messages
+  it.each(['email', 'token', 'code', 'secret', 'Token', 'userEmail'.replace('user', '')])('the logger of the tests THROWS on a field named %s', (name) => {
+    const l = memoryLogger();
+    expect(() => l.log('info', 'x', { [name]: 'v' })).toThrow(LogFieldRefused);
+    expect(() => l.log('info', 'x', { nested: { [name]: 'v' } })).toThrow(LogFieldRefused);
+    expect(l.lines).toEqual([]);
+  });
+
+  it('scrubs an email address and a token out of a message and out of an event name', () => {
+    const token = 'tsd_' + 'A1b2C3d4'.repeat(5);
+    const opaque = 'x'.repeat(10) + 'Y'.repeat(33);
+    const l = memoryLogger();
+    l.log('info', `signed in dave@example.com with ${token}`, { note: `Authorization: Bearer ${opaque}`, reason: `got ${opaque} back`, user: 'dave' });
+    const line = l.lines[0] as string;
+    expect(line).not.toContain('dave@example.com');
+    expect(line).not.toContain(token);
+    expect(line).not.toContain(opaque);
+    expect(JSON.parse(line)).toMatchObject({ event: REDACTED, note: REDACTED, reason: REDACTED, user: 'dave' });
+  });
+
+  it('keeps commits and content hashes (pure hexadecimal) in a message', () => {
+    const commit = '9f2c1d' + '0'.repeat(34);
+    const hash = 'ab12'.repeat(16);
+    expect(scrubFields({ commit, hash: `sha256:${hash}` })).toEqual({ commit, hash: `sha256:${hash}` });
   });
 });
