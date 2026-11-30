@@ -71,9 +71,10 @@ describe('ls-refs: the tags of a repository, as `git ls-remote --tags` gives the
     expect(await src.listTags(URL1, LIMITS)).toEqual({ ok: false, error: 'host_unsupported' });
     host.respond = () => response(200, utf8.encode('abc\tdef\n'), { 'content-type': 'text/plain' });
     expect(await src.listTags(URL1, LIMITS)).toEqual({ ok: false, error: 'host_unsupported' });
-    for (const status of [401, 403, 404, 410]) {
+    // 404 and 410: a missing repository; 401 and 403: a private one (the registry reads public repositories only; the health mail names which, 27.2)
+    for (const [status, error] of [[401, 'private'], [403, 'private'], [404, 'not_found'], [410, 'not_found']] as const) {
       host.respond = () => response(status, null);
-      expect(await src.listTags(URL1, LIMITS), String(status)).toEqual({ ok: false, error: 'not_found' });
+      expect(await src.listTags(URL1, LIMITS), String(status)).toEqual({ ok: false, error });
     }
     host.respond = () => response(429, null, { 'retry-after': '120' });
     expect(await src.listTags(URL1, LIMITS)).toEqual({ ok: false, error: 'rate_limited', retryAfterSeconds: 120 });

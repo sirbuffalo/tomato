@@ -187,6 +187,8 @@ async function reject(deps: Deps, db: D1Database, tag: TagRow, reason: ErrorCode
 
 /** The tag names a version that another tag already holds: the same commit makes this tag an alias, another commit a conflict (4.4). */
 async function settleExisting(deps: Deps, db: D1Database, seed: SeedRow, tag: TagRow, existing: { id: number; commit_oid: string; tag_id: number; content_hash: string | null; tree_oid: string }, now: number): Promise<VerifyOutcome> {
+  // the version is this tag's own (a second run of the same job lost a race with the first): it is recorded, not an alias of itself
+  if (existing.tag_id === tag.id) return { status: 'recorded', versionId: existing.id, logIndex: null, alias: false, contentHash: existing.content_hash, treeOid: existing.tree_oid };
   if (existing.commit_oid === tag.commit_oid) {
     await db.prepare("UPDATE tags SET state = 'recorded', alias_of = ?, reason = NULL, next_attempt_at = NULL WHERE id = ?").bind(existing.tag_id, tag.id).run();
     return { status: 'recorded', versionId: existing.id, logIndex: null, alias: true, contentHash: existing.content_hash, treeOid: existing.tree_oid };

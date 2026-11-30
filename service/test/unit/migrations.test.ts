@@ -26,7 +26,7 @@ describe('migrations', () => {
     const names = env.TEST_MIGRATIONS.map((m) => m.name);
     expect(names).toEqual([...names].sort());
     names.forEach((n, i) => expect(n).toMatch(new RegExp(`^${String(i + 1).padStart(4, '0')}_[a-z_]+\\.sql$`)));
-    expect(names.length).toBeGreaterThanOrEqual(7);
+    expect(names.length).toBeGreaterThanOrEqual(9);
   });
 
   it('apply to an empty database, one by one, and the second time as a whole are the same schema', async () => {

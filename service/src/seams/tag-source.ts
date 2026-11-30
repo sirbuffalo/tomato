@@ -14,7 +14,8 @@ export interface TagRef {
 
 export type TagReadError =
   | 'unreachable' // network error or timeout
-  | 'not_found' // 404/401: counts as a failure, never as a deletion (8.2)
+  | 'not_found' // 404/410: counts as a failure, never as a deletion (8.2)
+  | 'private' // 401/403: the registry reads public repositories only; a failure like not_found, named apart for the owner's mail (27.2)
   | 'rate_limited' // 429/403 with or without Retry-After
   | 'host_unsupported' // dumb protocol, or a refusal of what we need
   | 'too_many_tags'

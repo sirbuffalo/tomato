@@ -23,7 +23,7 @@ function expectNothingHappened(f: ReturnType<typeof fakeDeps>) {
   expect(f.siteverify.calls).toEqual([]);
 }
 
-describe('scheduled handler (stage 0: does nothing yet; stage 5: the housekeeping tick tidies the account side, and with nothing to tidy changes nothing)', () => {
+describe('scheduled handler (an empty registry: the tick, the housekeeping of the poller and of the account side find nothing to do)', () => {
   it('maps the three cron strings of wrangler.toml to three jobs', () => {
     expect(cronJob(CRON_TICK)).toBe('poll_tick');
     expect(cronJob(CRON_HOUSEKEEPING)).toBe('housekeeping');
@@ -31,13 +31,15 @@ describe('scheduled handler (stage 0: does nothing yet; stage 5: the housekeepin
     expect(cronJob('1 2 3 4 5')).toBeNull();
   });
 
-  it.each([CRON_TICK, CRON_HOUSEKEEPING, CRON_BACKUP])('runs %s with fakes, changes nothing and sends nothing', async (cron) => {
+  it.each([CRON_TICK, CRON_HOUSEKEEPING, CRON_BACKUP])('runs %s with fakes on an empty registry: no row added, nothing sent', async (cron) => {
     const f = fakeDeps();
     const before = await tableCounts();
     await handleScheduled(createScheduledController({ cron, scheduledTime: f.clock.nowMs() }), env, f.deps);
     expect(await tableCounts()).toEqual(before);
     expectNothingHappened(f);
-    expect(f.log.lines.some((l) => l.includes(cron === CRON_HOUSEKEEPING ? 'cron.housekeeping_done' : 'cron.noop'))).toBe(true);
+    expect(f.jobs.history).toEqual([]);
+    const line = cron === CRON_HOUSEKEEPING ? 'cron.housekeeping' : cron === CRON_BACKUP ? 'cron.noop' : null; // stage 11 fills the backup
+    if (line !== null) expect(f.log.lines.some((l) => l.includes(line))).toBe(true);
   });
 
   it('logs and ignores an unknown cron string', async () => {
@@ -54,10 +56,10 @@ describe('scheduled handler (stage 0: does nothing yet; stage 5: the housekeepin
   });
 });
 
-describe('queue handler (stage 0: acknowledges and does nothing else)', () => {
+describe('queue handler (jobs for seeds that do not exist: acknowledged, nothing written)', () => {
   const msgs: JobMessage[] = [
-    { kind: 'poll', seedId: 1 },
-    { kind: 'verify', seedId: 1, tag: 'v1.0.0', commit: 'a'.repeat(40) },
+    { kind: 'poll', seedId: 1, lease: 0, reason: 'schedule' },
+    { kind: 'verify', seedId: 1, tag: 'v1.0.0', tagOid: 'a'.repeat(40) },
     { kind: 'generate' },
   ];
 
@@ -77,7 +79,7 @@ describe('queue handler (stage 0: acknowledges and does nothing else)', () => {
 
   it('acknowledges and logs a message nobody can process, and logs no body', async () => {
     const f = fakeDeps();
-    const bad = [{ kind: 'poll' }, { kind: 'nope' }, 'text', null, { kind: 'verify', seedId: 1, tag: '', commit: 'x' }];
+    const bad = [{ kind: 'poll' }, { kind: 'nope' }, 'text', null, { kind: 'verify', seedId: 1, tag: '', tagOid: 'x' }, { kind: 'poll', seedId: 1, reason: 'whim' }, { kind: 'verify', seedId: 1, tag: 'v1.0.0', tagOid: 'not-an-oid' }];
     const batch = createMessageBatch<unknown>('q', bad.map((body, i) => ({ id: `b${i}`, timestamp: 0, attempts: 3, body })));
     const ctx = createExecutionContext();
     await handleQueue(batch, env, f.deps);

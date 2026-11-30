@@ -78,7 +78,10 @@ export const SETTING_DEFS = {
   notice_account_per_hour: int(6, 0, 10_000, 'ordinary notices to one account in an hour; the rest are folded into a digest'),
   notice_global_per_day: int(300, 0, 10_000_000, 'ordinary notices in a day; beyond it they wait for the next day'),
   notice_safety_global_per_day: int(2_000, 0, 10_000_000, 'hard ceiling of safety notices in a day (a breach is an alarm)'),
-  host_reads_per_minute: int(30, 1, 100_000, 'the per-host politeness bucket'),
+  host_reads_per_minute: int(30, 1, 100_000, 'the per-host politeness bucket (`host_reads_per_minute.HOST` sets it for one host)'),
+  host_wait_s: int(60, 1, DAY, 'a due seed whose host has no token left waits this long before the tick looks at it again (8.3)'),
+  host_backoff_default_s: int(600, 1, DAY, 'how long every seed of a host waits after a 429 that names no Retry-After (never longer than poll_floor_s)'),
+  host_incident_window_s: int(3_600, 60, DAY, 'the window in which a host\'s failing seeds are counted for the incident rule (27.2: the last hour)'),
   refresh_cooldown_s: int(60, 0, DAY, 'floor between two reads of one seed from refresh, ask or publish'),
   tags_max: int(2_000, 1, 1_000_000, 'most tags read from one repository'),
   ls_refs_max_bytes: int(2_000_000, 1_000, 1_000_000_000, 'largest ls-refs answer accepted'),
@@ -162,6 +165,7 @@ export const SETTING_DEFS = {
   view_refresh_min_gap_s: int(300, 0, DAY, 'the fewest seconds between two view-triggered refreshes of one seed'),
   view_poll_per_ip_per_hour: int(20, 0, HUGE, 'view-triggered polls per IP per hour'),
   view_poll_per_minute: int(30, 0, HUGE, 'view-triggered polls per minute, all visitors together'),
+  view_mark_gap_s: int(3_600, 60, DAY, 'a view writes seeds.last_viewed_at (the warm tier) at most once in this many seconds'),
   // sign-in providers (10.1): five optional extra ways in, each off until switched on. A secret is a Worker secret, never a setting.
   'signin.github.enabled': bool(false, 'GitHub sign-in (needs its secret)'),
   'signin.gitlab.enabled': bool(false, 'GitLab sign-in (needs its secret)'),
@@ -268,6 +272,8 @@ export const SETTING_DEFS = {
   queue_max_inflight: int(1_000, 1, 1_000_000, 'jobs sent and not finished; past it no more are sent (queue_full)'),
   queue_max_retries: int(5, 0, 100, 'retries of one queue message before it goes to the dead-letter queue'),
   queue_message_max_bytes: int(4_096, 256, 131_072, 'largest job message the service sends (Cloudflare\'s limit is 128 KB)'),
+  queue_retry_base_s: int(30, 1, 3_600, 'the first delay before a failed job is tried again, doubled each time (up to queue_max_retries)'),
+  'storage.measure_max_pages': int(100, 1, 100_000, 'most pages (1,000 objects each) of an R2 listing the size measure reads in one run'),
   // request bodies and lists (7): the global limit above, and one per endpoint
   'body_max.seeds': int(4_096, 256, 65_536, 'POST /seeds body'),
   'body_max.ask': int(1_024, 128, 65_536, 'POST /ask body'),
@@ -325,19 +331,25 @@ export interface SettingsSource {
   loadAll(): Promise<Map<string, string>>;
 }
 
+/** `host_reads_per_minute.HOST`: one number per host, validated like the setting it overrides. */
+const HOST_LIMIT_PREFIX = 'host_reads_per_minute.';
+
 export class Settings {
   private constructor(
     private readonly values: Map<SettingKey, unknown>,
     /** Keys whose stored value was refused (unknown, wrong type or out of range): the code default is used. */
     readonly rejected: string[],
+    private readonly hostLimits: Map<string, number> = new Map(),
   ) {}
 
   static async load(source: SettingsSource): Promise<Settings> {
     const rows = await source.loadAll();
     const values = new Map<SettingKey, unknown>();
     const rejected: string[] = [];
+    const hostLimits = new Map<string, number>();
     for (const [key, text] of rows) {
-      const def = (SETTING_DEFS as Record<string, SettingDef<unknown>>)[key];
+      const isHost = key.startsWith(HOST_LIMIT_PREFIX) && key.length > HOST_LIMIT_PREFIX.length && key.length <= HOST_LIMIT_PREFIX.length + 253;
+      const def = isHost ? SETTING_DEFS.host_reads_per_minute : (SETTING_DEFS as Record<string, SettingDef<unknown>>)[key];
       let parsed: unknown;
       try {
         parsed = JSON.parse(text);
@@ -346,14 +358,20 @@ export class Settings {
         continue;
       }
       if (def === undefined || !validate(def.kind, parsed)) rejected.push(key);
+      else if (isHost) hostLimits.set(key.slice(HOST_LIMIT_PREFIX.length).toLowerCase(), parsed as number);
       else values.set(key as SettingKey, parsed);
     }
-    return new Settings(values, rejected);
+    return new Settings(values, rejected, hostLimits);
   }
 
   /** The defaults only (no source): what a test or a first start uses. */
   static defaults(): Settings {
     return new Settings(new Map(), []);
+  }
+
+  /** The reads a minute one host may be sent: its own row `host_reads_per_minute.HOST` if there is one, else `host_reads_per_minute`. */
+  hostReadsPerMinute(host: string): number {
+    return this.hostLimits.get(host.toLowerCase()) ?? this.get('host_reads_per_minute');
   }
 
   get<K extends SettingKey>(key: K): SettingValue<K> {

@@ -38,8 +38,17 @@ bucket_name = "tomato-seeds-backups-placeholder"
 binding = "JOBS"
 queue = "tomato-seeds-jobs-placeholder"
 
+# The dead-letter queue (architecture 8.1): the consumer moves a job here after `queue_max_retries` failures (a setting); the Queue's own
+# `max_retries` below is only the backstop above it. Nothing consumes this queue; a reviewer reads it.
+[[queues.producers]]
+binding = "DEAD_JOBS"
+queue = "tomato-seeds-dead-jobs-placeholder"
+
 [[queues.consumers]]
 queue = "tomato-seeds-jobs-placeholder"
+max_batch_size = 10
+max_retries = 100
+dead_letter_queue = "tomato-seeds-dead-jobs-placeholder"
 
 # Mail (architecture 10.5, 26.2): the Cloudflare Email Service binding is added to the PRODUCTION configuration at launch, not here, so local runs
 # and the tests never hold a sender. Its shape, read from Cloudflare's Workers API page on 2026-11-30:

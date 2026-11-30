@@ -434,3 +434,109 @@ Also open: question 26 (registering the mail domain with Apple's private relay),
 - **The repository's file-only checks, once:** a compiler built from `compiler/bootstrap/tomato.ll` with clang 18 (2 min 5 s), then `./tomato run dev/test.tom --only docs_in_sync,t_versions,error_raises,errors_append_only,builtin_folder,std_modules,reserved_names,std_sheets,generated_tables,sys_version,shell_portability`: **22 passed, 0 failed** (3 min 21 s). The binary was removed afterwards.
 - **Main was merged at the end** (stage 2 had landed, `318b7bd59`): stage 2's `0007_tree_oid.sql` kept its number, so this stage's migration is **`0008_accounts_signin.sql`** (renamed from 0007); stage 2's `src/seams/http.ts` (the git reader's `HttpClient`) kept its name, so the provider fetch seam moved to `src/seams/provider-http.ts` and the `Deps` field is `providerHttp`. Both suites ran again after the merge (below). No D-number was added by this stage.
 - **No secret in the branch:** `tools/no-secrets.mjs` is clean on the tree; no key file is committed (the tests generate theirs).
+
+## Stage 3: tag poller and the rule engine (2026-11-30)
+
+### What was built
+
+- **`src/poll/rules.ts`: THE RULE of 4.4 as a pure function** `applyTagRules(known, observed, ctx)` → actions (`record_tag`, `seen_again`, `reappeared`, `readvertised`, `moved`, `gone`), with the backfill cap of a first listing, the room left under `tag_rows_per_seed_max` and `tag_events_per_seed_max`, and the read-only switch; `chooseCandidates()` (the `verify_per_poll` newest waiting tags, a version someone asked for first); `tagSetHash()`.
+- **`src/poll/poll.ts`: one `poll(seed)` job** (8.2): the lease, the read through `TagSource`, the unchanged-hash short cut, the rule's actions in ONE D1 batch (`json_each` lists, so 2,000 tags are a handful of statements), the moved-tag notice, the verification candidates (leased by `tags.next_attempt_at`), health and the next poll time.
+- **`src/poll/schedule.ts`** (8.3, pure): the tiers (pending, hot, warm, cold), the daily floor, the back-off of a failing seed, the jitter from `Random` (never past the floor), the golden-ratio spread of first polls.
+- **`src/poll/health.ts`** (27.2, pure): the failure kinds, `onFailure`/`onSuccess`/`onTime`, the host-incident rule.
+- **`src/poll/hosts.ts`**: the per-host token bucket and the host back-off, both `rate_counters` rows; `host_reads_per_minute.HOST` per host (the settings reader now reads that one dynamic key family).
+- **`src/poll/tick.ts`**: the minute tick (due seeds, back-off, bucket, lease, `queue_max_inflight`) and the poller's housekeeping (due retries, the health sweep, pending seeds withdrawn after `pending_seed_ttl_days`, `pow_used`, the generate safety net, the storage measure of 29.3).
+- **`src/poll/triggers.ts`**: `requestPoll` (`refresh`, `publish`, the read of `ask`), `ask` (answers from D1; a `skipped_backfill` tag, or a `seen` one waiting behind `verify_per_poll`, is verified now under the tag's lease: one verification however many ask), `viewTrigger`/`viewRefresh` (8.4). Stage 7 and 9 call these; no route is added here.
+- **`src/poll/verify-job.ts`** (stage 2's `verify()` as it is, plus: a gone tag is not verified, the generate request, the `tag_rejected` notice of a tag the owner just pushed) and **`src/poll/generate.ts`** (`dirty` and one delayed `generate`).
+- **`src/poll/notifier.ts`**: the production `Notifier` over stage 5's `noticeStatements()` (merged in the middle of this stage). `src/seams/notifier.ts`, `src/seams/jobs.ts` (`JobQueue`, `DeadLetters`), `src/adapters/cloudflare-queue.ts`.
+- **The consumer** (`src/jobs/consumer.ts`): `poll`, `verify`, `generate` (acknowledged until stage 4), stage 5's `mail`; a job that throws is retried after `queue_retry_base_s` doubled, and after `queue_max_retries` goes to the dead-letter queue (`DEAD_JOBS`, a new producer binding; `wrangler.toml` sets `max_retries = 100` and `dead_letter_queue` as the backstop). **The message shape is final for stage 3:** `poll {seedId, lease, reason, want?}`, `verify {seedId, tag, tagOid}` (stage 2 asked for the advertised oid: done), `generate`, `mail`.
+- **`migrations/0009_poller.sql`**: `seeds.first_read_at`, `seeds.last_new_tag_at` (integers) and the index `seeds(lease_until)`.
+- **Tests**: unit (workerd) `poll-rules`, `poller`, `poll-schedule`, `poll-health`, `poll-view`, `poll-housekeeping`, `poll-notifier`; integration (Node, real `git http-backend`) `poller.test.ts` over **`test/node/tools/d1sqlite.ts`**, a D1 of the real migrations in `node:sqlite` (Node 22's built-in; `npm run test:integration` now sets `NODE_OPTIONS=--experimental-sqlite`; no new dependency).
+
+### Decisions (each a setting or a small change; nothing is promised)
+
+1. **One lease protocol for every producer** (8.2 step 1 and 8.4 step 6 disagreed about who takes it). The tick, `refresh`, `publish`, `ask` and a view take `seeds.lease_until` with one conditional UPDATE and put the value in the message; the consumer goes on only while the lease is that value or has run out, and drops the message otherwise. A poll that throws hands the lease back to its message for the retry. `queue_max_inflight` counts the running leases of seeds and tags, which expire by themselves, so the count cannot drift.
+2. **"Costs one write" (acceptance 13)** is the write of step 3 of 8.2; the lease of step 1 is its own conditional UPDATE (it is what makes a poll exclusive, and cannot be folded in). The test shows exactly two `UPDATE seeds` and nothing else.
+3. **`last_seen_at` is touched only when the tag set changed** (8.2 step 3 says an unchanged set writes nothing else); `seeds.last_ok_poll_at` says when every tag was last seen.
+4. **Tags outside the grammar have no row** and are not in `tag_set_hash` (4.2: "counted, nothing more"; the count is in the poll's result only).
+5. **A re-created annotated tag on the same commit**: nothing for a recorded, rejected or conflicting tag (acceptance 5); a tag still waiting for its verification follows the new tag object, because the fetch must want an object the host still advertises. A **moved** tag that is not recorded keeps its first commit (4.4) and is verified at it; a host that no longer serves that object answers `host_unsupported`, re-armable.
+6. **A gone tag is not verified** while it is gone; a deleted tag and its return are audit rows (`tag.gone`, `tag.reappeared`), not `tag_events` rows (that table is the reviewers' queue of moves and conflicts, and it is bounded).
+7. **Notices are given before the write that would stop them being given again** (the stored hash, the health row) and the Notifier is idempotent by state, so a crash sends a notice late, never twice or never. The production Notifier writes stage 5's rows in its own batch, not in the poller's: the poller's change is already safe to repeat. A missing `SEAL_KEY` drops the notice with a log line rather than stopping the poller.
+8. **State keys**: a warning is `FIRST_FAILURE:KIND` (27.5: another kind after a warning is a new notice), unreachable and recovered are `FIRST_FAILURE` (the episode: a problem that comes back months later is new), a moved tag is the new commit, a rejected tag its reason.
+9. **Which rejections are told** (4.4 says `not_a_seed` is "not shown unless the owner looks"; 27.3 says it is told "for a tag the owner just pushed"): every rejection of a tag first seen **after** the seed's first read (`first_read_at`, new column); none of the old tags of the first listing. **The first read is the first one that made every listed tag a row**: a read refused for too many tags, or whose new tags were all deferred (read-only), is not it, so the next read is still a first listing with its backfill cap (a review finding, fixed with a test for each case).
+10. **The host-incident rule as worded rarely fires** (see "Needs Davis"); "failed" means the seed's latest read failed inside `host_incident_window_s` (default one hour, the document's), counting the seed being polled; at least `host_incident_min_seeds` failed.
+11. **Too many tags** (`too_many_tags`, `response_too_large`) is a flag in `seeds.flags`, cleared by the next good read; the repository answered, so it is not a failure of health. A 429 or `Retry-After` backs off the whole host (`host_wait:HOST` row; at most `poll_floor_s`) and counts against no one.
+12. **A due seed whose host has no token left** is pushed `host_wait_s` forward so it cannot starve the other hosts behind it in the tick's order. So "poll lag" (stage 8) is `now - last_poll_at - poll_interval_s > poll_overdue_s`, not `now - next_poll_at`. The architecture says so now (8.3).
+13. **View refresh**: the per-IP and global counts are taken after the lease (so 100 concurrent views of one seed cost one count, and "they count polls queued"); a refusal gives the lease and the counts back. The per-seed gap doubles with `view_refresh_failures`, which every failed read increments (the gap protects a dead repository from every visitor, whatever found it dead). The IP arrives as a keyed HMAC from the caller; this module never sees an address. A view records `last_viewed_at` (a time only) at most once per `view_mark_gap_s`, for the warm tier.
+14. **The generate request**: `index_state.last_generate_queued_at` holds the time the queued message is **due**; while it is pending nothing more is queued; the next is due at `max(now + generate_debounce_s, last due + generate_min_gap_s)`. Stage 4 should read the column that way (the architecture, 6.1, says so now).
+15. **Hot and warm** are "a new tag seen" (8.3) by `last_new_tag_at`, which a first listing does not set; `last_new_version_at` is left as stage 2 writes it.
+16. **The `verify` job is not under the host's bucket** (a read queues at most `verify_per_poll` of them); **`poll_seeds_per_message` stays 1** (one seed a message; the setting exists, more per message is section 18's later saving if Queue operations ever matter).
+17. **Housekeeping is shared with stage 5**: its run deletes the account side's rows and `rate_counters`; the poller's adds `pow_used`, retries, the health sweep, the pending TTL, the generate net and the storage measure (R2 sizes by listing, at most `storage.measure_max_pages` pages a bucket).
+18. **A fix in stage 2's `verify.ts`**: two runs of one verify job at once could make the loser an "alias of itself"; `settleExisting` now returns `recorded` when the version is the tag's own. And `HttpFailure` keeps the status of a `not_found`, so the tag reader tells `private` (401/403) from `gone` (404/410), which the health mail names (27.2).
+19. **New settings** (section 17 and 29.3 rows added): `host_wait_s` 60, `host_backoff_default_s` 600, `host_incident_window_s` 3,600, `view_mark_gap_s` 3,600, `queue_retry_base_s` 30, `storage.measure_max_pages` 100, and the per-host key `host_reads_per_minute.HOST`.
+
+### Cloudflare facts relied on, re-read on 2026-11-30
+
+| Page | Relied on | What it said |
+| --- | --- | --- |
+| Queues limits (`developers.cloudflare.com/queues/platform/limits/`) | `sendBatch` size, retries, delays, consumer time | message **128 KB**; `sendBatch` **100 messages or 256 KB**; **100 retries**; `delaySeconds` on send or retry at most **24 hours** (the consumer caps its retry delay at 12 hours); retention up to 14 days (**24 h fixed on Free**); backlog 25 GB; **5,000 messages a second** per queue; consumer batch 100, wall time 15 min, CPU 30 s default up to 5 min |
+| Queues pricing (`.../queues/platform/pricing/`) | section 18's arithmetic | Paid: **1,000,000 operations a month included, then $0.40 per million**; an operation per 64 KB written, read or deleted, **about 3 per message**; **Free: 10,000 operations a day** (about 3,300 messages: far below 23,000 polls a day at 10,000 seeds, so section 18's "Workers Free cannot carry this" stands) |
+
+Still relied on from earlier stages and not re-read: the D1 limits (stage 1: 100 bound parameters, 100 KB a statement, batch as a transaction) and the Workers limits (stage 2).
+
+### What could not be verified
+
+- **Anything on Cloudflare.** The Queue's own retry, delay and dead-letter behaviour is simulated by calling the consumer with test messages; the real `max_retries`/`dead_letter_queue` keys are read by the local tools only.
+- **Real D1 under concurrency.** "100 concurrent views cause one poll" and the lease races run on Miniflare's serialised SQLite; on D1 a conditional UPDATE is atomic too, but this is not observed.
+- **Real hosts' behaviour under load**: the host bucket's numbers, a big host's throttling of shared Cloudflare addresses (open question 9).
+- **The real-git tests run in Node** over `node:sqlite`, not in workerd: the same code, another SQLite build. Numbered parameters (`?1`) are rewritten to `?` by the shim because `node:sqlite` binds only anonymous ones by position.
+- **The schedule over 30 days** runs a 9-seed fleet on D1 (a 1,000-seed run covers one day); the long view of the tiers is in that test and the pure model.
+
+### Verification (this machine, Linux x86-64, Node 22.11.0, 2026-11-30; main with stage 5 merged in)
+
+```
+npm test                  Test Files 48 passed (48)   Tests 3117 passed (3117)   182 s
+npm run test:integration  Test Files  4 passed (4)    Tests   32 passed (32)     (real git http-backend on 127.0.0.1; node:sqlite D1)
+npm run typecheck         clean (both tsconfigs)       npm run lint   lint: ok       tools/no-secrets.mjs   ok
+```
+
+Not run in a network namespace this time (stage 0 to 2 showed the harness offline; nothing here adds a network call: the unit tests' `fetch` still rejects and the integration server is loopback). The suite is slower than before (the schedule simulations take about two minutes of D1 work); the 1,000-seed day and the 30-day floor are the slow ones.
+
+### Acceptance list of the stage 3 brief
+
+| # | Acceptance | Result | Evidence |
+| ---: | --- | --- | --- |
+| 1 | New tag: recorded once, verified, version row, seed `active` | **pass** | `poller.test.ts` (1); real git `integration/poller.test.ts` (1)(10) |
+| 2 | Same tag again: no write beyond `last_seen_at` | **pass** | `poller.test.ts` (2) compares the whole row; `poll-rules.test.ts` |
+| 3 | Moved tag: version unchanged, `tag_events` `moved`, owner's notice | **pass** | `poller.test.ts` (3) (once per move; a lost notice is sent by the next read); real git (3); `poll-notifier.test.ts` (the real outbox) |
+| 4 | Deleted tag: still listed, `gone_at`; re-created at the same commit: cleared | **pass** | `poller.test.ts` (4); real git (4)(5) |
+| 5 | Re-created annotated tag on the same commit: nothing | **pass** | `poller.test.ts` (5); real git (4)(5) |
+| 6 | `v1.2.0` and `1.2.0`: one commit one version, two commits `conflict` | **pass** | `poller.test.ts` (6); real git (6)(7) |
+| 7 | Manifest mismatch: `rejected` with the code, not retried | **pass** | `poller.test.ts` (7) (and the notice rule of a just-pushed tag); real git (6)(7) |
+| 8 | Host error: `retry` with growing delays, then `host_unavailable` | **pass** | `poller.test.ts` (8): 600, 1,200, 2,400, 4,800, 9,600 s, then rejected at attempt 6 |
+| 9 | 200 tags, backfill 50: 50 verified, 150 skipped; an `ask` verifies one of them | **pass** | `poller.test.ts` (9) (also ten a read by default, an ask past the cap, an ask of a waiting `seen` tag); real git with 60 tags and a cap of 20 |
+| 10 | Pre-release recorded with `is_pre` | **pass** | `poller.test.ts` (10); real git (1)(10) |
+| 11 | Fake clock: 1,000 seeds polled, none twice in a lease, a quiet seed once a day, a busy host throttled, a failing host backs off | **pass** | `poll-schedule.test.ts` (11): the slow-queue lease, 1,000 seeds over a day, a 5-a-minute host, a 429 holding the whole host, a failing seed doubling to the floor, `queue_full` |
+| 12 | A repeated message is harmless | **pass** | `poller.test.ts` (12): two polls at once read once, a verify twice records one version and one leaf |
+| 13 | Unchanged `tag_set_hash` costs one write | **pass** | `poller.test.ts` (13): the lease and one `UPDATE seeds` (decision 2) |
+| 14 | The floor over 30 days; hot every 3 h; failing never past a day; 10,000 first polls spread | **pass** | `poll-schedule.test.ts` (14) on D1 (9 seeds of every tier over 30 days) and the spread (no minute over twice the average; every minute used) |
+| 15 | View refresh: fresh none, stale one, 100 concurrent one, not listed or HEAD none, gap grows, per-IP and global limits, empty bucket, moves `next_poll_at`, never awaited | **pass** | `poll-view.test.ts` (11 tests, including 1,000 views from 10 addresses) |
+| 16 | Health state machine on a fake clock, host incident, a view's failure cannot warn early | **pass** | `poll-health.test.ts` pure and through the poller (the days condition is what stops a view-triggered flood: the same `onFailure`) |
+| 17 | Notices: once per state, again for a new state, a reminder after 30 days at most three times | **pass** | `poll-health.test.ts` (17): reminders on days 30, 60, 90 and never again; a new episode is a new notice |
+| 18 | The `version` leaf is in the same transaction as the version row | **pass** | `poller.test.ts` (18): the day's leaf limit refuses the recording, neither row exists, later both do |
+
+### The security rules this stage touches
+
+- **S4** no address in a log or a notice field: the poller passes the seed, host, tag, dates and reason codes only (`src/poll/poll.ts`, `verify-job.ts`); a view gets the IP as a keyed HMAC from its caller (`src/poll/triggers.ts`); `poll-notifier.test.ts` (the outbox row's address is sealed and erased when sent), stage 1's logger test.
+- **S5** no secret in the repository: `tools/no-secrets.mjs` clean; a missing `SEAL_KEY` fails closed for mail (`src/poll/notifier.ts`, `poll-notifier.test.ts`).
+- **S7** a rate limit on every trigger of a read: the per-seed floor (`refresh_cooldown_s`), the lease, the per-IP and global view limits and the host bucket (`poll-view.test.ts`); the routes and their table are stage 7's.
+- **S8** the audit log: health changes, moved tags, gone and returned tags, withdrawn seeds are `system` rows (`poll-health.test.ts`, `poller.test.ts`).
+- **S10** bound parameters only: every statement of `src/poll/` is a literal with `?` (`npm run lint`'s `sql` rule; lists go through `json_each(?)`); no secret is compared here.
+- S1, S2, S3, S6, S9: not touched.
+
+### Needs Davis
+
+1. **The host-incident rule as worded rarely fires** (27.2, decision 10): with the daily floor and the spread, each seed reads about once a day, so "more than half of a host's seeds failed in the last hour" almost never holds during a long outage. The default stays the document's hour; `host_incident_window_s` = 86,400 (a poll interval) makes it work as intended (tested). Choose.
+2. **Which rejections are mailed** (decision 9): every rejection of a tag pushed after the first read, not only the three manifest reasons of 27.3. Say if it should be the three only.
+3. **`index_state.last_generate_queued_at` now holds the due time** of the queued generate (decision 14): stage 4 should read it so.
+4. **The defaults of the new settings** (decision 19) are proposals, like section 17's.
+5. **Nothing blocks stage 4 or 7.** Stage 7 calls `requestPoll`, `ask` and `viewTrigger`; stage 8 reads poll lag as decision 12 says.

@@ -30,7 +30,7 @@ export async function outboxStatement(svc: Svc, mail: QueuedMail): Promise<D1Pre
 /** Asks the queue to run the sender soon. Never fails the caller: the 5-minute housekeeping run sweeps what a lost message left. */
 export async function kickMail(svc: Svc): Promise<void> {
   try {
-    await svc.deps.jobs.send({ kind: 'mail' });
+    await svc.deps.jobs.send([{ kind: 'mail' }]);
   } catch (e) {
     svc.deps.log.log('warn', 'mail.kick_failed', { error: e });
   }

@@ -8,7 +8,7 @@ describe('simulated bindings', () => {
     const row = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='settings'").first();
     expect(row).not.toBeNull();
     const applied = await env.DB.prepare('SELECT name FROM d1_migrations ORDER BY id').all<{ name: string }>();
-    expect(applied.results.map((r) => r.name)).toEqual(['0001_accounts.sql', '0002_seeds.sql', '0003_people_abuse.sql', '0004_index_log_notices.sql', '0005_integrity_triggers.sql', '0006_limit_triggers.sql', '0007_tree_oid.sql', '0008_accounts_signin.sql']);
+    expect(applied.results.map((r) => r.name)).toEqual(['0001_accounts.sql', '0002_seeds.sql', '0003_people_abuse.sql', '0004_index_log_notices.sql', '0005_integrity_triggers.sql', '0006_limit_triggers.sql', '0007_tree_oid.sql', '0008_accounts_signin.sql', '0009_poller.sql']);
   });
 
   it('enforces foreign keys setting the way the schema relies on (section 5: foreign keys are on)', async () => {

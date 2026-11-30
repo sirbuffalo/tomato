@@ -5,11 +5,12 @@ import { Settings, memorySettings, type SettingsSource } from '../../src/setting
 import { FakeClock } from './fake-clock';
 import { FakeGitFetcher } from './fake-git-fetcher';
 import { FakeHuman } from './fake-human';
+import { FakeDeadLetters, FakeJobs } from './fake-jobs';
 import { FakeMailer } from './fake-mailer';
+import { FakeNotifier } from './fake-notifier';
 import { FakeRandom } from './fake-random';
 import { FakeTagSource } from './fake-tag-source';
 import { FakeHttp } from './fake-http';
-import { FakeJobs } from './fake-jobs';
 import { fakeSiteverify } from './fake-turnstile';
 
 /** Every seam as its fake, in one object the test keeps to inspect them afterwards. */
@@ -28,6 +29,8 @@ export function fakeDeps(settingsSource: SettingsSource = memorySettings()) {
     http: new FakeHttp(),
     jobs: new FakeJobs(),
     log,
+    notifier: new FakeNotifier(() => Settings.load(settingsSource)),
+    deadLetters: new FakeDeadLetters(),
   };
   const deps: Deps = {
     clock,
@@ -38,7 +41,9 @@ export function fakeDeps(settingsSource: SettingsSource = memorySettings()) {
     gitFetcher: fakes.gitFetcher,
     turnstile: cloudflareTurnstile(siteverify),
     providerHttp: (url, init) => fakes.http.fetch(url, init),
+    notifier: fakes.notifier,
     jobs: fakes.jobs,
+    deadLetters: fakes.deadLetters,
     log,
     loadSettings: () => Settings.load(settingsSource),
   };

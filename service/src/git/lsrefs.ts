@@ -26,6 +26,7 @@ class TooManyTags extends Error {}
 
 /** An HTTP failure as the tag reader's error: the body over `ls_refs_max_bytes` is `response_too_large`. */
 export function mapHttpFailure(e: HttpFailure): TagReadError {
+  if (e.code === 'not_found' && (e.status === 401 || e.status === 403)) return 'private';
   return e.code === 'too_large' ? 'response_too_large' : e.code;
 }
 

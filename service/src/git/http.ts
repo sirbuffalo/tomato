@@ -21,6 +21,8 @@ export class HttpFailure extends Error {
   constructor(
     readonly code: HttpFailureCode,
     readonly retryAfterSeconds?: number,
+    /** The HTTP status behind `not_found`: 401 and 403 are a private repository, 404 and 410 a missing one (27.2 names the two). */
+    readonly status?: number,
   ) {
     super(code);
     this.name = 'HttpFailure';
@@ -140,7 +142,7 @@ export async function guardedRequest(client: HttpClient, req: GuardedRequest, po
       void res.body?.cancel().catch(() => undefined);
       const retryAfter = parseRetryAfter(res.header('retry-after'));
       if (res.status === 429 || (res.status === 403 && retryAfter !== undefined)) throw new HttpFailure('rate_limited', retryAfter);
-      if (res.status === 401 || res.status === 403 || res.status === 404 || res.status === 410) throw new HttpFailure('not_found');
+      if (res.status === 401 || res.status === 403 || res.status === 404 || res.status === 410) throw new HttpFailure('not_found', undefined, res.status);
       if (res.status >= 500) throw new HttpFailure('unreachable', retryAfter);
       throw new HttpFailure('host_unsupported');
     }

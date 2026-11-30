@@ -13,6 +13,8 @@ export interface Env {
   INDEX: R2Bucket;
   BACKUPS: R2Bucket;
   JOBS: Queue<JobMessage>;
+  /** The dead-letter queue: a job that failed `queue_max_retries` times is put here by the consumer (and by the Queue itself past `max_retries`). Nothing consumes it; a reviewer reads it. */
+  DEAD_JOBS: Queue<{ message: JobMessage; why: string }>;
   // the Cloudflare Email Service binding `[[send_email]] name = "EMAIL"` (10.5): added to the production configuration at launch (26.2); absent here
   EMAIL?: EmailBinding;
   // plain variable
