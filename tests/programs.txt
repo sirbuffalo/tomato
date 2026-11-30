@@ -90,6 +90,8 @@ value_paths
 math_builtins
 function_values
 lambdas
+closures
+constants_computed
 sort_stable
 sort_errors
 sort_key_cmp

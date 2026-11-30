@@ -1,0 +1,122 @@
+# capturing lambdas (D180a): a lambda keeps the value a variable of the function around it had when the lambda was made
+
+class Counter:
+    name: str
+    step: int
+    callback: fn(int) -> int
+
+    @init
+    def make(self, name: str, step: int):
+        self.name = name
+        self.step = step
+        self.callback = x -> x + self.step
+
+    def bump(self, x: int) -> int:
+        return self.callback(x) * 2
+
+    def make_label(self) -> fn(str) -> str:
+        return s -> self.name + ':' + s
+
+    def private_user(self) -> fn(int) -> int:
+        return x -> self._hidden(x)
+
+    def _hidden(self, x: int) -> int:
+        return x * 100
+
+def adder(k: int) -> fn(int) -> int:
+    return x -> x + k
+
+def double(x: int) -> int:
+    return x * 2
+
+def compose(f: fn(int) -> int, g: fn(int) -> int) -> fn(int) -> int:
+    return x -> g(f(x))
+
+def twice(f: fn(int) -> int) -> fn(int) -> int:
+    return x -> f(f(x))
+
+def make_greeter(greeting: str, punct: str) -> fn(str) -> str:
+    return name -> greeting + ', ' + name + punct
+
+def scaled(factor: float) -> fn(float) -> float:
+    return x -> x * factor
+
+def big_adder(n: int) -> fn(int) -> int:
+    return x -> x + n
+
+def run_all(fs: list[fn(int) -> int], v: int) -> list[int]:
+    out: list[int] = []
+    for f in fs:
+        out.append(f(v))
+    return out
+
+def fails(limit: int) -> fn(int) -> int:
+    return x -> 100 // (limit - x)
+
+@main
+def main():
+    # a parameter, returned and called after the function returned
+    add3 = adder(3)
+    print(add3(4))
+    print(adder(10)(5))
+    # by value: a later assignment is not seen
+    k = 1
+    f: fn(int) -> int = x -> x + k
+    k = 2
+    print(f(0), k)
+    # a loop variable: each lambda keeps the value of its own turn
+    fs: list[fn() -> int] = []
+    for i in range(3):
+        fs.append(() -> i)
+    print(fs[0](), fs[1](), fs[2]())
+    # a list is shared, as everywhere (D05a)
+    items = [1, 2]
+    size: fn() -> int = () -> len(items)
+    items.append(3)
+    print(size())
+    # sorted, map and filter with a captured value
+    names = ['b', 'a', 'c']
+    prefix = 'n_'
+    print(sorted(names, key=s -> prefix + s))
+    base = 10
+    print(map(x -> x + base, [1, 2, 3]))
+    print(filter(x -> x > base, [5, 15, 25]))
+    print(sorted([3, 1, 2], cmp=(a, b) -> (b - a) * base))
+    # nested lambdas
+    n = 7
+    outer: fn(int) -> fn(int) -> int = a -> (b -> a * b + n)
+    print(outer(3)(4))
+    # composing closures
+    print(compose(adder(1), double)(5))
+    print(twice(adder(5))(0))
+    h = compose(twice(adder(2)), adder(100))
+    print(h(1))
+    # text, float, big numbers
+    print(make_greeter('Hello', '!')('Ann'))
+    print(scaled(1.5)(4.0))
+    big = 12345678901234567890123
+    print(big_adder(big)(1))
+    # objects: self is captured, and the object holds the closure (a cycle the collector frees)
+    c = Counter('c', 5)
+    print(c.bump(1))
+    print(c.callback(10))
+    print(c.make_label()('x'))
+    print(c.private_user()(2))
+    # the same lambda made several times
+    adders: list[fn(int) -> int] = []
+    for j in range(4):
+        adders.append(adder(j * 10))
+    print(run_all(adders, 1))
+    # an error in a closure propagates
+    g = fails(3)
+    print(g(1))
+    try:
+        print(g(3))
+    catch ZeroDivisionError as e:
+        print('caught')
+    # a named function and a lambda are the same kind of value
+    mixed: list[fn(int) -> int] = [double, adder(1), x -> x - 1]
+    print(run_all(mixed, 10))
+    for _ in range(300):
+        tmp = Counter('t', 1)
+        tmp.bump(1)

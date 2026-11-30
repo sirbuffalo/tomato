@@ -65,7 +65,9 @@ Deprecated names (none yet):
 | --- | --- | --- |
 
 A warning is silent when a case is unclear, and the compiler, the standard library and the examples compile with none.
-A lambda's parameters are its own names: `key=b -> -b` does not read a variable `b` of the function around it, so it never gives `unassigned`.
+A lambda's parameters are its own names: `key=b -> -b` does not read a variable `b` of the function around it, so it never gives `unassigned`. A name the lambda body reads that is a variable of the function around it is captured (D180a), so it gives `unassigned` where the lambda is evaluated if that variable may have no value there.
+
+A module constant (D181a) is checked where it is written: one that uses a call, a comprehension or a lambda (E697), a name that is not a constant (E700), or a type a constant cannot have (E701) is a compile error, and so are constants that use each other (E698, naming them) and a change to a constant or an item of it (E699). The constants of the program's own file are checked even when nothing reads them. An error while a constant is worked out, before the entry point runs, is reported like an uncaught error, at the line of the constant.
 
 One problem of this family is an error, because the program could not work: a function that gives a value must end every
 path with a `return` or `raise` (`the function 'sign' can reach its end without returning a value`). Repeated parameter or

@@ -1,0 +1,8 @@
+# an error while a constant is worked out stops the program before main (D181a)
+const XS = [1, 2]
+const Y = XS[5]
+
+@main
+def main():
+    print("never printed")
+    print(Y)

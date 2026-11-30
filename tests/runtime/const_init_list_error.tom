@@ -1,0 +1,11 @@
+# an error in a list constant that the program only copies still stops it before main (D181a)
+const XS = [1, 2]
+const BAD = [XS[5]]
+
+@main
+def main():
+    print('never printed')
+    try:
+        print(BAD)
+    catch IndexError:
+        print('not caught: the program stopped before main')

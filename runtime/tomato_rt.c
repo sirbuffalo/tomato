@@ -7131,10 +7131,11 @@ int32_t tomato_callbacks(void) {
 #endif
 }
 
-typedef int64_t (*CmpFn)(int64_t, int64_t);
+/* a function value is an object whose code, at byte 16, takes the object first (D-closure) */
+typedef int64_t (*CmpFn)(void *, int64_t, int64_t);
 /* f(x, y) < 0, or -1 when f raised */
-static inline int cmp_lt(CmpFn f, void **exc, int64_t x, int64_t y) {
-    int64_t r = f(x, y);
+static inline int cmp_lt(CmpFn f, void *env, void **exc, int64_t x, int64_t y) {
+    int64_t r = f(env, x, y);
     if (__builtin_expect(*exc != NULL, 0)) return -1;
     if (__builtin_expect(r & 1, 1)) return r < 0;
     int lt = tomato_int_cmp(r, int_mk_small(0)) < 0;
@@ -7151,7 +7152,7 @@ static void cmp_drop(int rc, int64_t *a, int64_t n) {
 
 void *tomato_list_sorted_cmp(void *src, void *fn, void **exc, int rc) {
     List *l = src;
-    CmpFn f = (CmpFn)fn;
+    CmpFn f = *(CmpFn *)((char *)fn + 16);
     int64_t n = l->len;
     List *r = tomato_list_new(((Hdr *)l)->type & TYPE_MASK);
     if (n == 0) return r;
@@ -7167,7 +7168,7 @@ void *tomato_list_sorted_cmp(void *src, void *fn, void **exc, int rc) {
             int64_t x = a[i], left = lo, right = i;
             while (left < right) {
                 int64_t mid = (left + right) >> 1;
-                int c = cmp_lt(f, exc, x, a[mid]);
+                int c = cmp_lt(f, fn, exc, x, a[mid]);
                 if (c < 0) goto failed;
                 if (c) right = mid; else left = mid + 1;
             }
@@ -7179,11 +7180,11 @@ void *tomato_list_sorted_cmp(void *src, void *fn, void **exc, int rc) {
         for (int64_t lo = 0; lo < n; lo += 2 * w) {
             int64_t mid = lo + w < n ? lo + w : n, hi = lo + 2 * w < n ? lo + 2 * w : n;
             int64_t i = lo, j = mid, o = lo;
-            int c = mid < hi ? cmp_lt(f, exc, s[mid], s[mid - 1]) : 0;   /* neighbours already in order are copied, not merged */
+            int c = mid < hi ? cmp_lt(f, fn, exc, s[mid], s[mid - 1]) : 0;   /* neighbours already in order are copied, not merged */
             if (c < 0) goto failed;
             if (c) {
                 while (i < mid && j < hi) {
-                    int t = cmp_lt(f, exc, s[j], s[i]);
+                    int t = cmp_lt(f, fn, exc, s[j], s[i]);
                     if (t < 0) goto failed;
                     d[o++] = t ? s[j++] : s[i++];
                 }

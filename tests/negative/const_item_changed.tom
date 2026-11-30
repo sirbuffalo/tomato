@@ -1,0 +1,7 @@
+# nor an item of it (D181a)
+const GRID = [[1], [2]]
+
+@main
+def main():
+    GRID[0][0] = 5
+    print(GRID)

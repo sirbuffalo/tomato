@@ -1,0 +1,65 @@
+# constants computed from expressions and from other constants (D181a): worked out before the entry point runs
+import constants_lib
+from constants_lib import TABLE, NAMES as N
+
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const SECONDS_PER_DAY = 24 * 60 * 60
+const MINUTES_PER_DAY = SECONDS_PER_DAY // 60
+const LIMITS = {'small': 10, 'large': 1000 * MINUTES_PER_DAY}
+const GREETING = 'Hello, ' + 'world'
+const TITLE = f'{GREETING} ({MINUTES_PER_DAY})'
+const PAIR = (1, 'one')
+const GRID = [[1, 2], [3, 4]]
+const SQUARES = [1, 4, 9, 16]
+const SEEN = {1, 2, 3}
+const BIG = 2 ** 100
+const RATIO = 1.5 * 2.0
+const WEEKEND = [DAYS[5], DAYS[6]]
+const LOCAL = constants_lib.TABLE[1] + 1
+const LABELS = [constants_lib.NAMES['a'], N['b']]
+const FLAG = SECONDS_PER_DAY > 1000 and not False
+const PICK = 'big' if FLAG else 'small'
+const EMPTY: list[int] = []
+const AFTER = BEFORE + 1
+const BEFORE = 41
+
+def day_name(i: int) -> str:
+    return DAYS[i % 7]
+
+def total() -> int:
+    t = 0
+    for s in SQUARES:
+        t += s
+    return t
+
+def change(xs: list[int]) -> list[int]:
+    xs.append(99)
+    return xs
+
+@main
+def main():
+    print(day_name(0), day_name(9), len(DAYS))
+    print(SECONDS_PER_DAY, MINUTES_PER_DAY)
+    print(LIMITS['large'], len(LIMITS), 'small' in LIMITS)
+    print(GREETING, TITLE)
+    print(PAIR, PAIR[1])
+    print(GRID, GRID[1][0])
+    print(SQUARES[2], 9 in SQUARES, total())
+    print(2 in SEEN, 5 in SEEN)
+    print(BIG, RATIO)
+    print(WEEKEND, LOCAL, LABELS, PICK, EMPTY, AFTER)
+    # a constant that is a list, dict or set is a value: using it gives a copy
+    mine = SQUARES
+    mine.append(25)
+    print(mine, SQUARES)
+    print(change(SQUARES), SQUARES)
+    row = GRID[0]
+    row.append(7)
+    print(row, GRID)
+    print(sorted(DAYS)[0], len(list(SEEN)))
+    # library constants
+    print(TABLE, constants_lib.TABLE, constants_lib.first(), constants_lib.table_copy(), TABLE)
+    print(N, constants_lib.TITLE, constants_lib.PAIR)
+    # a local variable of the same name hides the constant (D49b)
+    GREETING = 'local'  # allow: shadow
+    print(GREETING)

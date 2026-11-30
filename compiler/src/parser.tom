@@ -487,10 +487,13 @@ export class Parser:
         if self.is_kw('const'):
             self.adv()
             cn = self.expect('NAME')
+            declared = vz()
+            if self.accept_op(':'):
+                declared = vn(self.type())
             self.expect_op('=')
             cv = self.expr()
             self.expect('NEWLINE')
-            return mk('ConstDef', t.line, [vs(cn.text), vn(cv)])
+            return mk('ConstDef', t.line, [vs(cn.text), vn(cv), declared])
         if self.is_kw('export'):
             self.adv()
             if not (self.is_def() or self.is_kw('class') or self.is_kw('interface') or self.is_kw('const') or self.is_op('@')):

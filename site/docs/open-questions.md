@@ -98,11 +98,11 @@ Davis asked to grow the prototype toward a real, full language. These are not de
 62. ~~A standard library~~ exists (D24a). Open: its contents, its names, and where `range` lives (D18a).
 63. Input and output: `open` exists (D26a) and `await input()` reads a line (D50a). Open: environment, line-by-line file reading, file modes.
 64. Web servers: how a Tomato program listens, routes and answers requests (R09); and concurrency, which web servers need.
-65. Functions as values: lambdas, closures, passing functions. Function values, named functions and non-capturing lambdas are decided (D63a). Open: closures (capturing variables), bound methods as values, generic functions as values, optional function values, comparing functions.
+65. Functions as values: lambdas, closures, passing functions. Function values, named functions and lambdas are decided (D63a), and lambdas capture variables by value (D180a). Open: bound methods as values, generic functions as values, inner `def` (E149), sharing a mutable variable with a lambda, optional function values, comparing functions.
 66. ~~Other data kinds~~: classes model data (D21a). Open: enums and variants later if wanted, type aliases.
 67. String formatting: f-strings exist (D53a). Open: format options, multi-line string literals.
 68. ~~`break`, `continue`~~ exist (D25a), and the `if` expression is `a if c else b` (D53b). Open: `match`/`switch`, loop `else`.
-69. Constants and module-level values (item 54).
+69. Constants and module-level values (item 54). Constants computed from literals and other constants, lists and dicts included, are decided (D181a). Open: calls in constants, constants of class type, mutable module state.
 70. Testing and tooling: a test syntax, a formatter, and how `tomato` is run and built.
 71. Foreign calls: `!x` refers to an LLVM function (D27a). Open: how its types are declared, call form, dotted names, and how Tomato calls C or the browser (R10).
 

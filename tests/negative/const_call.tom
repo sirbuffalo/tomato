@@ -1,0 +1,9 @@
+# a constant is data, not code: no calls (D181a)
+def f() -> int:
+    return 1
+
+const A = f() + 1
+
+@main
+def main():
+    print(A)

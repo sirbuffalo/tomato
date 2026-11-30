@@ -1,0 +1,14 @@
+# a library with constants computed from other constants (companion of constants_computed.tom)
+const BASE = 10
+export const TABLE = [BASE, BASE * 2, BASE * 3]
+export const NAMES = {'a': 'Alpha', 'b': 'Beta'}
+export const TITLE = f'T-{BASE}'
+export const PAIR = (BASE, 'x')
+
+export def first() -> int:
+    return TABLE[0]
+
+export def table_copy() -> list[int]:
+    xs = TABLE
+    xs.append(1)
+    return xs

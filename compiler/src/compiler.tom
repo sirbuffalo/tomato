@@ -464,7 +464,7 @@ def is_value_optional(t: str) -> bool:
 
 def is_rc(t: str) -> bool:
     # heap values are reference counted; None is the null pointer, which counting ignores (D23b)
-    return t == 'str' or t == 'bytes' or is_task(t) or is_list(t) or is_dict(t) or is_set(t) or is_class(t) or is_iface(t) or t == 'None' or is_optional(t) or is_union(t) or is_dyn(t) or is_mtuple(t) or t == 'File'
+    return t == 'str' or t == 'bytes' or is_task(t) or is_list(t) or is_dict(t) or is_set(t) or is_class(t) or is_iface(t) or t == 'None' or is_optional(t) or is_union(t) or is_dyn(t) or is_mtuple(t) or t == 'File' or is_fn(t)
 
 def shown_generic(name: str) -> str:
     # a copy of a generic class, as Box[int]: its type arguments are kept in the internal form inside the name
@@ -543,7 +543,7 @@ def shown(t: str) -> str:
     return t
 
 def llvm_type(t: str) -> str:
-    if is_rc(t) or is_fn(t):
+    if is_rc(t):
         return 'ptr'
     if t == 'f64':
         return 'double'
@@ -555,7 +555,7 @@ def zero_of(t: str) -> str:
     # the value a function returns when it never stored one
     if t == 'int':
         return '1'
-    if is_rc(t) or is_fn(t):
+    if is_rc(t):
         return 'null'
     return '0'
 
@@ -713,6 +713,240 @@ def names_read_val(v: Val, out: list[str]):
     elif v.tag == 'l' or v.tag == 't':
         for it in v.items:
             names_read_val(it, out)
+
+# the names a lambda's body binds itself (a comprehension's variables, which are variables of the lambda's own function, D53c); the
+# parameters of a lambda inside it are bound only in that lambda (see lambda_free)
+def comp_bound(n: Node, out: list[str]):
+    if n.kind == 'Lambda':
+        return
+    if (n.kind == 'For' or n.kind == 'AsyncFor' or n.kind == 'Declare') and n.fields[0].tag == 's':
+        out.append(n.fields[0].text)
+    elif n.kind == 'Assign' and n.fields[0].tag == 'n' and val_node(n.fields[0]).kind == 'Name':
+        out.append(val_node(n.fields[0]).fields[0].text)
+    for f in n.fields:
+        comp_bound_val(f, out)
+
+def comp_bound_val(v: Val, out: list[str]):
+    if v.tag == 'n':
+        comp_bound(val_node(v), out)
+    elif v.tag == 'l' or v.tag == 't':
+        for it in v.items:
+            comp_bound_val(it, out)
+
+# the names a lambda's body reads that it does not bind, each once, in the order of first use (a lambda inside binds its own parameters)
+def lambda_free(n: Node, bound: list[str], out: list[str]):
+    if n.kind == 'Name':
+        t = n.fields[0].text
+        if t not in bound and t not in out:
+            out.append(t)
+        return
+    if n.kind == 'Lambda':
+        inner: list[str] = [it.text for it in n.fields[0].items]
+        for b in bound:
+            inner.append(b)
+        lambda_free(val_node(n.fields[1]), inner, out)
+        return
+    for f in n.fields:
+        lambda_free_val(f, bound, out)
+
+def lambda_free_val(v: Val, bound: list[str], out: list[str]):
+    if v.tag == 'n':
+        lambda_free(val_node(v), bound, out)
+    elif v.tag == 'l' or v.tag == 't':
+        for it in v.items:
+            lambda_free_val(it, bound, out)
+
+# does any read of name in this expression need the run-time check for a variable that may not be assigned yet?
+def name_unset(n: Node, name: str) -> bool:
+    if n.kind == 'Name' and n.fields[0].text == name and n.unset:
+        return True
+    for f in n.fields:
+        if f.tag == 'n' and name_unset(val_node(f), name):
+            return True
+        if f.tag == 'l' or f.tag == 't':
+            for it in f.items:
+                if it.tag == 'n' and name_unset(val_node(it), name):
+                    return True
+    return False
+
+# a copy of a lambda's body in which every read of a captured name is a field of the function value's object (__env.name); a lambda
+# inside that has a parameter of the same name keeps its own
+def capture_rewrite(n: Node, caps: list[str]) -> Node:
+    if n.kind == 'Name' and n.fields[0].text in caps:
+        env = mk('Name', n.line, [vs('__env')])
+        a = mk('Attr', n.line, [vn(env), vs(n.fields[0].text)])
+        a.col = n.col
+        a.end = n.end
+        return a
+    c = Node()
+    c.kind = n.kind
+    c.line = n.line
+    c.exported = n.exported
+    c.col = n.col
+    c.end = n.end
+    c.at = n.at
+    c.unset = n.unset
+    c.core = n.core
+    inner = caps
+    if n.kind == 'Lambda':
+        inner = [x for x in caps if x not in [it.text for it in n.fields[0].items]]
+    c.fields = [capture_rewrite_val(f, inner) for f in n.fields]
+    return c
+
+def capture_rewrite_val(v: Val, caps: list[str]) -> Val:
+    if v.tag == 'n':
+        return vn(capture_rewrite(val_node(v), caps))
+    if v.tag == 'l' or v.tag == 't':
+        c = Val()
+        c.tag = v.tag
+        c.items = [capture_rewrite_val(it, caps) for it in v.items]
+        return c
+    return v
+
+# ---- constants computed from expressions (D181a)
+
+# the type of a constant that can be read from the one stored value without copying it: nothing can change it
+def const_immutable(t: str) -> bool:
+    if t == 'int' or t == 'float' or t == 'bool' or t == 'str' or t == 'bytes' or is_fixed(t):
+        return True
+    if is_mtuple(t):
+        for it in mtuple_items(t):
+            if not const_immutable(it):
+                return False
+        return True
+    if t.startswith('tuple['):
+        return const_immutable(elem_of(t))
+    return False
+
+# a type a constant can have: numbers, text, bytes, bool, and lists, tuples, sets and dicts of those
+def const_data_type(t: str) -> bool:
+    if t == 'int' or t == 'float' or t == 'bool' or t == 'str' or t == 'bytes' or is_fixed(t):
+        return True
+    if is_mtuple(t):
+        for it in mtuple_items(t):
+            if not const_data_type(it):
+                return False
+        return True
+    if is_list(t) or is_set(t):
+        return const_data_type(elem_of(t))
+    if is_dict(t):
+        return const_data_type(dict_key(t)) and const_data_type(dict_value(t))
+    return False
+
+# a list, set or dict whose items can be handed out without copying them
+def const_items_immutable(t: str) -> bool:
+    if is_dict(t):
+        return const_immutable(dict_key(t)) and const_immutable(dict_value(t))
+    if is_list(t) or is_set(t):
+        return const_immutable(elem_of(t))
+    return False
+
+# the LLVM global that holds the stored value of a constant
+def const_global(key: str) -> str:
+    return '@cv.' + key
+
+# the methods that change a list, a set or a dict
+def is_mutator(name: str) -> bool:
+    return name in ['append', 'extend', 'insert', 'pop', 'remove', 'sort', 'reverse', 'clear', 'update', 'setdefault', 'popitem', 'add', 'discard']
+
+# an expression a constant may be: literals, other constants, operators, f-strings, and list, tuple, set and dict literals of those (no calls
+# and no comprehensions, lambdas, await or start)
+def const_expr_ok(v: Val) -> bool:
+    if v.tag == 'n':
+        n = val_node(v)
+        k = n.kind
+        if k == 'Call':
+            f = val_node(n.fields[0])
+            if not (f.kind == 'Name' and f.core and (f.fields[0].text == 'str' or f.fields[0].text == '_format_spec')) or len(n.fields[2].items) > 0:
+                return False
+            return const_expr_ok(n.fields[1])
+        if k == 'Name':
+            return n.fields[0].text != 'None'
+        if not (k == 'IntLit' or k == 'FloatLit' or k == 'StrLit' or k == 'BytesLit' or k == 'BoolLit' or k == 'UnOp' or k == 'BinOp' or k == 'Cond' or k == 'ListLit' or k == 'TupleLit' or k == 'SetLit' or k == 'MapLit' or k == 'Index' or k == 'Slice'):
+            return False
+        for f2 in n.fields:
+            if not const_expr_ok(f2):
+                return False
+        return True
+    if v.tag == 'l' or v.tag == 't':
+        for it in v.items:
+            if not const_expr_ok(it):
+                return False
+    return True
+
+# the constants an expression of module `module` uses, in the order they are met
+def const_deps(mod: Mod, module: str, v: Val, out: list[str]):
+    if v.tag == 'n':
+        n = val_node(v)
+        if n.kind == 'Name':
+            saved = mod.cur
+            mod.cur = module
+            ck = mod.resolve(n.fields[0].text)
+            mod.cur = saved
+            if ck in mod.cexprs and ck not in out:
+                out.append(ck)
+        for f in n.fields:
+            const_deps(mod, module, f, out)
+    elif v.tag == 'l' or v.tag == 't':
+        for it in v.items:
+            const_deps(mod, module, it, out)
+
+# the constant `key` and what it needs, so that each comes after what it uses (a cycle was already refused when the types were worked out)
+def const_order(mod: Mod, key: str, out: list[str]):
+    if key in out:
+        return
+    deps: list[str] = []
+    const_deps(mod, mod.cmods[key], vn(mod.cexprs[key]), deps)
+    for d in deps:
+        const_order(mod, d, out)
+    if key not in out:
+        out.append(key)
+
+# the type of a constant computed from an expression: the type of the expression, which is compiled once on its own for this (nothing of the
+# compiled code is kept)
+def const_type_of(mod: Mod, key: str) -> str:
+    if key in mod.ctypes:
+        return mod.ctypes[key]
+    name = key[key.rfind('.') + 1:]
+    line = mod.clines[key]
+    if key in mod.ctyping:
+        names: list[str] = []
+        seen = False
+        for k2 in mod.ctyping:
+            if k2 == key:
+                seen = True
+            if seen:
+                names.append("'" + k2[k2.rfind('.') + 1:] + "'")
+        joined = ', '.join(names)
+        raise CompileError(f"the constants {joined} use each other, so none of them can be worked out first\nbreak the cycle: a constant may use only constants that do not use it", line)
+    mod.ctyping.append(key)
+    saved_cur = mod.cur
+    saved_tv = mod.tvars
+    mod.cur = mod.cmods[key]
+    mod.tvars = {}
+    g = Gen()
+    g.mod = mod
+    g.fname = name
+    g.in_const = key
+    g.line = line
+    ty = ''
+    try:
+        if key in mod.cdecls:
+            declared = mod.type_name(mod.cdecls[key])
+            if declared == '':
+                raise CompileError(f"the constant '{name}' is declared with a type the compiler does not know", line)
+            mod.cdecl[key] = declared
+            ty = g.want(g.expr(mod.cexprs[key], declared), declared, line, f"the constant '{name}'").ty
+        else:
+            ty = g.expr(mod.cexprs[key]).ty
+    finally:
+        mod.cur = saved_cur
+        mod.tvars = saved_tv
+        mod.ctyping = [k3 for k3 in mod.ctyping if k3 != key]
+    if not const_data_type(ty):
+        raise CompileError(f"the constant '{name}' has the type {shown(ty)}, which a constant cannot have\na constant is a number, text, bytes, a bool, or a list, tuple, set or dict of those", line)
+    mod.ctypes[key] = ty
+    return ty
 
 def has_comp(n: Node) -> bool:
     # does this expression contain a list comprehension (the one expression that assigns to variables)?
@@ -1131,6 +1365,7 @@ class FuncInfo:
     key: str = ''            # the program-wide name of a function (module.name outside the main program)
     module: str = 'main'
     targs: dict[str, str] = {}   # what the type parameters of a generic class or function stand for in this copy (D60a)
+    access: str = ''         # a lambda written in a method: the class whose private fields and methods its body may use
 
 class ImportInfo:
     importer: str = ''
@@ -1171,6 +1406,7 @@ class ClassInfo:
     targs: dict[str, str] = {}    # the type arguments of a copy of a generic class (D60a)
     generic: str = ''             # the generic class this is a copy of, or ''
     populated: bool = True        # the methods of a copy of a generic class are in mod.infos
+    is_closure: bool = False      # the object of a function value, made by the compiler (D180a): the code, then what a lambda captured
 
 class Body:
     # a compiled function whose text is not final yet (see finish_bodies)
@@ -1339,6 +1575,15 @@ class Mod:
     infos: list[FuncInfo] = []
     llvm_decls: list[FuncInfo] = []    # the `!name(...)` functions the program declares (D27a)
     consts: dict[str, Node] = {}  # module constants (export const pi = 3.14): the literal each program-wide name stands for
+    cexprs: dict[str, Node] = {}  # constants computed from an expression (D181a), by program-wide name: the expression
+    cmods: dict[str, str] = {}    # the module each of them is written in (its names mean what they mean there)
+    clines: dict[str, int] = {}   # the line each is written at
+    ctypes: dict[str, str] = {}   # the type of each, once found out
+    cdecls: dict[str, Val] = {}   # the type a constant is declared with (const NAME: list[int] = []), where it is
+    cdecl: dict[str, str] = {}    # the same, as a type of the compiler once found out
+    ctyping: list[str] = []       # the constants whose type is being worked out (one that needs itself is a cycle)
+    cstored: list[str] = []       # the constants the program keeps a value of, which the start of the program works out
+    cinit: bool = False           # the function that works them out is part of the program
     decls: list[str] = []         # extra declarations (the overflow intrinsics the program uses)
     codes: list[str] = []         # the heap types the program uses; a type's code is 2 plus its place here
     code_index: dict[str, int] = {}
@@ -1357,6 +1602,7 @@ class Mod:
     helpers: dict[str, FuncInfo] = {}  # functions the compiler writes for itself (printing a list, sorted, ...), by kind and type
     extra_funcs: list[Node] = []
     lambda_count: int = 0
+    fn_statics: list[str] = []    # the static objects of function values that capture nothing: global, code symbol, and the function's key when the code is a wrapper
     raise_count: int = 0          # the functions that raise statements were moved into (see Gen.outline_raise)
     fails: dict[str, str] = {}    # those of the runtime errors (see Gen.fail_call), by error and types
     func_nodes: list[Node] = []   # the FuncDef of each entry of infos, in the same order
@@ -1395,6 +1641,45 @@ class Mod:
     type_col: int = 0                      # the column of the type that unsupported_type found fault with (0: not known)
     str_vary_cache: dict[str, bool] = {}   # str_varies answers, by class
     iface_tests: list[str] = []            # the interfaces that `x is Interface` tests an object for at run time (D109a), by key: iface_tests() writes one function each
+
+    # A function value is a pointer to an object: the header, the address of its code at byte 16, then what a lambda captured (D180a).
+    # The code takes that object first, then the arguments. A lambda that captures something gets a class of its own, whose fields are
+    # what it captured; every other function value is a static object of the class def.fn, which is never counted or freed.
+    def closure_class(self, name: str, fields: list[FieldInfo]) -> str:
+        for c in self.classes:
+            if c.name == name:
+                return '@' + name
+        c = ClassInfo()
+        c.name = name
+        c.display = 'function'
+        c.module = 'main'
+        c.done = True
+        c.is_closure = True
+        code = FieldInfo()
+        code.name = '__code'
+        code.ty = 'u64'
+        code.owner = name
+        c.fields = [code] + fields
+        self.classes.append(c)
+        self.code_of('@' + name)
+        return '@' + name
+
+    # the static object of a function value that captures nothing, for code (a symbol) or, when key is given, for a wrapper that calls
+    # the function key without the object
+    def fn_static(self, code: str, key: str) -> str:
+        self.closure_class('def.fn', [])
+        glob = '@tomato.fv.' + code[len('@tomato.'):]
+        if key != '':
+            glob = '@tomato.fv.' + key
+        entry = glob + ' ' + code + ' ' + key
+        if entry not in self.fn_statics:
+            self.fn_statics.append(entry)
+        return glob
+
+    # the constant `key` has a stored value (a global), made before the entry point runs
+    def const_store(self, key: str):
+        if key not in self.cstored:
+            self.cstored.append(key)
 
     def code_of(self, t: str) -> int:
         if t in self.code_index:
@@ -2642,6 +2927,7 @@ class Gen:
     slot_count: int = 0
     line: int = 0
     fname: str = ''           # the function's name as a call trace shows it (Class.method for a method)
+    in_const: str = ''        # the constant whose expression is being compiled (D181a), or ''
     owner: str = ''           # the class whose method is being compiled, or ''
     in_init: bool = False
     ret: str = ''
@@ -3821,6 +4107,8 @@ class Gen:
             ck = self.mod.resolve(name)
             if ck != '' and ck in self.mod.consts:
                 return self.peek_type(self.mod.consts[ck])
+            if ck != '' and ck in self.mod.cexprs:
+                return const_type_of(self.mod, ck)
             return ''
         if k == 'Attr':
             at = self.peek_type(val_node(n.fields[0]))
@@ -5607,6 +5895,10 @@ class Gen:
                 ck = self.mod.resolve(name)
                 if ck in self.mod.consts:
                     return self.expr(self.mod.consts[ck], expected)
+                if ck in self.mod.cexprs:
+                    return self.const_use(ck, n.line)
+                if self.in_const != '' and ck != '':
+                    raise CompileError(f"'{name}' is not a constant, so the constant '{self.in_const[self.in_const.rfind('.') + 1:]}' cannot use it\na constant may use literals, other constants, operators and list, tuple, set and dict literals", n.line)
                 if ck != '' and self.mod.has_func(ck):
                     return self.func_value(name, ck, n.line)
                 raise CompileError(f"name '{name}' is not defined{self.name_hint(name)}", n.line)
@@ -6086,8 +6378,9 @@ class Gen:
             self.place(nat)
             rn = self.tmp('natsorted')
             self.emit(f'{rn} = call ptr @tomato_list_sorted_cmp(ptr {lst.reg}, ptr {fv.reg}, ptr @tomato_exc, i32 {list_flags(lst.ty)})')
-            self.check_error([lst])
+            self.check_error([lst, fv])
             self.release(lst)
+            self.release(fv)
             self.emit(f'store ptr {rn}, ptr {res}')
             self.br(done)
             self.place(slow)
@@ -6108,7 +6401,8 @@ class Gen:
         info = self.mod.instance_func(self.mod.resolve('_keys'), [elem, kt], line)
         keys = self.tmp('keys')
         self.emit(f'{keys} = call ptr {function_symbol(self.mod, info)}(ptr {lst.reg}, ptr {fv.reg})')
-        self.check_error([lst])
+        self.check_error([lst, fv])
+        self.release(fv)
         kind = '0' if kt == 'int' else ('3' if kt == 'float' else '2')
         r = self.tmp('sortedby')
         self.emit(f'{r} = call ptr @tomato_list_sorted_by(ptr {lst.reg}, ptr {keys}, i32 {kind}, i32 {list_flags(lst.ty)})')
@@ -6688,7 +6982,10 @@ class Gen:
         base = val_node(n.fields[0])
         raw = self.raw_float
         self.raw_float = False
-        if (lend or as_base) and (base.kind == 'Attr' or base.kind == 'Index') and (pure_read(val_node(n.fields[1])) or self.plain_num(val_node(n.fields[1]))):
+        cl = self.const_lend(base, True)
+        if cl is not None:
+            s = cl
+        elif (lend or as_base) and (base.kind == 'Attr' or base.kind == 'Index') and (pure_read(val_node(n.fields[1])) or self.plain_num(val_node(n.fields[1]))):
             s = self.unwrap(self.lent_base(base), n.line)
         elif self.bail != '' and (base.kind == 'Attr' or base.kind == 'Index'):
             s = self.unwrap(self.lent_base(base), n.line)       # nothing that the fast copy of a loop nest evaluates can let go of it
@@ -7365,7 +7662,7 @@ class Gen:
         else:
             a = self.operand(left, pure_read(right) or self.plain_num(right))
             self.hold(a)                       # freed by the error path if the right side raises
-            b = self.operand(right, True)
+            b = self.in_operand(right, op)
         self.drop_held(held_before)
         if len(n.fields) > 3 and op == '+' and a.ty == '@bytearray.bytearray':
             return self.bytearray_extend(a, b, n.line)          # ba += data (the parser marks the BinOp it makes from +=)
@@ -7633,7 +7930,7 @@ class Gen:
                 raise CompileError(self.unknown_function(name), n.line)
             self.async_ok = False
             self.kw = n.fields[2].items
-            return self.call_value(self.expr(f), val_nodes(n.fields[1]), n.line, "the function value '" + name + "'")
+            return self.call_value(self.expr_b(f, val_nodes(n.fields[1])), val_nodes(n.fields[1]), n.line, "the function value '" + name + "'")
         # a function or class the module defines or imports under a built-in's name wins over the built-in (D108a): `own`
         own = name in ['print', 'open', 'len', 'range'] and not f.core and self.mod.shadows(name)
         res = self.mod.resolve_core(name) if f.core else self.mod.resolve(name)
@@ -7735,7 +8032,7 @@ class Gen:
             if len(n.fields[2].items) > 0:
                 raise CompileError('keyword arguments are not supported when creating an object\npass the arguments by position', n.line)
             return self.construct(self.mod.find_class(key, n.line), args, n.line)
-        if key in self.mod.consts:
+        if key in self.mod.consts or key in self.mod.cexprs:
             raise CompileError(f"'{name}' is a constant, not a function, so it cannot be called", n.line)
         if self.mod.mode == 2 and self.mod.late and len(n.fields[2].items) == 0 and len(args) > 0:
             floats = True
@@ -8240,10 +8537,12 @@ class Gen:
         res = info.ret
         if res == '':
             res = 'None'
-        return ex('@tomato.' + key, 'fn[' + ','.join(info.ptypes) + '>' + res + ']')
+        return ex(self.mod.fn_static(function_symbol(self.mod, info), key), 'fn[' + ','.join(info.ptypes) + '>' + res + ']')
 
-    # a lambda (x -> expression): it becomes a function of its own, so it can use only its parameters and global names. The expected type
-    # gives the parameter types; its result may be written ? (to find out from the body).
+    # a lambda (x -> expression): it becomes a function of its own, whose first parameter is the function value's object. A variable of
+    # the function around it that the body reads is captured: its value when the lambda is evaluated is kept in the object, and the body
+    # reads it from there (D180a: by value, so a later assignment to the variable does not change what the lambda sees). The
+    # expected type gives the parameter types; its result may be written ? (to find out from the body).
     def lambda_value(self, n: Node, expected: str) -> Ex:
         names: list[str] = [v.text for v in n.fields[0].items]
         body = val_node(n.fields[1])
@@ -8252,11 +8551,13 @@ class Gen:
         ptypes = fn_params(expected)
         if len(ptypes) != len(names):
             raise CompileError('this lambda takes ' + plural(len(names), 'parameter') + ', but ' + shown(expected) + ' takes ' + str(len(ptypes)), n.line)
-        used: list[str] = []
-        names_read(body, used)
-        for u in used:
-            if u in self.slots and u not in names:
-                raise CompileError(f"a lambda cannot use the variable '{u}' from the function around it\nit can use its own parameters and global names; pass the value as a parameter", n.line)
+        bound: list[str] = []
+        for nm in names:
+            bound.append(nm)
+        comp_bound(body, bound)
+        free: list[str] = []
+        lambda_free(body, bound, free)
+        caps: list[str] = [u for u in free if u in self.slots]
         res = fn_result(expected)
         if res == '?':
             mark = len(self.lines)
@@ -8285,8 +8586,32 @@ class Gen:
                 raise CompileError('the body of this lambda gives no value', n.line)
         self.mod.lambda_count += 1
         fname = f'_lambda{self.mod.lambda_count}'
+        # the captured values, read now (by value), in the order the body first uses them
+        held_before = len(self.held)
+        values: list[Ex] = []
+        fields: list[FieldInfo] = []
+        cname = f'def.lambda.{self.mod.lambda_count}'
+        for u in caps:
+            rd = mk('Name', n.line, [vs(u)])
+            rd.unset = name_unset(body, u)
+            cv = self.owned(self.expr(rd))
+            values.append(cv)
+            self.hold(cv)
+            fld = FieldInfo()
+            fld.name = u
+            fld.ty = cv.ty
+            fld.owner = cname
+            fields.append(fld)
+        self.drop_held(held_before)
+        env_ty = '@def.fn'
+        if len(caps) > 0:
+            env_ty = self.mod.closure_class(cname, fields)
+            body = capture_rewrite(body, caps)
+        else:
+            self.mod.closure_class('def.fn', [])
         binds: dict[str, str] = {}
-        params: list[Node] = []
+        params: list[Node] = [mk('Param', n.line, [vs('__env'), vn(mk('TypeRef', n.line, [vs('__e'), vz(), vz(), vz()])), vz(), vz()])]
+        binds['__e'] = env_ty
         for k, nm in enumerate(names):
             binds[f'__p{k}'] = ptypes[k]
             params.append(mk('Param', n.line, [vs(nm), vn(mk('TypeRef', n.line, [vs(f'__p{k}'), vz(), vz(), vz()])), vz(), vz()]))
@@ -8298,10 +8623,99 @@ class Gen:
         info = function_info(item, self.mod, '')
         self.mod.tvars = saved_vars
         info.targs = binds
+        info.access = self.owner
         self.mod.infos.append(info)
         self.mod.func_nodes.append(item)
         self.mod.extra_funcs.append(item)
-        return ex('@tomato.' + info.key, 'fn[' + ','.join(ptypes) + '>' + res + ']')
+        fty = 'fn[' + ','.join(ptypes) + '>' + res + ']'
+        if len(caps) == 0:
+            return ex(self.mod.fn_static(function_symbol(self.mod, info), ''), fty)
+        code = self.mod.code_of(env_ty)
+        size = self.tmp('size')
+        self.emit(f'{size} = ptrtoint ptr getelementptr (%class.{code}, ptr null, i32 1) to i64')
+        obj = self.tmp('closure')
+        self.emit(f'{obj} = call ptr @tomato_alloc(i64 {size}, i64 {code})')
+        self.emit(f'store ptr {function_symbol(self.mod, info)}, ptr {self.field_addr(ex(obj, env_ty), "__code", n.line)}')
+        for k, cv in enumerate(values):
+            self.emit(f'store {llvm_type(cv.ty)} {cv.reg}, ptr {self.field_addr(ex(obj, env_ty), caps[k], n.line)}')
+        return ex(obj, fty)
+
+    # ---- constants computed from expressions (D181a)
+
+    # a use of the constant ck as a value. One that nothing can change (a number, text, a tuple of those) is read from the value stored
+    # before the entry point ran; a list, set or dict is built again from its expression, so the use gets a copy of its own (it is
+    # worked out at the start too, so that an error in it stops the program there, as for every other constant)
+    def const_use(self, ck: str, line: int) -> Ex:
+        ty = const_type_of(self.mod, ck)
+        self.mod.const_store(ck)          # every constant the program reads is worked out before the entry point, so an error in it shows there whatever its type
+        if const_immutable(ty):
+            r = self.tmp('cv')
+            self.emit(f'{r} = load {llvm_type(ty)}, ptr {const_global(ck)}')
+            e = ex(r, ty)
+            self.retain(e)
+            return e
+        return self.const_build(ck)
+
+    # the expression of the constant ck, compiled where its module is the current one and the variables of the function around are not seen
+    def const_build(self, ck: str) -> Ex:
+        saved_cur = self.mod.cur
+        saved_tv = self.mod.tvars
+        saved_slots = self.slots
+        saved_types = self.types
+        saved_in = self.in_const
+        self.mod.cur = self.mod.cmods[ck]
+        self.mod.tvars = {}
+        self.slots = {}
+        self.types = {}
+        self.in_const = ck
+        e = ex('', '')
+        try:
+            decl = ''
+            if ck in self.mod.cdecl:
+                decl = self.mod.cdecl[ck]
+            e = self.want(self.expr(self.mod.cexprs[ck], decl), decl, self.mod.clines[ck], 'a constant') if decl != '' else self.expr(self.mod.cexprs[ck])
+        finally:
+            self.mod.cur = saved_cur
+            self.mod.tvars = saved_tv
+            self.slots = saved_slots
+            self.types = saved_types
+            self.in_const = saved_in
+        return e
+
+    # the stored value of a list, set or dict constant, lent (not counted) to an operation that only reads it: an item, a length, a membership
+    # test. items says the operation hands out an item, which must be one that nothing can change. None when n is not such a constant.
+    def const_lend(self, n: Node, items: bool) -> Ex | None:
+        if n.kind != 'Name' or n.fields[0].text in self.slots:
+            return None
+        ck = self.mod.resolve(n.fields[0].text)
+        if ck not in self.mod.cexprs:
+            return None
+        ty = const_type_of(self.mod, ck)
+        if const_immutable(ty) or (items and not const_items_immutable(ty)):
+            return None
+        self.mod.const_store(ck)
+        r = self.tmp('bl')
+        self.emit(f'{r} = load ptr, ptr {const_global(ck)}')
+        return ex(r, ty)
+
+    # the right side of `in`: a constant is looked in where it is stored
+    def in_operand(self, right: Node, op: str) -> Ex:
+        if op == 'in':
+            cl = self.const_lend(right, False)
+            if cl is not None:
+                return cl
+        return self.operand(right, True)
+
+    # a constant cannot be changed: its name, or an item of it, is not the target of an assignment or the receiver of a method that changes it
+    def check_const_root(self, n: Node, what: str, line: int):
+        base = n
+        while base.kind == 'Index' or base.kind == 'Slice' or base.kind == 'Attr':
+            base = val_node(base.fields[0])
+        if base.kind != 'Name' or base.fields[0].text in self.slots or base.fields[0].text == 'None':
+            return
+        ck = self.mod.resolve(base.fields[0].text)
+        if ck in self.mod.cexprs:
+            raise CompileError(f"'{base.fields[0].text}' is a constant, so it cannot be changed: {what}\nassign it to a variable first: items = {base.fields[0].text} gives a copy of it, which can be changed", line)
 
     # call a function value: the callee only borrows its arguments, like any call
     def call_value(self, fv: Ex, args: list[Node], line: int, what: str) -> Ex:
@@ -8320,8 +8734,12 @@ class Gen:
             values.append(self.want(v, ptypes[k], line, 'argument ' + str(k + 1) + ' of ' + what))
             self.hold(values[-1])
         self.drop_held(held_before)
-        parts: list[str] = [f'{llvm_type(v2.ty)} {v2.reg}' for v2 in values]
-        callee = fv.reg
+        # the code is at byte 16 of the function value's object, and takes the object first (D180a)
+        parts: list[str] = ['ptr ' + fv.reg] + [f'{llvm_type(v2.ty)} {v2.reg}' for v2 in values]
+        at = self.tmp('codeat')
+        self.emit(f'{at} = getelementptr i8, ptr {fv.reg}, i64 16')
+        callee = self.tmp('code')
+        self.emit(f'{callee} = load ptr, ptr {at}')
         result = ex('', '')
         if res == 'None':
             self.emit('call void ' + callee + '(' + ', '.join(parts) + ')')
@@ -8329,9 +8747,10 @@ class Gen:
             r = self.tmp('call')
             self.emit(f'{r} = call {llvm_type(res)} {callee}(' + ', '.join(parts) + ')')
             result = ret_ex(r, res)
-        self.check_error(values)
+        self.check_error(values + [fv])
         for v3 in values:
             self.release(v3)
+        self.release(fv)
         return result
 
     def call_function(self, info: FuncInfo, symbol: str, receiver: Ex, args: list[Node], line: int) -> Ex:
@@ -8612,6 +9031,8 @@ class Gen:
         name = f.fields[1].text
         args = val_nodes(n.fields[1])
         recv = val_node(f.fields[0])
+        if is_mutator(name):
+            self.check_const_root(recv, f"'{name}' would change it", n.line)
         kw = self.kw                          # the receiver may itself be a call, which would take these keyword arguments as its own
         self.kw = []
         outer_ok = self.async_ok
@@ -8668,6 +9089,7 @@ class Gen:
             fvt = self.field_type(obj, name, n.line)
             fv = self.tmp('fv')
             self.emit(f'{fv} = load ptr, ptr {self.field_addr(obj, name, n.line)}')
+            self.retain(ex(fv, fvt))          # the object may go now; the call keeps the function value (and what it captured) alive
             self.release(obj)
             return self.call_value(ex(fv, fvt), args, n.line, "the function value '" + name + "'")
         if is_class(obj.ty):
@@ -9771,7 +10193,10 @@ class Gen:
     def len_call(self, args: list[Node], line: int) -> Ex:
         if len(args) != 1:
             raise CompileError('len() takes exactly one argument', line)
-        if args[0].kind == 'Name' and args[0].fields[0].text in self.slots and not is_dyn(self.types[args[0].fields[0].text]):
+        cl = self.const_lend(args[0], False)
+        if cl is not None:
+            v = cl
+        elif args[0].kind == 'Name' and args[0].fields[0].text in self.slots and not is_dyn(self.types[args[0].fields[0].text]):
             v = self.expr_b(args[0], [])
         else:
             v = self.expr(args[0])
@@ -11067,6 +11492,7 @@ class Gen:
         self.place(end_l)
 
     def assign_item(self, s: Node, target: Node):
+        self.check_const_root(target, 'an item cannot be assigned', s.line)
         lst = self.unwrap(self.expr_b(val_node(target.fields[0]), [val_node(target.fields[1]), val_node(s.fields[1])]), s.line)
         if lst.ty.startswith('tuple['):
             raise CompileError('a tuple cannot be changed, so its items cannot be assigned\nuse a list if the items must change', s.line)
@@ -13558,6 +13984,8 @@ def compile_function(f: Node, mod: Mod, info: FuncInfo, small: bool = False):
     g = Gen()
     g.mod = mod
     g.owner = info.owner
+    if info.access != '':
+        g.owner = info.access         # a lambda written in a method may use its class's private names
     g.fname = trace_name(info)
     g.in_init = info.is_init
     g.ret = info.ret
@@ -13682,6 +14110,8 @@ def compile_async_function(f: Node, mod: Mod, info: FuncInfo) -> str:
     g = Gen()
     g.mod = mod
     g.owner = info.owner
+    if info.access != '':
+        g.owner = info.access         # a lambda written in a method may use its class's private names
     g.fname = trace_name(info)
     g.is_async = True
     g.ret = info.ret
@@ -13876,6 +14306,86 @@ def int_of_bool(b: bool) -> int:
     if b:
         return 1
     return 0
+
+# the static objects of the function values that capture nothing (D180a): {count -1 (never counted), type, code}; a named function's
+# code is a wrapper that drops the object and calls the function
+def fn_statics(mod: Mod) -> str:
+    text = ''
+    if len(mod.fn_statics) == 0:
+        return text
+    code = str(mod.code_of('@def.fn'))
+    for entry in mod.fn_statics:
+        parts = entry.split(' ')
+        glob = parts[0]
+        sym = parts[1]
+        key = parts[2] if len(parts) > 2 else ''
+        target = sym
+        if key != '':
+            info = mod.find(key, 0)
+            target = '@tomato.fvw.' + key
+            ret = 'void' if info.ret == '' else llvm_type(info.ret)
+            sig: list[str] = ['ptr %env']
+            args: list[str] = []
+            for k, t in enumerate(info.ptypes):
+                sig.append(f'{llvm_type(t)} %a{k}')
+                args.append(f'{llvm_type(t)} %a{k}')
+            text += f'define private {ret} {target}(' + ', '.join(sig) + ') {\n'
+            if ret == 'void':
+                text += f'  tail call void {sym}(' + ', '.join(args) + ')\n  ret void\n}\n'
+            else:
+                text += f'  %r = tail call {ret} {sym}(' + ', '.join(args) + f')\n  ret {ret} %r\n}}\n'
+        text += f'{glob} = private constant {{ i64, i64, ptr }} {{ i64 -1, i64 {code}, ptr {target} }}\n'
+    return text
+
+# One try at the function that works out the stored constants (D181a), in an order where each comes after the constants it uses. It
+# keeps the function and gives False when compiling it asked for nothing new (no more constants to store, no more helper functions);
+# otherwise it drops it and gives True, and the caller compiles what was asked for and tries again.
+def const_init_round(mod: Mod) -> bool:
+    if len(mod.cstored) == 0:
+        return False
+    stored = len(mod.cstored)
+    extras = len(mod.extra_funcs)
+    mark = len(mod.bodies)
+    order: list[str] = []
+    for key in [k for k in mod.cstored]:
+        const_order(mod, key, order)
+    g = Gen()
+    g.mod = mod
+    g.fname = 'constants'
+    for key in order:
+        if key not in mod.cstored:
+            continue
+        ty = const_type_of(mod, key)
+        g.line = mod.clines[key]
+        v = g.owned(g.const_build(key))
+        g.emit(f'store {llvm_type(ty)} {v.reg}, ptr {const_global(key)}')
+    g.br('epilogue')
+    mod.cur = 'main'
+    finish_function(g, '@tomato.const.init', [], '')
+    if len(mod.cstored) != stored or len(mod.extra_funcs) != extras:
+        mod.bodies = mod.bodies[:mark]
+        return True
+    mod.cinit = True
+    return False
+
+# the globals that hold the stored constants, and the function that lets them go at the end (so a debug build's count of objects and big
+# numbers that were never freed stays right)
+def const_globals(mod: Mod) -> str:
+    if not mod.cinit:
+        return ''
+    text = ''
+    fini = 'define void @tomato.const.fini() {\nentry:\n'
+    for k, key in enumerate(mod.cstored):
+        ty = mod.ctypes[key]
+        text += f'{const_global(key)} = global {llvm_type(ty)} {zero_of(ty)}\n'
+        fini += f'  %c{k} = load {llvm_type(ty)}, ptr {const_global(key)}\n'
+        if is_rc(ty):
+            fini += f'  call void @tomato_release(ptr %c{k})\n'
+        elif ty == 'int':
+            fini += f'  call void @tomato_int_free(i64 %c{k})\n'
+        elif ty == 'float':
+            fini += f'  call void @tomato_bf_free(i64 %c{k})\n'
+    return text + fini + '  ret void\n}\n'
 
 def iface_tests(mod: Mod) -> str:
     # `x is Interface` on a value that is not statically known to be one (D109a): one function per interface, from a class's type code
@@ -14402,6 +14912,11 @@ def entry_wrapper(info: FuncInfo, mod: Mod, symbol: str = '') -> str:
             out += f'  %restn = call i32 @tomato_args_into(ptr %rest, i32 %argc, ptr %argv, i32 {k + 1})\n'
         args.append('ptr %rest')
         owned.append('%rest')
+    if mod.cinit:
+        # the constants are worked out first (D181a); an error there is reported as one of the entry point's would be
+        out += '  call void @tomato.const.init()\n  %cex = load ptr, ptr @tomato_exc\n  %chas = icmp ne ptr %cex, null\n  br i1 %chas, label %cfail, label %crun\n'
+        out += 'cfail:\n  %celine = load i32, ptr @tomato_exc_line\n  %cert = load i32, ptr @tomato_exc_rt\n'
+        out += f'  call void @tomato_report_uncaught(ptr %cex, i32 %celine, i32 %cert, i32 {mod.mode})\n  unreachable\ncrun:\n'
     if info.is_async:
         out += '  %fr = call ptr @tomato.async.' + info.key + '(' + ', '.join(args) + ')\n  call void @tomato.sched.run(ptr %fr)\n'
     else:
@@ -14416,6 +14931,8 @@ def entry_wrapper(info: FuncInfo, mod: Mod, symbol: str = '') -> str:
         out += f'  call void @tomato_int_free(i64 {reg})\n'
     for reg in owned_floats:
         out += f'  call void @tomato_bf_free(i64 {reg})\n'
+    if mod.cinit:
+        out += '  call void @tomato.const.fini()\n'
     out += '  call void @tomato_leak_check()\n  %rc = call i32 @tomato_exit_code()\n  ret i32 %rc\n}\n'
     return out
 
@@ -14625,7 +15142,7 @@ def check_class_shapes(mod: Mod):
     # one @init per class (D12aj); a class with no @init anywhere needs every field to have a value (D12af);
     # a method name and an operator marker are declared once; no class inherits from itself
     for c in mod.classes:
-        if not c.populated:
+        if not c.populated or c.is_closure:
             continue
         inits = 0
         names: list[str] = []
@@ -15790,9 +16307,18 @@ def compile_with(mod: Mod, src: str, dir: str, std: str, entry_name: str, mode: 
             cv = val_node(item.fields[1])
             if cv.kind == 'UnOp' and cv.fields[0].text == '-':
                 cv = val_node(cv.fields[1])
-            if not (cv.kind == 'IntLit' or cv.kind == 'FloatLit' or cv.kind == 'StrLit' or cv.kind == 'BytesLit' or cv.kind == 'BoolLit'):
-                raise CompileError(f"the constant '{item.fields[0].text}' must be a number, text, bytes or True or False written out\na constant is not code: write its value as a literal, such as 3.14", item.line)
-            mod.consts[mod.key_for(top.module, item.fields[0].text)] = val_node(item.fields[1])
+            if (cv.kind == 'IntLit' or cv.kind == 'FloatLit' or cv.kind == 'StrLit' or cv.kind == 'BytesLit' or cv.kind == 'BoolLit') and item.fields[2].tag == 'z':
+                mod.consts[mod.key_for(top.module, item.fields[0].text)] = val_node(item.fields[1])
+            else:
+                # computed from an expression (D181a): worked out before the entry point runs
+                if not const_expr_ok(item.fields[1]):
+                    raise CompileError(f"the constant '{item.fields[0].text}' can use only literals, other constants, operators and list, tuple, set and dict literals\na constant is data, not code: a call, a comprehension or a lambda is not allowed in it", item.line)
+                ckey = mod.key_for(top.module, item.fields[0].text)
+                mod.cexprs[ckey] = val_node(item.fields[1])
+                mod.cmods[ckey] = top.module
+                mod.clines[ckey] = item.line
+                if item.fields[2].tag == 'n':
+                    mod.cdecls[ckey] = item.fields[2]
         elif item.kind == 'LlvmDecl':
             check_reserved_llvm(mod, top.module, item.fields[0].text, item.line)
             decl = function_info(item, mod, '')
@@ -15808,6 +16334,10 @@ def compile_with(mod: Mod, src: str, dir: str, std: str, entry_name: str, mode: 
     mod.populate_pending()
     check_classes(mod)
     check_class_shapes(mod)
+    # the constants of the program itself are checked even when nothing uses them
+    for ckey in [ck2 for ck2 in mod.cexprs]:
+        if mod.cmods[ckey] == 'main':
+            const_type_of(mod, ckey)
     mod.late = True
     for item in user:
         if item.kind == 'FuncDef' and item.fields[6].tag == 's' and item.fields[6].text == 'entry:' + entry_name:
@@ -15830,15 +16360,20 @@ def compile_with(mod: Mod, src: str, dir: str, std: str, entry_name: str, mode: 
                 compile_function(f, mod, mod.infos[k])
     # compiling a function can ask for more helper functions, so the list may grow while this runs
     done = 0
-    while done < len(mod.extra_funcs):
-        extra = mod.infos[len(funcs) + done]
-        if extra.is_async:                   # a copy of a generic async function or of an async method of a generic class
-            bodies.append(f'{compile_async_function(mod.extra_funcs[done], mod, extra)}\n')
-        elif not extra.is_gen:
-            compile_function(mod.extra_funcs[done], mod, extra)
-        done += 1
+    while True:
+        while done < len(mod.extra_funcs):
+            extra = mod.infos[len(funcs) + done]
+            if extra.is_async:                   # a copy of a generic async function or of an async method of a generic class
+                bodies.append(f'{compile_async_function(mod.extra_funcs[done], mod, extra)}\n')
+            elif not extra.is_gen:
+                compile_function(mod.extra_funcs[done], mod, extra)
+            done += 1
+        # the constants the program reads are worked out before its entry point runs (D181a); compiling that can ask for more
+        if not const_init_round(mod):
+            break
     for c in mod.classes:
-        compile_constructor(c, mod)
+        if not c.is_closure:
+            compile_constructor(c, mod)
     for fr in mod.frames:
         mod.classes.append(fr)
     if len(mod.frames) > 0:
@@ -15866,7 +16401,7 @@ def compile_with(mod: Mod, src: str, dir: str, std: str, entry_name: str, mode: 
         wrapper = entry_wrapper(mod.find(entry, 1), mod)
         bodies.append(finish_bodies(mod, f'@tomato.{mod.find(entry, 1).key}'))
     out: list[str] = ['; written by the Tomato compiler in Tomato (compiler/src/compiler.tom)\n']
-    out.append(declarations(mod) + class_types(mod) + runtime_tables(mod) + vtables(mod) + iface_tests(mod))
+    out.append(declarations(mod) + class_types(mod) + runtime_tables(mod) + vtables(mod) + iface_tests(mod) + fn_statics(mod) + const_globals(mod))
     for j, s in enumerate(mod.strings):
         out.append(f'{string_global(j, s)}\n')
         out.append(f'{string_c(j, s)}\n')

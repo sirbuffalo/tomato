@@ -1,0 +1,7 @@
+# constants that use each other cannot be worked out (D181a)
+const A = B + 1
+const B = A * 2
+
+@main
+def main():
+    print(A)

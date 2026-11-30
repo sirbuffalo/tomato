@@ -1,0 +1,9 @@
+# a constant can use only other constants, not functions (D181a)
+def f(x: int) -> int:
+    return x
+
+const G = f
+
+@main
+def main():
+    print(1)

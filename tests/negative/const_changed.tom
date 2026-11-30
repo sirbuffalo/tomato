@@ -1,0 +1,7 @@
+# a constant list cannot be changed (D181a)
+const XS = [1, 2]
+
+@main
+def main():
+    XS.append(3)
+    print(XS)

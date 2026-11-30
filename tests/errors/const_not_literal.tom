@@ -1,5 +1,5 @@
-# a constant is a literal: numbers, text, bytes and booleans (D128a added bytes)
-const KEYS = [1, 2]
+# a constant is data: literals, other constants, operators and list, tuple, set and dict literals, but no calls (D181a)
+const KEYS = len([1, 2])
 
 @main
 def main():

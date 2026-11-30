@@ -148,7 +148,7 @@ CompileError a function value ({}) cannot be printed
 CompileError a function value does not take keyword arguments
 CompileError a function, class or interface cannot be declared inside another block
 CompileError a generator cannot return a value
-CompileError a lambda cannot use the variable '{}' from the function around it
+CompileError (retired: a lambda may use the variables of the function around it since D180a; the id stays so that later ids do not move)
 CompileError a lambda needs to know its parameter types
 CompileError a list of {} cannot be printed
 CompileError a number cannot be followed by letters, an underscore or a dot: {}
@@ -258,7 +258,7 @@ CompileError the argument '{}' of '{}' is given twice
 CompileError the body of a block goes on its own indented line
 CompileError the body of this lambda gives no value
 CompileError the const field '{}' cannot be changed after the object is created
-CompileError the constant '{}' must be a number, text, bytes or True or False written out
+CompileError (retired: a constant may be computed from an expression since D181a; the id stays so that later ids do not move)
 CompileError the constant {} does not fit in {}
 CompileError the default of a text input must be a plain text such as "abc"
 CompileError the default of an entry point input must be a whole number below 2 ** 61
@@ -694,3 +694,9 @@ CompileError '{}' is not an imported module, so '{}.{}' cannot be named here
 CompileError the default of a float input must be a plain number such as 2.5 or -1
 CompileError '{}' is reserved and cannot be used as an import alias
 ConfigError {}: [limits] is not read any more: the limits of results that are too large (E528, E529) are fixed numbers of the language now, {} bits of exponent and {} digits before the point, the same in every program; delete the [limits] table from this file
+CompileError the constant '{}' can use only literals, other constants, operators and list, tuple, set and dict literals
+CompileError the constants {} use each other, so none of them can be worked out first
+CompileError '{}' is a constant, so it cannot be changed: {}
+CompileError '{}' is not a constant, so the constant '{}' cannot use it
+CompileError the constant '{}' has the type {}, which a constant cannot have
+CompileError the constant '{}' is declared with a type the compiler does not know
