@@ -1,0 +1,5 @@
+# `with` is a keyword (reserved for a statement of a later release), so it cannot name a variable
+@main
+def main():
+    with = 1
+    print(with)

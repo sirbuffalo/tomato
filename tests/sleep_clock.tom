@@ -1,0 +1,38 @@
+# The two sleep clocks of D160a. Run with TOMATO_CLOCK=real (the native default) or TOMATO_CLOCK=logical (the opt-in, and the clock of
+# `tomato test` and the browser): the same program prints different orders, because only the real clock counts the time spent computing.
+import asyncio
+from time import monotonic
+
+def busy(seconds: float):
+    start = monotonic()
+    while monotonic() - start < seconds:
+        pass
+
+async def napper(name: str, seconds: float, compute: float):
+    busy(compute)                      # computing: no other task runs, and the real clock keeps going
+    await sleep(seconds)
+    print(name)
+
+async def work() -> int:
+    for _ in range(8):
+        busy(0.1)
+        await sleep(0)                 # a place where the timer of wait_for may fire
+    return 1
+
+@main
+async def main():
+    # real: a wakes at 0.2 s, b at 0.5 + 0.1 s, so a is first. logical: the 0.5 s of computing do not count, so b (0.1) is first.
+    a = start napper('a', 0.2, 0.0)    # allow: unstable
+    b = start napper('b', 0.1, 0.5)    # allow: unstable
+    await a
+    await b
+    # real: the 0.8 s of work run past the timeout of 0.5 s. logical: the clock never moves, so the work ends first.
+    try:
+        got = await asyncio.wait_for(start work(), 0.5)    # allow: unstable
+        print('finished', got)
+    catch asyncio.TimeoutError:
+        print('timed out')
+    # the scheduler's clock and time.monotonic() agree: a sleep of 0.2 s takes at least that long on the monotonic clock (natively)
+    before = monotonic()
+    await sleep(0.2)
+    print('slept', monotonic() - before >= 0.19)

@@ -22,7 +22,8 @@
 # proleptic Gregorian calendar. `strftime` takes a `Time` or the seconds since the epoch, and knows %Y %y %m %d %e %H
 # %I %M %S %p %j %a %A %b %B %w %u %Z %z %F %T %R %D %c %x %X %n %t %%; any other directive is written as it is.
 # `strptime` is not here, and neither is `sleep`: waiting is the language's own `await sleep(seconds)`, which lets
-# other tasks run (a blocking sleep would stop them).
+# other tasks run (a blocking sleep would stop them). Natively it counts real time, on the clock of `monotonic()` (D160a); in the
+# browser and in `tomato test` it counts the deterministic clock of the scheduler instead.
 
 !tomato_time() -> float
 !tomato_time_ns() -> int

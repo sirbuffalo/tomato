@@ -1,0 +1,6 @@
+error[E335]: expected a name, but found the word 'with'
+ --> tests/errors/with_field.tom:3:5
+  |
+3 |     with: int = 0
+  |     ^^^^
+  = help: 'with' is a reserved word (a statement planned for a later release): choose another name

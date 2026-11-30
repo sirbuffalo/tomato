@@ -1,0 +1,6 @@
+error[E335]: expected a name, but found the word 'with'
+ --> tests/errors/with_alias.tom:2:16
+  |
+2 | import math as with
+  |                ^^^^
+  = help: 'with' is a reserved word (a statement planned for a later release): choose another name

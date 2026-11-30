@@ -125,6 +125,9 @@ def found_text(t: Token) -> str:
         return f"the word '{t.text}'"
     return f"'{t.text}'"
 
+# `with` is a keyword (reserved in 1.0 for a statement planned for 1.1, D159a and D164a), so it cannot name anything
+const WITH_RESERVED = "'with' is a reserved word (a statement planned for a later release): choose another name"
+
 def kind_text(kind: str) -> str:
     if kind == 'NAME':
         return 'a name'
@@ -425,6 +428,8 @@ export class Parser:
 
     def err(self, msg: str):
         t = self.cur()
+        if t.kind == 'KW' and t.text == 'with':
+            raise ParseError(f'{msg}, but found {found_text(t)}\n{WITH_RESERVED}', t.line, t.col)
         raise ParseError(f'{msg}, but found {found_text(t)}', t.line, t.col)
 
     def expect_op(self, v: str) -> Token:

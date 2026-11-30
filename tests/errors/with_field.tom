@@ -1,0 +1,7 @@
+# ... nor a field
+class Box:
+    with: int = 0
+
+@main
+def main():
+    print(Box().with)

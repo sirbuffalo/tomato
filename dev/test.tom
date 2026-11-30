@@ -461,6 +461,10 @@ async def main(*args: tuple[str]):
     wasm = os.getenv('TOMATO_WASM_TIMEOUT_MS')
     if wasm is None or not wasm.isdigit() or wasm == '0':
         os.putenv('TOMATO_WASM_TIMEOUT_MS', '30000')
+    # The programs of the suite run on the deterministic (logical) sleep clock, as `tomato test` does (D160a): the order of their output
+    # must not depend on how busy the machine is. A test of the real clock sets TOMATO_CLOCK=real for its own program.
+    if os.getenv('TOMATO_CLOCK') is None:
+        os.putenv('TOMATO_CLOCK', 'logical')
     root = ospath.abspath(os.getcwd())
     if not ospath.isfile(root + '/dev/test.tom'):
         sys.write_stderr('dev/test.tom: run it from the root of the repository: tomato run dev/test.tom\n')

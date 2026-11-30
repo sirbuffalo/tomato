@@ -105,7 +105,7 @@ export class ReplIndenter implements Indenter:
 
 # the words the lexer calls keywords (is_keyword in lexer.tom; tests/highlighter_lists.sh checks the two lists agree), and the ones the
 # parser knows as such, self and None
-const KEYWORDS = ' def class interface implements private const override return if elif else while for in pass break continue try catch finally raise assert yield import from export async await as is and or xor not True False start yields self None '
+const KEYWORDS = ' def class interface implements private const override return if elif else while for in pass break continue try catch finally raise assert yield import from export async await as is and or xor not with True False start yields self None '
 const COMMANDS = ' :help :quit :load :save :reset :program :compile '
 
 def words_of(table: str) -> list[str]:

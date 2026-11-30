@@ -12,7 +12,9 @@
 # wait_all(tasks) is gather for tasks whose results are not wanted, such as tasks that give none (gather needs a result to
 #   collect): it waits for every task and raises the first failure in the list the same way, and gives nothing.
 # wait_for(t, seconds) gives the result of t, or raises its error, when t finishes within that many seconds of the
-#   scheduler's clock (the clock of `await sleep`). Otherwise it cancels t, waits until t has finished (its `finally`
+#   scheduler's clock (the clock of `await sleep`: real time natively, the same as time.monotonic(), so computing counts;
+#   the deterministic clock in the browser and in `tomato test`, or with TOMATO_CLOCK=logical, which moves only when every task is
+#   waiting; D160a, the switch is unstable). Otherwise it cancels t, waits until t has finished (its `finally`
 #   blocks have run), and raises asyncio.TimeoutError. Zero or less seconds: t must already be finished. Cancelling the
 #   wait_for stops only the wait_for; t runs on.
 # Cancelling a task that waits in one of these (await asyncio.gather(...), await q.get(), ...) cancels the call it waits

@@ -1,0 +1,6 @@
+# ... nor an import alias
+import math as with
+
+@main
+def main():
+    print(with.pi)

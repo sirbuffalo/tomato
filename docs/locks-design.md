@@ -106,7 +106,7 @@ async def main():
     await a; await b; await c
 ```
 
-Prints `a in`, `a out`, `b in`, `b out`, `c in`, `c out`, on every machine, natively and in the browser (the logical clock of D58c `[V]` makes the sleeps order-stable).
+Prints `a in`, `a out`, `b in`, `b out`, `c in`, `c out`, on every machine, natively and in the browser (the logical clock of D58c `[V]` makes the sleeps order-stable: it is the clock of the browser and of `tomato test`, and natively with `TOMATO_CLOCK=logical`, D160a).
 
 ## 4. Interaction with cancellation (the heart of it)
 

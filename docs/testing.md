@@ -29,6 +29,8 @@ def main():
 
 Because each file is its own process, a `sys.exit`, a crash or a hang in one test ends that test only; the others still run and are reported. Set-up and clean-up are code in the file: statements at the start of `main`, `try`/`finally` around what must be undone, helper functions for what several tests need. A module that several test files import goes in `tests/` too, with a name that starts with `_` (`tests/_helpers.tom`): `tomato test` does not run it (a file you name yourself is always run).
 
+**The sleep clock in tests.** `tomato test` starts every test program with `TOMATO_CLOCK=logical` (D160a), the deterministic clock: `await sleep` and the `asyncio` timeouts move only when every task is waiting, so the order of what async tests print does not depend on how fast or busy the machine is. A program run by `tomato run` has real time instead. To test against the real clock, set `TOMATO_CLOCK=real` in the environment of `tomato test`. The switch is unstable (U6).
+
 ## The command
 
 ```

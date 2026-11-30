@@ -10,7 +10,7 @@ from tests_cli import tom, head
 
 # the tests (t_NAME) that this module has
 export def names() -> list[str]:
-    return ['t_fd_wait', 't_tty_slots', 't_socket_many', 't_socket_lookup_async', 't_input_concurrent', 't_input_timer', 't_input_fair', 't_pkg_scripts', 't_release_versions', 't_release_resume', 't_release_build', 't_benchmark', 't_requests', 't_release_pkg']
+    return ['t_fd_wait', 't_tty_slots', 't_socket_many', 't_socket_lookup_async', 't_input_concurrent', 't_input_timer', 't_input_fair', 't_sleep_clock', 't_pkg_scripts', 't_release_versions', 't_release_resume', 't_release_build', 't_benchmark', 't_requests', 't_release_pkg']
 
 export async def run(r: Run, t: Test, rt_o: str) -> bool:
     if t.func == 't_fd_wait':
@@ -27,6 +27,8 @@ export async def run(r: Run, t: Test, rt_o: str) -> bool:
         await input_timer(r, t, rt_o)
     elif t.func == 't_input_fair':
         await input_fair(r, t, rt_o)
+    elif t.func == 't_sleep_clock':
+        await sleep_clock(r, t, rt_o)
     elif t.func == 't_pkg_scripts':
         await pkg_scripts(r, t)
     elif t.func == 't_release_versions':
@@ -133,6 +135,26 @@ async def input_timer(r: Run, t: Test, rt_o: str):
     steps: list[tuple[str, str]] = [('', 'par'), ('timed out', 'tial\n')]
     _rc = await host.run_fed([t.work + '/i'], t.work + '/o', None, steps, r.cpu_of(t))
     t.check('input overlaps a timer without network', 'first? timed out\nsecond? line: partial', host.read_text_lossy(t.work + '/o'))
+
+# The two sleep clocks (D160a): tests/sleep_clock.tom prints different orders on the real clock (the native default) and on the logical one
+# (TOMATO_CLOCK=logical: the clock of `tomato test`, the suite and the browser), because only the real one counts the time spent
+# computing; a value that is neither is refused. The suite itself runs with TOMATO_CLOCK=logical, so the real run names it (the native
+# default, with the variable unset, is the same code: `clock_is_real` in runtime/tomato_rt.c).
+async def sleep_clock(r: Run, t: Test, rt_o: str):
+    why = await build_i(r, t, 'tests/sleep_clock.tom', rt_o)
+    if why != '':
+        t.bad('sleep clock', 'did not build: ' + why)
+        return
+    real = await host.run_to([t.work + '/i'], t.work + '/o1', None, {'TOMATO_CLOCK': 'real'})
+    t.check('sleep clock: real time, computing counts (the shorter sleep that started later wakes second; a timeout fires; the clock of time.monotonic agrees)', 'a\nb\ntimed out\nslept True', host.read_text_lossy(t.work + '/o1').rstrip('\n'))
+    logical = await host.run_to([t.work + '/i'], t.work + '/o2', None, {'TOMATO_CLOCK': 'logical'})
+    t.check('sleep clock: TOMATO_CLOCK=logical, computing does not move the clock (the order of the sleeps, and no timeout)', 'b\na\nfinished 1', first_lines(t, '/o2', 3))
+    bad = await host.run_to([t.work + '/i'], t.work + '/o4', None, {'TOMATO_CLOCK': 'fast'})
+    t.check("sleep clock: any other value is refused with status 2 and says so", "TOMATO_CLOCK must be 'real' or 'logical', not 'fast'\n2", bad.stderr.rstrip('\n') + '\n' + str(bad.status))
+    _used = real.status + logical.status
+
+def first_lines(t: Test, name: str, n: int) -> str:
+    return '\n'.join(host.read_text_lossy(t.work + name).split('\n')[:n])
 
 async def input_fair(r: Run, t: Test, rt_o: str):
     why = await build_i(r, t, 'tests/input_fair.tom', rt_o)

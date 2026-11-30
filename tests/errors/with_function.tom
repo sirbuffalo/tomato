@@ -1,0 +1,7 @@
+# ... nor a function
+def with() -> int:
+    return 1
+
+@main
+def main():
+    print(with())

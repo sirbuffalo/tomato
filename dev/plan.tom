@@ -679,6 +679,7 @@ export def build(fast: bool) -> Plan:
     p.reg('t', 'rest', ['t_input_concurrent'])
     p.reg('t', 'rest', ['t_input_timer'])
     p.reg('t', 'rest', ['t_input_fair'])
+    p.reg('t', 'rest', ['t_sleep_clock'])
     p.reg('t', 'rest', ['t_input_traffic'])
     p.reg('t', 'rest', ['t_input_ask'])
     p.section('== error ids ==')

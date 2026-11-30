@@ -1,0 +1,7 @@
+# ... nor a parameter
+def f(with: int) -> int:
+    return with
+
+@main
+def main():
+    print(f(1))

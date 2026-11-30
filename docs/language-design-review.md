@@ -17,8 +17,8 @@ decided most of the items that block 1.0, and each item below says so in its hea
 | 4.1 the error class tree | decided, built | D114a |
 | 8.1 `bytes` | decided, built | D17e |
 | 9.1 module names | decided, built | D115a |
-| 5.1 `File` after `close()` | decided, built (Davis, 2026-11-29: D93a kept; `with` planned for 1.1) | D93a, D159a |
-| 6.1 the sleep clock | decided (Davis, 2026-11-27, confirmed 2026-11-29): real time natively, the deterministic clock opt-in and the default in `tomato test` and the browser; **not built yet**; the exact switch is on the unstable list (U6) | D160a |
+| 5.1 `File` after `close()` | decided, built (Davis, 2026-11-29: D93a kept; `with` planned for 1.1 and reserved as a keyword now) | D93a, D159a, D164a |
+| 6.1 the sleep clock | decided (Davis, 2026-11-27, confirmed 2026-11-29): real time natively, the deterministic clock opt-in (`TOMATO_CLOCK=logical`) and the default in `tomato test` and the browser; **built**; the switch is on the unstable list (U6) | D160a |
 | 7.1 D77g's limits | decided, built (Davis, 2026-11-29): fixed constants, `[limits]` removed (E696), `math.golden` added (unstable, U8) | D161a |
 | 11.1 `tomato run` inputs | decided, built (Davis, 2026-11-29): `tomato run FILE INPUTS...` and `--entry NAME`; the old form is refused | D162a |
 
@@ -416,7 +416,8 @@ A `catch` clause names classes, so renaming or re-parenting one after 1.0 is a b
 > any other operation on a closed file raises `ValueError` E547, `f.closed()` says which, and the file is closed when its
 > last reference goes away. **Davis kept it as built** and asked for a `with`-like construct, built on `@open` and `@close`
 > markers like Python's context managers, as a **1.1 item** (`docs/next-features.md`, "Planned for 1.1"): it is not built in
-> 1.0 and nothing about it is frozen. The text below is the original problem statement; the "today" in it is before D93a.
+> 1.0 and nothing about it is frozen but the word: **`with` is a reserved keyword from 1.0** (D164a), so the statement cannot break a
+> program that used it as a name. The text below is the original problem statement; the "today" in it is before D93a.
 
 **Problem.** Since D82a, `for line in open(p):` closes its file. Otherwise a `File` is "a bare C stream" (D82a's own
 words), and using or closing it after `close()` is "still undefined". In practice that means memory unsafety reachable
@@ -458,7 +459,7 @@ and needs no tuning. Two decisions remain open and deserve one sentence each in 
 
 ## 6. Concurrency
 
-### 6.1 The logical clock of `await sleep` (Blocks 1.0: decide) — decided, option (b) (Davis, 2026-11-27, confirmed 2026-11-29; D160a); not built yet, D58c is the behaviour today
+### 6.1 The logical clock of `await sleep` (Blocks 1.0: decide) — decided, option (b) (Davis, 2026-11-27, confirmed 2026-11-29; D160a); built
 
 **Problem.** D58c makes time logical: a sleeper wakes on a clock that moves only when every task is waiting. Natively,
 the process also really waits until real time catches up. That gives the same output order on every machine, which
@@ -649,12 +650,12 @@ In the order I would take them, with my recommendation for each. The first eight
 4. **The `@` namespace and the type test (2.1, 2.2).** Entry points other than `main` as `@entry`; type tests as
    `x is T` (2.2 decided and built, D23i).
 5. **`bytes` (8.1).** A `bytes` type before 1.0, or at least `list[uint[length=8]]` in every binary std signature (decided and built: D17e).
-6. **`File` safety (5.1).** A closed flag, an idempotent `close()`, close on the last reference (built as a default, D93a); `with` soon after. *Decided by Davis on 2026-11-29 and built (D159a): the default stays, `with` is a 1.1 item.*
+6. **`File` safety (5.1).** A closed flag, an idempotent `close()`, close on the last reference (built as a default, D93a); `with` soon after. *Decided by Davis on 2026-11-29 and built (D159a): the default stays, `with` is a 1.1 item and a reserved word from 1.0 (D164a).*
 7. **Module names (9.1).** Reserve std's future names, warn when a project file shadows std, add `import ... as`. *Decided by Davis on 2026-11-27 and built (D115a).*
 8. **The `!` C interface (1.6).** Decided and built (D112a): open for any symbol except `tomato_*`, which only `std/` may use.
 9. **The error class tree (4.1; decided and built, D114a).** One `TimeoutError` and `ConnectionError` that module errors subclass; bare `raise`
    rethrows.
-10. **The sleep clock (6.1).** Real time natively, with the logical clock as the test and browser mode. *Decided (Davis, 2026-11-27, confirmed 2026-11-29; D160a); not built yet, the switch is on the unstable list.*
+10. **The sleep clock (6.1).** Real time natively, with the logical clock as the test and browser mode. *Decided (Davis, 2026-11-27, confirmed 2026-11-29; D160a) and built: real time natively, `TOMATO_CLOCK=logical` for the deterministic clock; the switch is on the unstable list.*
 11. **`tomato run` inputs (11.1).** `--entry NAME` as `build` has, inputs positional. *Decided by Davis on 2026-11-29 and built (D162a).*
 12. **D77g's limits (7.1).** Fixed constants, or project-file-only settings. *Decided by Davis on 2026-11-29 and built (D161a): fixed constants.*
 13. **std names that would freeze (2.3, 10).** *Decided 2026-11-27, built: D122a.* Free functions confirmed; `math.pow` and

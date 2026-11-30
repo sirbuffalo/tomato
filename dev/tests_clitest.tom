@@ -224,3 +224,13 @@ async def part5(r: Run, t: Test):
             t.bad('tomato test FILE test.zzz: a marker nothing has', 'status ' + str(s.status))
     else:
         t.bad('tomato test FILE test.zzz: a marker nothing has', s.text.rstrip('\n'))
+    # the sleep clock of the tests (D160a): `tomato test` starts the test program on the deterministic clock unless TOMATO_CLOCK is set, so
+    # a program whose order of output depends on the clock passes in a test and fails when the real clock is asked for. (`env -u` takes
+    # the variable out of the suite's own environment, which sets it for every program the suite starts.)
+    ck = w + '/clock_order.tom'
+    os.write_text(ck, "from testing import assert_equal\n\ndef busy(seconds: float):\n    begin = clock()\n    while clock() - begin < seconds:\n        pass\n\nasync def napper(name: str, seconds: float, compute: float, order: list[str]):\n    busy(compute)\n    await sleep(seconds)\n    order.append(name)\n\n@main\nasync def main():\n    order: list[str] = []\n    a = start napper('a', 0.2, 0.0, order)    # allow: unstable\n    b = start napper('b', 0.1, 0.5, order)    # allow: unstable\n    await a\n    await b\n    assert_equal(order, ['b', 'a'])\n")
+    home = r.shared + '/home/bin/tomato'
+    s = await tom(r, t, ['-u', 'TOMATO_CLOCK', home, 'test', ck], None, '', where, True, False, '/usr/bin/env')
+    t.check('tomato test: a test runs on the deterministic sleep clock (computing does not move it), with TOMATO_CLOCK unset', '0', str(s.status))
+    s = await tom(r, t, ['test', ck], {'TOMATO_CLOCK': 'real'}, '', where)
+    t.check('tomato test: TOMATO_CLOCK=real keeps the real clock, so the same test fails', '1', str(s.status))

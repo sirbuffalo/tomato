@@ -389,7 +389,13 @@ def digits(t: str) -> bool:
 # TERM first and KILL a second later.
 async def run_prog(argv: list[str], seconds: int) -> Ran:
     ran = Ran()
-    p = sys.spawn(argv, capture=True)
+    # `await sleep` runs on the deterministic (logical) clock in the tests, so the order of their output does not depend on how fast
+    # the machine is (D160a); TOMATO_CLOCK=real in the environment of `tomato test` keeps the real one
+    clock_env: dict[str, str] = {}
+    given = os.getenv('TOMATO_CLOCK')
+    if given is None or given == '':
+        clock_env['TOMATO_CLOCK'] = 'logical'
+    p = sys.spawn(argv, capture=True, env=clock_env)
     started = time.monotonic()
     nap = 0.001
     out = ''

@@ -3024,10 +3024,15 @@ void tomato_input_wait(void *frame, void *prompt) {
     in_q[in_n].frame = frame; in_q[in_n].prompt = prompt; in_n++;
 }
 
-/* sleep (D58c). A logical clock that moves only when every task is waiting: a sleeper wakes at its wake-up time on that
- * clock, the earliest first and ties in the order they went to sleep, so the order of what a program prints does not depend on
- * how fast the machine is, natively or in the browser. Natively the process also really waits, until the real time since the
- * first sleep has caught up with the logical clock; in WebAssembly (no blocking sleep) the clock just jumps. */
+/* sleep (D58c, D160a). Two clocks. The default natively is REAL TIME: a sleeper wakes when its seconds have passed on the
+ * monotonic clock of time.monotonic(), computing included, so a timeout (asyncio.wait_for) measures the time that passed. The
+ * other is a LOGICAL (deterministic) clock that moves only when every task is waiting: a sleeper wakes at its wake-up time on
+ * that clock, the earliest first and ties in the order they went to sleep, so the order of what a program prints does not
+ * depend on how fast the machine is. It is the default in WebAssembly (the browser) and in `tomato test`, and the opt-in
+ * natively: the environment variable TOMATO_CLOCK=logical (its name is on the unstable list, U6; TOMATO_CLOCK=real is the
+ * default, and any other value stops the program with a message). A program that logically waits for the network (D58c's
+ * exception, below) follows real time from then on. Natively the logical clock also really waits, until the real time since the
+ * first sleep has caught up with it; in WebAssembly (no blocking sleep) the clock just jumps. */
 typedef struct { void *frame; double wake, start, seconds; int64_t seq; } Sleeper;   /* start: real time, for net_wait_begins */
 static Sleeper *sl_q; static int64_t sl_n, sl_cap, sl_seq;
 static double sl_now, sl_origin = -1;
@@ -3043,6 +3048,7 @@ int64_t tomato_clock_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC
 #if !defined(TOMATO_WASM) && !defined(__wasi__)
 static double real_seconds(void) { return tomato_clock(); }
 static int sg_peek(void);
+static int net_used;                      /* (defined below) the clock follows real time: D58c's exception, and the native default of D160a */
 static int sg_early;                      /* the watched signal that has already cut a sleep short and was not taken yet */
 /* A watched signal (std/signal.tom) that comes while the program sleeps ends that sleep early, once, so that the program's next
  * signal.check() sees it at once instead of after the sleep. A program that never looks is not made to spin: the second sleep waits. */
@@ -3053,20 +3059,27 @@ static int signal_cuts_sleep(void) {
     sg_early = s;
     return 1;
 }
-static void real_wait_until(double logical) {
+/* Waits until the clock, which is `logical` seconds after the first sleep, has really got there. Gives 1 when a signal cut the wait short. */
+static int real_wait_until(double logical) {
     for (;;) {
         double left = logical - (real_seconds() - sl_origin);
-        if (!(left > 0)) return;
-        if (signal_cuts_sleep()) { sl_origin = real_seconds() - logical; return; }   /* (a signal that came just before the sleep counts too; the logical clock is now, not the end of the sleep) */
+        if (!(left > 0)) return 0;
+        if (signal_cuts_sleep()) {            /* (a signal that came just before the sleep counts too) */
+            if (!net_used) sl_origin = real_seconds() - logical;      /* the logical clock is now, not the end of the sleep; on the real clock nothing moves */
+            return 1;
+        }
         if (left > 86400) left = 86400;       /* a piece at a time: time_t cannot hold every float */
         fflush(stdout);
         struct timespec t; t.tv_sec = (time_t)left; t.tv_nsec = (long)((left - (double)t.tv_sec) * 1e9);
-        if (nanosleep(&t, NULL) != 0 && errno == EINTR && signal_cuts_sleep()) { sl_origin = real_seconds() - logical; return; }
+        if (nanosleep(&t, NULL) != 0 && errno == EINTR && signal_cuts_sleep()) {
+            if (!net_used) sl_origin = real_seconds() - logical;
+            return 1;
+        }
     }
 }
 #else
 static double real_seconds(void) { return 0; }
-static void real_wait_until(double logical) { (void)logical; }
+static int real_wait_until(double logical) { (void)logical; return 0; }
 #endif
 
 /* A program that has waited for the network (D58c, the exception): from then on the clock follows real time, computing included,
@@ -3082,6 +3095,22 @@ static void net_wait_begins(void) {
     }
 #endif
 }
+/* Which clock `await sleep` runs on: 1 real time (the native default), 0 the logical clock (TOMATO_CLOCK=logical; always in
+ * WebAssembly, where nothing can wait in real time). Read from the environment when the first sleep starts. */
+static int clock_is_real(void) {
+#if !defined(TOMATO_WASM) && !defined(__wasi__)
+    static int mode = -1;
+    if (mode < 0) {
+        const char *v = getenv("TOMATO_CLOCK");
+        if (!v || !*v || strcmp(v, "real") == 0) mode = 1;
+        else if (strcmp(v, "logical") == 0) mode = 0;
+        else { fflush(stdout); fprintf(stderr, "TOMATO_CLOCK must be 'real' or 'logical', not '%s'\n", v); exit(2); }
+    }
+    return mode;
+#else
+    return 0;
+#endif
+}
 static double clock_now(void) {
     double real = net_used ? real_seconds() - sl_origin : sl_now;
     return real > sl_now ? real : sl_now;
@@ -3089,6 +3118,7 @@ static double clock_now(void) {
 
 void tomato_sleep_wait(void *frame, double seconds) {
     if (cancelled_before_wait(frame)) return;
+    if (clock_is_real()) net_wait_begins();      /* real time: the clock follows the real one from the first sleep (D160a) */
     if (sl_origin < 0) sl_origin = real_seconds();
     if (!(seconds > 0)) seconds = 0;
     if (sl_n == sl_cap) {
@@ -3869,8 +3899,12 @@ int tomato_sched_idle(void) {
         }
     }
     if (s >= 0) {
+        double before = sl_now;
         sl_now = sl_q[s].wake;
-        real_wait_until(sl_now);
+        if (real_wait_until(sl_now) && net_used) {       /* a signal woke the sleeper early: the clock is where real time is, not at its wake-up time */
+            double now = real_seconds() - sl_origin;
+            sl_now = now > before ? (now < sl_now ? now : sl_now) : before;
+        }
         sleeper_wake(s);
         return 1;
     }
