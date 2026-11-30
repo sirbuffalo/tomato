@@ -48,7 +48,7 @@ that no module runs fails, saying so.
 The suite has it as its own section, one job per case; `--fast` skips the cases that link many programs. Run it alone with
 `tomato run tests/cli_contract/run.tom` (see `tests/cli_contract/README.md`); its runner and cases are Tomato programs and start no shell.
 
-The repl's pty checks (`tests/repl_*.exp`) need `expect`; `tests/repl_interrupt.exp` sends Ctrl-C to an endless piece. The website repl's session logic (`site/play.html`) runs under node through `tests/play_repl.js`, with a stub page and the page's own toolchain.
+The repl's pty checks (`tests/repl_*.exp`) need `expect`; `tests/repl_interrupt.exp` sends Ctrl-C to an endless piece, and `tests/repl_stream.exp` checks that a piece's output comes up while it runs (and that a piece of 14 seconds is not stopped) and that the earlier pieces' bars and standard error are not shown again. The website repl's session logic (`site/play.html`) runs under node through `tests/play_repl.js`, with a stub page and the page's own toolchain (it also checks the page's output as a terminal shows it, Stop, and a progress bar through the real toolchain).
 
 ## Browser entropy check
 

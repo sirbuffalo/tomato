@@ -34,3 +34,6 @@
   Build and install in a scratch HOME on arm64, including TOMATO_BIN="$TOMATO_HOME/native/bin". Check doctor with dyld libcurl and without Command Line Tools. Repeat the fifth-audit os.exchange case on throwaway APFS and FAT images and confirm both files survive the swap. See docs/sixth-audit.md.
 - Fix the failing 'compiler's own source compiles without warnings' check
   `compiler/src/regclient.tom:22` imports the unstable `tarfile.extract`; it needs `# allow: unstable` there, or the std function stabilised. Found while checking the float-default fix; it fails on main.
+
+- Make the repl incremental, so a long earlier cell is not run again for every later cell
+  Keep the compiled session between cells (the website repl and `tomato repl` both re-run the whole session from the top for every piece, D163a; only the output of the earlier lines is hidden). A finished cell that takes ten minutes makes every later cell take ten minutes too.

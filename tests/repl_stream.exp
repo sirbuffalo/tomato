@@ -1,0 +1,58 @@
+# Drives the real `tomato repl` on a pseudo-terminal: what a piece prints comes up while it runs (not when it ends), a piece that runs longer than
+# the old five seconds is not stopped, the lines of the session that run again with every piece do not draw their progress bars again or write their
+# standard error again, and a piece's own standard error is shown.
+# Usage: expect tests/repl_stream.exp   (needs `tomato` on PATH; the last line printed is `ok` or `FAIL: ...`)
+set timeout 300
+log_user 0
+set env(TERM) dumb
+set env(TOMATO_REPL_EDIT) /nonexistent
+catch {unset env(TOMATO_PROGRESS_TTY)}
+spawn tomato repl
+proc fail {msg} { puts "FAIL: $msg"; exit 1 }
+proc want {re what} {
+  global expect_out
+  expect {
+    -re $re {}
+    timeout { fail "timed out waiting for $what" }
+    eof { fail "the session ended while waiting for $what" }
+  }
+  return $expect_out(buffer)
+}
+want {>>> } "the first prompt"
+send "from itertools import progress_bar\r"
+want {>>> } "the import"
+send "import sys\r"
+want {>>> } "the import of sys"
+
+# the first line of output is there while the piece sleeps: the second line must not have come yet when the first has
+send "for i in range(2):\r    print('tick', i)\r    await sleep(7)\r\r"
+want {tick 0\r\n} "the first line of a running piece"
+expect {
+  -timeout 3 -re {tick 1} { fail "the second line came with the first: the output is not shown while the piece runs" }
+  -re {>>> } { fail "the piece ended while it should still be sleeping" }
+  timeout {}
+}
+want {tick 1\r\n} "the second line, after more than 5 seconds in all"
+want {>>> } "the prompt after the piece"
+
+# a bar of an earlier piece is not drawn again by the pieces after it, and its standard error is not written again
+send "for i in progress_bar(range(3), 'first', 3):\r    print('a', i)\r\r"
+want {>>> } "the prompt after the first bar"
+send "sys.write_stderr('only once\\n')\r"
+want {only once\r\n} "the piece's own standard error"
+want {>>> } "the prompt after the standard error"
+send "for i in progress_bar(range(3), 'second', 3):\r    print('b', i)\r\r"
+set got [want {>>> } "the prompt after the second bar"]
+if {[string first "second: 100%" $got] < 0} { fail "the second bar did not draw: $got" }
+if {[string first "first:" $got] >= 0} { fail "the bar of an earlier piece was drawn again: $got" }
+if {[string first "only once" $got] >= 0} { fail "the standard error of an earlier piece was written again: $got" }
+send "x = \[1, 2\]\[5\]\r"
+set got [want {>>> } "the prompt after an error"]
+if {[string first "only once" $got] >= 0} { fail "the standard error of an earlier piece came back with an error: $got" }
+if {[string first "first:" $got] >= 0} { fail "a bar of an earlier piece came back with an error: $got" }
+send "quit()\r"
+expect {
+  eof {}
+  timeout { fail "the session did not end" }
+}
+puts ok

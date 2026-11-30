@@ -72,7 +72,7 @@ function emit(text, stream) {   // jsc's print adds a newline, so one trailing n
   var t = text.charAt(text.length - 1) === "\n" ? text.slice(0, -1) : text;
   if (stream === "err") printErr(t); else print(t);
 }
-// the run limit: 5 s, or --timeout-ms=N, or TOMATO_WASM_TIMEOUT_MS when it is set (that one only where there is a `process`, i.e. under node;
+// the run limit: 5 s (a test that hangs fails), or --timeout-ms=N (the repl gives 10 minutes: Ctrl-C ends a piece sooner), or TOMATO_WASM_TIMEOUT_MS when it is set (that one only where there is a `process`, i.e. under node;
 // real jsc has no environment, so tests/run.sh passes the flag). Hosted CI runners are much slower than a Mac, hence the option.
 var limitMs = argLimitMs || (typeof process !== "undefined" && process.env && Number(process.env.TOMATO_WASM_TIMEOUT_MS)) || 5000;
 function finish(code) { printErr("~rc " + code); }
@@ -81,7 +81,7 @@ function finish(code) { printErr("~rc " + code); }
   if (!c.ok) { emit(c.error, "err"); finish(1); return; }
   return tw.run(c.ir, { inputs: [], stdin: stdinFile ? new TextDecoder().decode(bin(stdinFile)) : "", ask: ask, timeoutMs: limitMs }).then(function (r) {
     emit(r.stdout, "out"); emit(r.stderr, "err");
-    if (r.timedOut) printErr("error[E369]: the program ran longer than " + limitMs / 1000 + " seconds");
+    if (r.timedOut) printErr("error[E369]: the program ran longer than " + (limitMs >= 120000 ? limitMs / 60000 + " minutes" : limitMs / 1000 + " seconds") + " and was stopped");
     finish(r.code);
   });
 }).catch(function (e) { printErr("error[E370]: " + (e && e.message || e)); finish(1); });

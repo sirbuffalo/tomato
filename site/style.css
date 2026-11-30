@@ -26,6 +26,7 @@ pre code { background:none; padding:0; }
 .btn, button { font:inherit; padding:8px 14px; border-radius:8px; border:1px solid var(--ctl); background:var(--card); color:var(--text); cursor:pointer; text-decoration:none; display:inline-block; }
 .btn.primary, button.primary { background:var(--red); color:var(--on-red); border-color:var(--red); font-weight:600; }
 button:disabled { opacity:.5; }
+button[hidden] { display:none; }   /* (the rule above gives buttons a display of their own, which the hidden attribute would not beat) */
 [role=tablist] { display:flex; gap:4px; margin:20px 0 14px; border-bottom:1px solid var(--line); }
 [role=tab] { background:none; border:0; border-bottom:3px solid transparent; border-radius:8px 8px 0 0; margin-bottom:-1px; padding:8px 16px; color:var(--muted); font-weight:600; }
 [role=tab]:hover { color:var(--text); }

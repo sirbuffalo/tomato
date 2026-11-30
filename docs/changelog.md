@@ -354,6 +354,7 @@ and eight more comparison languages; Linux x86-64 results are published next to 
 - A list or dict whose items can be `None` prints (`[a, None]`) (D135a).
 - An error raised inside the standard library is reported at the line of your call into it, in debug and release mode, and the call trace names the module of each frame (`at os.listdir (line 130)`) (D136a).
 - An entry can take `*files: tuple[File]`, so a tool over several files can be written (D136a); an error's own id (`Error('words', 'MYID')`) is shown, and an error with no message prints no dangling colon.
+- The website repl and `tomato repl` show what a piece prints while it runs, not when it ends. The website has a Stop button and stops a run after 10 minutes (it was 5 seconds, error E369); in `tomato repl` Ctrl-C stops a piece as before and the WebAssembly build that runs it without a C compiler has the same 10 minutes. On the website a `progress_bar` is one line that redraws in place, and a `\r` in a program's output goes back to the start of the line. The repl no longer draws the bars of earlier pieces again (the session runs again from the top for every piece) and shows only the new standard error of a piece, with an error too; a piece's own standard error is shown (D163a).
 
 ### Known issues
 

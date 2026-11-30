@@ -311,6 +311,7 @@ export def build(fast: bool) -> Plan:
     p.reg('t', 'cli', ['t_progress_break'])
     p.reg('t', 'cli', ['t_repl_echo'])
     p.reg('t', 'cli', ['t_repl_progress'])
+    p.reg('t', 'cli', ['t_repl_stream'])
     p.reg('t', 'cli', ['t_repl_interrupt'])
     p.reg('t', 'cli', ['t_repl_signals'])
     p.section('== command line ==')

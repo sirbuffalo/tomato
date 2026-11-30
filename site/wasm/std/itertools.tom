@@ -17,7 +17,8 @@
 # When standard error is a terminal the bar is one line that is redrawn in place ('\r'). When it is not (a pipe, a file, closed),
 # a plain line is written at the first update and then at each new tenth of the percentage (10%, 20%, ...) and once at the end, and nothing fails if the stream is closed.
 # The repl runs your code with standard error captured, so it sets TOMATO_PROGRESS_TTY=1 and the bar then draws on the
-# controlling terminal (/dev/tty) when there is one.
+# controlling terminal (/dev/tty) when there is one; the website's page does the same and shows what is drawn there as one line that
+# redraws in place. The repl runs the lines of the session again for each new piece: their bars are not drawn again.
 # Looping over the bar itself (its @iter method) draws as it goes and ends the line when the loop is done. `for x in progress_bar(...):`
 # written like that closes the bar however the loop is left (break, return or an error), so the line is never left open; a bar kept
 # in a variable and looped over is closed by the loop only when it ends, so call bar.close() after a break.
@@ -28,6 +29,7 @@
 !tomato_tty_is(fd: int) -> int
 !tomato_tty_write(fd: int, text: str) -> int
 !tomato_env_has(name: str) -> int
+!tomato_repl_live() -> int
 !tomato_write_fd(fd: int, text: str) -> int
 
 export class progress_bar[T]:
@@ -83,6 +85,8 @@ export class progress_bar[T]:
 
     def show(self, end: str):
         if not self.tried:
+            if !tomato_env_has('TOMATO_PROGRESS_TTY') == 1 and !tomato_repl_live() == 0:
+                return                  # a line the repl runs again: its bar was drawn when it first ran
             self.pick()
         line = self.render()
         if self.live:

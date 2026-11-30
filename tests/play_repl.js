@@ -13,7 +13,7 @@ function el(id) {
   return e;
 }
 const els = {};
-const document = { getElementById(id) { return els[id] || (els[id] = el(id)); }, createElement() { return el("new"); }, createTextNode(t) { return { text: t }; } };
+const document = { getElementById(id) { return els[id] || (els[id] = el(id)); }, createElement() { return el("new"); }, createTextNode(t) { const n = { text: t }; Object.defineProperty(n, "data", { get() { return n.text; }, set(v) { n.text = v; } }); return n; } };
 const ctx = { document, console, TextEncoder, TextDecoder, WebAssembly, Uint8Array, Uint32Array, Int32Array, BigInt, BigInt64Array, BigUint64Array, DataView, ArrayBuffer, Date, URL, Worker: function () {}, setTimeout, clearTimeout, window: {}, fetch: () => Promise.resolve({ json: () => ({}) }),
   tomatoHighlight: (t) => t, tomatoErrors: (t) => t, tomatoOpensBlock: (l) => /:\s*$/.test(l.replace(/#.*$/, "")), tomatoNextIndent: () => "", tomatoAttachEditor() {} };
 ctx.self = ctx; vm.createContext(ctx);
@@ -53,12 +53,63 @@ async function checkWorkerRecovery() {
   }
 }
 
+// what the page shows while a program runs: the text of a Term, a Replay that skips what an earlier run showed, and the Stop button
+function shownText(el) { return el.children.map((c) => (c.text !== undefined ? c.text : "")).join(""); }
+async function checkOutput() {
+  const mk = () => { const el = ctx.document.createElement("div"); const t = new ctx.Term(el); t.begin(0); return [el, t]; };
+  // "\r" goes back to the start of the line and the next text overwrites it; "\n" ends it
+  let [el, t] = mk();
+  t.write("abc\rX\nd"); assert.equal(shownText(el), "Xbc\nd");
+  // the bar is one line below the text that redraws in place, and joins the text when it ends
+  [el, t] = mk();
+  t.write("a\n"); t.draw("\r  0%"); t.draw("\r 50%"); assert.equal(shownText(el), "a\n 50%");
+  t.draw("\r100%\n"); t.write("b\n"); assert.equal(shownText(el), "a\n100%\nb\n");
+  t.finish(); assert.equal(shownText(el), "a\n100%\nb");
+  // a bar of an earlier line of the session (skip 1) is not added again; the next one is
+  [el, t] = mk(); t.begin(1);
+  t.draw("\r100%\n"); assert.equal(shownText(el), ""); t.draw("\r 10%\n"); assert.equal(shownText(el), " 10%\n");
+  assert.equal(t.sessionBars(), 2);
+  // a bar left unfinished stays when the run ends
+  [el, t] = mk(); t.draw("\r 30%"); t.finish(); assert.equal(shownText(el), " 30%");
+  // the earlier output is skipped, and all of it is new when the program prints something else
+  let got = []; let r = new ctx.Replay("ab\n", (x) => got.push(x));
+  r.write("a"); r.write("b\nc"); r.write("d"); assert.deepEqual(got, ["c", "d"]);
+  got = []; r = new ctx.Replay("ab\n", (x) => got.push(x)); r.write("a"); r.write("x\n"); r.write("y"); assert.deepEqual(got, ["ax\n", "y"]);
+  // Stop: the run ends with what was printed, and the worker is replaced for the next run
+  const workers = [];
+  ctx.Worker = function () { workers.push(this); };
+  ctx.Worker.prototype.postMessage = function (message) { this.message = message; };
+  ctx.Worker.prototype.terminate = function () { this.terminated = true; };
+  const seen = [];
+  const run = ctx.runProgram("s", true, [], "", (stream, text) => seen.push(stream + ":" + text));
+  const w = workers[workers.length - 1];
+  assert.equal(w.message.timeoutMs, 600000); assert.equal(w.message.tty, true);
+  w.onmessage({ data: { id: w.message.id, chunks: [["out", "a\n"], ["tty", "\r 10%"]] } });
+  assert.deepEqual(seen, ["out:a\n", "tty:\r 10%"]);
+  ctx.stopRun();
+  const stopped = await run;
+  assert.equal(stopped.stopped, "user"); assert.equal(w.terminated, true);
+  assert.match(ctx.endNote(stopped, true), /^interrupted \(the piece was stopped; the session is as it was\)$/);
+  assert.match(ctx.endNote({ timed_out: true }, false), /^error\[E369\]: the program ran longer than 10 minutes and was stopped/);
+  // the real toolchain: a bar draws on the terminal (one line, redrawn), output comes before the end, and what is printed is in the result as before
+  ctx.__seen = [];
+  ctx.__src = "from itertools import progress_bar\n@main\ndef main():\n    for i in progress_bar(range(3), 'p', 4):\n        print(i)\n";
+  const res = await vm.runInContext("toolchain.build(__src, { tty: true, timeoutMs: 20000, onOutput: function (c) { c.forEach(function (x) { __seen.push(x); }); } })", ctx);
+  assert.equal(res.exit, 0); assert.equal(res.stdout, "0\n1\n2\n");
+  [el, t] = mk();
+  ctx.__seen.forEach((c) => { if (c[0] === "out") t.write(c[1]); else if (c[0] === "tty") t.draw(c[1]); });
+  t.finish();
+  assert.match(shownText(el), /^0\n1\n2\np: 100%\|####\| 3\/3$/);
+  assert.equal(res.stderr, "");   // the bar did not write to standard error
+}
+
 (async () => {
   await checkWorkerRecovery();
+  await checkOutput();
   // Call the actual toolchain with the worker's arguments to test session behavior.
-  ctx.runProgram = function (source, repl, inputs, stdin) {
-    ctx.__args = { source, repl, inputs, stdin };
-    return vm.runInContext("toolchain.build(__args.source, { repl: !!__args.repl, inputs: __args.inputs || [], stdin: __args.stdin || '', ask: true, timeoutMs: 5000 })", ctx)
+  ctx.runProgram = function (source, repl, inputs, stdin, onOutput) {
+    ctx.__args = { source, repl, inputs, stdin, onOutput };
+    return vm.runInContext("toolchain.build(__args.source, { repl: !!__args.repl, inputs: __args.inputs || [], stdin: __args.stdin || '', ask: true, timeoutMs: 5000, tty: true, onOutput: function (chunks) { chunks.forEach(function (c) { __args.onOutput(c[0], c[1]); }); } })", ctx)
       .catch((e) => ({ ok: false, stage: "run", error: String(e && e.message || e) }));
   };
   for (const p of pieces) {

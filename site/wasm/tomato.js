@@ -39,27 +39,57 @@
     });
   };
 
-  // Runs IR. options: { inputs: [..], timeoutMs: 5000 }. Returns { stdout, stderr, code, timedOut }.
+  // Runs IR. options: { inputs: [..], timeoutMs: 5000, stdin, ask, onOutput, tty, outputLimit }. Returns { stdout, stderr, code, timedOut, stopped }.
+  //   onOutput(chunks): what the program writes, as it writes it, at most every 30 ms and at the end: a list of [stream, text], the stream being "out"
+  //     (standard output), "err" (standard error) or "tty" (the terminal, /dev/tty, where the progress bar draws; `tty` has to be set for the program to
+  //     have one). A redraw of the bar ("\r..." with no line end) that nobody has been sent yet replaces the one before it.
+  //   outputLimit: stop the program after this many bytes of standard output and error (stopped is "output"); 0 is no limit.
   TomatoWasm.prototype.run = function (ir, options) {
     var self = this; options = options || {};
     return this.load().then(function () {
+      var pending = [], decoders = {}, written = 0, last = 0, flushStd = null;
+      function flush(force) {
+        if (!options.onOutput || !pending.length || (!force && Date.now() - last < 30)) return;
+        var p = pending; pending = []; last = Date.now(); options.onOutput(p);
+      }
+      // the runtime keeps what the program prints in a buffer until it is full or the program ends: have it written out every 30 ms, and before
+      // anything is written on standard error or the terminal, so that the text comes in the order it was printed
+      function tick() { var now = Date.now(); if (now - last >= 30) { if (flushStd) flushStd(); flush(true); last = now; } }
+      var env = [];
+      if (options.ask) env.push("TOMATO_INPUT_ASK=1");
+      if (options.tty) env.push("TOMATO_PROGRESS_TTY=1");   // the progress bar draws on /dev/tty (std/itertools.tom)
       // stdin: the answers given so far, one per line; ask: stop with exit code 75 when the program wants one more (see tomato_input)
-      var host = new WasiHost({ args: ["program"], files: {}, stdin: new TextEncoder().encode(options.stdin || ""), env: options.ask ? ["TOMATO_INPUT_ASK=1"] : [] });
+      var host = new WasiHost({ args: ["program"], files: {}, stdin: new TextEncoder().encode(options.stdin || ""), env: env, tty: !!options.tty,
+        onWrite: function (stream, bytes) {
+          if (stream !== "tty") written += bytes.length;
+          if (options.onOutput) {
+            if (stream !== "out" && flushStd) flushStd();
+            var d = decoders[stream] || (decoders[stream] = new TextDecoder()), t = d.decode(bytes, { stream: true }), l = pending[pending.length - 1];
+            if (t && stream === "tty" && l && l[0] === "tty" && t.charAt(0) === "\r" && t.indexOf("\n") < 0 && l[1].indexOf("\n") < 0) l[1] = t;
+            else if (t) pending.push([stream, t]);
+            flush(false);
+          }
+          if (options.outputLimit && written > options.outputLimit) throw { outputLimit: true };
+        } });
       return WebAssembly.instantiate(self.runtime, host.imports(self.runtime)).then(function (inst) {
         host.memory = inst.exports.memory;
         if (inst.exports._initialize) inst.exports._initialize();
-        var machine = new LlvmMachine(inst, host, { deadline: Date.now() + (options.timeoutMs || 5000) });
-        var code = 0, timedOut = false, failure = "";
+        if (options.onOutput) flushStd = inst.exports.tomato_flush_std || null;
+        var machine = new LlvmMachine(inst, host, { deadline: Date.now() + (options.timeoutMs || 5000), onTick: options.onOutput ? tick : null });
+        var code = 0, timedOut = false, failure = "", stopped = "";
         try {
           machine.loadModule(ir);
           code = machine.runMain(options.inputs || []);
         } catch (e) {
           if (e && e.wasiExit !== undefined) code = e.wasiExit;
           else if (e && e.timeout) { timedOut = true; code = 124; }
+          else if (e && e.outputLimit) { stopped = "output"; code = 124; }
           else if (e instanceof RangeError && /call stack/i.test(e.message)) { failure = "error[E350]: stack overflow: a function calls itself too deeply"; code = 1; }
           else { failure = "error[E370]: " + String(e && e.message || e); code = 1; }
         }
-        return { stdout: host.text("out"), stderr: host.text("err") + (failure ? failure + "\n" : ""), code: code, timedOut: timedOut };
+        if (failure && options.onOutput) pending.push(["err", failure + "\n"]);
+        flush(true);
+        return { stdout: host.text("out"), stderr: host.text("err") + (failure ? failure + "\n" : ""), code: code, timedOut: timedOut, stopped: stopped };
       });
     });
   };
@@ -126,7 +156,7 @@
     return this.compile(wrapped.text, "main", options && options.extra).then(function (c) {
       if (!c.ok) return { ok: false, stage: "compile", error: fixDiag(tidy(c.error), wrapped, source), ms: Date.now() - t0 };
       return self.run(c.ir, options).then(function (r) {
-        return { ok: true, stage: "run", stdout: r.stdout, stderr: remap(r.stderr, wrapped.map), exit: r.code, timed_out: r.timedOut, ir: c.ir, warnings: (options && options.repl) ? "" : tidy(c.warnings), ms: Date.now() - t0 };
+        return { ok: true, stage: "run", stdout: r.stdout, stderr: remap(r.stderr, wrapped.map), exit: r.code, timed_out: r.timedOut, stopped: r.stopped, ir: c.ir, warnings: (options && options.repl) ? "" : tidy(c.warnings), ms: Date.now() - t0 };
       });
     });
   };

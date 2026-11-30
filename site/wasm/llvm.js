@@ -116,6 +116,7 @@
     this.ex = rt.exports;
     this.mem = rt.exports.memory;
     this.deadline = opts && opts.deadline ? opts.deadline : 0;
+    this.onTick = opts && opts.onTick ? opts.onTick : null;   // called every few thousand steps (the worker sends what the program printed since the last call)
     this.steps = 0;
     this.named = {}; this.layout = new Layout(this.named);
     this.globals = {};            // name -> address
@@ -316,7 +317,7 @@
     this.u8().fill(0, s, s + sz);
     return s;
   };
-  Machine.prototype.tick = function () { if (this.deadline && Date.now() > this.deadline) throw { timeout: true }; };
+  Machine.prototype.tick = function () { if (this.deadline && Date.now() > this.deadline) throw { timeout: true }; if (this.onTick) this.onTick(); };
   Machine.prototype.callPtr = function (addr, vals, rt) { return this.invoke(this.fnByAddr[addr], vals, rt); };
   Machine.prototype.missing = function (name) { throw new Error("the program calls @" + name + ", which is not available in the browser"); };
 

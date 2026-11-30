@@ -3933,7 +3933,26 @@ void tomato_task_cancel(void *h) {
     if (waiting) tomato_q_push(h);
 }
 
-void tomato_print_strobj(void *s) { fwrite(((Str *)s)->data, 1, (size_t)((Str *)s)->bytes, stdout); }
+/* The repl runs the whole session again from the top for every piece it is given, and prints a mark (compiler/src/cli_repl.tom) when the earlier lines are
+ * done. What they draw on the terminal (a progress bar, std/itertools.tom) was drawn when they ran first, so it is not drawn again: while the repl has set
+ * TOMATO_REPL_MARK and the mark has not been printed, tomato_repl_live says 0. The variable is taken out of the environment, so programs this one starts
+ * do not wait for a mark. The repl reads the output while the program runs, so standard output is written at each line end (it is a pipe, which a C
+ * library buffers whole). */
+static int repl_replaying = 0;
+#if !defined(TOMATO_WASM) && !defined(__wasi__)
+__attribute__((constructor)) static void repl_mark_init(void) {
+    if (!getenv("TOMATO_REPL_MARK")) return;
+    repl_replaying = 1;
+    unsetenv("TOMATO_REPL_MARK");
+    setvbuf(stdout, NULL, _IOLBF, 0);       /* the repl shows each line as it is printed, not when the program ends */
+}
+#endif
+int64_t tomato_repl_live(void) { return !repl_replaying; }
+void tomato_print_strobj(void *s) {
+    Str *t = s;
+    fwrite(t->data, 1, (size_t)t->bytes, stdout);
+    if (repl_replaying && t->bytes == 17 && memcmp(t->data, "\0tomato-repl-new\0", 17) == 0) repl_replaying = 0;
+}
 
 /* the digits are written straight into the new string object (ASCII: one character per byte) */
 void *tomato_str_from_i64(int64_t v) {
@@ -10224,14 +10243,32 @@ int64_t tomato_proc_kill(int64_t pid, int64_t sig) { return kill((pid_t)pid, (in
  * The browser has no terminal: the calls there are stubs. Waiting for a key uses select(), because poll() does not work on a
  * terminal device on macOS (it answers POLLNVAL at once). */
 #if defined(TOMATO_WASM) || defined(__wasi__)
-int64_t tomato_tty_open(void *path) { (void)path; return -ENOSYS; }
-int64_t tomato_tty_close(int64_t fd) { (void)fd; return 0; }
+#include <fcntl.h>
+/* The one terminal there is: "/dev/tty", write-only, when the host gives the program one (the website's page does, and shows what is written there:
+ * the progress bar draws on it, see std/itertools.tom); anything else is not a terminal. */
+int64_t tomato_tty_open(void *path) {
+    Str *p = path;
+    if (p->bytes != 8 || memcmp(p->data, "/dev/tty", 8) != 0) return -ENOSYS;
+    int fd = open("/dev/tty", O_WRONLY);
+    return fd >= 0 ? fd : -errno;
+}
+int64_t tomato_tty_close(int64_t fd) { if (fd >= 3 && fd < 1 << 30) close((int)fd); return 0; }
 int64_t tomato_tty_is(int64_t fd) { (void)fd; return 0; }
 int64_t tomato_tty_raw(int64_t fd) { (void)fd; return -ENOSYS; }
 int64_t tomato_tty_restore(int64_t fd) { (void)fd; return 0; }
 int64_t tomato_tty_size(int64_t fd, void *out) { (void)fd; push_int(out, 24); push_int(out, 80); return 1; }
 int64_t tomato_tty_read(int64_t fd, void *out, int64_t max, int64_t ms) { (void)fd; (void)out; (void)max; (void)ms; return -ENOSYS - 1000; }
-int64_t tomato_tty_write(int64_t fd, void *text) { (void)fd; (void)text; return -ENOSYS; }
+int64_t tomato_tty_write(int64_t fd, void *text) {
+    Str *s = text;
+    if (fd < 3 || fd >= 1 << 30) return -ENOSYS;
+    int64_t done = 0;
+    while (done < s->bytes) {
+        ssize_t w = write((int)fd, s->data + done, (size_t)(s->bytes - done));
+        if (w <= 0) return -(w < 0 ? errno : EIO);
+        done += w;
+    }
+    return 0;
+}
 static void tty_restore_all(void) {}
 static void tty_restore_signal(void) {}
 #else

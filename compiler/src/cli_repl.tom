@@ -13,6 +13,11 @@
 # expression shows its value. Because the whole session re-runs, a line with a side effect outside the program (writing a file, say)
 # happens again with every later line.
 #
+# What a piece prints comes up while it runs: the program's standard output is read as it is written (run_program) and what follows the mark is
+# shown at once (stream_step), except for a redefinition, which shows nothing of its own. The earlier lines that run again do not draw their progress
+# bars (the runtime knows, until the mark is printed: TOMATO_REPL_MARK) and what they wrote to standard error is not shown again. Ctrl-C ends the
+# piece that runs, not the session.
+#
 # Defining a function, class or interface again replaces the earlier one (a recalled def, edited, or :load of a file you changed). The
 # session runs again from the top, so everything that used the old definition uses the new one, including the values that earlier lines
 # made (an object of an old class is built again by the new class). If an earlier line or definition does not work with the new one (a
@@ -142,6 +147,15 @@ class State:
     mode: int = 0                      # error output: 0 shown, 1 held (for the retry), 2 dropped
     plain_note_done: bool = False
     run_sig: int = 0                   # the signal that ended the program of the last run, else 0
+    ran: bool = False                  # the last candidate was compiled and started (as against refused by the compiler)
+    stream: bool = False               # the run shows its new output while it goes on (see stream_step)
+    stream_skip: str = ''              # ... what an earlier run of this piece showed already (what follows the mark in it)
+    stream_bad: bool = False           # ... the run prints something else than that earlier run did: all of it is new
+    stream_checked: int = 0            # ... how much of stream_skip the run has matched
+    mark_at: int = -1                  # ... where in the output what follows the mark begins, once the mark has come
+    streamed: int = 0                  # ... how much of what follows the mark is written
+    err_seen: str = ''                 # the standard error of the last run that was kept: the session writes it again with every run
+    err_run: str = ''                  # the standard error of the last run
     quit_rc: int = -1                  # a piece ended the session (sys.exit(N)): the status, else -1
     sig: int = 0                       # a signal that came while waiting for a line (read_line)
     cancel: bool = False               # Ctrl-C came at a prompt: what was typed is dropped
@@ -353,7 +367,14 @@ def after_mark(text: str) -> str:
 
 # Runs a candidate (declaration lines and statement lines) on top of the session, once. run_rc is the program's exit code. The answers given
 # to input so far are its standard input (one per line), and TOMATO_INPUT_ASK makes it stop with 75 when it wants one more.
-def try_once(st: State, decl: list[str], stmts: list[str]) -> bool:
+async def try_once(st: State, decl: list[str], stmts: list[str], earlier: str) -> bool:
+    st.ran = False
+    st.stream = len(stmts) > 0 and len(st.redef) == 0 and st.redecl == ''     # (the same cases as show_new: a redefinition shows nothing of its own)
+    st.stream_skip = after_mark(earlier)
+    st.stream_bad = False
+    st.stream_checked = 0
+    st.mark_at = -1
+    st.streamed = 0
     st.stmts_try = st.stmts + stmts
     st.decl_lines = decl
     st.stmt_lines = stmts
@@ -391,6 +412,7 @@ def try_once(st: State, decl: list[str], stmts: list[str]) -> bool:
     answers = ''.join([a + '\n' for a in st.inputs_try])
     poll(st)
     if st.fast == 2:
+        st.ran = True
         return run_jsc(st, prog, answers)
     if st.fast == 1:
         ir = ''
@@ -417,8 +439,10 @@ def try_once(st: State, decl: list[str], stmts: list[str]) -> bool:
         if st.intr:
             st.run_rc = 130
             return False
-        return run_program(st, [st.tmp + '/try'], answers)
-    return run_program(st, [exe_path(), 'run', prog, '--no-warnings'], answers)
+        st.ran = True
+        return await run_program(st, [st.tmp + '/try'], answers)
+    st.ran = True
+    return await run_program(st, [exe_path(), 'run', prog, '--no-warnings'], answers)
 
 # A program run for the session (the C compiler, the piece, jsc). A signal that came is passed on to it: TERM and HUP end the session
 # (sys.Interrupted, after the program is stopped), and INT only the piece, as at the terminal: the program gets it from the terminal
@@ -437,26 +461,110 @@ def interrupted_run(st: State, e: sys.Interrupted) -> sys.RunResult:      # allo
     st.intr = True
     return sys.RunResult(130, 0, '', '')
 
-# a program of the session run with its answers as standard input
-def run_program(st: State, argv: list[str], answers: str) -> bool:
-    sys.flush()
-    r = sys.RunResult(127, 0, '', '')
-    try:
-        r = sys.run(argv, capture=True, env={'TOMATO_INPUT_ASK': '1'}, stdin=answers)
-    catch IOError as e:
-        r = sys.RunResult(127, 0, '', e.message + '\n')
-    catch sys.Interrupted as e:
-        r = interrupted_run(st, e)
-    st.out = r.stdout
-    st.errtext = clean_err(r.stderr)
-    st.run_rc = r.status
-    st.run_sig = r.signal
-    return r.status == 0
+# What the session wrote to standard error, less what the run before it wrote (the session runs again from the top: the same text comes first).
+# The standard error of a run that is kept is what the next run is compared with (commit).
+def new_stderr(st: State, raw: str) -> str:
+    st.err_run = raw
+    if len(st.err_seen) > 0 and raw.startswith(st.err_seen):
+        return raw[len(st.err_seen):]
+    return raw
 
-# the session through jsc and the website's WebAssembly build: rc comes back in a `~rc N` line of standard error
+# Writes the new output of a run while it goes on: what follows the mark, less what the run before showed (stream_skip), as far as it has
+# come; the rest is written when the run ends (new_output). A run that prints something else than the one before (the time, say) shows
+# everything after the mark. `out` is all that the program has written to standard output so far.
+def stream_step(st: State, out: str):
+    if not st.stream:
+        return
+    if st.mark_at < 0:
+        at = out.find(mark())
+        if at < 0:
+            return
+        st.mark_at = at + len(mark())
+    have = len(out) - st.mark_at
+    old = st.stream_skip
+    if not st.stream_bad:
+        k = min(have, len(old))
+        if k > st.stream_checked:
+            if out[st.mark_at + st.stream_checked:st.mark_at + k] != old[st.stream_checked:k]:
+                st.stream_bad = True
+            else:
+                st.stream_checked = k
+    start = 0
+    if not st.stream_bad:
+        if have <= len(old):
+            return
+        start = len(old)
+    if st.streamed > start:
+        start = st.streamed
+    if have > start:
+        write_out(st, out[st.mark_at + start:])
+        sys.flush()
+        st.streamed = have
+
+# a program of the session run with its answers as standard input. Its standard output is read while it runs, so that what the piece prints
+# comes up as it is printed (stream_step), and a Ctrl-C ends the program (it gets the signal from the terminal too) and not the session.
+async def run_program(st: State, argv: list[str], answers: str) -> bool:
+    sys.flush()
+    started: list[sys.Process] = []
+    try:
+        started.append(sys.spawn(argv, env={'TOMATO_INPUT_ASK': '1'}, stdin=True))
+    catch IOError as e:
+        st.out = ''
+        st.errtext = e.message + '\n'
+        st.run_rc = 127
+        st.run_sig = 0
+        return False
+    out = ''
+    errs = ''
+    proc = started[0]
+    try:
+        try:
+            await proc.write(answers)
+        catch IOError:
+            pass                                    # (the program ended before it read its input)
+        proc.close_stdin()
+        nap = 0.002
+        asked = 0.0
+        while not proc.done():
+            got = proc.stdout.read_available()
+            more = proc.stderr.read_available()
+            if got != '' or more != '':
+                out += got
+                errs += more
+                stream_step(st, out)
+                nap = 0.002
+            else:
+                nap = min(nap * 1.5, 0.02)
+            try:
+                check_signals()
+            catch sys.Interrupted as e:
+                if e.number != 2:
+                    raise e
+                if not st.intr:
+                    st.intr = True
+                    asked = clock()
+                    proc.kill(2)                    # (as from the terminal, which has told it already)
+            if st.intr and clock() - asked > 5.0:
+                proc.kill(9)                        # it kept going 5 seconds after Ctrl-C
+            await sleep(nap)
+        out += proc.stdout.read_available()
+        errs += proc.stderr.read_available()
+    finally:
+        if not proc.done():
+            proc.stop()
+    stream_step(st, out)
+    poll(st)                                        # (a Ctrl-C that the program ended on is noted here)
+    st.out = out
+    st.errtext = clean_err(new_stderr(st, errs))
+    st.run_rc = 130 if st.intr else proc.status
+    st.run_sig = proc.signal
+    return proc.status == 0 and not st.intr
+
+# the session through jsc and the website's WebAssembly build: rc comes back in a `~rc N` line of standard error. A run is stopped after 10 minutes
+# (--timeout-ms: the tests give the build 5 seconds, a piece of the repl can be stopped with Ctrl-C, and the limit is there for one nobody watches)
 def run_jsc(st: State, prog: str, answers: str) -> bool:
     os.write_text(st.tmp + '/inputs.try', answers)
-    r = run_kept(st, [st.jsc, st.jsc_js, '--', st.wasmdir, 'run', prog, st.tmp + '/inputs.try', 'ask'])
+    r = run_kept(st, [st.jsc, st.jsc_js, '--', '--timeout-ms=600000', st.wasmdir, 'run', prog, st.tmp + '/inputs.try', 'ask'])
     rc = ''
     keep: list[str] = []
     for l in r.stderr.split('\n'):
@@ -464,7 +572,7 @@ def run_jsc(st: State, prog: str, answers: str) -> bool:
             rc = l[4:]
         elif not l.startswith('Could not open file: '):
             keep.append(l)
-    st.errtext = clean_err('\n'.join(keep))
+    st.errtext = clean_err(new_stderr(st, '\n'.join(keep)))
     st.out = r.stdout
     if rc == '75' and len(st.out) > 0:         # jsc added a newline after the prompt
         st.out = st.out[:len(st.out) - 1]
@@ -475,11 +583,14 @@ def run_jsc(st: State, prog: str, answers: str) -> bool:
 def new_output(st: State, prev: str):
     cur = after_mark(st.out)
     old = after_mark(prev)
+    start = 0
     if len(old) > 0 and cur.startswith(old):
-        st.new_text = cur[len(old):]
-    else:
-        st.new_text = cur
-    write_out(st, st.new_text)
+        start = len(old)
+    st.new_text = cur[start:]
+    if st.streamed > start:                         # (what stream_step wrote already)
+        start = st.streamed
+    if len(cur) > start:
+        write_out(st, cur[start:])
 
 # Writes text to standard output a few thousand characters at a time and looks for a signal after each part: when the reader of a pipe has gone
 # (`tomato repl | head`) the first write is the one the signal PIPE answers, which ends the session (141) with its folder removed; a second
@@ -545,7 +656,7 @@ async def try_run(st: State, decl: list[str], stmts: list[str]) -> bool:
     shown_try = st.shown
     asked = False
     while True:
-        ok = try_once(st, decl, stmts)
+        ok = await try_once(st, decl, stmts, shown_try)
         if st.intr or st.run_rc == 130:
             st.intr = True
             shown_try = st.shown
@@ -726,6 +837,7 @@ def commit(st: State, decl: list[str]):
             st.decls.append(d)
     st.shown = ''
     st.inputs = st.inputs_try[:]
+    st.err_seen = st.err_run
 
 # the output of a candidate that is kept or refused. A redefinition runs the earlier lines again with the new definition, so the part of the
 # output that is "new" cannot be told from them: it shows nothing. A piece with no statements shows nothing either.
@@ -734,6 +846,13 @@ def show_new(st: State):
         return
     new_output(st, st.shown)
     end_open_line(st)
+
+# What a piece that was kept wrote to standard error (the earlier lines wrote theirs when they ran): shown after its output
+def show_stderr(st: State):
+    if len(st.redef) > 0 or st.redecl != '' or len(st.stmt_lines) == 0 or st.errtext.strip(' \n') == '':
+        return
+    sys.flush()
+    sys.write_stderr(st.errtext.rstrip('\n') + '\n')
 
 # A definition that the compiler refused is not in the session, so a later use of its name says it is not defined and may suggest a nearby
 # variable: failed keeps each refused definition until the name is defined or the session is reset.
@@ -1010,13 +1129,15 @@ async def submit_piece(st: State, text: str):
             if await try_run(st, cd, ce):
                 new_output(st, st.shown)
                 end_open_line(st)
+                show_stderr(st)
                 commit(st, cd)
                 return
-            if st.intr:
-                refused(st)
+            if st.intr or st.ran:
+                refused(st)                         # (stopped, or it ran and failed: the same line would fail the same way, and print again)
                 return
     if await try_run(st, cd, cb):
         show_new(st)
+        show_stderr(st)
         commit(st, cd)
         st.redef = []
         st.redecl = ''
@@ -1205,6 +1326,7 @@ async def session(s: Settings, st: State, words: list[str], home: str) -> int:
     # the session runs with standard error captured (its errors are shown by the repl), so a progress bar draws on the terminal instead
     if terminal.is_tty(2):
         os.putenv('TOMATO_PROGRESS_TTY', '1')
+    os.putenv('TOMATO_REPL_MARK', '1')              # (the runtime says the earlier lines of the session are running until the mark is printed: no bars drawn again)
     # red errors when standard error is a terminal (TOMATO_COLOR=always or never, and NO_COLOR, decide too); the programs the session runs write
     # plain text, which friendly and err then paint
     mode = os.getenv('TOMATO_COLOR')
@@ -1298,6 +1420,7 @@ async def session(s: Settings, st: State, words: list[str], home: str) -> int:
                 st.decls = []
                 st.stmts = []
                 st.shown = ''
+                st.err_seen = ''
                 st.inputs = []
                 st.failed = {}
                 say('session cleared')

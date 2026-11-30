@@ -15,6 +15,8 @@
     this.exitCode = null;
     this.memory = null;
     this.onStdout = options.onStdout || null;
+    this.onWrite = options.onWrite || null;           // onWrite("out" | "err" | "tty", bytes): output as the program writes it (see tty)
+    this.tty = !!options.tty;                         // a controlling terminal at /dev/tty that only takes writes (the progress bar draws there)
     this.stdin = options.stdin || new Uint8Array(0);   // what the program reads with input(): all of it, then end of input
     this.stdinPos = 0;
     this.env = options.env || [];                     // "NAME=value" strings
@@ -137,6 +139,7 @@
         var p = h.at(dirfd, ptr, len), create = (oflags & 1) !== 0, wantDir = (oflags & 2) !== 0, excl = (oflags & 4) !== 0, trunc = (oflags & 8) !== 0;
         var wants = Number(rb & 64n) !== 0 || Number(rb & 2n) !== 0;   // fd_write or fd_datasync rights
         var fd;
+        if (p === "/dev/tty" && h.tty) { fd = h.nextFd++; h.fds[fd] = { path: p, tty: true, data: new Uint8Array(0), pos: 0 }; h.view().setUint32(outfd, fd, true); return ERRNO.SUCCESS; }
         if (!(p in h.files) && h.isDir(p)) {          // a directory: it can be listed and examined, not written
           if (excl && create) return ERRNO.EXIST;
           if (!wantDir && (create || trunc || wants)) return ERRNO.ISDIR;
@@ -192,8 +195,9 @@
           chunks.push(b.slice(p, p + l)); total += l;
         }
         var data = concat(chunks);
-        if (fd === 1) { h.stdout.push(data); if (h.onStdout) h.onStdout(data); }
-        else if (fd === 2) h.stderr.push(data);
+        if (fd === 1) { h.stdout.push(data); if (h.onStdout) h.onStdout(data); if (h.onWrite) h.onWrite("out", data); }
+        else if (fd === 2) { h.stderr.push(data); if (h.onWrite) h.onWrite("err", data); }
+        else if (h.fds[fd] && h.fds[fd].tty) { if (h.onWrite) h.onWrite("tty", data); }
         else if (h.fds[fd]) {
           var f = h.fds[fd]; if (f.dir) return ERRNO.ISDIR;
           if (f.append) f.pos = f.data.length;
