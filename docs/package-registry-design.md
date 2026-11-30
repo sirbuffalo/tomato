@@ -38,6 +38,18 @@ and manual verification beyond that, never storing ID images** (D168a); and that
 the tag poller, the verifier, keys, backups, the reviewers' page, privacy, the staged plan, the build briefs and the open questions). Sections 1.3, 9, 10,
 12, 15, 17 and 19 below are changed to match; where the two documents differ, the architecture document is the newer.
 
+**Update, 2026-11-29 (D170a to D176a): providers, security rules, a transparency log, mail, notices, the schedule and the seed page.** Davis decided that
+the registry offers **optional sign-in with GitHub, GitLab, Google, Apple and Microsoft** besides the email link and passkeys, each switched on by a setting,
+behind one provider interface with a generic OpenID Connect adapter as the base; the **username, not the provider, is the owner**, and only the provider's
+stable id and verified email are stored, never its tokens (D170a); a set of **hard security rules** in every build brief (no passwords; random credentials stored
+only as hashes; emails never in logs; secrets only as Worker secrets; HTTPS, strict cookies, CSRF, strict CSP, rate limits, an append-only audit log, encrypted
+backups), a final **audit stage** by an independent agent, and a second human's review of the sign-in code before launch (D171a); an **append-only Merkle
+transparency log** of every version, yank and takedown, with a signed head, **inclusion and consistency proofs** and `tomato seed verify OWNER/NAME@VERSION`, the
+proof format not being promised (D172a); **mail through Cloudflare Email Service** behind the `Mailer` interface (D173a); **owner notifications by email**
+(D174a); **every listed seed polled at least once a day, and refreshed in the background when a stale seed page is viewed** (D175a); and a **seed page** with
+`SEED.md` or else `README.md` as its text per version, and no download counts (D176a). Sections 1.3, 9.3, 9.4, 9.9, 12 and 19 below are changed to match, and
+`docs/seed-registry-architecture.md` sections 24 to 28 carry the detail.
+
 ## The requirement
 
 Davis wants to share Tomato code the way other languages share packages, with these decisions already taken:
@@ -82,7 +94,7 @@ company or a mirror can use its own.
    (`dave`), an email, optional passkeys and API tokens. Names stay `owner/name`, so a name can only be taken inside one's own username; the
    one shared namespace is the usernames themselves, protected by a lookalike rule and reserved words (section 1).
 2. **Sign-up and sign-in are by email link and, recommended, a passkey; the command line uses API tokens** created on the website or by a
-   device-login flow. No passwords, no GitHub (section 1.3).
+   device-login flow. No passwords. **Optional extra ways in: GitHub, GitLab, Google, Apple and Microsoft** (D170a), none required (section 1.3).
 3. **Ownership of a repository is shown by a two-way link, never by a host's login.** The registry's entry points at the repository; the
    repository's own `tomato.toml` at the published commit must name the same `owner/name`, and the registry's verifier reads it. `tomato seed
    info` shows both ends (section 1.4).
@@ -216,12 +228,17 @@ This is the same trust a user already gives PyPI, crates.io and npm; the differe
   A Turnstile challenge guards the form (section 9.7; D168a), and a command-line client that cannot show one answers a proof-of-work challenge instead, behind one internal function (`docs/seed-registry-architecture.md` section 11). No password exists anywhere.
 - **Sign-in** is a passkey, or a one-time email link when there is no passkey. A session is a `__Host-` cookie (`HttpOnly`, `Secure`,
   `SameSite=Lax`), stored hashed in D1, 30 days sliding.
-- **Why not GitHub (or any other) sign-in:** Davis's rule is that nothing requires GitHub, and a host login would also make that host the
+- **Optional sign-in providers (D170a):** the registry can also offer sign-in with **GitHub, GitLab, Google, Apple and Microsoft** (not Discord or others now). Each is **off until a
+  setting switches it on**, all sit behind one provider interface (a generic OpenID Connect adapter as the base), and **the registry username, not the provider, is the owner**. The registry
+  stores the provider's stable user id and the verified email, **never its tokens**. An account may have several methods; an identity is linked only from inside a signed-in account or by a
+  provider-verified email (never an unverified one; Apple only from inside an account); the last method cannot be removed; Turnstile and the 25-seed cap apply to provider sign-ups
+  equally (architecture section 10.1 to 10.8).
+- **Why none of them is required:** Davis's rule is that nothing requires GitHub, and a host login as the *only* way in would also make that host the
   identity. *Why email and passkeys:* email is the one recovery root every person has; passkeys give a phishing-resistant sign-in with nothing
-  to leak; a password database is a liability the registry does not need. A second email provider or sign-in method (an OIDC login, for
-  instance) can be added later as one more way to reach the same account; it is not in the first version.
+  to leak; a password database is a liability the registry does not need. A further provider (any OpenID Connect issuer) is configuration plus a small adapter,
+  one more way to reach the same account.
 - **API tokens** are for the command line and CI. They are made on the website, or by `tomato seed login` (the device flow below), are
-  `tsd_` and 32 random bytes in base32 (160 bits plus a checksum), **shown once**, and stored as a SHA-256 hash. A token has **scopes**
+  `tsd_` and 32 random bytes in base32 (256 bits plus a checksum), **shown once**, and stored as a SHA-256 hash (as are session ids, email-link tokens and device codes: architecture section 25). A token has **scopes**
   (`publish`, `yank`, `names` for short-name requests, `read-account`), an optional list of seeds it is limited to, an expiry (default
   one year, at most two) and a last-used time. At most 20 per account. A token can be revoked at any time, and a stolen token is limited by its scopes
   and seeds. Tokens are used as `Authorization: Bearer ...` over https only.
@@ -231,8 +248,8 @@ This is the same trust a user already gives PyPI, crates.io and npm; the differe
   from standard input instead, and **`TOMATO_REGISTRY_TOKEN` in the environment wins over the file** (CI). `tomato seed logout` removes the
   entry and revokes the token. A token is never written to `tomato.toml`, `tomato.lock` or the index.
 - **What the registry keeps and shows.** Public (in the index): the username, the date the account was made, the owner's pin (section 1.5), a
-  `similar` mark, and what the account published. **Private:** the email (never published; used to send links and notices), credentials and
-  recovery-code hashes, tokens' hashes, sign-in history. The registry sends no mail except links, security notices and the answers of
+  `similar` mark, and what the account published. **Private:** the email (never published, never in a log or an error message; used to send links and notices, and looked up by a keyed hash), credentials and
+  recovery-code hashes, tokens' hashes, the stable ids and verified emails of linked providers, sign-in history. The registry sends no mail except links, security notices and the answers of
   reviewers.
 
 ### 1.4 How ownership of a repository is shown
@@ -873,6 +890,11 @@ serial = 1042                      # 1 more at every change of the index; never 
 generated = 2026-12-01T10:15:00Z   # the service's clock, display only
 previous = "sha256:..."            # the hash of the previous head.toml: a chain a mirror cannot quietly cut (proposed; clients ignore it for now)
 
+[log]                              # the transparency log (D172a): its size and root, covered by the head's signature; a client that does not know it ignores it
+origin = "seeds.tomatolang.com/log"
+size = 1042
+root = "ab12...64hex"
+
 [[piece]]
 path = "pieces/ab12...64hex.tar"   # relative to the index URL
 sha256 = "ab12...64hex"
@@ -918,6 +940,7 @@ published = 2026-12-01              # the author's date, display only
 listed = 2026-12-01T10:15:00Z       # when it entered the index: the service's clock
 tag = "v1.2.0"                      # optional (D167a): the git tag the registry recorded this version from; clients ignore it for now
 tag_moved = 2026-12-03              # optional: the tag was later seen on another commit; the registry kept the first one (D167a)
+log = 311                           # optional (D172a): the position of this version's leaf in the transparency log; clients ignore it unless they verify
 
 [[yank]]                            # the owner's yank, while it stands
 version = "1.1.0"
@@ -949,6 +972,10 @@ granted = 2026-12-03
   chain of heads and the service's audit log (section 9.8), which is why `serial` and `previous` exist.
 - **A version is published once.** The service never changes a `[[version]]` after it is listed; a client that holds a version and sees it differ
   stops (E684). Unlisting a seed (the policy, section 18.3) removes its file and says so in the next head's serial; nothing locked breaks.
+- **A transparency log sits beside the index (D172a).** `log/checkpoint` (a signed note), `log/tile/...` (the tree as static tiles) and `log/proof/...` (an inclusion proof for an entry and a consistency
+  proof between two heads) are served under the same URL. The head's `[log]` table (size, root) is covered by its signature, so a client checks an entry with `tomato seed verify OWNER/NAME@VERSION` and checks that each new
+  head extends the last one it saw, which makes a rewritten history show. **The exact proof format and paths are not promised** (architecture section 24).
+- **A seed may carry an optional `[unreachable]` table** (`since`), which the registry writes after a repository has failed for a long time (D174a); it is listing-only, never removes a version and a client only warns.
 - **Unknown fields and files are ignored**, so the service may add `[owner]` or `[[version]]` fields later (a README digest, a licence) without a
   new format. A field that **changes the meaning** of an old one needs a new `format` number, and a client that reads another number stops.
 - **The listing is the index**: a seed in the index is listed; there is no `unlisted` state in the files (an account's seeds that have not
@@ -971,6 +998,7 @@ only then replace its local copy (`seeds/index/NAME/tree`). A failure at any ste
   its expiry, and the client accepts a head by either; not in the first release, which lists the online key). The honest statement: a
   compromised Worker can sign a head with an owner it should not have, and the defence is the lock's hashes and pins, the offline key's
   ability to retire the online one, and this paragraph.
+- **The transparency log (D172a).** The signed head holds the size and root of an append-only Merkle tree (RFC 6962 hashing) whose leaves are every recorded version and every yank, unyank and takedown. A compromised key can append but cannot rewrite the past without a client or a mirror that kept an earlier head noticing: **a log detects a bad registry, it does not prevent one** (the lock's hashes do). The git copy of the index (architecture section 6.7) is a public copy of the log. Sections 24 of the architecture document.
 - **Mirrors.** Anything that serves the same relative paths is a mirror: a web server, a bucket, a folder of files on a disk or a USB stick
   (`registry add NAME /path/to/index --key KEY`), a copy in a git repository. The client's trust is the signature, so a mirror needs no
   trust. **A mirror cannot forge, only be stale**: it may serve an old head. The client keeps the highest `serial` it has seen for a registry
@@ -1082,7 +1110,7 @@ build, or see an account's token or passkey (section 18.9.3 lists the powers and
   (`docs/seed-registry-architecture.md` sections 6 and 13).
 - **Moving off Cloudflare:** the index is static files and the client takes any URL, so another host can serve the same bytes; the Worker is the part
   that would be rewritten. The git source never moves.
-- **Not decided:** the email provider, the offline-key scheme, the numbers of section 9.7, whether the index is served by the Worker or by a bucket's own
+- **Not decided:** the sending domain of the mail (the mailer is decided: Cloudflare Email Service, D173a), the offline-key scheme, the numbers of section 9.7, whether the index is served by the Worker or by a bucket's own
   domain, the exact shape of a snapshot tar, the paths of the API above, and the website's design. None of them reaches a client. The questions for Davis are
   listed in `docs/seed-registry-architecture.md` section 22.
 - **Costs** (not measured here): a Workers plan, D1 and R2 inside their included usage at the start, and a mail provider's free tier; reads are
@@ -1143,6 +1171,7 @@ tomato seed update [NAME...] [--accept-owner-change OWNER]   raise minimums to t
 tomato seed outdated                        newer versions, yanks, last publish date
 tomato seed tree                            the resolved graph;  tomato seed why NAME   who requires it
 tomato seed verify                          re-hash the store or vendor folder against the lock
+tomato seed verify OWNER/NAME@VERSION       check that the version is in the registry's transparency log (inclusion proof against the cached signed head; D172a; not built)
 tomato seed vendor                          copy the locked seeds to ./vendor/
 tomato seed search TEXT                     scan the index;  tomato seed info NAME   owner, repository, versions, first listed
 tomato seed alias [NAME OWNER/NAME]         set an alias (no arguments lists them);  tomato seed unalias NAME
@@ -1289,7 +1318,7 @@ local package workflow. Sizes are rough guesses of hand-written lines, not measu
 | 2 | **Compiler**: module map argument, the lookup order, seed names in errors, hidden warnings from seeds (**built**, D95a) | 350 + 300 test | medium |
 | 3 | `tomato.lock`, the store, `add --git`, `add --path`, `install`, `verify`, `vendor`, `--offline`/`--locked`, the hardened fetch (**built**, D101a, D103a, D104a) | 900 + 400 test | medium |
 | 4 | **The index client** (**built**: D141a, D144a, D146a, D148a for the git design; **D158a replaces them**): `registry add|update|list` over the signed head and pieces of section 9.3, the registry keys, `add NAME` (an alias, a short name or a full name), unlisted seeds with `--unlisted` and the shortcut rule of section 1.7, the `# seeds:` rule, minimal version selection, lock entries with the owner's pin, `install`, `verify`, `vendor`, `update`, `outdated`, `tree`, `why`, `search`, `info`, the yank warnings; tested against a signed fixture served by a `curl` stand-in. **Not built:** the author's commands (`login`, `publish`, `yank`, `request-name`, `endorse`, `score`) | 900 + 500 test | medium |
-| 5 | **The service** (section 9; **`docs/seed-registry-architecture.md` section 20 splits it into stages 0 to 13, each an agent task with a brief**): the Worker, D1 schema, sign-up and sign-in, tokens and the device flow, the tag reader, the verifier, the generator and the signed head, the write API, Turnstile and the limits, the reviewers' page, the website's forms, `POLICY.md` and `SECURITY.md`, the first registry key (Davis), the default registry's key in the client. Then the author's commands in the client. **Separate folder (`service/`); not part of this repository's build or suite** | large (about 14,000 lines and 8,000 of tests) | **high**: it takes strangers' input and holds the signing key |
+| 5 | **The service** (section 9; **`docs/seed-registry-architecture.md` section 20 splits it into stages 0 to 14, each an agent task with a brief (14 is the security audit)**): the Worker, D1 schema, sign-up and sign-in, tokens and the device flow, the tag reader, the verifier, the generator and the signed head, the write API, Turnstile and the limits, the reviewers' page, the website's forms, `POLICY.md` and `SECURITY.md`, the first registry key (Davis), the default registry's key in the client. Then the author's commands in the client. **Separate folder (`service/`); not part of this repository's build or suite** | large (about 14,000 lines and 8,000 of tests) | **high**: it takes strangers' input and holds the signing key |
 | 5b | **Signals and the ramp machinery (section 18.3 to 18.6)**: the sandboxed runner and its test results, host star counts, the score function with test vectors, the shadow score in the index, `score`. Still gates nothing until Davis raises a number | 1,000 + 600 test | **high** for the runner (it runs strangers' code), medium for the rest |
 | 6 | A snapshot tar for mirrors, the offline key, archives of source by hash, an account-less passkey login, DNS or other extra proofs (all optional) | separate design | medium |
 | 7 | The compiler enforces which seeds a module may import; seeds in the playground and the repl through `extra`; in-Tomato ed25519 verification | separate design | medium |
@@ -1614,14 +1643,14 @@ service with its own accounts (question 2, again), listing is automatic for an a
 9. **Who may edit `policy.toml`?** *Decided:* the admins (at first Davis), with the service enforcing the notice rule. *Open:* whether the people who edit the policy and the people who grant short names must be the same set (I wrote no: admin and reviewer are two roles), and how a second one is added.
 10. **The ramp: what is level 1, and when is it raised?** And does "@74" still matter, as a score or a count of stars? *Decided in part:* listing stays automatic, no number is set now, a star minimum may be added later. *Remains:* level 0 until about six months of signals and 80% of listed seeds would pass level 1; the meaning of "@74" is Davis's to say.
 11. **MOOT (D117a).**
-12. **Sign-in methods (D157a).** Email link plus passkey, no GitHub (section 1.3). *Open:* whether a second way in (an OIDC login, a hardware key only account) is wanted later; whether publishing should always need a passkey-approved token. *Recommended: start with email and passkeys; tokens with scopes.*
+12. **Sign-in methods (D157a, D170a).** Email link plus passkey, and **optional GitHub, GitLab, Google, Apple and Microsoft (decided, D170a)**, none required (section 1.3). *Open:* whether a hardware-key-only account is wanted later; whether publishing should always need a passkey-approved token; the details in the architecture's questions 25 to 28. *Recommended: tokens with scopes.*
 13. **Username rules (D157a).** `[a-z][a-z0-9-]{1,31}`, immutable, never reissued, the skeleton rule refuses and edit distance one flags (section 1.2). *Open:* whether to allow renaming once (with a redirect of `[moved]`), the reserved words, and the abandoned-name rule (two years, 90-day hold).
 14. **The signing key (D157a).** One online key (a Worker secret) at launch, an offline key later (section 9.4). *Open:* who holds the offline key, and whether the client's default key list ships empty until launch (it does: the default registry does nothing before the service exists).
 15. **Unlisted seeds in a header (D157a).** A bare unlisted name is refused (section 1.7). *Open:* an explicit form for an unlisted seed in `# seeds:` (for instance `dave/thing=URL#COMMIT`), or none for ever (a project is then required). *Recommended: none for now.*
 16. **Verifier and the hosts (D157a).** The verifier fetches by commit id over https (section 9.6). *Open:* what to do for a host that does not allow it (a tag, a bundle, the author uploads a tarball); whether the service ever stores a copy of the source by hash (archives, stage 6).
 17. **Where the index is served.** Through the Worker at `/index/` (section 9.1) or from a bucket's own domain. *Not frozen;* the client takes any URL.
-18. **Email provider and costs.** Not chosen (section 9.9); needs an account and a sending domain, which this task did not create.
-19. **Questions from the architecture (D165a to D169a).** `docs/seed-registry-architecture.md` section 22 lists 24 questions that are **not decided**, among them: whether `service/` is a folder of this repository,
+18. **Email provider and costs.** **Decided (D173a): Cloudflare Email Service** behind the `Mailer` interface, with Resend or Amazon SES as the fallback. *Open:* the apex or a subdomain for sending (architecture question 35); the account, the sending domain and the plan are Davis's launch work, which this task did not create.
+19. **Questions from the architecture (D165a to D176a).** `docs/seed-registry-architecture.md` section 22 lists 42 questions (the later ones are about providers, the transparency log, mail, notices, the schedule and the seed page) that are **not decided**, among them: whether `service/` is a folder of this repository,
     Workers Paid from the first verified seed (the verifier does not fit the Free plan's 10 ms of CPU), the default numbers (25 seeds, a backfill of 50 tags, the poll schedule), who may verify accounts and the size of a verified
     cap, a power to take a seed pointer down for a legal demand, ssh-only repositories, a git host that blocks the Worker, monorepo tags, the `-pre.N`-only rule against the manifest's freer pre-release words, and the audit mirror. Question 16 above is
     **narrowed by D165a**: the registry never stores the source (a fallback copy in R2 is post-launch) and the verifier wants the tag's own object, which every host allows.

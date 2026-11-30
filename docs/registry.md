@@ -28,6 +28,7 @@ only `tomato seed add`, `install` and `registry add` and `update` do.
 | owner yanks and the reviewers' emergency yanks: `add` skips a yanked version, a named one warns, `honor_reviewer_yanks` | |
 | `update` (`--dry-run`, `--offline`, `--registry`, `--accept-owner-change`), `outdated`, `tree`, `why`, `search`, `info`, the yank warnings for a seed already locked | |
 | a built-in registry `tomato` (`https://seeds.tomatolang.com/index`) with **no key yet**: it cannot be updated until a release puts the registry's key in `builtin_keys()` of `regclient.tom` | |
+| the head's `[log]` table and the optional `log` field of a version are **read and ignored** (unknown fields are ignored) | **the transparency log's checks** (D172a, stage 10): the consistency check in `registry update` and `tomato seed verify OWNER/NAME@VERSION` (below); the `[unreachable]` warning; `info --online` |
 
 ## The user's settings (`${TOMATO_HOME:-$HOME/.tomato}/config.toml`)
 
@@ -137,6 +138,11 @@ name = "tomato"                    # display only
 serial = 1042                      # a whole number from 1; a client keeps the highest it has seen and refuses a lower one
 generated = 2026-12-01T10:15:00Z   # display only
 
+[log]                              # optional (D172a): the transparency log's size and root, covered by the head's signature; this client ignores it for now
+origin = "seeds.tomatolang.com/log"
+size = 1042
+root = "ab12...64hex"
+
 [[piece]]
 path = "pieces/ab12...64hex.tar"   # always pieces/ and the piece's own sha256 and .tar: a path cannot leave the folder
 sha256 = "ab12...64hex"
@@ -155,9 +161,17 @@ The pieces are tar files (`std/tarfile`: plain or gzip) of the **tree**: all the
 | `yanks.toml` | `[[yank]]` (`seed`, `version`, `kind`, `reason`, `yanked`): the reviewers' emergency yanks that stand now (listing only) |
 
 A `[[version]]` has `version`, `commit` (40 hex digits), `hash` (`sha256:` and 64 hex digits), `tomato`, `modules` (at least one), `seeds` (a table of name to minimum version) and optionally `published` (the author's date) and
-`listed` (when it entered the index), and, for the service of D167a (versions come from git tags), `tag` (the tag it was recorded from) and `tag_moved` (the date the tag was later seen on another commit; the registry kept the first). The client ignores both for now. An entry that is not well formed (a bad commit, a version that is not one, a version twice: the first stands) is **left out and noted**; `tomato seed add NAME@VERSION` and `info`
+`listed` (when it entered the index), and, for the service of D167a (versions come from git tags), `tag` (the tag it was recorded from), `tag_moved` (the date the tag was later seen on another commit; the registry kept the first) and `log` (the position of the version's leaf in the transparency log, D172a). The client ignores all three for now. A seed's file may also have an optional `[unreachable]` table with `since` (the registry could not read the repository for a long time; listing-only, D174a): ignored for now. An entry that is not well formed (a bad commit, a version that is not one, a version twice: the first stands) is **left out and noted**; `tomato seed add NAME@VERSION` and `info`
 say which. **A file says what is true now; there is no history in it.** Unknown fields and files are ignored, so the registry may add them without a new format; one that changes the meaning of an old one needs a new `format`.
 A tree has no signatures inside: the head's signature covers the hash of every piece, so every byte.
+
+## The transparency log (D172a): what the client will check, not built
+
+The registry keeps an **append-only Merkle tree** (RFC 6962 hashing) of every recorded version and every yank, unyank and takedown, and the signed head carries its size and root (`[log]`). This is **stage 10 work** and none of it is built; the exact **proof format and paths are not promised** in 1.x. What it will do (`docs/seed-registry-architecture.md` section 24):
+
+- **`tomato seed registry update`** keeps the last log head it accepted and, for a larger size, verifies a **consistency proof** from it; a smaller size, the same size with another root, or a head with no log after one with a log is refused (E687) and the old copy keeps working. The first fetch of a registry stores its head.
+- **`tomato seed verify OWNER/NAME@VERSION`** rebuilds the version's leaf from the local index and verifies its **inclusion proof** against the stored head, fetching the proof from the registry (and storing it, so a later offline check works). Offline with no stored proof it says "not checked" and exits with a status that is not success. (`verify` with no argument keeps its meaning: it re-hashes the store against the lock.)
+- `run`, `build`, `compile`, `test`, `add` and `install` never touch the log or the network (D117a).
 
 ## Errors
 
