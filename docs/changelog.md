@@ -175,6 +175,7 @@ for when Enter submits, the indent of a new line and colors (`Validator`, `Inden
 - Other tasks keep running while a program waits for input.
 - Async exception and scheduling fixes; cancelling a task reaches into the call it awaits (D76b).
 - Failed text-file writes are reported; clearer E318 unsupported-type errors.
+- Threads are designed, not built (D179a, `docs/threads-design.md`): async tasks are to run on a pool of threads through "islands", so that tasks that share a mutable object still run one at a time; nothing changes in 1.0.
 
 ### Tools
 
