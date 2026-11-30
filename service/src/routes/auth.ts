@@ -15,26 +15,21 @@ import { continueAfterCallback, createVerifiedProviderAccount, handleCallback, p
 import { revokeAllSessions, revokeSession, signOutCookies } from '../auth/session';
 import { unavailable } from '../auth/svc';
 import { auditStatement } from '../db/audit';
+import { guardFailure, sessionStillThere } from '../db/guard';
 import { ApiError } from '../errors';
 import { noticeStatements } from '../notices/notify';
 import { kickMail } from '../mail/outbox';
-import { csrfField, esc, page, turnstileWidget } from '../web/html';
+import { csrfField, esc, turnstileWidget } from '../web/html';
 import type { RateRule, Req, RouteSpec } from './guard';
+import { emailSection } from './account-email';
+import { recoverySection } from './account-recovery';
+import { passkeySections, recoveryCodesPage } from './passkeys';
+import { html, redirect, str } from './respond';
 
 const HOUR = 3_600;
 const DAY = 86_400;
 
 export const SIGN_IN_FAILED = 'That sign-in could not be completed. Start again from the sign-in page.';
-
-function redirect(to: string, cookies: string[] = []): Response {
-  const res = new Response(null, { status: 303, headers: { location: to, 'cache-control': 'no-store' } });
-  for (const c of cookies) res.headers.append('set-cookie', c);
-  return res;
-}
-
-function html(r: Req, title: string, body: string, status = 200, cookies: string[] = []): Response {
-  return page(r.nonce, title, body, { status, headers: cookies.length > 0 ? { 'set-cookie': cookies } : {} });
-}
 
 /** The human check, in ONE place (src/seams/human.ts: stage 7 writes the real function). A failure is the API's error, `unavailable` fails closed. */
 async function human(r: Req, purpose: 'signup' | 'login_link'): Promise<void> {
@@ -42,10 +37,6 @@ async function human(r: Req, purpose: 'signup' | 'login_link'): Promise<void> {
   if (res.ok) return;
   if (res.reason === 'unavailable') throw new ApiError(503, 'human_check_unavailable', 'The check that you are a person could not run. Try again.', {}, { 'retry-after': '30' });
   throw new ApiError(403, 'human_check_failed', 'The check that you are a person failed. Try again.', { reason: res.reason });
-}
-
-function str(v: unknown, max: number): string {
-  return typeof v === 'string' && v.length <= max ? v.trim() : '';
 }
 
 const checkYourMail = (r: Req, cookies: string[] = []): Response =>
@@ -99,12 +90,15 @@ const signinGet: RouteSpec = {
     const c = r.csrf();
     const statuses = allProviderStatuses(r.svc.env, r.svc.settings);
     const buttons = PROVIDER_IDS.filter((p) => statuses[p] === 'on')
-      .map((p) => `<p><a href="/auth/${p}/start?purpose=signin">Sign in with ${esc(providerLabel(p))}</a></p>`)
+      .map((p) => `<a class="provider-button" href="/auth/${p}/start?purpose=signin">Sign in with ${esc(providerLabel(p))}</a>`)
       .join('');
     const body =
-      `<form method="post" action="/signin">${csrfField(c.value)}<label for="email">Email address</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email">` +
-      `${turnstileWidget(r.nonce, r.svc.settings.get('turnstile.site_key'))}<button type="submit">Email me a sign-in link</button></form>${buttons}` +
-      `<p class="note">No password exists. <a href="/signup">Create an account</a>.</p>`;
+      `<form class="signin-form" method="post" action="/auth/passkey/options">${csrfField(c.value)}<button type="submit">Sign in with a passkey</button></form>` +
+      '<div class="divider">or</div>' +
+      `<form class="signin-form" method="post" action="/signin">${csrfField(c.value)}<label for="email">Email address</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email">` +
+      `${turnstileWidget(r.nonce, r.svc.settings.get('turnstile.site_key'))}<button class="secondary" type="submit">Email me a sign-in link</button></form>` +
+      (buttons === '' ? '' : `<div class="providers">${buttons}</div>`) +
+      '<div class="signin-alternatives"><p><a href="/signup">Create an account</a></p><p><a href="/signin/recovery">Use a recovery code</a></p></div>';
     return html(r, 'Sign in', body, 200, c.cookie === null ? [] : [c.cookie]);
   },
 };
@@ -151,6 +145,8 @@ const linkPost: RouteSpec = {
             : SIGN_IN_FAILED;
       return html(r, 'Link', `<p class="err">${esc(msg)}</p><p><a href="/signin">Sign in</a></p>`, res.reason === 'invalid_link' ? 410 : 400);
     }
+    // a new account: its recovery codes are shown now, once (10: "the link page asks for a passkey and shows ten recovery codes once")
+    if (res.kind === 'created') return recoveryCodesPage(r, res.recoveryCodes, res.csrf, { title: 'Your account is ready', intro: `The account ${res.username} was created and you are signed in.`, cookies: res.cookies });
     return redirect(res.hint === null ? '/account' : `/account?connect=${res.hint}`, res.cookies);
   },
 };
@@ -171,20 +167,23 @@ const accountGet: RouteSpec = {
     const methods = identities.results
       .map(
         (i) =>
-          `<li>${esc(providerLabel(i.provider))}${i.email === null ? '' : ` (${esc(i.email)})`} <form method="post" action="/account/methods/unlink" style="display:inline">${csrfField(c.value)}<input type="hidden" name="provider" value="${i.provider}"><button>Disconnect</button></form></li>`,
+          `<li>${esc(providerLabel(i.provider))}${i.email === null ? '' : ` (${esc(i.email)})`} <form method="post" action="/account/methods/unlink" class="inline-form">${csrfField(c.value)}<input type="hidden" name="provider" value="${i.provider}"><button class="secondary">Disconnect</button></form></li>`,
       )
       .join('');
     const connect = PROVIDER_IDS.filter((p) => statuses[p] === 'on' && !linked.has(p))
-      .map((p) => `<form method="post" action="/auth/${p}/start" style="display:inline">${csrfField(c.value)}<input type="hidden" name="purpose" value="link"><button>Connect ${esc(providerLabel(p))}</button></form>`)
+      .map((p) => `<form method="post" action="/auth/${p}/start" class="inline-form">${csrfField(c.value)}<input type="hidden" name="purpose" value="link"><button class="secondary">Connect ${esc(providerLabel(p))}</button></form>`)
       .join('');
     const body =
       `<p>Signed in as <strong>${esc(session.username)}</strong>.</p>` +
       (acct?.bounced_at != null ? '<p class="err">Mail to your address bounced. Add a working address so you get safety notices.</p>' : '') +
-      `<h2>Sign-in methods</h2><ul><li>Email link${st.emailVerified ? '' : ' (no verified address)'}</li>${methods}</ul>${connect}` +
+      `<h2>Sign-in methods</h2><ul class="settings-list" role="list"><li>Email link${st.emailVerified ? '' : ' (no verified address)'}</li>${methods}</ul>${connect}` +
+      (await passkeySections(r, c.value)) +
+      (await emailSection(r, c.value)) +
+      (await recoverySection(r, c.value)) +
       `<h2>Notices</h2><p class="note">Safety notices cannot be turned off. You may turn off: ${esc(turnOffableKinds().join(', '))}.</p>` +
-      `<form method="post" action="/signout">${csrfField(c.value)}<button>Sign out</button></form>` +
-      `<form method="post" action="/signout/all">${csrfField(c.value)}<button>Sign out everywhere</button></form>` +
-      `<h2>Delete this account</h2><form method="post" action="/account/delete">${csrfField(c.value)}<label for="confirm">Type your username to confirm</label><input id="confirm" name="confirm" autocomplete="off"><button>Delete account</button></form>` +
+      `<div class="action-row"><form method="post" action="/signout">${csrfField(c.value)}<button class="secondary">Sign out</button></form>` +
+      `<form method="post" action="/signout/all">${csrfField(c.value)}<button class="secondary">Sign out everywhere</button></form></div>` +
+      `<h2>Delete this account</h2><form method="post" action="/account/delete">${csrfField(c.value)}<label for="confirm">Type your username to confirm</label><input id="confirm" name="confirm" autocomplete="off"><button class="danger">Delete account</button></form>` +
       `<p class="note">An account with a listed seed cannot be deleted. Your username stays reserved for ever.</p>`;
     return html(r, 'Your account', body, 200, c.cookie === null ? [] : [c.cookie]);
   },
@@ -218,7 +217,12 @@ const deletePost: RouteSpec = {
       if (v.reason === 'has_listed_seeds') throw new ApiError(409, 'account_has_seeds', 'An account with a listed seed cannot be deleted. Yank or move the seeds first.');
       throw new ApiError(404, 'not_found', 'No such account.');
     }
-    await r.svc.db.batch(v.statements);
+    try {
+      await r.svc.db.batch([sessionStillThere(r.svc.db, session), ...v.statements]);
+    } catch (e) {
+      if (guardFailure(e) === 'session') throw new ApiError(401, 'unauthorized', 'Sign in again.');
+      throw e;
+    }
     return html(r, 'Account deleted', '<p>Your account and its address are gone. The username stays reserved.</p>', 200, signOutCookies());
   },
 };
@@ -251,11 +255,17 @@ const unlinkPost: RouteSpec = {
       stateKey: String(now),
       fields: { method: providerLabel(p), date: isoDate(now), signin_url: `${svc.settings.get('site_origin')}/signin` },
     });
-    await svc.db.batch([
-      svc.db.prepare('DELETE FROM provider_identities WHERE account_id = ? AND provider = ?').bind(session.accountId, p),
-      auditStatement(svc.db, { at: now, actorKind: 'account', actorId: session.accountId, action: 'method.unlinked', target: `account:${session.accountId}`, detail: { provider: p } }),
-      ...notice.statements,
-    ]);
+    try {
+      await svc.db.batch([
+        sessionStillThere(svc.db, session),
+        svc.db.prepare('DELETE FROM provider_identities WHERE account_id = ? AND provider = ?').bind(session.accountId, p),
+        auditStatement(svc.db, { at: now, actorKind: 'account', actorId: session.accountId, action: 'method.unlinked', target: `account:${session.accountId}`, detail: { provider: p } }),
+        ...notice.statements,
+      ]);
+    } catch (e) {
+      if (guardFailure(e) === 'session') throw new ApiError(401, 'unauthorized', 'Sign in again.');
+      throw e;
+    }
     r.executionContext.waitUntil(kickMail(svc));
     return redirect('/account');
   },
@@ -407,7 +417,7 @@ const providerSignupPost: RouteSpec = {
         // the provider vouched for this mailbox and no account has it: the account is made now
         const made = await createVerifiedProviderAccount(svc, pending, username, verdict.skeleton, verdict.similarTo);
         if (made === null) throw new ApiError(409, 'username_unavailable', 'That username was just taken. Choose another.');
-        return redirect('/account', made.cookies);
+        return recoveryCodesPage(r, made.recoveryCodes, made.csrf, { title: 'Your account is ready', intro: `The account ${username} was created and you are signed in.`, cookies: made.cookies });
       }
       // the address already has an account (and linking by email was off or not allowed): the same mailed link, which signs in to THAT account
       await requestLink(svc, { rawEmail: pending.verifiedEmail, username, pending: { provider: pending.provider, subject: pending.subject }, ipKey: r.ipKey });
@@ -434,7 +444,7 @@ const deviceGet: RouteSpec = {
         ? `<form method="get" action="/device"><label for="code">Code shown by the command</label><input id="code" name="code" autocomplete="off" required maxlength="12"><button>Continue</button></form>` +
           (code === null ? '' : '<p class="err">That code is not open. Check it, or start again from the command.</p>')
         : `<p>The command${preview.label === '' ? '' : ` “${esc(preview.label)}”`} asks for a token with these scopes: <strong>${esc(preview.scopes.join(', '))}</strong>.</p>` +
-          `<form method="post" action="/device">${csrfField(c.value)}<input type="hidden" name="code" value="${esc(preview.code)}"><button name="decision" value="approve">Approve</button><button name="decision" value="deny">Deny</button></form>` +
+          `<form method="post" action="/device">${csrfField(c.value)}<input type="hidden" name="code" value="${esc(preview.code)}"><button name="decision" value="approve">Approve</button><button class="secondary" name="decision" value="deny">Deny</button></form>` +
           '<p class="note">Approve only if you started this command yourself.</p>';
     return html(r, 'Approve a command', body, 200, c.cookie === null ? [] : [c.cookie]);
   },
@@ -445,7 +455,7 @@ const devicePost: RouteSpec = {
   rate: [{ setting: 'rate.device_approve_per_account_per_hour', per: 'account', windowS: HOUR, bucket: 'device_approve' }],
   handler: async (r) => {
     const approve = str(r.body.decision, 10) === 'approve';
-    const ok = await decideDevice(r.svc, (r.session as NonNullable<Req['session']>).accountId, str(r.body.code, 16), approve);
+    const ok = await decideDevice(r.svc, r.session as NonNullable<Req['session']>, str(r.body.code, 16), approve);
     if (!ok) return html(r, 'Not approved', '<p class="err">That code is not open any more.</p>', 400);
     return html(r, approve ? 'Approved' : 'Denied', `<p>${approve ? 'Approved. You can go back to the command.' : 'Denied.'}</p>`);
   },

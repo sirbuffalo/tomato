@@ -109,13 +109,16 @@ export async function deleteAccountStatements(svc: Svc, accountId: number): Prom
       db.prepare('DELETE FROM device_codes WHERE account_id = ?').bind(accountId),
       db.prepare('DELETE FROM passkeys WHERE account_id = ?').bind(accountId),
       db.prepare('DELETE FROM recovery_codes WHERE account_id = ?').bind(accountId),
+      db.prepare('DELETE FROM webauthn_challenges WHERE account_id = ?').bind(accountId),
+      db.prepare('DELETE FROM email_changes WHERE account_id = ?').bind(accountId),
+      db.prepare('DELETE FROM recoveries WHERE account_id = ?').bind(accountId),
       db.prepare('DELETE FROM provider_identities WHERE account_id = ?').bind(accountId),
       db.prepare('DELETE FROM login_links WHERE email_hash = (SELECT email_hash FROM accounts WHERE id = ?)').bind(accountId),
       db.prepare('DELETE FROM outbox_mail WHERE account_id = ?').bind(accountId),
       db.prepare('DELETE FROM notices WHERE account_id = ?').bind(accountId),
       db
         .prepare(
-          "UPDATE accounts SET status = 'deleted', email = NULL, email_hash = NULL, email_verified_at = NULL, bounced_at = NULL, notify_off = '[]', verified_at = NULL, verified_by = NULL, verified_how = NULL, verified_note = NULL WHERE id = ?",
+          "UPDATE accounts SET status = 'deleted', email = NULL, email_hash = NULL, email_verified_at = NULL, bounced_at = NULL, notify_off = '[]', webauthn_handle = NULL, verified_at = NULL, verified_by = NULL, verified_how = NULL, verified_note = NULL WHERE id = ?",
         )
         .bind(accountId),
     ],

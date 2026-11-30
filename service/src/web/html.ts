@@ -1,7 +1,8 @@
-// The smallest server-rendered pages the sign-in side needs (stage 9 builds the website; these are forms and one-line answers).
+// The server-rendered account pages and the headers they share.
 // Every page carries the headers of architecture 25.2 rule 9: a CSP with a nonce, `default-src 'none'`, `frame-ancestors 'none'`,
 // `base-uri 'none'`, `object-src 'none'`, no `unsafe-inline`, Turnstile's origin the only third party; `no-store`; `nosniff`; no referrer.
-// No inline script, no remote image, style or font. All text is escaped here, and only here.
+// No remote image, style or font. The CSS and any local scripts use the page nonce.
+import { ACCOUNT_STYLES } from './account-styles';
 
 export function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -28,16 +29,13 @@ export interface PageOptions {
   headers?: Record<string, string | string[]>;
 }
 
-const CSS =
-  'body{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:2rem auto;padding:0 1rem;color:#222}' +
-  'label{display:block;margin:.8rem 0 .2rem}input{font:inherit;padding:.3rem;width:100%;box-sizing:border-box}' +
-  'button{font:inherit;padding:.4rem .9rem;margin:.6rem .3rem 0 0}.note{color:#555;font-size:.9rem}.err{color:#a00}';
-
 /** An HTML page. `body` must already be escaped (build it with `esc`). */
 export function page(nonce: string, title: string, body: string, opts: PageOptions = {}): Response {
   const html =
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-    `<title>${esc(title)}</title><style nonce="${nonce}">${CSS}</style></head><body><h1>${esc(title)}</h1>${body}</body></html>`;
+    `<title>${esc(title)}</title><style nonce="${nonce}">${ACCOUNT_STYLES}</style></head><body><div class="shell">` +
+    '<header class="masthead"><a class="brand" href="/signin"><span class="brand-mark" aria-hidden="true"></span>Tomato Seed Registry</a></header>' +
+    `<main><h1>${esc(title)}</h1>${body}</main></div></body></html>`;
   const res = new Response(html, { status: opts.status ?? 200 });
   res.headers.set('content-type', 'text/html; charset=utf-8');
   res.headers.set('content-security-policy', csp(nonce));

@@ -11,12 +11,14 @@
 //  sign-up   the identity waits in a sealed `__Host-pending` cookie (not in D1) between the callback and the username form or the emailed link.
 import { constantTimeEqual } from '../crypto/hash';
 import { auditStatement, auditStatementForUsername } from '../db/audit';
+import { accountHasEmail, guardFailure, identityLinked, sessionStillThere } from '../db/guard';
 import { noticeStatements } from '../notices/notify';
 import { accountByEmailHash, createAccountStatements } from './accounts';
 import { isoDate } from './dates';
 import { credentialHash, randomCredential } from './credentials';
 import { emailHash, normalizeEmail } from './email';
 import { decideOutcome, type Outcome, type RefuseReason } from './outcome';
+import { firstCodesAudit, newRecoveryCodeStatements } from './recovery-codes';
 import { redirectUri } from './providers';
 import { ProviderError, type IdentityProvider, type OAuthStart, type ProviderId, type ProviderIdentity } from './providers/types';
 import { readSession, sessionStatements } from './session';
@@ -206,7 +208,13 @@ export async function finishIdentity(
         norm !== null && hash !== null
           ? [svc.db.prepare('UPDATE provider_identities SET last_used_at = ?, email = ?, email_hash = ? WHERE provider = ? AND subject = ?').bind(now, norm.address, hash, identity.provider, identity.subject)]
           : [svc.db.prepare('UPDATE provider_identities SET last_used_at = ? WHERE provider = ? AND subject = ?').bind(now, identity.provider, identity.subject)];
-      await svc.db.batch([...s.statements, ...refresh, auditStatement(svc.db, { at: now, actorKind: 'account', actorId: outcome.accountId, action: 'signin.provider', target: `account:${outcome.accountId}`, detail: { provider: identity.provider } })]);
+      try {
+        // only while the identity is still linked to the account (a recovery deletes identities)
+        await svc.db.batch([identityLinked(svc.db, outcome.accountId, identity.provider, identity.subject), ...s.statements, ...refresh, auditStatement(svc.db, { at: now, actorKind: 'account', actorId: outcome.accountId, action: 'signin.provider', target: `account:${outcome.accountId}`, detail: { provider: identity.provider } })]);
+      } catch (e) {
+        if (guardFailure(e) === 'credential') return fail('identity_in_use', 'revoked');
+        throw e;
+      }
       return { ok: true, to: '/account', cookies: s.cookies };
     }
     case 'link':
@@ -220,6 +228,8 @@ export async function finishIdentity(
         fields: { method: how === 'signed_in' ? providerLabel(identity.provider) : `${providerLabel(identity.provider)} (linked by its verified email)`, date: today(now), signin_url: `${svc.settings.get('site_origin')}/signin` },
       });
       const stmts: D1PreparedStatement[] = [
+        // the act is written only while what allowed it still holds: the signed-in session (a link), or the address the identity matched (a link by email)
+        outcome.kind === 'link' && session !== null ? sessionStillThere(svc.db, session) : accountHasEmail(svc.db, outcome.accountId, hash ?? ''),
         svc.db
           .prepare('INSERT INTO provider_identities (account_id, provider, subject, email, email_hash, linked_at, last_used_at, linked_how) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
           .bind(outcome.accountId, identity.provider, identity.subject, norm?.address ?? null, hash, now, now, how),
@@ -234,7 +244,8 @@ export async function finishIdentity(
       }
       try {
         await svc.db.batch(stmts);
-      } catch {
+      } catch (e) {
+        if (guardFailure(e) !== null) return fail('step_up_required', 'revoked');
         // the one race: another callback linked the same identity first
         return fail('identity_in_use', 'race');
       }
@@ -276,14 +287,17 @@ export async function createVerifiedProviderAccount(
   username: string,
   skeleton: string,
   similarTo: string | null,
-): Promise<{ cookies: string[] } | null> {
+): Promise<{ cookies: string[]; /** Shown once. */ recoveryCodes: string[]; csrf: string } | null> {
   const norm = pending.verifiedEmail === null ? null : normalizeEmail(pending.verifiedEmail, svc.settings);
   const hash = norm === null ? null : await emailHash(svc.env.EMAIL_HMAC_KEY, norm);
   if (norm === null || hash === null) return null;
   const now = svc.now();
   const s = await sessionStatements(svc, { username });
+  const codes = await newRecoveryCodeStatements(svc, { username });
   const statements = [
     ...createAccountStatements(svc, { username, skeleton, similarTo, address: norm.address, emailHash: hash, identity: { provider: pending.provider, subject: pending.subject, email: norm.address, emailHash: hash }, how: 'provider_form' }),
+    ...codes.statements,
+    firstCodesAudit(svc, username),
     ...s.statements,
     auditStatementForUsername(svc.db, { at: now, action: 'signin.provider', target: `account:${username}`, detail: { provider: pending.provider, how: 'signup' } }, username),
   ];
@@ -292,5 +306,5 @@ export async function createVerifiedProviderAccount(
   } catch {
     return null;
   }
-  return { cookies: [...s.cookies, clearCookie(COOKIE.pending)] };
+  return { cookies: [...s.cookies, clearCookie(COOKIE.pending)], recoveryCodes: codes.codes, csrf: s.csrf };
 }

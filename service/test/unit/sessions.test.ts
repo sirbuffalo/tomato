@@ -2,8 +2,13 @@
 // missing CSRF value is refused on EVERY state-changing route (a table-driven test over the route table); every write declares a rate limit.
 import { describe, expect, it } from 'vitest';
 import { ACCOUNT_ROUTES } from '../../src/app';
+import { startReviewerRecovery } from '../../src/auth/reviewer-recovery';
+import { requireSealer } from '../../src/auth/svc';
+import { COOKIE } from '../../src/web/cookies';
+import { ACCOUNT_STYLES } from '../../src/web/account-styles';
 import { tableProblems, type RouteSpec } from '../../src/routes/guard';
-import { Browser, all, harness, one, signUp, uniqueEmail, uniqueName } from './auth-helpers';
+import { Browser, ORIGIN, all, harness, one, signUp, uniqueEmail, uniqueName } from './auth-helpers';
+import { githubRound, providerHarness } from './provider-helpers';
 
 const DAY = 86_400;
 
@@ -104,6 +109,123 @@ function pathOf(spec: RouteSpec): string {
   return spec.pattern.replace(':provider', 'github');
 }
 
+function expectStyledPage(res: Response, body: string, label: string): void {
+  expect(res.headers.get('content-type'), label).toMatch(/^text\/html/);
+  const nonce = /<style nonce="([A-Za-z0-9_-]+)">/.exec(body);
+  expect(nonce, label).not.toBeNull();
+  const csp = res.headers.get('content-security-policy');
+  expect(csp, label).toContain(`style-src 'nonce-${nonce?.[1]}'`);
+  expect(csp, label).not.toContain('unsafe-inline');
+  expect(body, label).toContain(ACCOUNT_STYLES);
+  expect(body, label).toContain('<main><h1>');
+  expect(body, label).not.toMatch(/<[^>]+\sstyle=/);
+}
+
+async function expectStyledSuccess(res: Response, heading: string): Promise<string> {
+  expect(res.status, heading).toBe(200);
+  const body = await res.text();
+  expectStyledPage(res, body, heading);
+  expect(body).toContain(`<h1>${heading}</h1>`);
+  return body;
+}
+
+describe('the shared registry page layout', () => {
+  it('applies the same nonce-protected stylesheet to every HTML route', async () => {
+    const h = harness();
+    const { b } = await signUp(h);
+    const svc = await h.svc();
+    const pending = await requireSealer(svc).seal('pending_identity', {
+      provider: 'github', subject: 'layout-example', verifiedEmail: null, hintEmail: null, exp: svc.now() + 60,
+    }, COOKIE.pending);
+    b.jar.set(COOKIE.pending, pending);
+    for (const spec of ACCOUNT_ROUTES) {
+      // Apple's association route serves a plain-text file. API routes serve JSON.
+      if (spec.kind !== 'page' || spec.pattern === '/.well-known/apple-developer-domain-association.txt') continue;
+      const path = pathOf(spec);
+      const browser = new Browser(h);
+      for (const [key, value] of b.jar) browser.jar.set(key, value);
+      // A missing CSRF field exercises the HTML error for mutating forms without changing account state.
+      const res = await browser.send(spec.method, path, spec.method === 'POST' ? { form: {} } : {});
+      expectStyledPage(res, await res.text(), `${spec.method} ${spec.pattern}`);
+    }
+  });
+
+  it('applies the layout to successful passkey and one-time recovery-code form responses', async () => {
+    const h = harness();
+    const { b } = await signUp(h);
+    const csrf = b.cookie('__Host-csrf')!;
+    for (const path of ['/auth/passkey/options', '/account/passkeys/new', '/account/recovery-codes']) {
+      const res = await b.postForm(path, { csrf });
+      expect(res.status, path).toBe(200);
+      expectStyledPage(res, await res.text(), path);
+    }
+  });
+
+  it('styles the emailed sign-up link and the one-time codes after accepting it', async () => {
+    const h = harness();
+    const b = new Browser(h);
+    const email = uniqueEmail();
+    await expectStyledSuccess(await b.postForm('/signup', { email, username: uniqueName(), csrf: await b.csrf('/signup') }), 'Check your mail');
+    await h.drainMail();
+    const link = new URL(h.f.mailer.lastLink(email));
+    const body = await expectStyledSuccess(await b.get(link.pathname + link.search), 'Finish signing in');
+    const csrf = /name="csrf" value="([^"]+)"/.exec(body)![1]!;
+    await expectStyledSuccess(
+      await b.postForm(link.pathname, { csrf, t: link.searchParams.get('t')!, p: link.searchParams.get('p')! }),
+      'Your account is ready',
+    );
+  });
+
+  it('styles valid mailbox-change and reviewer-recovery confirmation pages', async () => {
+    const h = harness();
+    const { b, username } = await signUp(h);
+    const newAddress = uniqueEmail();
+    await expectStyledSuccess(await b.postForm('/account/email', { csrf: b.cookie(COOKIE.csrf)!, email: newAddress }), 'Check your mail');
+    await h.drainMail();
+    await expectStyledSuccess(await b.get(h.f.mailer.lastLink(newAddress).replace(ORIGIN, '')), 'Confirm the new address');
+
+    const replacement = uniqueEmail();
+    const account = (await one<{ id: number }>('SELECT id FROM accounts WHERE username = ?', username))!;
+    await startReviewerRecovery(await h.svc(), { id: 32, reason: 'repository control verified' }, account.id, { kind: 'transfer', newAddress: replacement });
+    await h.drainMail();
+    const link = new URL(h.f.mailer.lastLink(replacement));
+    const mailbox = new Browser(h);
+    const body = await expectStyledSuccess(await mailbox.get(link.pathname + link.search), 'Confirm mailbox');
+    const csrf = /name="csrf" value="([^"]+)"/.exec(body)![1]!;
+    await expectStyledSuccess(await mailbox.postForm(link.pathname, { csrf, t: link.searchParams.get('t')! }), 'Mailbox confirmed');
+  });
+
+  it('styles the provider link continuation and signup with a provider-verified mailbox', async () => {
+    const h = await providerHarness();
+    const { b } = await signUp(h);
+    await expectStyledSuccess(
+      await b.postForm('/auth/github/start', { csrf: b.cookie(COOKIE.csrf)!, purpose: 'link' }),
+      'Continue to GitHub',
+    );
+
+    const signup = new Browser(h);
+    const callback = await githubRound(h, signup, { id: 12345, emails: [{ email: uniqueEmail(), primary: true, verified: true }] });
+    expect(callback.status).toBe(303);
+    expect(callback.headers.get('location')).toBe('/auth/signup/provider');
+    const body = await expectStyledSuccess(await signup.get('/auth/signup/provider'), 'Sign up');
+    const csrf = /name="csrf" value="([^"]+)"/.exec(body)![1]!;
+    await expectStyledSuccess(await signup.postForm('/auth/signup/provider', { csrf, username: uniqueName() }), 'Your account is ready');
+  });
+
+  it('styles the command approval and account deletion confirmations', async () => {
+    const h = harness();
+    const { b, username } = await signUp(h);
+    const csrf = b.cookie(COOKIE.csrf)!;
+    const device = await new Browser(h).send('POST', '/api/v1/device', { json: { scopes: ['read-account'] } });
+    expect(device.status).toBe(200);
+    const { user_code } = await device.json<{ user_code: string }>();
+    const approval = await expectStyledSuccess(await b.get(`/device?code=${encodeURIComponent(user_code)}`), 'Approve a command');
+    expect(approval).toContain('<strong>read-account</strong>');
+    await expectStyledSuccess(await b.postForm('/device', { csrf, code: user_code, decision: 'approve' }), 'Approved');
+    await expectStyledSuccess(await b.postForm('/account/delete', { csrf, confirm: username }), 'Account deleted');
+  });
+});
+
 const STATE_CHANGING = ACCOUNT_ROUTES.filter((r) => r.stateChanging);
 const CSRF_ROUTES = STATE_CHANGING.filter((r) => r.csrf !== 'none');
 
@@ -169,7 +291,7 @@ describe('CSRF on every state-changing route (acceptance 4, 25.2 rule 8): a tabl
     const html = await (await b.get(h.f.mailer.lastLink(email).replace('https://seeds.test', ''))).text();
     const fields: Record<string, string> = {};
     for (const m of html.matchAll(/<input type="hidden" name="([a-z]+)" value="([^"]*)">/g)) fields[m[1] as string] = (m[2] as string).replaceAll('&amp;', '&');
-    expect((await b.postForm('/auth/link', fields, { origin: 'null' })).status).toBe(303);
+    expect((await b.postForm('/auth/link', fields, { origin: 'null' })).status).toBe(200);
     expect(b.cookie('__Host-session')).toBeDefined();
   });
 });

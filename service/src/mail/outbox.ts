@@ -2,6 +2,7 @@
 // below, which is the only code that calls the Mailer (a test greps for it). The address and the data (which holds a raw link, for a link mail) are
 // SEALED in the row (AES-GCM under a subkey of SEAL_KEY) and ERASED when the mail is sent, when it is given up, and in any case after
 // `outbox_retention_days`: so a raw link token is never stored readable, not even for the minutes before it goes.
+import { recipientEmailHash } from '../auth/email';
 import type { Svc } from '../auth/svc';
 import { requireSealer } from '../auth/svc';
 import { renderMail, type MailTemplateName } from './templates';
@@ -72,7 +73,7 @@ export async function sendDueMail(svc: Svc): Promise<SendSummary> {
       .first<Claimed>();
     if (row === null) continue;
     const dead = async (): Promise<void> => {
-      await svc.db.prepare("UPDATE outbox_mail SET status = 'dead', to_sealed = NULL, data_sealed = NULL WHERE id = ?").bind(row.id).run();
+      await svc.db.prepare("UPDATE outbox_mail SET status = 'dead', to_sealed = NULL, data_sealed = NULL WHERE id = ? AND data_sealed IS ? AND attempts = ?").bind(row.id, row.data_sealed, row.attempts).run();
       summary.dead++;
     };
     const to = row.to_sealed === null ? null : await sealer.open<{ to: string }>('outbox', row.to_sealed);
@@ -101,19 +102,20 @@ export async function sendDueMail(svc: Svc): Promise<SendSummary> {
     });
     if (result.ok) {
       await svc.db
-        .prepare("UPDATE outbox_mail SET status = 'sent', sent_at = ?, message_id = ?, to_sealed = NULL, data_sealed = NULL WHERE id = ?")
-        .bind(now, result.messageId ?? null, row.id)
+        .prepare("UPDATE outbox_mail SET status = 'sent', sent_at = ?, message_id = ?, to_sealed = NULL, data_sealed = NULL WHERE id = ? AND data_sealed IS ? AND attempts = ?")
+        .bind(now, result.messageId ?? null, row.id, row.data_sealed, row.attempts)
         .run();
       summary.sent++;
       continue;
     }
     svc.deps.log.log('warn', 'mail.send_failed', { id: row.id, reason: result.reason, retryable: result.retryable });
     if (result.addressBounced === true && row.account_id !== null) {
-      await svc.db.prepare('UPDATE accounts SET bounced_at = ? WHERE id = ? AND bounced_at IS NULL').bind(now, row.account_id).run();
+      const hash = await recipientEmailHash(svc.env, s, to.to);
+      if (hash !== null) await svc.db.prepare('UPDATE accounts SET bounced_at = ? WHERE id = ? AND email_hash = ? AND bounced_at IS NULL').bind(now, row.account_id, hash).run();
     }
     if (result.retryable && row.attempts < s.get('outbox_max_attempts')) {
       const wait = s.get('outbox_retry_base_s') * 2 ** (row.attempts - 1);
-      await svc.db.prepare("UPDATE outbox_mail SET status = 'failed', next_attempt_at = ? WHERE id = ?").bind(now + wait, row.id).run();
+      await svc.db.prepare("UPDATE outbox_mail SET status = 'failed', next_attempt_at = ? WHERE id = ? AND data_sealed IS ? AND attempts = ?").bind(now + wait, row.id, row.data_sealed, row.attempts).run();
       summary.retry++;
     } else {
       await dead();

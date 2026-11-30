@@ -200,6 +200,10 @@ are random strings, never row numbers. Foreign keys are on.
 | `login_links` | `token_hash` **UNIQUE** (SHA-256 of a 256-bit random token), `email_hash`, `purpose` (`signup`, `login`, `email_change`), `username` (for sign-up), `expires_at` (15 minutes), `used_at`, `ip_hmac` |
 | `passkeys` | `account_id`, `credential_id` **UNIQUE**, `public_key`, `sign_count`, `transports`, `label`, `created_at`, `last_used_at` |
 | `recovery_codes` | `account_id`, `code_hash`, `used_at` (ten per account, shown once) |
+| `webauthn_challenges` | one-use challenge hash and expiry, with account and session for registration; `accounts.webauthn_handle` is a random user handle |
+| `email_changes` | one pending change per account: sealed address, keyed mailbox hash, one-use link hash and expiry, status and dates |
+| `recoveries` | one pending recovery per account: start and effective dates, whether control moves, optional sealed replacement mailbox and keyed hash, one-use link hash and expiry, confirmation date |
+| `guards` | holds no rows; a trigger aborts a batch when a condition changed after it was read |
 | `sessions` | `id_hash` **UNIQUE**, `account_id`, `csrf_hash`, `created_at`, `last_seen_at`, `expires_at` (30 days sliding) |
 | `api_tokens` | `account_id`, `token_hash` **UNIQUE** (SHA-256), `prefix` (the first characters, shown in lists), `label`, `scopes` (JSON: `publish`, `yank`, `names`, `read-account`), `seeds` (JSON list or NULL), `expires_at`, `created_at`, `last_used_at`, `revoked_at` |
 | `device_codes` | `device_hash` **UNIQUE** (SHA-256 of the 256-bit device code), `user_code_hash` **UNIQUE** (SHA-256 of the 8-character code, no look-alikes; the one named exception to 256 bits, section 25.1), `scopes`, `account_id` (NULL until approved), `status` (`pending`, `approved`, `denied`, `used`), `expires_at` (10 minutes), `interval_s`, `ip_hmac` |
@@ -560,8 +564,12 @@ compared exactly. All calls to the provider go through the registry's `Fetch` in
 6. **Unlinking** needs the same recent sign-in, writes an audit row and sends a notice.
 7. **The provider's address is not tracked.** It is stored when the identity is linked and refreshed at a provider sign-in only if the provider still says it is verified; it is shown on the Sign-in methods page and **never used to authenticate
    or to link again**: only `(provider, subject)` signs anyone in.
-8. **Recovery and bans.** A suspended account cannot sign in by any method, with one message for all of them. **A recovery that changes the pin** (design 1.6) **also revokes every provider identity, passkey, session and token** of the account, so the previous
-   controller keeps no way in (the designer's addition, in the data side of stage 6). A deleted account's identities are deleted with it; its username stays a tombstone.
+8. **Recovery and bans.** A suspended account cannot sign in by any method, with one message for all of them. A reviewer starts a recovery and completes it explicitly after `reviewer_recovery_delay_days`. The old mailbox gets a safety notice at start and completion. During the delay, any signed-in session of the account can cancel from the account page. A reviewer can cancel a pending recovery and can suspend a taken-over account while investigating.
+   - **Same holder:** completion keeps the pin. If the holder still controls the existing mailbox, the reviewer can retain it and the existing sign-in methods. If the holder has lost it, the reviewer supplies a different mailbox at start.
+   - **Control moves:** the reviewer supplies a different mailbox at start. Completion changes the pin.
+   - **Replacing a mailbox:** the recipient confirms the different address using a one-use email link. After proof and the waiting period, completion atomically installs the address, revokes every provider identity, passkey, session, API token, recovery code and device approval, and clears pending address changes, outstanding old sign-in links, queued credential mail and registration challenges. The recipient can then ask for an ordinary sign-in link on an active account. A reviewer reinstates a suspended account in a separate action.
+   - Every completed recovery sets `recovered_at` and marks the index dirty.
+   - A deleted account's credentials and pending recoveries are deleted with it. Its username stays a tombstone.
 
 ### 10.5 Mail through Cloudflare Email Service (D173a)
 
@@ -686,6 +694,8 @@ IP addresses are stored only as a keyed HMAC, section 16). Defaults are proposal
 | *(stage 5)* a link asked for (sign-up or sign-in, one bucket per IP) | 20 per IP per hour (`rate.signin_link_per_ip_per_hour`); clicks on a link 60 per IP per hour (`rate.link_confirm_per_ip_per_hour`) |
 | *(stage 5)* a provider's callback, a provider sign-up form | 60 per IP per hour (`rate.provider_callback_per_ip_per_hour`); 20 per IP per hour (`rate.provider_signup_per_ip_per_hour`; the day's sign-ups per IP are the **same bucket** as an email sign-up's) |
 | *(stage 5)* device login: the user-code tries, the polls | 30 per account per hour (`rate.device_approve_per_account_per_hour`); 2,000 per IP per hour (`rate.device_token_per_ip_per_hour`, the interval is the real limit) |
+| *(stage 6)* reviewer recovery mailbox confirmation | 20 per IP per hour (`rate.recovery_confirm_per_ip_per_hour`); the owner's veto uses the account change limit |
+| *(stage 6)* passkey challenges asked for, passkey sign-in attempts, recovery-code sign-in attempts | 60 per IP per hour (`rate.passkey_options_per_ip_per_hour`); 60 per IP per hour (`rate.passkey_signin_per_ip_per_hour`); 20 per IP per hour (`rate.recovery_code_per_ip_per_hour`) |
 | *(stage 5)* changes to an account (a token made or revoked, a method unlinked, preferences, sign-out, deletion) | 60 per account per hour (`rate.account_change_per_account_per_hour`) |
 
 ### 11.5 The cap of 25 seeds, and manual verification
@@ -802,6 +812,9 @@ or **see any ID** (there is none in the registry). Two-person approval for chang
 | **Username**, account creation date, the pin | `accounts`; **public** in the index | the owner of a seed | for ever (a tombstone after deletion) |
 | **Email address** (as given) and its **keyed hash** | `accounts`, `login_links`, `provider_identities`; `outbox_mail` only until the mail is sent | links, notices (section 27), reviewers' answers; one account per mailbox. **The hash is what every lookup uses; the address is never in a log, the public index, an audit `detail` or an error message** | while the account exists; **deleted at account deletion** (the hash is kept only in the tombstone so the same address cannot reuse a deleted name) |
 | **Passkey** public keys and credential ids; recovery-code, token, session, email-link and device-code **hashes** | `passkeys`, `recovery_codes`, `api_tokens`, `sessions`, `login_links`, `device_codes` | sign-in | until revoked, expired or the account is deleted |
+| **Pending address change**: the proposed address sealed, its keyed hash, a one-use link hash and dates | `email_changes` | verify the new mailbox and allow the current holder to cancel | until applied, cancelled, replaced, its unused link expires, or reviewer recovery replaces the mailbox or the account is deleted |
+| **Reviewer recovery**: the pending dates, a sealed replacement address and keyed hash if the mailbox changes, a one-use link hash and confirmation time | `recoveries`; the actor, dates, outcome and a short note stay in `audit_log` | let the reviewer complete a recovery after the veto window and replacement mailbox proof | until completed, cancelled, its unused link expires, or the account is deleted |
+| **WebAuthn user handle**: random, opaque and separate from the username or address | `accounts.webauthn_handle` | bind an assertion to the account that owns the credential | until reviewer recovery replaces the mailbox or the account is deleted |
 | **Provider identity**: the provider's stable user id and the **verified** email it gave. **Never** its tokens, a name, an avatar or any claim | `provider_identities` | an optional way into the account (10.1) | until unlinked or the account is deleted |
 | **Notices sent**: kind, subject, time (never the address or the text); **when a seed was last viewed** (a time, no visitor, no IP) | `notices`, `audit_log`; `seeds.last_viewed_at` | one notice per problem; the poll schedule | `audit_retention_days`; with the seed |
 | **IP address** | **never stored in clear**: a **keyed HMAC** (a secret that rotates each `ip_hmac_rotate_days`, default 30), so a stored value cannot be looked up by trying all addresses and an old value cannot be linked to a new one | rate limits, abuse patterns | `ip_retention_days` (default 90), then deleted |
@@ -882,6 +895,11 @@ one: where a client needs a limit it reads the answer the service gives (an erro
 | `site_origin`, `turnstile.site_key` | `https://seeds.tomatolang.com`, empty | the public origin (links in mail, the providers' redirect URIs); the public Turnstile site key drawn on the forms |
 | `session_touch_s`, `csrf_anon_ttl_s` | 300, 3,600 | a session slides at most this often; the life of the CSRF cookie of a visitor with no session |
 | `device_interval_s`, `device_slow_down_s`, `device_poll_max_per_code` | 5, 5, 2,000 | device login: the poll interval, what `slow_down` adds, the polls of one code |
+| `passkey.rp_id`, `passkey.challenge_ttl_s`, `passkey_label_max_chars` | empty (the host of `site_origin`), 300 s, 64 | passkeys (10, stage 6): the RP ID a passkey is scoped to (**changing it makes every stored passkey unusable**), the life of a passkey challenge (it works once), the longest passkey label |
+| `email_change_window_days` | 7 | days after the new mailbox is confirmed until an address change takes effect |
+| `reviewer_recovery_note_max_chars` | 500 | longest reviewer recovery audit note. The form must warn against ID numbers or other private information. |
+| `reviewer_recovery_delay_days` | 14 | how long a reviewer recovery waits before completion |
+| `recovery_code_chars` | 20 | characters of a recovery code, five random bits each: never fewer than 20 (100 bits, S2) |
 | `token_expired_keep_days`, `token_touch_s`, `token_label_max_chars`, `token_seeds_max`, `email_max_chars` | 30, 300, 64, 50, 254 | an expired token is deleted this long after it expired; `last_used_at` is written at most this often; the longest label; seeds one token may be limited to; the longest address |
 | `outbox_max_attempts`, `outbox_retry_base_s`, `outbox_send_batch`, `outbox_lease_s`, `notice_digest_gap_s` | 6, 60, 20, 300, 3,600 | the outbox: tries of one mail, the first retry delay (doubled), mails per sender run, the lease on a mail being sent; the wait before folded notices become one digest |
 | `mail.provider`, `mail.domain`, `mail.from`, `mail.reply_to`, `outbox_retention_days` | `cloudflare`, set at onboarding, `no-reply@tomatolang.com` (a proposal), none, 7 | the mailer, the sending domain and the visible sender are **settings, not promises** (10.5) |
@@ -1485,7 +1503,7 @@ A small system that tells an owner, by mail to the account's **verified email** 
 | --- | --- | --- |
 | **Seed health** (27.2) | the git URL has stopped working for some time (a **warning**); the seed is marked **unreachable**; it **works again** | ordinary |
 | **Integrity** (27.3) | a recorded tag now points at **another commit** (a moved tag); a **new tag's manifest does not match** its seed or version (rejected) | the moved tag is **safety**; a rejected tag is ordinary |
-| **Account safety and decisions** (27.4) | a new API token; the email changed (to the **old** address, with the 7-day window of design 1.6); a sign-in method added or removed (a provider linked or unlinked, a passkey added or removed); a recovery started; a **reviewer's yank or a takedown** of your seed; a reviewer's decision on a short name or a verification request | all **safety** except the decisions on requests, which are ordinary |
+| **Account safety and decisions** (27.4) | a new API token; the email changed (to the **old** address, with the 7-day window of design 1.6); a sign-in method added or removed (a provider linked or unlinked, a passkey added or removed); a recovery started or finished; a recovery code used to sign in; a **reviewer's yank or a takedown** of your seed; a reviewer's decision on a short name or a verification request | all **safety** except the decisions on requests, which are ordinary |
 
 - **Safety notices cannot be turned off.** An **ordinary** notice can be, per kind, on the account page (`accounts.notify_off`, a list of kinds; safety kinds are refused there).
 - **A notice goes to the account's verified address only**, never to a provider's address and never to an Apple relay address.
@@ -1519,7 +1537,7 @@ A small system that tells an owner, by mail to the account's **verified email** 
 
 ### 27.4 Account safety and decisions
 
-Sent from the code that makes the change, **in the same transaction as the outbox row** (so a change without its notice cannot be committed): a new API token (name, scopes, expiry, never the token); **a change of email** (to the **old** address, with the cancel window of design 1.6, and the verification link to the new one); a provider linked or unlinked, a passkey added or removed, a recovery started or finished; **a reviewer's yank or a takedown** of the owner's seed (the kind and the public reason, as in `yanks.toml`);
+Sent from the code that makes the change, **in the same transaction as the outbox row** (so a change without its notice cannot be committed): a new API token (name, scopes, expiry, never the token); **a change of email** (to the **old** address, with the cancel window of design 1.6, and the verification link to the new one); a provider linked or unlinked, a passkey added or removed, a recovery started or finished (to the current address before completion); a recovery code used to sign in; **a reviewer's yank or a takedown** of the owner's seed (the kind and the public reason, as in `yanks.toml`);
 and, as ordinary notices, a **short name approved or refused** and a **verification request accepted, refused or needing more** (with the reviewer's reason, which is the owner's own business and is not stored in the notice).
 
 ### 27.5 Guard rails (hard, and tested)
@@ -1624,6 +1642,7 @@ Listing a seed's public functions with their doc comments would need the verifie
 | `git_url_max_chars`, `subdir_max_chars` | 512, 256 | the URLs and subdir of a seed; `bad_git_url`, `invalid_name` | route; `CHECK` |
 | `report_text_max_bytes`, `report_contact_max_chars` | 4,096, 256 | a report; `body_too_large` | route; `CHECK` 8,192 and 256 |
 | `verification_text_max_bytes`, `verification_links_max_bytes` | 4,096, 2,048 | a verification request's free text and links (deleted `evidence_retention_days` after the decision) | route; `CHECK` 8,192 and 4,096 |
+| `reviewer_recovery_note_max_chars` | 500 | reviewer recovery note characters, `recovery_note_invalid` for an empty or oversized note | data-layer validation; audit detail size check |
 | `api_max_body_bytes` | 65,536 | the largest body of any `/api/v1/` request; `body_too_large` | router |
 | `body_max.seeds`, `body_max.ask`, `body_max.source`, `body_max.yank`, `body_max.names`, `body_max.verification`, `body_max.reports`, `body_max.tokens`, `body_max.device` | 4,096; 1,024; 4,096; 4,096; 2,048; 16,384; 16,384; 2,048; 1,024 | the body of each endpoint (the smaller of this and the global limit applies); `body_too_large` | router |
 | `page_size_default`, `page_size_max` | 50, 200 | rows a list call returns, and the most however many are asked (a cursor, never an offset past the end) | routes |
@@ -1643,8 +1662,12 @@ Listing a seed's public functions with their doc comments would need the verifie
 | `accounts_per_day_max`, `rate.signup_per_ip_per_day` | 500, 5 | sign-ups in a day in all, and per IP; **an account per mailbox** is the `email_hash` `UNIQUE` | `signups_paused`, `rate_limited` | trigger `accounts_per_day` (a counter row); route |
 | `tokens_per_account`, `token_default_ttl_days`, `token_max_ttl_days` | 20, 365, 730 | API tokens (not revoked) and their life | `token_limit_reached` | trigger; route |
 | `passkeys_per_account`, `recovery_codes_per_account` | 10, 10 | passkeys; recovery codes | `passkey_limit_reached`, `recovery_codes_limit_reached` | triggers |
+| `email_change_window_days`, `rate.email_change_per_account_per_day` | 7, 5 | one pending address change per account, the veto period, and requests per account per day | `rate_limited` | unique account key; route; transaction guard |
+| `recoveries_open_max`, `reviewer_recovery_delay_days` | 1,000, 14 | pending reviewer recoveries in all and days until completion; one pending recovery per account | `recoveries_full`, `recovery_conflict` | trigger; unique account key; transaction guard |
+| `rate.recovery_confirm_per_ip_per_hour` | 20 | attempts to confirm a replacement mailbox; the link uses `link_ttl_s` | `rate_limited` | route |
 | `sessions_per_account`, `session_ttl_days` | 20, 30 | sessions (sign-in removes the oldest first, in the same batch) and their sliding life | `session_limit_reached` | trigger; code |
 | (five providers) | 5 | provider links of one account: `UNIQUE (account_id, provider)` | | schema |
+| `webauthn_challenges_open_max`, `webauthn_challenges_per_account_max`, `passkey.challenge_ttl_s` | 20,000, 5, 300 | passkey challenges open in all, and registration challenges open for one account (each works once and expires; deleted by housekeeping) | `webauthn_challenges_full`, `webauthn_challenge_limit_reached` | triggers; route |
 | `device_codes_per_account_max`, `device_code_ttl_s`, `rate.device_per_ip_per_hour` | 5, 600, 10 | pending or approved device-login codes of one account; their life; starts per IP | `device_code_limit_reached` | trigger; route |
 | `device_codes_open_max` | 20,000 | device-login codes open in all (a start needs no sign-in, so the total is bounded as well as the starts per IP; an IPv6 address counts as its /64) | `device_codes_full` | trigger |
 | `link_ttl_s`, `rate.link_per_mailbox_per_day` | 900, 10 | an email link's life; links per mailbox per day | `rate_limited` | trigger `login_links_per_mailbox` |
@@ -1675,7 +1698,7 @@ Listing a seed's public functions with their doc comments would need the verifie
 | `storage.measure_interval_s` | 3,600 | how often the housekeeping job measures (`meta.size_after` of a D1 write, the sum of the sizes in R2) and writes `service_state` |
 | `service.read_only` | false | **the manual kill switch**: true stops the writes below |
 
-**What read-only stops** (triggers `*_read_only`, `limit:read_only`, the API answers `503 service_unavailable` with `reason: read_only`): every insert that **grows storage on a person's behalf**: accounts, links, passkeys, recovery codes, sessions, tokens, device codes, provider links, seeds, tags, versions, their page and dependency rows, tag events, verifications, verification requests, short names and their requests, reports. **What it does not stop**, on purpose: **yanks and their log leaves** (a safety act), audit rows, mail and notices (a safety notice is still sent), the index bookkeeping, rate counters, `settings` and `service_state` (so the switch can be turned off), and **every read**, so users keep installing from the signed index. The measuring job sets `read_only` when a measure passes `storage.readonly_pct` and clears it **only by hand** after housekeeping or a plan change (no flapping). `evaluateStorage()` (`src/db/storage.ts`) is the pure rule, tested.
+**What read-only stops** (triggers `*_read_only`, `limit:read_only`, the API answers `503 service_unavailable` with `reason: read_only`): every insert that **grows storage on a person's behalf**: accounts, links, passkeys, recovery codes, pending address changes and reviewer recoveries, sessions, tokens, device codes, provider links, seeds, tags, versions, their page and dependency rows, tag events, verifications, verification requests, short names and their requests, reports. **What it does not stop**, on purpose: **yanks and their log leaves** (a safety act), audit rows, mail and notices (a safety notice is still sent), the index bookkeeping, rate counters, `settings` and `service_state` (so the switch can be turned off), and **every read**, so users keep installing from the signed index. The measuring job sets `read_only` when a measure passes `storage.readonly_pct` and clears it **only by hand** after housekeeping or a plan change (no flapping). `evaluateStorage()` (`src/db/storage.ts`) is the pure rule, tested.
 
 ### 29.4 What cannot be trimmed: the audit log and the transparency log
 
@@ -1684,7 +1707,7 @@ Listing a seed's public functions with their doc comments would need the verifie
 
 ### 29.5 Fixed by the grammar (not settings)
 
-A username is 2 to 32 characters, a seed name 1 to 64, a version or a tag name at most 64 (and each number of it at most nine digits, so it fits an integer), an email address at most 254, a hash 64 hexadecimal digits, a git object id at most 64, a leaf of the log at most 512 bytes, a checkpoint at most 2,048, a passkey's credential id at most 1,400 characters. They are `CHECK`s because the formats say so; a setting could only get them wrong.
+A username is 2 to 32 characters, a seed name 1 to 64, a version or a tag name at most 64 (and each number of it at most nine digits, so it fits an integer), an email address at most 254, a hash 64 hexadecimal digits, a git object id at most 64, a leaf of the log at most 512 bytes, a checkpoint at most 2,048, a passkey's credential id at most 1,400 characters. A challenge hash and a recovery mailbox or link hash fit 64 characters, a WebAuthn handle fits 128, and each sealed pending address fits 1,024. Challenge purpose and email-change state fit 16, and a transaction guard name fits 32. They are `CHECK`s because the formats say so; a setting could only get them wrong.
 
 ### 29.6 Group B: the code of a seed (no limit here)
 

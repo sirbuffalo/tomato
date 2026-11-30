@@ -294,8 +294,11 @@ A seed that continues under another `owner/name` carries `[moved] to = "other/na
   new address is verified, and the old one is told, with a 7-day window to cancel the change). **Lost both:** a **recovery code** (one-time,
   shown at sign-up) signs in. **Lost everything:** a request to `security@` or the support form. A reviewer decides with evidence (control of
   the email address, a challenge file in the seed's repository, section 1.4), waits **14 days** with notices to the old email and a public
-  `recovered` date on the owner (section 9.3), and then, **if control moved to someone else, changes the pin** (section 1.5). The delay and the
-  notice are the veto the git design gave the old key.
+  `recovered` date on the owner (section 9.3). During the wait, any signed-in session of the account may cancel from its account page.
+  A transfer of control and a same-holder recovery that replaces a lost mailbox both require proof of a different mailbox by link.
+  On completion the reviewer installs the proved address and revokes the old credentials and pending sign-in and address changes.
+  The pin changes only when control moves to someone else (section 1.5). When the same holder keeps their mailbox, the existing credentials stay in place.
+  A separate reviewer act reinstates a suspended account, when appropriate.
 - **Abandoned and squatted usernames.** A name inside an owner can only be used by that owner. A username with **no seed and no sign-in for two
   years** may be released by a reviewer after two notices to its email, and a username that is **reserved for a real holder** (a project
   or a company, with the evidence a reviewer asks for) is given to them with a **new pin**. Both are public acts with a reason (section 9.8),

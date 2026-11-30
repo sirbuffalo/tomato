@@ -303,7 +303,7 @@ describe('a provider sign-up is a sign-up (acceptance 14)', () => {
     expect((await finishSignupForm(b, username)).status).toBe(503);
     expect(await one('SELECT id FROM accounts WHERE username = ?', username)).toBeNull();
     h.f.human.mode = 'pass';
-    expect((await finishSignupForm(b, username)).status).toBe(303);
+    expect((await finishSignupForm(b, username)).status).toBe(200);
     expect(h.f.human.calls.filter((c) => c.purpose === 'signup').length).toBe(3);
   });
 
@@ -315,7 +315,7 @@ describe('a provider sign-up is a sign-up (acceptance 14)', () => {
     for (const [i, name] of ['google', 'gitlab'].entries()) {
       const b = new Browser(h, ip);
       await oidcRound(h, b, name as 'google', { sub: `g-r${i}`, email: uniqueEmail(), emailVerified: true });
-      expect((await finishSignupForm(b, uniqueName())).status).toBe(303);
+      expect((await finishSignupForm(b, uniqueName())).status).toBe(200);
     }
     const b4 = new Browser(h, ip);
     expect((await b4.postForm('/signup', { username: uniqueName(), email: uniqueEmail(), csrf: await b4.csrf('/signup') })).status).toBe(429);
@@ -329,7 +329,7 @@ describe('a provider sign-up is a sign-up (acceptance 14)', () => {
     await env.DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('accounts_per_day_max', ?, 1) ON CONFLICT (key) DO UPDATE SET value = excluded.value").bind(String(before + 1)).run();
     const b6 = new Browser(h2);
     await oidcRound(h2, b6, 'google', { sub: 'g-r10', email: uniqueEmail(), emailVerified: true });
-    expect((await finishSignupForm(b6, uniqueName())).status).toBe(303);
+    expect((await finishSignupForm(b6, uniqueName())).status).toBe(200);
     const b7 = new Browser(h2);
     await oidcRound(h2, b7, 'google', { sub: 'g-r11', email: uniqueEmail(), emailVerified: true });
     expect((await finishSignupForm(b7, uniqueName())).status).toBe(409);
@@ -365,7 +365,7 @@ describe('a provider sign-up is a sign-up (acceptance 14)', () => {
     const landing = await (await b.get(h.f.mailer.lastLink(email).replace('https://seeds.test', ''))).text();
     const fields: Record<string, string> = {};
     for (const m of landing.matchAll(/<input type="hidden" name="([a-z]+)" value="([^"]*)">/g)) fields[m[1] as string] = (m[2] as string).replaceAll('&amp;', '&');
-    expect((await b.postForm('/auth/link', fields)).headers.get('location')).toBe('/account');
+    expect((await b.postForm('/auth/link', fields)).status).toBe(200);
     expect(await one('SELECT email_verified_at IS NOT NULL AS v FROM accounts WHERE username = ?', username)).toEqual({ v: 1 });
     expect(await one('SELECT provider FROM provider_identities WHERE subject = ?', 'g-nv')).toEqual({ provider: 'google' });
   });
@@ -391,7 +391,7 @@ describe('fixes from the independent review', () => {
     expect(landing).toContain(victimEmail);
     const fields: Record<string, string> = {};
     for (const m of landing.matchAll(/<input type="hidden" name="([a-z]+)" value="([^"]*)">/g)) fields[m[1] as string] = (m[2] as string).replaceAll('&amp;', '&');
-    expect((await victim.postForm('/auth/link', fields)).headers.get('location')).toBe('/account');
+    expect((await victim.postForm('/auth/link', fields)).status).toBe(200);
     expect(await one('SELECT COUNT(*) AS n FROM provider_identities WHERE subject = ?', 'g-pre')).toEqual({ n: 0 });
     expect(await one('SELECT status FROM accounts WHERE username = ?', username)).toEqual({ status: 'active' });
   });

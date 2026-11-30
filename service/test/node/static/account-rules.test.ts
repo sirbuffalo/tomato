@@ -40,6 +40,18 @@ describe('where things live (S5, S10, acceptance 9)', () => {
     expect(using(/\.OAUTH_[A-Z]+_CLIENT_SECRET\b/, ['auth/providers/index.ts'])).toEqual([]);
   });
 
+  it('only the verifier module imports the WebAuthn library (its certificate-revocation code fetches URLs a client chose: only `none` attestation may reach it)', () => {
+    expect(using(/@simplewebauthn\//, ['webauthn/verify.ts'])).toEqual([]);
+    const verifier = FILES.find((f) => f.rel === 'webauthn/verify.ts')!.text;
+    // the format check comes BEFORE the library runs
+    expect(verifier.indexOf("decoded.get('fmt') !== 'none'")).toBeGreaterThan(0);
+    expect(verifier.indexOf("decoded.get('fmt') !== 'none'")).toBeLessThan(verifier.indexOf('await verifyRegistrationResponse('));
+  });
+
+  it('the guards are written once, as literal statements, in src/db/guard.ts: no other file inserts into `guards`', () => {
+    expect(using(/INSERT INTO guards/, ['db/guard.ts'])).toEqual([]);
+  });
+
   it('a credential is never compared with === or !==: the hash is looked up, and a held value is compared in constant time', () => {
     const offenders: string[] = [];
     for (const f of FILES) {

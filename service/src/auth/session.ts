@@ -66,25 +66,26 @@ export async function createSession(svc: Svc, accountId: number): Promise<{ cook
 export async function readSession(svc: Svc, request: Request): Promise<SessionInfo | null> {
   const raw = readCookie(request, COOKIE.session);
   if (raw === null || !RAW_RE.test(raw)) return null;
+  const hash = await credentialHash(raw);
   const row = await svc.db
     .prepare(
       `SELECT s.id AS sid, s.account_id AS account_id, s.csrf_hash AS csrf_hash, s.created_at AS created_at, s.last_seen_at AS last_seen_at, s.expires_at AS expires_at, a.username AS username, a.status AS status
          FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.id_hash = ?`,
     )
-    .bind(await credentialHash(raw))
+    .bind(hash)
     .first<{ sid: number; account_id: number; csrf_hash: string; created_at: number; last_seen_at: number; expires_at: number; username: string; status: string }>();
   if (row === null) return null;
   const now = svc.now();
   if (row.expires_at <= now) {
-    await svc.db.prepare('DELETE FROM sessions WHERE id = ?').bind(row.sid).run();
+    await svc.db.prepare('DELETE FROM sessions WHERE id = ? AND id_hash = ?').bind(row.sid, hash).run();
     return null;
   }
   if (row.status !== 'active') return null;
   const slid = now - row.last_seen_at >= svc.settings.get('session_touch_s');
   if (slid) {
     await svc.db
-      .prepare('UPDATE sessions SET last_seen_at = ?, expires_at = ? WHERE id = ?')
-      .bind(now, now + svc.settings.get('session_ttl_days') * 86_400, row.sid)
+      .prepare('UPDATE sessions SET last_seen_at = ?, expires_at = ? WHERE id = ? AND id_hash = ?')
+      .bind(now, now + svc.settings.get('session_ttl_days') * 86_400, row.sid, hash)
       .run();
   }
   return {

@@ -38,8 +38,8 @@ describe('sign-up by email link (acceptance 1)', () => {
     const fields: Record<string, string> = {};
     for (const m of html.matchAll(/<input type="hidden" name="([a-z]+)" value="([^"]*)">/g)) fields[m[1] as string] = (m[2] as string).replaceAll('&amp;', '&');
     const done = await b.postForm('/auth/link', fields);
-    expect(done.status).toBe(303);
-    expect(done.headers.get('location')).toBe('/account');
+    expect(done.status).toBe(200); // the account is made and its recovery codes are shown, once
+    expect(done.headers.get('set-cookie')).toBeTruthy();
     const acct = await one<{ username: string; email: string; email_hash: string; email_verified_at: number | null }>('SELECT username, email, email_hash, email_verified_at FROM accounts WHERE username = ?', username);
     expect(acct?.email).toBe(email);
     expect(acct?.email_verified_at).not.toBeNull();

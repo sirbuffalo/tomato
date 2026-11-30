@@ -14,9 +14,11 @@ import { outboxStatement } from '../mail/outbox';
 import { accountByEmailHash, checkSignupUsername, createAccountStatements } from './accounts';
 import { emailHash, isDisposable, normalizeEmail, type NormalizedEmail } from './email';
 import type { ProviderId } from './providers/types';
+import { firstCodesAudit, newRecoveryCodeStatements } from './recovery-codes';
 import { sessionStatements } from './session';
 import { requireSealer, unavailable, type Svc } from './svc';
 import { auditStatement, auditStatementForUsername } from '../db/audit';
+import { accountHasEmail, guardFailure } from '../db/guard';
 import { COOKIE, clearCookie } from '../web/cookies';
 
 /** A provider identity that waits for a verified mailbox: carried sealed in the link of a provider sign-up whose address was not vouched for. */
@@ -42,7 +44,7 @@ export type LinkRequestInput = {
   ipKey: string | null;
 };
 
-async function prepare(svc: Svc, rawEmail: string): Promise<{ n: NormalizedEmail; hash: string }> {
+export async function prepare(svc: Svc, rawEmail: string): Promise<{ n: NormalizedEmail; hash: string }> {
   const n = normalizeEmail(rawEmail, svc.settings);
   if (n === null) throw new ApiError(400, 'bad_request', 'That does not look like an email address.', { fields: ['email'] });
   const hash = await emailHash(svc.env.EMAIL_HMAC_KEY, n);
@@ -51,7 +53,7 @@ async function prepare(svc: Svc, rawEmail: string): Promise<{ n: NormalizedEmail
 }
 
 /** The mailbox limits of 11.4: per hour and per day, counted for every request alike (an account or not). */
-async function mailboxLimits(svc: Svc, hash: string): Promise<void> {
+export async function mailboxLimits(svc: Svc, hash: string): Promise<void> {
   const s = svc.settings;
   const now = svc.now();
   await limitOrThrow(svc.db, `mailbox:${hash}:hour`, 3_600, s.get('rate.link_per_mailbox_per_hour'), now);
@@ -126,7 +128,8 @@ export function usernameMessage(reason: string): string {
 }
 
 export type ConsumeResult =
-  | { ok: true; kind: 'created' | 'signed_in'; username: string; accountId: number; cookies: string[]; hint: ProviderId | null }
+  | { ok: true; kind: 'created'; username: string; accountId: number; cookies: string[]; hint: null; /** Shown once, on the page of this answer. */ recoveryCodes: string[]; /** The CSRF value of the new session, for the forms of that page. */ csrf: string }
+  | { ok: true; kind: 'signed_in'; username: string; accountId: number; cookies: string[]; hint: ProviderId | null }
   | { ok: false; reason: 'invalid_link' | 'username_unavailable' | 'bad_payload' | 'account_unavailable' };
 
 /** Uses a link: claims it with one conditional UPDATE (a second click finds it used), then creates the account or signs in. */
@@ -154,6 +157,7 @@ export async function consumeLink(svc: Svc, token: string, sealedPayload: string
     // for an identity the attacker brought must not hand that identity a way into the new account
     const linkedPending = payload.p !== undefined && browserPending !== null && browserPending.provider === payload.p.provider && browserPending.subject === payload.p.subject ? payload.p : null;
     const session = await sessionStatements(svc, { username: row.username });
+    const codes = await newRecoveryCodeStatements(svc, { username: row.username });
     const statements = [
       ...createAccountStatements(svc, {
         username: row.username,
@@ -164,6 +168,8 @@ export async function consumeLink(svc: Svc, token: string, sealedPayload: string
         ...(linkedPending === null ? {} : { identity: { provider: linkedPending.provider, subject: linkedPending.subject, email: null, emailHash: null } }),
         how: linkedPending === null ? 'email_link' : 'provider_link',
       }),
+      ...codes.statements,
+      firstCodesAudit(svc, row.username),
       ...session.statements,
       auditStatementForUsername(svc.db, { at: now, action: 'signin.link', target: `account:${row.username}`, detail: { how: 'signup' } }, row.username),
     ];
@@ -174,12 +180,18 @@ export async function consumeLink(svc: Svc, token: string, sealedPayload: string
       return { ok: false, reason: 'username_unavailable' };
     }
     const acct = await accountByEmailHash(svc.db, hash);
-    return { ok: true, kind: 'created', username: row.username, accountId: (acct as { id: number }).id, cookies: [...session.cookies, clearCookie(COOKIE.pending)], hint: null };
+    return { ok: true, kind: 'created', username: row.username, accountId: (acct as { id: number }).id, cookies: [...session.cookies, clearCookie(COOKIE.pending)], hint: null, recoveryCodes: codes.codes, csrf: session.csrf };
   }
   // a sign-in (or a sign-up for a mailbox that already has an account: the link signs into that account)
   if (existing === null || existing.status !== 'active') return { ok: false, reason: 'account_unavailable' };
   const session = await sessionStatements(svc, existing.id);
-  await svc.db.batch([...session.statements, auditStatement(svc.db, { at: now, actorKind: 'account', actorId: existing.id, action: 'signin.link', target: `account:${existing.id}`, detail: { how: 'login' } })]);
+  try {
+    // the session is made only if the account still has this address (a recovery may have replaced it at this moment)
+    await svc.db.batch([accountHasEmail(svc.db, existing.id, hash), ...session.statements, auditStatement(svc.db, { at: now, actorKind: 'account', actorId: existing.id, action: 'signin.link', target: `account:${existing.id}`, detail: { how: 'login' } })]);
+  } catch (e) {
+    if (guardFailure(e) === 'credential') return { ok: false, reason: 'account_unavailable' };
+    throw e;
+  }
   return { ok: true, kind: 'signed_in', username: existing.username, accountId: existing.id, cookies: session.cookies, hint: payload.hint ?? null };
 }
 

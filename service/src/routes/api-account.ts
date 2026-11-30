@@ -1,6 +1,7 @@
 // The account's part of the API (architecture 7, API.md): tokens (a SESSION only: a token cannot make a token) and device login.
 import { pollDevice, startDevice } from '../auth/device';
 import { listTokens, newTokenStatements, revokeToken, validateNewToken } from '../auth/tokens';
+import { guardFailure, sessionStillThere } from '../db/guard';
 import { ApiError, json } from '../errors';
 import { kickMail } from '../mail/outbox';
 import type { RateRule, Req, RouteSpec } from './guard';
@@ -19,7 +20,13 @@ const tokensPost: RouteSpec = {
     const session = r.session as NonNullable<Req['session']>;
     const spec = validateNewToken(r.svc, session.username, r.body);
     const created = await newTokenStatements(r.svc, session.accountId, spec, 'session');
-    await r.svc.db.batch(created.statements);
+    try {
+      // the token is written only if the session that asked still exists (a recovery may have revoked it at this moment)
+      await r.svc.db.batch([sessionStillThere(r.svc.db, session), ...created.statements]);
+    } catch (e) {
+      if (guardFailure(e) === 'session') throw new ApiError(401, 'unauthorized', 'A valid token or sign-in is needed.');
+      throw e;
+    }
     r.executionContext.waitUntil(kickMail(r.svc));
     // the one and only time the token is shown
     return json({ ...created.info, token: created.raw }, 201);

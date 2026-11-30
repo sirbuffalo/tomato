@@ -213,8 +213,10 @@ Account creation, sign-in, passkeys, recovery, the device approval page, the see
 command-line tool needs. **The website routes stage 5 built** (each is declared in `src/routes/auth.ts` with its auth, CSRF mode and rate limits): `GET/POST /signup`, `GET/POST /signin`,
 `GET/POST /auth/link` (the emailed link: a GET shows a button, the POST uses the token), `GET /account`, `POST /signout`, `POST /account/delete`, `POST /account/notices`,
 `POST /account/methods/unlink`, `GET /auth/PROVIDER/start` (a sign-in) and `POST /auth/PROVIDER/start` (connecting a method), `GET /auth/PROVIDER/callback` (`POST` for Apple) and
-`GET /auth/apple/continue`, `GET/POST /auth/signup/provider`, `GET/POST /device`, and `GET /.well-known/apple-developer-domain-association.txt`. A provider that is off or misconfigured has no route (404). `/index/*` (the signed index) and `/healthz` are outside `/api/v1/`. `GET /healthz` answers `200 {"ok": true, "service": "tomato-seed-registry", "environment": "..."}`, reads no binding and is never cached.
-
+`GET /auth/apple/continue`, `GET/POST /auth/signup/provider`, `GET/POST /device`, and `GET /.well-known/apple-developer-domain-association.txt`.
+The account website also serves passkey registration, sign-in and removal forms, `GET/POST /signin/recovery` for a one-use code, and `POST /account/recovery-codes` for a new code set.
+`POST /account/email` asks to change the address, `GET/POST /account/email/confirm` proves the new mailbox in a session of that account, and `POST /account/email/cancel` vetoes the pending change.
+`GET/POST /account/recovery/confirm` proves a replacement mailbox without signing the recipient in. `POST /account/recovery/cancel` is the signed-in owner's veto during a reviewer recovery's waiting period. A provider that is off or misconfigured has no route (404). `/index/*` (the signed index) and `/healthz` are outside `/api/v1/`. `GET /healthz` answers `200 {"ok": true, "service": "tomato-seed-registry", "environment": "..."}`, reads no binding and is never cached.
 
 ## Public index reads
 

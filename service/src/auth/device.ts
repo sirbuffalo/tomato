@@ -2,10 +2,12 @@
 // code, and polls while a person approves the named scopes in a signed-in browser. The token is made at the poll that finds the approval and is
 // shown ONCE. The device code is 256 random bits, stored only as a hash; the 8-character user code is stored only as a hash too (25.1's one
 // named exception to 256 bits: its life, the tries per account and the fact that it grants nothing without a signed-in approval defend it).
+import { deviceCodeClaimed, guardFailure } from '../db/guard';
 import { ApiError } from '../errors';
 import { credentialHash, canonicalUserCode, displayUserCode, newUserCode, randomCredential } from './credentials';
 import { newTokenStatements, isScope, type Scope } from './tokens';
 import type { Svc } from './svc';
+import type { SessionInfo } from './session';
 
 export interface DeviceStart {
   device_code: string;
@@ -73,14 +75,13 @@ export async function previewDevice(svc: Svc, typed: string): Promise<DevicePrev
 }
 
 /** A signed-in person approves or denies a pending code. False when no open code matches (wrong, used or expired). */
-export async function decideDevice(svc: Svc, accountId: number, typed: string, approve: boolean): Promise<boolean> {
+export async function decideDevice(svc: Svc, session: SessionInfo, typed: string, approve: boolean): Promise<boolean> {
   const code = canonicalUserCode(typed);
   if (code === null) return false;
-  const now = svc.now();
-  const hash = await credentialHash(code);
-  const res = approve
-    ? await svc.db.prepare("UPDATE device_codes SET account_id = ?, status = 'approved' WHERE user_code_hash = ? AND status = 'pending' AND expires_at > ?").bind(accountId, hash, now).run()
-    : await svc.db.prepare("UPDATE device_codes SET account_id = ?, status = 'denied' WHERE user_code_hash = ? AND status = 'pending' AND expires_at > ?").bind(accountId, hash, now).run();
+  const res = await svc.db
+    .prepare("UPDATE device_codes SET account_id = ?, status = ? WHERE user_code_hash = ? AND status = 'pending' AND expires_at > ? AND EXISTS (SELECT 1 FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.id = ? AND s.account_id = ? AND s.csrf_hash = ? AND a.status = 'active')")
+    .bind(session.accountId, approve ? 'approved' : 'denied', await credentialHash(code), svc.now(), session.sessionId, session.accountId, session.csrfHash)
+    .run();
   return (res.meta.changes ?? 0) > 0;
 }
 
@@ -132,6 +133,12 @@ export async function pollDevice(svc: Svc, deviceCode: string): Promise<DevicePo
   }
   const label = (row.label ?? '') === '' ? 'device login' : (row.label as string);
   const created = await newTokenStatements(svc, claimed.account_id, { label, scopes, seeds: null, ttlDays: s.get('token_default_ttl_days') }, 'device');
-  await svc.db.batch(created.statements);
+  try {
+    await svc.db.batch([deviceCodeClaimed(svc.db, hash), ...created.statements]);
+  } catch (e) {
+    // the code was deleted between the claim and now (a recovery of the account): no token
+    if (guardFailure(e) === 'credential') return { ok: false, error: 'access_denied' };
+    throw e;
+  }
   return { ok: true, token: created.raw, prefix: created.info.prefix, scopes, expires_at: created.info.expires_at };
 }

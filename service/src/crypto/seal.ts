@@ -6,7 +6,7 @@ import type { Random } from '../seams/random';
 import { base64url, concatBytes, fromBase64url, fromUtf8, utf8 } from './bytes';
 import { hkdf, secretBytes } from './hash';
 
-export type SealPurpose = 'outbox' | 'oauth_state' | 'oauth_result' | 'pending_identity' | 'link_payload';
+export type SealPurpose = 'outbox' | 'oauth_state' | 'oauth_result' | 'pending_identity' | 'link_payload' | 'email_change' | 'reviewer_recovery';
 
 const SALT = 'tomato-seeds-seal-v1';
 const PREFIX = 's1.';

@@ -7,8 +7,11 @@ import type { Env } from './env';
 import { serveIndex } from './registry/serve';
 import { Router } from './router';
 import { API_ROUTES } from './routes/api-account';
+import { EMAIL_ROUTES } from './routes/account-email';
+import { RECOVERY_ROUTES } from './routes/account-recovery';
 import { WEBSITE_ROUTES } from './routes/auth';
 import { mountRoutes } from './routes/guard';
+import { PASSKEY_ROUTES } from './routes/passkeys';
 import { healthz } from './routes/healthz';
 import { environmentName } from './env';
 
@@ -19,7 +22,7 @@ export interface AppContext {
 }
 
 /** Every route of the account side, declared with its auth, CSRF mode and limits (src/routes/guard.ts). Exported for the tests that walk the table (S7, S8). */
-export const ACCOUNT_ROUTES = [...WEBSITE_ROUTES, ...API_ROUTES];
+export const ACCOUNT_ROUTES = [...WEBSITE_ROUTES, ...PASSKEY_ROUTES, ...EMAIL_ROUTES, ...RECOVERY_ROUTES, ...API_ROUTES];
 
 export function buildRouter(): Router<AppContext> {
   const router = new Router<AppContext>().get('/healthz', healthz);

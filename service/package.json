@@ -25,6 +25,7 @@
     "wrangler": "4.124.0"
   },
   "dependencies": {
+    "@simplewebauthn/server": "14.1.0",
     "smol-toml": "1.9.1"
   }
 }

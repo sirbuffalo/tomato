@@ -125,7 +125,7 @@ export function parseBody(text: string, contentType: string | null): Record<stri
 }
 
 export function errorPage(nonce: string, e: ApiError): Response {
-  const res = page(nonce, e.status === 404 ? 'Not found' : 'Something stopped this', `<p class="err">${esc(e.message)}</p><p><a href="/">Back</a></p>`, { status: e.status });
+  const res = page(nonce, e.status === 404 ? 'Not found' : 'Something stopped this', `<p class="err">${esc(e.message)}</p><p><a href="/signin">Back to sign-in</a></p>`, { status: e.status });
   for (const [k, v] of Object.entries(e.headers)) res.headers.set(k, v);
   return res;
 }

@@ -4,7 +4,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { parseJws } from '../../src/crypto/jwt';
-import { Browser, all, one, uniqueEmail, uniqueName } from './auth-helpers';
+import { Browser, all, codesOn, one, uniqueEmail, uniqueName } from './auth-helpers';
 import { APPLE, TENANT, finishSignupForm, githubRound, oidcRound, providerHarness, type OidcName, type ProviderHarness } from './provider-helpers';
 import type { FakeUser, Tamper } from '../fakes/fake-providers';
 
@@ -62,8 +62,8 @@ describe.each(OIDC)('%s: sign-up and sign-in through the real adapter and a fake
     expect(b.cookie('__Host-pending')).toBeDefined();
     const username = uniqueName();
     const made = await finishSignupForm(b, username);
-    expect(made.status).toBe(303);
-    expect(made.headers.get('location')).toBe('/account');
+    expect(made.status).toBe(200); // the page that shows the recovery codes, once
+    expect(codesOn(await made.text())).toHaveLength(10);
     const row = await one<Record<string, unknown>>('SELECT * FROM provider_identities WHERE subject = ?', user.sub);
     expect(row).toMatchObject({ provider: name, subject: user.sub, email, linked_how: 'signup' });
     // only these columns exist: no token, name, avatar or claim (10.7)
@@ -220,7 +220,7 @@ describe('Apple (acceptance 11, 16)', () => {
     // the address of the first time is still there, sealed in the browser (not in D1)
     expect(await everyText()).not.toContain(email);
     const username = uniqueName();
-    expect((await finishSignupForm(b, username)).status).toBe(303);
+    expect((await finishSignupForm(b, username)).status).toBe(200);
     expect(await one('SELECT email FROM accounts WHERE username = ?', username)).toEqual({ email });
     // the name Apple sent is stored nowhere
     expect(await everyText()).not.toContain('Ada');
@@ -246,7 +246,7 @@ describe('Apple (acceptance 11, 16)', () => {
     const landing = await (await b.get(link.replace('https://seeds.test', ''))).text();
     const fields: Record<string, string> = {};
     for (const m of landing.matchAll(/<input type="hidden" name="([a-z]+)" value="([^"]*)">/g)) fields[m[1] as string] = (m[2] as string).replaceAll('&amp;', '&');
-    expect((await b.postForm('/auth/link', fields)).status).toBe(303);
+    expect((await b.postForm('/auth/link', fields)).status).toBe(200);
     expect(await one('SELECT email FROM accounts WHERE username = ?', username)).toEqual({ email: real });
     expect(await one('SELECT provider, email, linked_how FROM provider_identities WHERE subject = ?', user.sub)).toEqual({ provider: 'apple', email: null, linked_how: 'signup' });
     expect(await everyText()).not.toContain('privaterelay');
@@ -271,7 +271,7 @@ describe('GitHub (OAuth 2.0 only; acceptance 11, 12)', () => {
     const res = await githubRound(h, b, { id: 4242, emails: [{ email: 'old@mail.example.test', primary: false, verified: true }, { email, primary: true, verified: true }] });
     expect(res.headers.get('location')).toBe('/auth/signup/provider');
     const username = uniqueName();
-    expect((await finishSignupForm(b, username)).status).toBe(303);
+    expect((await finishSignupForm(b, username)).status).toBe(200);
     expect(await one('SELECT subject, email FROM provider_identities WHERE provider = ? AND subject = ?', 'github', '4242')).toEqual({ subject: '4242', email });
     const token = h.github.accessTokens.at(-1)!;
     expect(h.github.tokenUses.filter((u) => u.token === token).map((u) => u.endpoint)).toEqual(['user', 'emails']);
@@ -329,7 +329,7 @@ describe('a provider that is off, or on without its secret, has no route (accept
   it('with all five off the registry works by email alone', async () => {
     const h = await providerHarness({ 'signin.github.enabled': false, 'signin.gitlab.enabled': false, 'signin.google.enabled': false, 'signin.apple.enabled': false, 'signin.microsoft.enabled': false });
     const html = await (await new Browser(h).get('/signin')).text();
-    expect(html).not.toContain('/auth/');
+    expect(html).not.toMatch(/\/auth\/(github|gitlab|google|apple|microsoft)/);
     void env;
   });
 });

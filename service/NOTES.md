@@ -627,3 +627,58 @@ The full run's failures were the hard-coded migration list in the harness and a 
 | 8 | Pass. Version recording and rollback, yank and unyank leaf batches, immutable leaves. Production yank endpoints are stage 7. |
 | 9 | Deferred to stage 10 by the brief. |
 | 10 | Pass. Bad bounds return a stable 404 with no tile reads. Valid proofs use a bounded set of tiles. |
+
+## Stage 6: passkeys and recovery (2026-11-30)
+
+### What was built
+
+- WebAuthn Level 2 passkey registration, sign-in and removal. Registration requests a discoverable credential and user verification for ES256 or EdDSA. Sign-in requires user verification and checks the origin, RP ID, account user handle, signature and counter. Challenges are stored as hashes, expire, and are consumed once. Adding or removing a passkey queues a safety notice.
+- New email-link and provider accounts see ten one-use recovery codes once. A recent sign-in can replace the set. Each code defaults to 100 random bits, is stored only as a SHA-256 hash, and signs in once. Its safety notice reports the count left after that use and explains how to replace the set.
+- An email change verifies the new mailbox and then waits seven days. The old address gets notices when the change is requested, confirmed and applied. A signed-in owner can cancel a pending change.
+- A reviewer starts and completes recovery as separate actions. Completion requires the 14-day waiting period and, when changing mailboxes, proof by a one-use link. The owner can veto during the delay from any signed-in session. A mailbox replacement revokes the old credentials, approved device codes, pending email changes and outstanding credential links or queued mail. The same holder keeps their pin even when replacing a mailbox. A transfer changes it. Completion sets `recovered_at` and marks the index dirty. A reviewer can separately reinstate a suspended account. The reviewer-facing routes and authentication belong to stage 8.
+- Stage 6 migrations are `0011_passkeys.sql`, `0012_email_change.sql` and `0013_reviewer_recovery.sql`, after the poller and signed-index migrations. Transaction guards in `src/db/guard.ts` bind writes to the session or credential that was checked, including when a numeric session row ID is reused. The approved retained data is listed in architecture section 16.
+
+### WebAuthn library and runtime
+
+Kept the single direct dependency `@simplewebauthn/server` at 14.1.0 after verifying recorded inputs in workerd. It implements the verification and key parsing prescribed by [WebAuthn Level 2 sections 7.1 and 7.2](https://www.w3.org/TR/webauthn-2/#sctn-rp-operations). The lockfile adds 24 package entries including the library, with MIT, Apache-2.0, BSD or 0BSD licences. The trial measured about 160 KB of additional minified bundle. The library can check certificate revocation for certificate-based attestation. The single caller in `src/webauthn/verify.ts` requires `none` before calling the library, and a static test checks this boundary. The fixtures include real-device data from the library's MIT-licensed tests and ES256/EdDSA data recorded from an independent software authenticator.
+
+The RP ID defaults to the host of `site_origin`. Changing it invalidates previously registered keys. User verification is required for both ceremonies. Real-device assertion recordings without user verification are rejected by registry policy. The independent software fixtures cover successful verified assertions through the registry policy.
+
+On November 30, Cloudflare's [D1 limits](https://developers.cloudflare.com/d1/platform/limits/) listed a 2 MB string or row ceiling and 100 bound parameters per statement. A D1 batch counts as one query toward the per-invocation limit. The stored fields and bound statements in this stage fit these ceilings. [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) still listed 10 ms of CPU per Free request. The local run did not measure production CPU or mail deliverability. This stage adds no usage-price assumption.
+
+### Acceptance
+
+| Brief item | Result | Evidence |
+| --- | --- | --- |
+| 1. Recorded ceremonies verify; origin, RP ID, replay, expiry, signature and lower counter are checked | **Pass** | `passkey-verify.test.ts`, `passkeys.test.ts` |
+| 2. A recovery code signs in once, including concurrent attempts | **Pass** | `recovery-codes.test.ts` |
+| 3. The old mailbox is notified; an email change is pending and cancellable in its window | **Pass** | `email-change.test.ts` |
+| 4. The reviewer waits 14 days; completion notifies and changes the pin only for a transfer | **Pass** | `reviewer-recovery.test.ts`, including same-holder mailbox replacement, owner veto and separate reinstatement |
+| 5. Library choice and reasons are recorded | **Pass** | WebAuthn library and runtime above |
+| 6. A pin change revokes existing credentials; adding or removing a passkey sends a safety notice | **Pass** | `reviewer-recovery.test.ts`, `passkeys.test.ts` |
+
+### Security rules touched
+
+- **S1** `src/routes/auth.ts`, `routes/passkeys.ts` and the account migrations use email links, public-key credentials and one-use codes; `signup.test.ts`, `passkeys.test.ts`, `recovery-codes.test.ts`.
+- **S2** `src/auth/passkeys.ts`, `recovery-codes.ts` and `reviewer-recovery.ts` keep hashes at rest; `passkeys.test.ts`, `recovery-codes.test.ts`, `reviewer-recovery.test.ts`.
+- **S3** `src/webauthn/verify.ts` and `auth/passkeys.ts` retain the credential public key and public metadata; `passkey-verify.test.ts`, `passkeys.test.ts`.
+- **S4** `src/auth/email-change.ts`, `reviewer-recovery.ts` and `db/audit.ts` seal pending addresses, look them up by keyed hash and omit them from audit details; `email-change.test.ts`, `reviewer-recovery.test.ts`.
+- **S5** `src/auth/svc.ts` and `crypto/seal.ts` use the Worker sealing secret; `account-rules.test.ts`, `no-secrets.test.ts`.
+- **S6** `src/routes/guard.ts`, `routes/account-recovery.ts` and `app.ts` protect the forms and responses; `sessions.test.ts`, `reviewer-recovery.test.ts`.
+- **S7** `src/routes/passkeys.ts`, `routes/account-email.ts` and `routes/account-recovery.ts` declare write limits; `sessions.test.ts` walks the route table and the stage 6 route tests exercise the limits.
+- **S8** `src/db/audit.ts` and the auth modules for passkeys, code use, address changes and reviewer recovery append audit rows in their mutation batches; the four stage 6 flow tests assert their events, and `migrations.test.ts` checks append-only enforcement.
+- **S10** `src/db/guard.ts`, `auth/email-change.ts`, `auth/reviewer-recovery.ts` and `webauthn/verify.ts` use bound SQL, credential hashes, constant-time checks and the random seam; `account-rules.test.ts`, `lint.test.ts`, `email-change.test.ts`, `reviewer-recovery.test.ts`.
+
+### Verification and needs Davis
+
+On Node 22.11.0 after merging stage 4, `npm test` passed all 55 files and 3,270 tests in 254.23 seconds. The earlier run through stage 3 passed 53 files and 3,258 tests. After the stylesheet review, the updated sessions suite passed all 75 tests, including four added tests for successful HTML responses. Workerd emitted form-encoding warnings from request body reads. Vitest also warned about an unawaited assertion in the existing `crypto.test.ts`. Both TypeScript configurations, lint, the working-tree secret scan, and the secret scan of four earlier task-branch commits passed.
+
+The local fake-clock and workerd tests use fake mail, queues and providers. Hosted passkey ceremony, production CPU and real email delivery remain launch checks. Confirm the production `site_origin` and RP ID before registering production credentials. Stage 8 must wire reviewer-authorized start, cancel, complete and reinstatement actions to the data layer.
+
+### Account page styling
+
+The server-rendered account pages now share a responsive stylesheet in `src/web/account-styles.ts`. It centralizes Tomato's colors and spacing in CSS variables and uses the existing CSP nonce. Sign-in gives the passkey action visual priority and keeps the email, provider, signup and recovery controls distinct. Account settings group pending changes and destructive actions, and the one-time recovery-code display uses a responsive grid. The stylesheet uses system fonts.
+
+Loopback Chromium verified the sign-in layout at desktop, 390 px and 320 px widths, keyboard focus, dark mode, navigation to the recovery-code form, and the mailbox confirmation page. The text, button, input border and focus colors were checked for contrast in both palettes.
+
+The route-table check in `test/unit/sessions.test.ts` verifies the stylesheet and matching CSP nonce for every HTML route, including error pages. Valid fixtures also exercise the successful HTML responses for signup by email, provider linking and signup, passkey prompts, recovery code display, mailbox confirmation, reviewer recovery proof, command approval and account deletion. The current token endpoints are JSON. The shared stylesheet includes copy-friendly monospace code blocks for credential display.

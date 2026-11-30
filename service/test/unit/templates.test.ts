@@ -95,7 +95,7 @@ describe('link mails (stage 5): the mails that carry a one-time link', () => {
       expect(m.subject).not.toContain('http');
       expect(m.subject).not.toMatch(/[\r\n]/);
       expect(() => renderLinkMail(kind, { ...fields, extra: 'x' })).toThrow(/not on the list/);
-      expect(() => renderLinkMail(kind, {})).toThrow(/missing/);
+      if (LINK_MAIL_FIELDS[kind].length > 0) expect(() => renderLinkMail(kind, {})).toThrow(/missing/);
       expect(renderMail(kind, fields).text).toBe(m.text);
     }
     expect(() => renderMail('nope', {})).toThrow();

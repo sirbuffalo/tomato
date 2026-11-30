@@ -72,12 +72,25 @@ const TEMPLATES: Readonly<Record<NoticeKind, Template>> = {
       NOT_YOU,
     ],
   },
-  email_changed: {
-    subject: 'The email address of your account is being changed',
+  email_change_asked: {
+    subject: 'A change of the email address of your account was asked for',
     paragraphs: [
-      'On {{date}} the email address of your account was changed. You have {{cancel_days}} days to cancel the change.',
+      'On {{date}} someone, signed in to your account, asked to change its email address to another one. Nothing changes yet: the new address must be confirmed first, and the change then waits {{cancel_days}} days. This address keeps working until then.',
+      'To stop it, sign in (an email link to this address works) and press "Cancel the change" on your account page.',
       NOT_YOU,
     ],
+  },
+  email_change_confirmed: {
+    subject: 'The new email address of your account was confirmed',
+    paragraphs: [
+      'On {{date}} the new address of your account was confirmed. The change takes effect on {{effective}}, and this address then stops signing in to the account. Until then it keeps working, and you can cancel.',
+      'To stop it, sign in (an email link to this address works) and press "Cancel the change" on your account page.',
+      NOT_YOU,
+    ],
+  },
+  email_changed: {
+    subject: 'The email address of your account was changed',
+    paragraphs: ['On {{date}} the email address of your account was changed to the new one that was confirmed. This address no longer signs in to the account and gets no more mail from it.', NOT_YOU],
   },
   signin_method_added: {
     subject: 'A sign-in method was added to your account',
@@ -89,11 +102,15 @@ const TEMPLATES: Readonly<Record<NoticeKind, Template>> = {
   },
   recovery_started: {
     subject: 'Recovery of your account was started',
-    paragraphs: ['On {{date}} someone started recovery of your account.', NOT_YOU],
+    paragraphs: ['On {{date}} a reviewer started recovery of your account. It can finish on or after {{effective}}. If you can still sign in, you can cancel the recovery from your account page before that date.', NOT_YOU],
   },
   recovery_finished: {
     subject: 'Recovery of your account was finished',
-    paragraphs: ['On {{date}} recovery of your account was finished and its sign-in methods were reset.', NOT_YOU],
+    paragraphs: ['On {{date}} a reviewer finished recovery of your account. {{outcome}}', NOT_YOU],
+  },
+  recovery_code_used: {
+    subject: 'A recovery code was used to sign in',
+    paragraphs: ['On {{date}} a one-time recovery code was used to sign in to your account. Unused recovery codes left after that sign-in: {{unused}}.', 'If this was not you, sign in at {{signin_url}} and make new recovery codes. The old set will stop working.'],
   },
   passkey_added: {
     subject: 'A passkey was added to your account',
@@ -188,7 +205,7 @@ export function renderTemplate(kind: NoticeKind, fields: Readonly<Record<string,
 // kind lists the exact fields it may print; the `link` is the ONLY place a raw link token is ever written, and it is written into the mail
 // and nowhere else (the outbox row that holds it is sealed and erased when sent). Plain text with a small HTML part, like the notices.
 
-export const LINK_MAIL_KINDS = ['signup_link', 'signup_link_provider', 'login_link', 'link_no_account'] as const;
+export const LINK_MAIL_KINDS = ['signup_link', 'signup_link_provider', 'login_link', 'link_no_account', 'email_change_link', 'email_change_taken', 'reviewer_recovery_link'] as const;
 export type LinkMailKind = (typeof LINK_MAIL_KINDS)[number];
 export type MailTemplateName = NoticeKind | LinkMailKind;
 
@@ -197,6 +214,9 @@ export const LINK_MAIL_FIELDS: Readonly<Record<LinkMailKind, readonly string[]>>
   signup_link_provider: ['username', 'provider', 'link', 'minutes'],
   login_link: ['link', 'minutes'],
   link_no_account: ['signup_url'],
+  email_change_link: ['username', 'link', 'minutes'],
+  email_change_taken: [],
+  reviewer_recovery_link: ['username', 'link', 'minutes'],
 };
 
 const LINK_TEMPLATES: Readonly<Record<LinkMailKind, Template>> = {
@@ -222,6 +242,29 @@ const LINK_TEMPLATES: Readonly<Record<LinkMailKind, Template>> = {
       'To sign in, open this link within {{minutes}} minutes. It works once:',
       '{{link}}',
       'If this was not you, ignore this mail: nothing happens until the link is used.',
+    ],
+  },
+  email_change_link: {
+    subject: 'Confirm the new email address of a seeds account',
+    paragraphs: [
+      'The account "{{username}}" asked to use this address as its email address. To confirm it, open this link within {{minutes}} minutes, signed in to that account. It works once:',
+      '{{link}}',
+      'The change then waits several days before it takes effect, and the account\'s current address is told. If this was not you, ignore this mail: nothing happens unless the link is used.',
+    ],
+  },
+  email_change_taken: {
+    subject: 'This address is already used by an account',
+    paragraphs: [
+      'Someone asked to use this address as the email address of a seeds account, but it already belongs to an account here, so nothing was changed.',
+      'If that was you, sign in to the account that has this address. If it was not you, ignore this mail.',
+    ],
+  },
+  reviewer_recovery_link: {
+    subject: 'Confirm your mailbox for account recovery',
+    paragraphs: [
+      'A reviewer asked you to confirm this mailbox for the account "{{username}}". Open this link within {{minutes}} minutes and confirm the mailbox:',
+      '{{link}}',
+      'You can sign in by email once a reviewer completes the recovery.',
     ],
   },
   link_no_account: {

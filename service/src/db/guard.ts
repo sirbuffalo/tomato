@@ -1,0 +1,91 @@
+// Conditions checked INSIDE a batch (D1 runs a batch as one transaction). A request is checked before its batch is built, so something can change in
+// between: a code used twice at the same moment, a passkey or a session revoked by a recovery. Each statement below goes in FRONT of the batch it protects;
+// when the condition no longer holds it inserts into `guards`, whose trigger refuses every row (`gone:NAME`), and the whole batch writes nothing.
+// One literal statement for each condition: no SQL is ever built (S10).
+
+export type GuardName = 'session' | 'passkey' | 'code' | 'recovery' | 'change' | 'credential' | 'mailbox' | 'code_count';
+
+/** The session that asked still exists (it was not revoked since the request was checked). */
+export function sessionStillThere(db: D1Database, session: { sessionId: number; accountId: number; csrfHash: string }): D1PreparedStatement {
+  return db.prepare("INSERT INTO guards (name) SELECT 'session' WHERE NOT EXISTS (SELECT 1 FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.id = ? AND s.account_id = ? AND s.csrf_hash = ? AND a.status = 'active')")
+    .bind(session.sessionId, session.accountId, session.csrfHash);
+}
+
+/** The passkey exists and its counter is still the one the assertion was verified against: of two uses at one moment, one is refused. */
+export function passkeyUnchanged(db: D1Database, passkeyId: number, credentialId: string, publicKey: string, handle: string, signCount: number): D1PreparedStatement {
+  return db.prepare("INSERT INTO guards (name) SELECT 'passkey' WHERE NOT EXISTS (SELECT 1 FROM passkeys p JOIN accounts a ON a.id = p.account_id WHERE p.id = ? AND p.credential_id = ? AND p.public_key = ? AND a.webauthn_handle = ? AND p.sign_count = ? AND a.status = 'active')")
+    .bind(passkeyId, credentialId, publicKey, handle, signCount);
+}
+
+/** The recovery code exists and is unused: it works once. */
+export function recoveryCodeUnused(db: D1Database, codeId: number, hash: string): D1PreparedStatement {
+  return db.prepare("INSERT INTO guards (name) SELECT 'code' WHERE NOT EXISTS (SELECT 1 FROM recovery_codes r JOIN accounts a ON a.id = r.account_id WHERE r.id = ? AND r.code_hash = ? AND r.used_at IS NULL AND a.status = 'active')")
+    .bind(codeId, hash);
+}
+
+export function recoveryCodeCountUnchanged(db: D1Database, accountId: number, count: number): D1PreparedStatement {
+  return db.prepare("INSERT INTO guards (name) SELECT 'code_count' WHERE (SELECT COUNT(*) FROM recovery_codes WHERE account_id = ? AND used_at IS NULL) <> ?")
+    .bind(accountId, count);
+}
+
+/** The pending change of address of this account still waits for the confirmation this link gives (it was not confirmed, replaced or cancelled meanwhile). */
+export function changeAwaitsConfirmation(db: D1Database, accountId: number, linkHash: string, now: number): D1PreparedStatement {
+  return db
+    .prepare("INSERT INTO guards (name) SELECT 'change' WHERE NOT EXISTS (SELECT 1 FROM email_changes WHERE account_id = ? AND link_hash = ? AND status = 'requested' AND link_expires_at > ?)")
+    .bind(accountId, linkHash, now);
+}
+
+/** The change of address is still there, confirmed, and due: it takes effect once. */
+export function changeIsDue(db: D1Database, changeId: number, now: number): D1PreparedStatement {
+  return db.prepare("INSERT INTO guards (name) SELECT 'change' WHERE NOT EXISTS (SELECT 1 FROM email_changes WHERE id = ? AND status = 'confirmed' AND apply_at <= ?)").bind(changeId, now);
+}
+
+/** The account still has this address (a recovery or a change of address did not replace it since the link was read). */
+export function accountHasEmail(db: D1Database, accountId: number, emailHash: string): D1PreparedStatement {
+  return db.prepare("INSERT INTO guards (name) SELECT 'credential' WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE id = ? AND email_hash = ? AND status = 'active')").bind(accountId, emailHash);
+}
+
+/** The provider identity is still linked to this account (a recovery deletes identities). */
+export function identityLinked(db: D1Database, accountId: number, provider: string, subject: string): D1PreparedStatement {
+  return db.prepare("INSERT INTO guards (name) SELECT 'credential' WHERE NOT EXISTS (SELECT 1 FROM provider_identities p JOIN accounts a ON a.id = p.account_id WHERE p.account_id = ? AND p.provider = ? AND p.subject = ? AND a.status = 'active')").bind(accountId, provider, subject);
+}
+
+/** The device-login code that was claimed still exists (a recovery deletes the account's device codes). */
+export function deviceCodeClaimed(db: D1Database, deviceHash: string): D1PreparedStatement {
+  return db.prepare("INSERT INTO guards (name) SELECT 'credential' WHERE NOT EXISTS (SELECT 1 FROM device_codes WHERE device_hash = ? AND status = 'used')").bind(deviceHash);
+}
+
+/** The recovery is still pending and its delay is over: it completes once. */
+export function recoveryIsDue(db: D1Database, recoveryId: number, now: number): D1PreparedStatement {
+  return db.prepare("INSERT INTO guards (name) SELECT 'recovery' WHERE NOT EXISTS (SELECT 1 FROM recoveries WHERE id = ? AND effective_at <= ? AND (new_hash IS NULL OR confirmed_at IS NOT NULL))").bind(recoveryId, now);
+}
+
+export function recoveryAccountUnchanged(db: D1Database, accountId: number, emailHash: string, pin: string): D1PreparedStatement {
+  return db.prepare("INSERT INTO guards (name) SELECT 'recovery' WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE id = ? AND email_hash = ? AND pin = ? AND status <> 'deleted')")
+    .bind(accountId, emailHash, pin);
+}
+
+export function recoverySlotAvailable(db: D1Database, accountId: number): D1PreparedStatement {
+  return db.prepare("INSERT INTO guards (name) SELECT 'recovery' WHERE EXISTS (SELECT 1 FROM recoveries WHERE account_id = ?)").bind(accountId);
+}
+
+export function recoveryLinkUsable(db: D1Database, id: number, hash: string, now: number): D1PreparedStatement {
+  return db.prepare("INSERT INTO guards (name) SELECT 'recovery' WHERE NOT EXISTS (SELECT 1 FROM recoveries WHERE id = ? AND link_hash = ? AND link_expires_at > ?)")
+    .bind(id, hash, now);
+}
+
+export function recoveryCanBeCancelled(db: D1Database, accountId: number, reviewer: boolean, now: number): D1PreparedStatement {
+  return db.prepare("INSERT INTO guards (name) SELECT 'recovery' WHERE NOT EXISTS (SELECT 1 FROM recoveries WHERE account_id = ? AND (? OR effective_at > ?))")
+    .bind(accountId, reviewer ? 1 : 0, now);
+}
+
+export function recoveryMailboxAvailable(db: D1Database, hash: string): D1PreparedStatement {
+  return db.prepare("INSERT INTO guards (name) SELECT 'mailbox' WHERE EXISTS (SELECT 1 FROM accounts WHERE email_hash = ?)").bind(hash);
+}
+
+/** The name of the condition that failed a batch, or null when the error is something else. */
+export function guardFailure(e: unknown): GuardName | null {
+  const text = e instanceof Error ? `${e.message} ${e.cause instanceof Error ? e.cause.message : ''}` : String(e);
+  const m = /\bgone:(session|passkey|code|recovery|change|credential|mailbox|code_count)\b/.exec(text);
+  return m === null ? null : (m[1] as GuardName);
+}

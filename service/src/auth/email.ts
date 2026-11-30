@@ -45,6 +45,12 @@ export async function emailHash(emailHmacKey: string | undefined, n: Pick<Normal
   return hex(await hmacSha256(secret, n.key));
 }
 
+/** Hashes a stored recipient using the same mailbox key as account lookup. */
+export async function recipientEmailHash(env: { EMAIL_HMAC_KEY?: string }, settings: Pick<Settings, 'get'>, address: string): Promise<string | null> {
+  const recipient = normalizeEmail(address, settings);
+  return recipient === null ? null : emailHash(env.EMAIL_HMAC_KEY, recipient);
+}
+
 /** True when the domain (or a parent of it) is on the disposable list: the setting's list plus the rows of `disposable_domains`. */
 export async function isDisposable(db: D1Database, domain: string, settings: Pick<Settings, 'get'>): Promise<boolean> {
   const listed = new Set(settings.get('disposable_domains').map((d) => d.toLowerCase()));

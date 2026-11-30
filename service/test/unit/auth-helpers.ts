@@ -151,8 +151,13 @@ export function uniqueEmail(): string {
   return `person${++mailCounter}@mail.example.test`;
 }
 
-/** Signs a new person up through the real routes and returns the browser, signed in. */
-export async function signUp(h: Harness, over: { username?: string; email?: string; ip?: string } = {}): Promise<{ b: Browser; username: string; email: string }> {
+/** The recovery codes a page shows (the page after an account is made, and after a new set is asked for). */
+export function codesOn(page: string): string[] {
+  return [...page.matchAll(/<li><code>([A-Z2-7-]+)<\/code><\/li>/g)].map((m) => m[1] as string);
+}
+
+/** Signs a new person up through the real routes and returns the browser, signed in, with the recovery codes the page showed once. */
+export async function signUp(h: Harness, over: { username?: string; email?: string; ip?: string } = {}): Promise<{ b: Browser; username: string; email: string; codes: string[] }> {
   const b = new Browser(h, over.ip);
   const username = over.username ?? uniqueName();
   const email = over.email ?? uniqueEmail();
@@ -166,8 +171,10 @@ export async function signUp(h: Harness, over: { username?: string; email?: stri
   const fields: Record<string, string> = {};
   for (const m of html.matchAll(/<input type="hidden" name="([a-z]+)" value="([^"]*)">/g)) fields[m[1] as string] = (m[2] as string).replaceAll('&amp;', '&');
   const done = await b.postForm('/auth/link', fields);
-  if (done.status !== 303) throw new Error(`link click answered ${done.status}`);
-  return { b, username, email };
+  if (done.status !== 200) throw new Error(`link click answered ${done.status}`);
+  const codes = codesOn(await done.text());
+  if (codes.length === 0) throw new Error('the page of a new account shows no recovery codes');
+  return { b, username, email, codes };
 }
 
 export async function all<T = Record<string, unknown>>(sql: string, ...binds: unknown[]): Promise<T[]> {
