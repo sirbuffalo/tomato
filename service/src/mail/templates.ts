@@ -297,6 +297,26 @@ export function renderLinkMail(kind: LinkMailKind, fields: Readonly<Record<strin
   for (const name of allowed) clean[name] = plain(fields[name] as string);
   const subject = fill(t.subject, clean, (x) => x);
   const text = t.paragraphs.map((p) => fill(p, clean, (x) => x)).join('\n\n') + '\n';
+  if (kind === 'signup_link' || kind === 'signup_link_provider' || kind === 'login_link') {
+    const link = clean.link as string;
+    let url: URL;
+    try { url = new URL(link); } catch { throw new Error('invalid link mail URL'); }
+    if (url.protocol !== 'https:' || url.username || url.password) throw new Error('invalid link mail URL');
+    const title = kind === 'login_link' ? 'Sign in to Seeds' : 'Confirm your account';
+    const action = kind === 'login_link' ? 'Sign in to Seeds' : 'Confirm account';
+    const paragraph = (p: string) => `<p style="margin:0 0 20px;font-size:16px;line-height:1.6;color:#2a1c19">${fill(escapeHtml(p), clean, escapeHtml)}</p>`;
+    const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + title + '</title></head>' +
+      '<body style="margin:0;padding:0;background:#fffaf7;color:#2a1c19;font-family:Arial,Helvetica,sans-serif">' +
+      '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#fffaf7"><tr><td align="center" style="padding:32px 16px">' +
+      '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#ffffff;border:1px solid #ebddd7"><tr><td style="padding:32px">' +
+      '<p style="margin:0 0 24px;color:#c62e1a;font-size:14px;font-weight:bold;letter-spacing:0.04em">TOMATO / SEEDS</p>' +
+      `<h1 style="margin:0 0 20px;font-size:26px;line-height:1.25;color:#2a1c19">${title}</h1>` +
+      paragraph(t.paragraphs[0] as string) +
+      `<p style="margin:0 0 24px"><a href="${escapeHtml(link)}" style="display:inline-block;background:#eb3c27;color:#1a0805;font-size:16px;font-weight:bold;text-decoration:none;padding:14px 22px;border-radius:8px">${action}</a></p>` +
+      paragraph(t.paragraphs[2] as string) +
+      '</td></tr></table></td></tr></table></body></html>';
+    return { subject, text, html };
+  }
   const html =
     '<!doctype html><html><body>' +
     t.paragraphs.map((p) => `<p>${fill(escapeHtml(p), clean, escapeHtml)}</p>`).join('') +

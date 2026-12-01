@@ -31,7 +31,7 @@ const DAY = 86_400;
 
 export const SIGN_IN_FAILED = 'That sign-in could not be completed. Start again from the sign-in page.';
 
-/** The human check, in ONE place (src/seams/human.ts: stage 7 writes the real function). A failure is the API's error, `unavailable` fails closed. */
+/** The human check, in ONE place. A failure is the API's error, `unavailable` fails closed. */
 async function human(r: Req, purpose: 'signup' | 'login_link'): Promise<void> {
   const res = await r.svc.deps.human.requireHuman(r.replay(), purpose, { ip: clientIp(r.request) });
   if (res.ok) return;
@@ -51,7 +51,7 @@ function signupForm(r: Req, opts: { action: string; username?: string; email?: s
     `<form method="post" action="${esc(opts.action)}">${csrfField(c.value)}` +
     `<label for="username">Username</label><input id="username" name="username" value="${esc(opts.username ?? '')}" autocomplete="username" required minlength="2" maxlength="32" pattern="[a-z][a-z0-9\\-]{1,31}">` +
     (opts.askEmail ? `<label for="email">Email address</label><input id="email" name="email" type="email" value="${esc(opts.email ?? '')}" autocomplete="email" required maxlength="254">` : '') +
-    turnstileWidget(r.nonce, r.svc.settings.get('turnstile.site_key')) +
+    turnstileWidget(r.nonce, r.svc.settings.get('turnstile.site_key'), 'signup') +
     `<button type="submit">Create account</button></form>` +
     `<p class="note">${esc(opts.note ?? 'The account exists only after you open the link we mail you. Usernames are public and are never reissued. What is published in the index cannot be erased.')}</p>`;
   return html(r, 'Sign up', body, 200, c.cookie === null ? [] : [c.cookie]);
@@ -68,7 +68,7 @@ const SIGNUP_RATES: RateRule[] = [
 ];
 
 const signupPost: RouteSpec = {
-  method: 'POST', pattern: '/signup', kind: 'page', auth: 'none', stateChanging: true, csrf: 'anon', rate: SIGNUP_RATES, bodyMax: 'body_max.device',
+  method: 'POST', pattern: '/signup', kind: 'page', auth: 'none', stateChanging: true, csrf: 'anon', rate: SIGNUP_RATES, bodyMax: 'body_max.verification',
   handler: async (r) => {
     await human(r, 'signup');
     try {
@@ -96,7 +96,7 @@ const signinGet: RouteSpec = {
       `<form class="signin-form" method="post" action="/auth/passkey/options">${csrfField(c.value)}<button type="submit">Sign in with a passkey</button></form>` +
       '<div class="divider">or</div>' +
       `<form class="signin-form" method="post" action="/signin">${csrfField(c.value)}<label for="email">Email address</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email">` +
-      `${turnstileWidget(r.nonce, r.svc.settings.get('turnstile.site_key'))}<button class="secondary" type="submit">Email me a sign-in link</button></form>` +
+      `${turnstileWidget(r.nonce, r.svc.settings.get('turnstile.site_key'), 'login_link')}<button class="secondary" type="submit">Email me a sign-in link</button></form>` +
       (buttons === '' ? '' : `<div class="providers">${buttons}</div>`) +
       '<div class="signin-alternatives"><p><a href="/signup">Create an account</a></p><p><a href="/signin/recovery">Use a recovery code</a></p></div>';
     return html(r, 'Sign in', body, 200, c.cookie === null ? [] : [c.cookie]);
@@ -105,7 +105,7 @@ const signinGet: RouteSpec = {
 
 const signinPost: RouteSpec = {
   method: 'POST', pattern: '/signin', kind: 'page', auth: 'none', stateChanging: true, csrf: 'anon',
-  rate: [{ setting: 'rate.signin_link_per_ip_per_hour', per: 'ip', windowS: HOUR, bucket: 'link' }], bodyMax: 'body_max.device',
+  rate: [{ setting: 'rate.signin_link_per_ip_per_hour', per: 'ip', windowS: HOUR, bucket: 'link' }], bodyMax: 'body_max.verification',
   handler: async (r) => {
     await human(r, 'login_link');
     await requestLink(r.svc, { rawEmail: str(r.body.email, 300), ipKey: r.ipKey });
@@ -163,6 +163,7 @@ const accountGet: RouteSpec = {
     const identities = await svc.db.prepare('SELECT provider, email FROM provider_identities WHERE account_id = ? ORDER BY provider').bind(session.accountId).all<{ provider: ProviderId; email: string | null }>();
     const statuses = allProviderStatuses(svc.env, svc.settings);
     const linked = new Set(identities.results.map((i) => i.provider));
+    const signinOnly = svc.env.ENVIRONMENT === 'staging' && svc.env.STAGING_SIGNIN_ONLY === 'true';
     const acct = await svc.db.prepare('SELECT bounced_at FROM accounts WHERE id = ?').bind(session.accountId).first<{ bounced_at: number | null }>();
     const methods = identities.results
       .map(
@@ -178,13 +179,12 @@ const accountGet: RouteSpec = {
       (acct?.bounced_at != null ? '<p class="err">Mail to your address bounced. Add a working address so you get safety notices.</p>' : '') +
       `<h2>Sign-in methods</h2><ul class="settings-list" role="list"><li>Email link${st.emailVerified ? '' : ' (no verified address)'}</li>${methods}</ul>${connect}` +
       (await passkeySections(r, c.value)) +
-      (await emailSection(r, c.value)) +
-      (await recoverySection(r, c.value)) +
+      (signinOnly ? '<p class="note">Email changes and account deletion are unavailable in this private rehearsal.</p>' : (await emailSection(r, c.value)) + (await recoverySection(r, c.value))) +
       `<h2>Notices</h2><p class="note">Safety notices cannot be turned off. You may turn off: ${esc(turnOffableKinds().join(', '))}.</p>` +
       `<div class="action-row"><form method="post" action="/signout">${csrfField(c.value)}<button class="secondary">Sign out</button></form>` +
       `<form method="post" action="/signout/all">${csrfField(c.value)}<button class="secondary">Sign out everywhere</button></form></div>` +
-      `<h2>Delete this account</h2><form method="post" action="/account/delete">${csrfField(c.value)}<label for="confirm">Type your username to confirm</label><input id="confirm" name="confirm" autocomplete="off"><button class="danger">Delete account</button></form>` +
-      `<p class="note">An account with a listed seed cannot be deleted. Your username stays reserved for ever.</p>`;
+      (signinOnly ? '' : `<h2>Delete this account</h2><form method="post" action="/account/delete">${csrfField(c.value)}<label for="confirm">Type your username to confirm</label><input id="confirm" name="confirm" autocomplete="off"><button class="danger">Delete account</button></form>` +
+      `<p class="note">An account with a listed seed cannot be deleted. Your username stays reserved for ever.</p>`);
     return html(r, 'Your account', body, 200, c.cookie === null ? [] : [c.cookie]);
   },
 };

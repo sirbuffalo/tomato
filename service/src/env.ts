@@ -19,6 +19,10 @@ export interface Env {
   EMAIL?: EmailBinding;
   // plain variable
   ENVIRONMENT: string;
+  /** Used only by the restricted private sign-in rehearsal. */
+  STAGING_SIGNIN_ONLY?: string;
+  STAGING_MAIL_RECIPIENT?: string;
+  STAGING_MAIL_DIAGNOSTICS?: string;
   // secrets (declared, never valued here; the names of architecture 26.4, the code's Env is the truth). Each is read by exactly one module of a later stage.
   INDEX_SIGNING_KEY?: string; // stage 4: signHead and signCheckpoint only
   INDEX_SIGNING_KEY_NEXT?: string; // stage 4: during a key rotation only
@@ -26,7 +30,7 @@ export interface Env {
   EMAIL_HMAC_KEY?: string; // stage 5: email_hash
   IP_HMAC_KEY?: string; // stage 7: ip_hmac
   POW_HMAC_SECRET?: string; // stage 7: proof-of-work challenges
-  TURNSTILE_SECRET?: string; // stage 7: abuse/human.ts only
+  TURNSTILE_SECRET?: string; // abuse/human.ts only
   OAUTH_GITHUB_CLIENT_SECRET?: string; // stage 5
   OAUTH_GITLAB_CLIENT_SECRET?: string; // stage 5
   OAUTH_GOOGLE_CLIENT_SECRET?: string; // stage 5

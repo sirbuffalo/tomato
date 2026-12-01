@@ -2,8 +2,9 @@
 // section 19). Production wires the real ones (`productionDeps`); tests wire the fakes (test/fakes).
 
 import { cloudflareDeadLetters, cloudflareJobQueue } from './adapters/cloudflare-queue';
-import { cloudflareEmailMailer } from './adapters/cloudflare-email';
+import { configuredMailer } from './adapters/configured-mailer';
 import { cloudflareTurnstile } from './adapters/cloudflare-turnstile';
+import { turnstileHuman } from './abuse/human';
 import { fetchHttp } from './adapters/fetch-http';
 import { systemClock } from './adapters/system-clock';
 import { systemRandom } from './adapters/system-random';
@@ -50,7 +51,7 @@ export interface Deps {
 }
 
 /**
- * The human check has no real adapter yet (stage 7); until then it FAILS CLOSED: a request that needs it gets a refusal, never a silent success.
+ * The human check supports Turnstile for web sign-up and email-link requests; other purposes and schemes fail closed.
  * The git reader (stage 2) speaks smart HTTP through `fetch`; mail and notices are stage 5's (the outbox and Cloudflare Email Service).
  */
 export function productionDeps(env: Env): Deps {
@@ -71,8 +72,8 @@ export function productionDeps(env: Env): Deps {
     indexCache: caches.default,
     random: systemRandom,
     log,
-    mailer: cloudflareEmailMailer(env.EMAIL),
-    human: { requireHuman: async () => ({ ok: false, reason: 'unavailable' }) },
+    mailer: configuredMailer(env, () => deps.loadSettings(), (input, init) => fetch(input, init)),
+    human: turnstileHuman(env, () => deps.loadSettings(), () => deps.turnstile),
     tagSource: httpTagSource(http, gitConfig),
     gitFetcher: httpGitFetcher(http, gitConfig),
     turnstile: cloudflareTurnstile((input, init) => fetch(input, init)),

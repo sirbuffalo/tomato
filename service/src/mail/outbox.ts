@@ -3,6 +3,7 @@
 // SEALED in the row (AES-GCM under a subkey of SEAL_KEY) and ERASED when the mail is sent, when it is given up, and in any case after
 // `outbox_retention_days`: so a raw link token is never stored readable, not even for the minutes before it goes.
 import { recipientEmailHash } from '../auth/email';
+import { sha256Hex } from '../crypto/hash';
 import type { Svc } from '../auth/svc';
 import { requireSealer } from '../auth/svc';
 import { renderMail, type MailTemplateName } from './templates';
@@ -99,6 +100,8 @@ export async function sendDueMail(svc: Svc): Promise<SendSummary> {
       subject: rendered.subject,
       text: rendered.text,
       html: rendered.html,
+      // Both sealed values have random nonces; this stays stable for retries without exposing an address or link.
+      idempotencyKey: `outbox/${await sha256Hex(`${row.id}:${row.to_sealed}:${row.data_sealed}`)}`,
     });
     if (result.ok) {
       await svc.db

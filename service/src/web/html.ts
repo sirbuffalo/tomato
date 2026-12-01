@@ -53,7 +53,7 @@ export function csrfField(csrf: string): string {
 }
 
 /** The Turnstile widget (11.2) and its script. The site key is a setting-free public value of the page; stage 7 wires the real one. */
-export function turnstileWidget(nonce: string, siteKey: string): string {
+export function turnstileWidget(nonce: string, siteKey: string, action: string): string {
   if (siteKey === '') return '';
-  return `<div class="cf-turnstile" data-sitekey="${esc(siteKey)}"></div><script nonce="${nonce}" src="${TURNSTILE_ORIGIN}/turnstile/v0/api.js" async defer></script>`;
+  return `<div class="cf-turnstile" data-sitekey="${esc(siteKey)}" data-action="${esc(action)}"></div><script nonce="${nonce}" src="${TURNSTILE_ORIGIN}/turnstile/v0/api.js" async defer></script>`;
 }

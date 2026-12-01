@@ -100,4 +100,20 @@ describe('link mails (stage 5): the mails that carry a one-time link', () => {
     }
     expect(() => renderMail('nope', {})).toThrow();
   });
+
+  it('renders a safe, prominent action while retaining the one-time instructions in text', async () => {
+    const { renderLinkMail } = await import('../../src/mail/templates');
+    const fields = { username: '<reader>', link: 'https://seeds.test/auth/link?t=a&x=b', minutes: '15' };
+    const mail = renderLinkMail('signup_link', fields);
+    expect(mail.html).toContain('href="https://seeds.test/auth/link?t=a&amp;x=b"');
+    expect(mail.html).toContain('&lt;reader&gt;');
+    expect(mail.html).toContain('Confirm account</a>');
+    expect(mail.html).not.toContain('<reader>');
+    expect(mail.text).toContain(fields.link);
+    expect(mail.text).toContain('15 minutes');
+    expect(mail.text).toContain('works once');
+    expect(mail.text).toContain('ignore this mail');
+    expect(() => renderLinkMail('signup_link', { ...fields, link: 'javascript:alert(1)' })).toThrow('invalid link mail URL');
+    expect(() => renderLinkMail('signup_link', { ...fields, link: 'https://user:password@seeds.test/' })).toThrow('invalid link mail URL');
+  });
 });

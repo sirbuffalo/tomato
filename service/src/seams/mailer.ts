@@ -13,6 +13,8 @@ export interface MailMessage {
   subject: string;
   text: string;
   html: string;
+  /** Stable, opaque identifier for retry deduplication where a provider supports it. */
+  idempotencyKey?: string;
 }
 
 export type MailResult =

@@ -1,6 +1,6 @@
 // "Tell a person from a script" (architecture section 11.1): ONE function, and no other code knows
-// which scheme (Turnstile, proof of work) is in use. Stage 7 writes the real one in `src/abuse/human.ts`;
-// stage 0 has the types, a fake, and a production default that FAILS CLOSED.
+// which scheme (Turnstile, proof of work) is in use. The narrow web implementation lives in `src/abuse/human.ts`;
+// unsupported purposes and schemes fail closed.
 
 export type HumanPurpose = 'signup' | 'login_link' | 'list_seed' | 'verify_request' | 'report';
 

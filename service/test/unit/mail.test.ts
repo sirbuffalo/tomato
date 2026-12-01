@@ -58,6 +58,8 @@ describe('the outbox (acceptance 9, 18)', () => {
     const email = uniqueEmail();
     await b.postForm('/signin', { email, csrf: await b.csrf('/signin') });
     const svc = await h.svc();
+    const retryKeys: (string | undefined)[] = [];
+    h.f.deps.mailer = { send: async (message) => { retryKeys.push(message.idempotencyKey); return h.f.mailer.send(message); } };
     h.f.mailer.failNext({ ok: false, retryable: true, reason: 'e_rate_limit_exceeded' }, 2);
     expect(await sendDueMail(svc)).toEqual({ sent: 0, retry: 1, dead: 0 });
     expect(await sendDueMail(svc)).toEqual({ sent: 0, retry: 0, dead: 0 }); // not due yet
@@ -67,6 +69,9 @@ describe('the outbox (acceptance 9, 18)', () => {
     expect(await sendDueMail(svc)).toEqual({ sent: 0, retry: 0, dead: 0 }); // the second wait is twice the first
     h.f.clock.advanceSeconds(61);
     expect((await sendDueMail(svc)).sent).toBe(1);
+    expect(retryKeys).toHaveLength(3);
+    expect(retryKeys[0]).toMatch(/^outbox\/[0-9a-f]{64}$/);
+    expect(new Set(retryKeys).size).toBe(1);
 
     const c = new Browser(h);
     await c.postForm('/signin', { email: uniqueEmail(), csrf: await c.csrf('/signin') });

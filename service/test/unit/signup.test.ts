@@ -3,6 +3,21 @@ import { describe, expect, it } from 'vitest';
 import { Browser, ORIGIN, all, harness, one, signUp, uniqueEmail, uniqueName } from './auth-helpers';
 
 describe('sign-up by email link (acceptance 1)', () => {
+  it('accepts a maximum-length encoded challenge on both forms while bounding the body', async () => {
+    const h = harness();
+    h.f.human.mode = 'invalid'; // stop after the guard without writing mail or account rows
+    const b = new Browser(h);
+    const token = '%'.repeat(2048); // form encoding expands each character to three bytes
+    const csrf = await b.csrf('/signup');
+    const signup = await b.postForm('/signup', { username: uniqueName(), email: uniqueEmail(), csrf, 'cf-turnstile-response': token });
+    expect(signup.status).toBe(403);
+    const signin = await b.postForm('/signin', { email: uniqueEmail(), csrf, 'cf-turnstile-response': token });
+    expect(signin.status).toBe(403);
+    expect(h.f.human.calls.map((call) => call.purpose)).toEqual(['signup', 'login_link']);
+    const oversized = await b.postForm('/signup', { username: uniqueName(), email: uniqueEmail(), csrf, 'cf-turnstile-response': '%'.repeat(6000) });
+    expect(oversized.status).toBe(413);
+    expect(h.f.human.calls).toHaveLength(2);
+  });
   it('the account exists only after the click; the link works once; the mail comes only from the outbox through the Mailer', async () => {
     const h = harness();
     const b = new Browser(h);

@@ -132,4 +132,10 @@ describe('TurnstileApi through a fake fetch that follows Cloudflare\'s published
       expect(await api.verify({ secret: TURNSTILE_TEST_SECRET_PASS, token: 't' })).toMatchObject({ ok: false, reason: 'unavailable' });
     }
   });
+  it('preserves the verified hostname and action and rejects a non-object response', async () => {
+    const api = cloudflareTurnstile(async () => Response.json({ success: true, hostname: 'seeds.example', action: 'signup' }));
+    expect(await api.verify({ secret: 'secret', token: 'token' })).toEqual({ ok: true, hostname: 'seeds.example', action: 'signup' });
+    const malformed = cloudflareTurnstile(async () => Response.json(null));
+    expect(await malformed.verify({ secret: 'secret', token: 'token' })).toMatchObject({ ok: false, reason: 'unavailable' });
+  });
 });
