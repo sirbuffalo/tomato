@@ -1,4 +1,4 @@
-# The registry's API (`/api/v1/`): the contract of stage 0
+# The registry API (`/api/v1/`)
 
 This file is the contract that **stage 7** (the write API) builds and **stage 10** (the author's commands in the client) builds against. It is written from
 `docs/seed-registry-architecture.md` section 7 (every row of that table is here), with the details section 7 leaves to the builder filled in as **proposals**.
@@ -17,15 +17,17 @@ service answers, not from a number it knows. **Numbers inside the JSON examples 
 - **Authentication.** `Authorization: Bearer tsd_...` (an API token; scopes `publish`, `yank`, `names`, `read-account`, and an optional list of seeds it is limited to),
   or the website's session cookie (`__Host-session`, `HttpOnly`, `Secure`, `SameSite=Lax`) **plus** an `X-CSRF-Token` header **[proposal: the header's name]**.
   A token is never accepted in a query string. "none" in the tables below means the endpoint works with no credential.
-- **Idempotency.** Every write (`POST`, `PUT`, `DELETE`) accepts an `Idempotency-Key` header (1 to 128 characters of `[A-Za-z0-9._-]`), remembered for the setting
-  `idempotency_ttl_s` (default 24 hours). The same key with the same method, path and body **replays the stored answer** (the replay carries `Idempotent-Replayed: true`); the same
-  key with another body is `422 idempotency_key_reused`. A write sent with no key is not replay-protected; the rules of the service (uniqueness, caps) still apply **[proposal]**.
-- **No endpoint takes a version, a commit or a hash from the client.** The registry reads those from git itself (architecture section 9).
+- **Idempotency.** Stage 7 registry writes (`POST`, `PUT`, `DELETE`) accept an `Idempotency-Key` header (1 to 128 characters of `[A-Za-z0-9._-]`), remembered for the setting
+  `idempotency_ttl_s` (default 24 hours). The same caller and key with the same method, path, query, content type and body **replays the successful acknowledgement** with `Idempotent-Replayed: true`.
+  A different request using a live key returns `422 idempotency_key_reused`. A concurrent retry may receive `409 write_in_progress` and retry with the same key.
+  Validation and rate-limit failures can be retried. A new Turnstile token changes the request body, so use a fresh key after a refused or expired challenge.
+  Account tokens and device-login credentials use the separate one-time response rules below.
+- **Git supplies publication pins.** Registration and source moves take only repository pointers. Existing versions and unseen-version asks may select a version by name. The registry reads the version, commit, tree and hash it records from Git (architecture section 9).
 - **The human check.** "Human check: yes" means the one function of architecture section 11.1 (`requireHuman`). A web form sends Turnstile's token in the form field
   `cf-turnstile-response`; a command-line client sends the solved proof of work in the header `Pow-Solution` **[proposal: the header's name]**, having fetched the challenge from
   `GET /api/v1/challenge`. A refusal is `403 human_check_failed` (below).
 - **Rate limits** answer `429 rate_limited` with a `Retry-After` header (seconds) and `retry_after` in the body. The numbers are the settings named `rate.*`.
-- **Caching.** Every `/api/v1/` answer is `Cache-Control: no-store`, except the two `GET` status calls, which may be cached for a few seconds **[proposal: the time is a setting]**.
+- **Caching.** Every `/api/v1/` answer is `Cache-Control: no-store`, except public catalog, status and dependents responses. These have a short cache lifetime set by `seed_status_cache_s`. Signed-in status responses and owner diagnostics are private.
 
 ### The error shape **[fixed by the document]**
 
@@ -62,6 +64,8 @@ The **code is stable** and a command prints its own line from it; the message is
 | 409 | `seed_has_versions` | `DELETE` of a seed with a listed version: yank it instead | |
 | 409 | `source_move_refused` | `PUT .../source`: a recorded version's tag is missing or at another commit at the new location | `versions`: the ones that disagree |
 | 409 | `already_yanked`, `not_yanked` | a yank of a yanked version; an undo of a version that is not yanked | |
+| 409 | `write_in_progress` | a request with the same key is still in progress | `Retry-After` when available |
+| 503 | `idempotency_full`, `pow_full` | the bounded write-receipt or solved-challenge table is full | |
 | 409 | `verification_open` | a verification request is already open for the account | |
 | 413 | `body_too_large` | the body is over `api_max_body_bytes` | |
 | 422 | `idempotency_key_reused` | the key was used with another body | |
@@ -80,10 +84,16 @@ The numbers in the first column are the rows of the table in architecture sectio
 
 ### Seeds
 
+#### `GET /api/v1/seeds`: public catalog
+
+Public. Returns `{"seeds":[{"seed":"dave/thing","owner":{"username":"dave","verified":false},"latest":"1.2.0","description":null,"license":null,"health":"ok","short_name":null}],"next":null}`.
+It lists active seeds with at least one installable version in the signed head. Catalog, latest release and dependents apply yank changes after the respective log event is signed. Per-version details show the current recorded yank state. It sorts by owner then seed name key (hyphens sort as underscores).
+`q` matches a case-insensitive substring of `owner/name`. Follow the opaque `next` cursor with `after` and the same `q`; `limit` is clamped to `page_size_max`.
+
 #### 1. `POST /api/v1/seeds`: list a seed
-- **Auth:** token with scope `publish`, or a session. **Human check: yes** (purpose `list_seed`).
-- **Request:** `{"name": "thing", "git": "https://host/dave/thing", "subdir": "optional/path", "read": "https://host/dave/thing"}`. `name` is the seed's name under the token's account (design 1.2; the command takes it from the local `tomato.toml`, the registry checks it again at the first version). `git` is what clients fetch; `read` is an https URL the registry reads and is optional when `git` is https. `subdir` is relative, no `..`.
-- **Does:** lists `OWNER/name` where OWNER is the account's username; checks the name rules, the URL rules, **the account's seed cap**; makes one immediate read of the tags (architecture section 8). The seed is `pending` until a version is recorded.
+- **Auth:** token with scope `publish`, or a session. A verified email is required. **Human check: yes** (purpose `list_seed`).
+- **Request:** `{"name": "thing", "git": "https://host/dave/thing", "subdir": "optional/path", "read": "https://host/dave/thing"}`. `name` is the seed's name under the token's account (design 1.2; the command takes it from the local `tomato.toml`, the registry checks it again at the first version). `git` is what clients fetch; `read` is an https URL the registry reads and is optional when `git` is HTTPS. An HTTPS `git` and an explicit `read` must normalize to the same URL. A public `ssh://` client pointer requires a separate public HTTPS `read`. `subdir` is relative and cannot contain `.`, `..`, or `.git`.
+- **Does:** lists `OWNER/name` where OWNER is the account's username; checks the name rules, the URL rules, **the account's seed cap**; queues the initial tag read (architecture section 8). The scheduled poll can recover an initial queue failure. The seed is `pending` until a version is recorded.
 - **Response:** `202` `{"seed": "dave/thing", "status": "pending", "status_url": "/api/v1/seeds/dave/thing"}`
 - **Errors:** `bad_request`, `invalid_name`, `bad_git_url`, `unauthorized`, `forbidden`, `human_check_failed`, `human_check_unavailable`, `package_cap_reached`, `seed_exists`, `rate_limited`.
 - **Limits (settings):** `rate.list_seed_per_account_per_day`, `rate.list_seed_per_ip_per_day`, `package_cap` / `verified_cap`.
@@ -112,13 +122,17 @@ The numbers in the first column are the rows of the table in architecture sectio
    "tags": [{"tag": "v1.2.0", "version": "1.2.0", "state": "recorded", "reason": null}],
    "index_serial": 1042}
   ```
-  `flags` and `reason` are the codes above; `state` is one of `seen`, `verifying`, `retry`, `recorded`, `rejected`, `skipped_backfill`, `conflict`; `index_serial` is the serial that includes the newest listed version, or `null`.
+  The example shows owner diagnostics. A session or publish/read-account bearer for the owner can see all tag states and reasons, health failures, and bounded notice summaries. Public responses show recorded tags, last successful check, and public health and yank information. A withdrawn seed is visible to its owner. A taken-down seed returns only `{seed,status:"taken_down",kind}`, where kind is `legal`, `abuse`, or null for a legacy row without a log leaf.
+  `flags` and `reason` are the codes above. `state` is one of `seen`, `verifying`, `retry`, `recorded`, `rejected`, `skipped_backfill`, `conflict`; `index_serial` is the current signed serial if it includes any version of this seed, or `null` before the first version is published. `latest` and `latest_version` select an indexed, non-yanked release.
 - **Errors:** `not_found`, `rate_limited`. May be cached for a few seconds.
 
 #### 4b. `GET /api/v1/seeds/OWNER/NAME/versions/V`: one version's status
 - **Auth:** none. **Response:** `200` `{"seed": "dave/thing", "version": "1.2.0", "status": "pending|listed|rejected|skipped_backfill", "reason": null, "tag": "v1.2.0", "yanked": false, "index_serial": 1042}`. `listed` carries `index_serial`: the serial that includes the version, so a client may fetch the head again until its serial is at least that.
-- **Errors:** `invalid_version`, `not_found`. May be cached for a few seconds.
-- **The seed page's facts (architecture 28.1, 28.6) [proposal, stage 7 builds it]:** both `GET` calls above also carry what the seed page shows, from the columns stage 1 created: `description`, `license`, `latest`, `owner` with `verified`, the versions with `published_at`, `listed_at`, `commit`, `tree` (git's tree oid, always, written `git-sha1:...` or `git-sha256:...`), `hash` (the client's seed hash v1, **present only when the registry computed it**: a tree too large to read has a `tree` and no `hash`; D177a), yank state, `notes`, `tomato_min`, `targets` (or null), `requires` and `requires_test`, the page text of the version as Markdown with its `source`, `dependents_count`, and the health (`last_ok_poll_at`, `health`, `unreachable_since`). **No download counts.** A call for a listed seed that is stale queues a background refresh and never waits for it (8.4).
+- **Errors:** `invalid_version`, `not_found`. For an active or pending seed, a valid but unseen version returns `pending` so clients can poll its status URL. A recorded version can have `index_serial: null` while signing is pending.
+- **Seed detail** also includes `short_name`, `description`, `license`, `latest` (a string or null), `owner: {username, verified, created_at}`, `install`, `page_text`, `dependents_count`, `test_only_count`, `last_release_at`, `last_ok_poll_at`, `health`, `unreachable_since` and `refreshing`.
+  `versions` carries summaries sorted with stable versions first, newest first within each group. Use the returned `versions_next` string in `versions_after` and optionally `limit`.
+- A **version summary** carries `version`, `tag`, `pre`, `published_at`, `listed_at`, `commit`, the Git `tree` pin, optional `hash`, `yanked`, `yank` (null or `{kind,reason,by}`), `tag_moved`, `moved_at` and `index_serial`. A version detail response and seed detail's `latest_version` also carry `description`, `license`, `notes`, `notes_source`, `tomato_min`, `modules`, `targets`, `requires`, `requires_test` and `page_text` (null or `{markdown,source,truncated}`). The website renders the Markdown inertly in stage 9.
+- Public metadata and the signed index can advance at different times. Confirm publication with a non-null `index_serial`. GET of a stale active seed or version can queue a background Git refresh; HEAD only reads.
 
 #### 4c. `GET /api/v1/seeds/OWNER/NAME/dependents` (`?after=CURSOR`): the "used by" list
 - **Auth:** none. **Response:** `200` `{"seed": "dave/thing", "count": 12, "test_only_count": 3, "dependents": [{"seed": "acme/json5", "version": "1.4.0", "kind": "seeds"}], "next": "CURSOR|null"}`. Only listed seeds count, from the latest listed version of each (28.1); paged by the opaque cursor `after`. Not promised.
@@ -127,7 +141,7 @@ The numbers in the first column are the rows of the table in architecture sectio
 #### 5. `PUT /api/v1/seeds/OWNER/NAME/source`: a new location
 - **Auth:** token with scope `publish`, and the owner. Human check: no.
 - **Request:** `{"git": "https://...", "subdir": "optional", "read": "https://..."}` (the same fields and rules as call 1).
-- **Does:** **allowed only if** every recorded version's tag is found at the new location with the same commit (and so the same tree and, where recorded, the same hash): a move can never swap content.
+- **Does:** **allowed only if** every recorded version's tag is found at the new location with the same commit (and so the same tree and, where recorded, the same hash): a move can never swap content. With recorded versions, the seed folder stays fixed. Omitting `subdir` on a move preserves it.
 - **Response:** `200` `{"seed": "dave/thing", "git": "...", "read": "...", "subdir": null}`. **Errors:** `bad_request`, `bad_git_url`, `unauthorized`, `forbidden`, `not_found`, `source_move_refused`, `rate_limited`.
 - **Limits:** `rate.source_change_per_seed_per_day`.
 
@@ -204,7 +218,7 @@ The numbers in the first column are the rows of the table in architecture sectio
    "cap": {"limit": 25, "used": 3},
    "seeds": [{"seed": "dave/thing", "status": "active", "versions": 4, "flags": []}]}
   ```
-  The email address is **not** returned **[proposal]** (less promised; the website shows it to its owner).
+  `after` and `limit` page the seed list, with a `next` cursor when more remain. The response omits the email address. A seed-scoped token cannot read the whole account.
 - **Errors:** `unauthorized`, `forbidden`, `rate_limited`.
 
 ## Not in this API

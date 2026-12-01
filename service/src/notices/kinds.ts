@@ -16,6 +16,7 @@ export const NOTICE_KINDS = [
   'tag_rejected',
   // account safety and decisions (27.4)
   'token_created',
+  'token_first_publish',
   'email_change_asked',
   'email_change_confirmed',
   'email_changed',
@@ -27,6 +28,7 @@ export const NOTICE_KINDS = [
   'passkey_added',
   'passkey_removed',
   'yank_by_reviewer',
+  'owner_yank_changed',
   'takedown',
   'short_name_decided',
   'verification_decided',
@@ -73,6 +75,7 @@ export const NOTICE_KIND_DEFS: Readonly<Record<NoticeKind, NoticeKindDef>> = {
   seed_recovered: def('seed_recovered', 'ordinary', 'health', ['seed', 'host', 'date'], { resolves: ['seed_health_warning', 'seed_unreachable'] }),
   tag_moved: def('tag_moved', 'safety', 'integrity', ['seed', 'host', 'tag', 'date', 'signin_url']),
   tag_rejected: def('tag_rejected', 'ordinary', 'integrity', ['seed', 'host', 'tag', 'reason_text', 'date']),
+  token_first_publish: def('token_first_publish', 'safety', 'account', ['seed', 'host', 'date', 'signin_url']),
   token_created: def('token_created', 'safety', 'account', ['label', 'scopes', 'expires', 'date', 'signin_url']),
   // the three steps of a change of address (design 1.6): asked for, the new address confirmed (the window starts), taken effect. All go to the OLD address.
   email_change_asked: def('email_change_asked', 'safety', 'account', ['cancel_days', 'date', 'signin_url']),
@@ -86,6 +89,7 @@ export const NOTICE_KIND_DEFS: Readonly<Record<NoticeKind, NoticeKindDef>> = {
   passkey_added: def('passkey_added', 'safety', 'account', ['label', 'date', 'signin_url']),
   passkey_removed: def('passkey_removed', 'safety', 'account', ['label', 'date', 'signin_url']),
   yank_by_reviewer: def('yank_by_reviewer', 'safety', 'account', ['seed', 'version', 'yank_kind', 'reason', 'date']),
+  owner_yank_changed: def('owner_yank_changed', 'ordinary', 'integrity', ['seed', 'version', 'outcome', 'date']),
   takedown: def('takedown', 'safety', 'account', ['seed', 'takedown_kind', 'date']),
   short_name_decided: def('short_name_decided', 'ordinary', 'account', ['seed', 'short_name', 'outcome', 'date']),
   verification_decided: def('verification_decided', 'ordinary', 'account', ['outcome', 'date']),

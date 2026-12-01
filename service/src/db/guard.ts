@@ -1,9 +1,11 @@
+import type { Principal } from '../auth/tokens';
+
 // Conditions checked INSIDE a batch (D1 runs a batch as one transaction). A request is checked before its batch is built, so something can change in
 // between: a code used twice at the same moment, a passkey or a session revoked by a recovery. Each statement below goes in FRONT of the batch it protects;
 // when the condition no longer holds it inserts into `guards`, whose trigger refuses every row (`gone:NAME`), and the whole batch writes nothing.
 // One literal statement for each condition: no SQL is ever built (S10).
 
-export type GuardName = 'session' | 'passkey' | 'code' | 'recovery' | 'change' | 'credential' | 'mailbox' | 'code_count';
+export type GuardName = 'session' | 'passkey' | 'code' | 'recovery' | 'change' | 'credential' | 'mailbox' | 'code_count' | 'mutation' | 'write_claim' | 'seed_source';
 
 /** The session that asked still exists (it was not revoked since the request was checked). */
 export function sessionStillThere(db: D1Database, session: { sessionId: number; accountId: number; csrfHash: string }): D1PreparedStatement {
@@ -86,6 +88,31 @@ export function recoveryMailboxAvailable(db: D1Database, hash: string): D1Prepar
 /** The name of the condition that failed a batch, or null when the error is something else. */
 export function guardFailure(e: unknown): GuardName | null {
   const text = e instanceof Error ? `${e.message} ${e.cause instanceof Error ? e.cause.message : ''}` : String(e);
-  const m = /\bgone:(session|passkey|code|recovery|change|credential|mailbox|code_count)\b/.exec(text);
+  const m = /\bgone:(session|passkey|code|recovery|change|credential|mailbox|code_count|mutation|write_claim|seed_source)\b/.exec(text);
   return m === null ? null : (m[1] as GuardName);
+}
+
+/** The immediately preceding D1 statement must have changed exactly one row. */
+export function mutationApplied(db: D1Database): D1PreparedStatement {
+  return db.prepare("INSERT INTO guards (name) SELECT 'mutation' WHERE changes() <> 1");
+}
+
+export function registryCredentialStillThere(
+  db: D1Database, principal: Principal, now: number,
+): D1PreparedStatement {
+  if (principal.kind === 'session') return sessionStillThere(db, principal.session);
+  return db.prepare(`INSERT INTO guards (name) SELECT 'credential' WHERE NOT EXISTS (
+    SELECT 1 FROM api_tokens t JOIN accounts a ON a.id = t.account_id WHERE t.token_hash = ? AND t.account_id = ?
+      AND t.revoked_at IS NULL AND (t.expires_at IS NULL OR t.expires_at > ?) AND a.status = 'active')`)
+    .bind(principal.tokenHash, principal.accountId, now);
+}
+
+export function writeClaimCommitted(db: D1Database): D1PreparedStatement {
+  return db.prepare("INSERT INTO guards (name) SELECT 'write_claim' WHERE changes() <> 1");
+}
+
+export function seedSourceStillReadable(db: D1Database, seed: { id: number; read_url: string; subdir: string }): D1PreparedStatement {
+  return db.prepare(`INSERT INTO guards (name) SELECT 'seed_source' WHERE NOT EXISTS (
+    SELECT 1 FROM seeds WHERE id = ? AND read_url = ? AND subdir = ? AND status IN ('pending', 'active'))`)
+    .bind(seed.id, seed.read_url, seed.subdir);
 }

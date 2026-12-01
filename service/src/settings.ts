@@ -144,6 +144,7 @@ export const SETTING_DEFS = {
   'rate.device_per_ip_per_hour': int(10, 0, HUGE, 'device-login starts per IP per hour'),
   'rate.source_change_per_seed_per_day': int(2, 0, HUGE, 'source moves per seed per day'),
   'rate.yank_per_account_per_day': int(30, 0, HUGE, 'yanks per account per day'),
+  'rate.registry_change_per_account_per_hour': int(60, 0, HUGE, 'source moves, withdrawals, short-name changes, and verification requests'),
   'rate.name_requests_open_per_account': int(5, 0, HUGE, 'open short-name requests per account'),
   'rate.signin_link_per_ip_per_hour': int(20, 0, HUGE, 'email links (sign-up or sign-in) asked for per IP per hour'),
   'rate.link_confirm_per_ip_per_hour': int(60, 0, HUGE, 'clicks on an email link per IP per hour'),
@@ -320,6 +321,14 @@ export const SETTING_DEFS = {
   'storage.measure_interval_s': int(3_600, 60, DAY, 'how often the size is measured'),
   'service.read_only': bool(false, 'the manual kill switch: stop every write that grows storage'),
   // the idempotency window of section 7, and the body limit (stage 0)
+  pow_used_max: int(20_000, 1, 1_000_000, 'unexpired used proof-of-work challenges'),
+  short_name_requests_per_account_max: int(100, 1, 10_000, 'retained short-name requests per account'),
+  idempotency_rows_max: int(20_000, 1, 1_000_000, 'stored registry write acknowledgements'),
+  idempotency_lock_s: int(60, 30, DAY, 'time before a retry can take over a lost request'),
+  seed_status_cache_s: int(5, 0, 60, 'public seed metadata cache lifetime'),
+  short_name_hold_days: int(90, 0, 3650, 'reservation after a short name is released'),
+  short_name_requests_keep_days: int(365, 0, 3650, 'retention for closed short-name requests without a current grant'),
+  yank_reason_max_chars: int(500, 1, 500, 'longest public yank reason'),
   idempotency_ttl_s: int(DAY, 60, 30 * DAY, 'how long an Idempotency-Key is remembered'),
   api_max_body_bytes: int(65_536, 1_024, 10_000_000, 'largest request body of /api/v1/'),
 } as const satisfies Record<string, SettingDef<unknown>>;

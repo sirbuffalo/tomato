@@ -6,6 +6,7 @@ import type { Deps } from './deps';
 import type { Env } from './env';
 import { serveIndex } from './registry/serve';
 import { Router } from './router';
+import { REGISTRY_ROUTES } from './routes/api-registry';
 import { API_ROUTES } from './routes/api-account';
 import { EMAIL_ROUTES } from './routes/account-email';
 import { RECOVERY_ROUTES } from './routes/account-recovery';
@@ -27,6 +28,7 @@ export const ACCOUNT_ROUTES = [...WEBSITE_ROUTES, ...PASSKEY_ROUTES, ...EMAIL_RO
 export function buildRouter(): Router<AppContext> {
   const router = new Router<AppContext>().get('/healthz', healthz);
   mountRoutes(router, ACCOUNT_ROUTES);
+  mountRoutes(router, REGISTRY_ROUTES);
   return router;
 }
 

@@ -18,7 +18,7 @@ describe('housekeeping', () => {
     await run('DELETE FROM pow_used');
     for (let i = 0; i < 25; i++) await run('INSERT INTO pow_used (challenge_id, expires_at) VALUES (?, ?)', `old${i}`, now - 1);
     await run('INSERT INTO pow_used (challenge_id, expires_at) VALUES (?, ?)', 'live', now + 100);
-    expect((await housekeeping(f.deps, env)).deleted).toEqual({ pow_used: 10 });
+    expect((await housekeeping(f.deps, env)).deleted).toMatchObject({ pow_used: 10 });
     for (let i = 0; i < 2; i++) await housekeeping(f.deps, env);
     expect(await all('SELECT challenge_id FROM pow_used')).toEqual([{ challenge_id: 'live' }]);
   }, 120_000);

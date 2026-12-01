@@ -292,9 +292,8 @@ section 16 with its retention.
 ## 7. The write endpoints
 
 JSON over https under `/api/v1/` (a setting-level detail until stage 10 releases the commands that use it, section 2). `Authorization: Bearer TOKEN` for
-commands, or the session cookie plus a CSRF token for the website. **Every write is idempotent** with an `Idempotency-Key` header (kept 24 hours).
-Errors are `{"error": CODE, "message": TEXT, ...}` with the code stable for a command to print the right line. **No endpoint takes a version, a commit or
-a hash from the client**: the registry reads those from git itself (section 9). "Human" means the one function of section 11.
+commands, or the session cookie plus a CSRF token for the website. **Registry writes are idempotent** with an `Idempotency-Key` header (kept 24 hours). The account token and device endpoints keep their one-time credential responses.
+Errors are `{"error": CODE, "message": TEXT, ...}` with the code stable for a command to print the right line. **Publication takes Git pointers only.** Version selectors address an existing or wanted tag. The registry reads and records the version, commit, tree and hash from Git (section 9). "Human" means the one function of section 11.
 
 | Request | Auth, scope | Human check | Does | Limits (settings, defaults are proposals) |
 | --- | --- | --- | --- | --- |
@@ -875,6 +874,9 @@ one: where a client needs a limit it reads the answer the service gives (an erro
 | `token_default_ttl_days`, `token_max_ttl_days`, `tokens_per_account` | 365, 730, 20 | design 1.3 |
 | `session_ttl_days` | 30 | sliding |
 | `evidence_retention_days`, `ip_retention_days`, `ip_hmac_rotate_days`, `report_retention_days`, `audit_retention_days` | 30, 90, 30, 365, 1,095 | section 16 |
+| `seed_status_cache_s` | 5 | cache lifetime of public catalog, status and dependents answers |
+| `short_name_hold_days` | 90 | reservation after a short name is released |
+| `rate.registry_change_per_account_per_hour` | 60 | shared quota for source moves, withdrawal, short names and verification requests |
 | `pending_seed_ttl_days` | 14 | a listed seed with no version recorded in this time is `withdrawn` (it stops counting against the cap) |
 | `backup_retention_days` | 90 | the lifecycle of the backup bucket |
 | `index_cache_head_s`, `index_cache_stale_s`, `index_cache_immutable_s` | 30, 300, 31,536,000 | cache freshness and advertised stale period for heads and the current checkpoint, and freshness for immutable files and proofs |
@@ -1554,7 +1556,7 @@ and, as ordinary notices, a **short name approved or refused** and a **verificat
 ### 27.6 What each stage owns
 
 Stage 1: the columns, the `notices` table, the pure decision function `decideNotice()` (send, suppress, digest, remind), the template registry. Stage 3: the failure counters, the `host_incident` rule, the health state machine and its calls to the `Notifier`. Stage 5: the `Notifier` that writes the outbox, the safety notices of accounts (token, email, methods), the preferences. Stages 6, 7 and 8: the notices of their own acts (passkeys and recovery;
-yank; reviewer decisions and takedown). Stage 9: the preferences page and the banner. Stage 10: the warning for `[unreachable]`. The acceptance tests are in each stage's brief (section 21).
+owners’ yank and unyank; reviewer decisions and takedown). Owners’ yank and unyank notices use the ordinary quota and omit the free-text reason. Stage 9: the preferences page and the banner. Stage 10: the warning for `[unreachable]`. The acceptance tests are in each stage's brief (section 21).
 
 ## 28. The seed page (D176a)
 
@@ -1648,6 +1650,10 @@ Listing a seed's public functions with their doc comments would need the verifie
 | `page_size_default`, `page_size_max` | 50, 200 | rows a list call returns, and the most however many are asked (a cursor, never an offset past the end) | routes |
 | `queue_message_max_bytes` | 4,096 | a job message (Cloudflare allows 128 KB; ours are a few dozen bytes) | the producer |
 
+Stage 7's random request IDs and domain challenges are 22-character base64url strings. Each registry_idempotency row holds
+64-character request and key digests, a 22-character claim, a response up to 4,096 bytes and a Retry-After value up to 16 characters.
+`yank_reason_max_chars` defaults to 500 and applies to public yank reasons.
+
 ### 29.2 Group A: counts
 
 | Setting | Default | What it bounds | Error code | Enforced by |
@@ -1680,6 +1686,9 @@ Listing a seed's public functions with their doc comments would need the verifie
 | `index_keep_serials`, `index_shards`, `generate_min_gap_s` | 200, 16, 60 | serials whose piece rows and `heads/` files are kept; shards (a hard 300 pieces a serial); serials are at most 1,440 a day | `index_pieces` | trigger; generator |
 | `verification_requests_per_account_max`, `rate.verification_open_per_account` | 20, 1 | requests of an account, all time; open at once | `verification_open` | trigger |
 | `rate.name_requests_open_per_account`, `short_names_per_seed_max` | 5, 3 | open short-name requests of an account; active short names of a seed | `name_requests_open`, `short_name_limit_reached` | triggers |
+| `short_name_requests_per_account_max`, `short_name_requests_keep_days` | 100, 365 | cap retained short_name_requests per account and trim closed requests without an active grant | `name_requests_open` | trigger plus bounded housekeeping |
+| `idempotency_rows_max`, `idempotency_ttl_s`, `idempotency_lock_s` | 20,000, 86,400 s, 60 s | bound registry_idempotency acknowledgement rows, expire keys and reclaim lost in-progress requests | `idempotency_full`, `write_in_progress` | trigger, claim and housekeeping |
+| `pow_used_max` | 20,000 | cap consumed proof challenges while waiting for expiry | `pow_full` | trigger and bounded housekeeping |
 | `reports_open_max`, `rate.report_per_ip_per_day` | 5,000, 10 | open reports in all; per IP a day | `reports_full`, `rate_limited` | trigger; route |
 | `reserved_words_max`, `disposable_domains_max` | 5,000, 20,000 | rows of the reviewers' lists; the `settings` table holds at most 1,000 rows (a fixed trigger) | `reserved_words_full`, `disposable_domains_full`, `settings_full` | triggers |
 | `rate_counter_keep_s`, `housekeeping_delete_batch` | 172,800, 1,000 | `rate_counters`, `pow_used`, `oauth_used` and expired links, sessions and codes are deleted by the five-minute housekeeping, this many rows per table per run | | housekeeping (stage 3) |

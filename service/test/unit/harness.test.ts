@@ -11,7 +11,7 @@ describe('simulated bindings', () => {
     expect(applied.results.map((r) => r.name)).toEqual([
       '0001_accounts.sql', '0002_seeds.sql', '0003_people_abuse.sql', '0004_index_log_notices.sql',
       '0005_integrity_triggers.sql', '0006_limit_triggers.sql', '0007_tree_oid.sql', '0008_accounts_signin.sql',
-      '0009_poller.sql', '0010_index_publication.sql', '0011_passkeys.sql', '0012_email_change.sql', '0013_reviewer_recovery.sql',
+      '0009_poller.sql', '0010_index_publication.sql', '0011_passkeys.sql', '0012_email_change.sql', '0013_reviewer_recovery.sql', '0014_registry_api.sql',
     ]);
   });
 

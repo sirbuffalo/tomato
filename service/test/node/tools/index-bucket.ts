@@ -32,7 +32,11 @@ export class TestIndexBucket {
 
   async get(key: string) {
     const entry = this.objects.get(key);
-    return entry ? { ...entry, text: async () => entry.data.toString(), arrayBuffer: async () => Uint8Array.from(entry.data).buffer } : null;
+    if (entry === undefined) return null;
+    return {
+      ...entry, size: entry.data.byteLength, body: new Response(Uint8Array.from(entry.data)).body, httpEtag: `"${entry.etag}"`,
+      text: async () => entry.data.toString(), arrayBuffer: async () => Uint8Array.from(entry.data).buffer,
+    };
   }
 
   async head(key: string) {

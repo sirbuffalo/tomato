@@ -13,6 +13,7 @@
 import type { Deps } from './deps';
 import { type ErrorCode, limitCodeFromError } from './error-codes';
 import { auditStatement } from './db/audit';
+import { guardFailure, seedSourceStillReadable } from './db/guard';
 import { parseRegistryVersion } from './rules';
 import { type ReadOutcome, type ReadSettings, type VersionRecord, readVersion } from './seed/read';
 import { type Settings } from './settings';
@@ -217,6 +218,7 @@ async function record(deps: Deps, b: VerifyBindings, seed: SeedRow, seedName: st
   const json = (list: { name: string; min: string }[]): string => JSON.stringify(Object.fromEntries(list.map((r) => [r.name, r.min])));
   const leaf = await logStatements(db, [{ seedId: seed.id, event: { kind: 'version', seed: seedName, version: tag.version, commit: rec.commitOid, tree: rec.treeOid, hash: rec.contentHash, at: now } }]);
   const statements: D1PreparedStatement[] = [
+    seedSourceStillReadable(db, seed),
     db
       .prepare(
         `INSERT INTO versions (seed_id, version, is_pre, tag_id, commit_oid, tree_oid, content_hash, tomato_min, modules, requires, published_at, listed_at,
@@ -255,6 +257,13 @@ async function record(deps: Deps, b: VerifyBindings, seed: SeedRow, seedName: st
     deps.log.log('info', 'verify.recorded', { seedId: seed.id, hashed: rec.contentHash !== null });
     return { status: 'recorded', versionId: (v as { id: number }).id, logIndex: idx, alias: false, contentHash: rec.contentHash, treeOid: rec.treeOid };
   } catch (e) {
+    if (guardFailure(e) === 'seed_source') {
+      await db.batch([
+        db.prepare("UPDATE tags SET state = 'seen', next_attempt_at = NULL WHERE id = ? AND state = 'verifying'").bind(tag.id),
+        finish('stale', null),
+      ]);
+      return { status: 'skipped', why: 'seed_not_readable' };
+    }
     const code = limitCodeFromError(e);
     if (code === 'version_limit_reached') return reject(deps, db, tag, 'version_limit_reached', finish);
     if (code === 'read_only' || code === 'log_leaves_per_day') {

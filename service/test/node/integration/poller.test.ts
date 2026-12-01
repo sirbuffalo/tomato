@@ -5,6 +5,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { generateKeyPairSync } from 'node:crypto';
+import { handleFetch } from '../../../src/app';
+import { newApiToken, credentialHash } from '../../../src/auth/credentials';
+import type { Env } from '../../../src/env';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fetchHttp } from '../../../src/adapters/fetch-http';
 import type { GitHttpConfig } from '../../../src/git/discover';
@@ -19,6 +23,7 @@ import { memorySettings } from '../../../src/settings';
 import { fakeDeps } from '../../fakes/deps';
 import { type GitHost, git, startGitHost } from '../tools/githttp';
 import { MemoryBucket, NodeD1 } from '../tools/d1sqlite';
+import { TestIndexBucket } from '../tools/index-bucket';
 
 const cfg: GitHttpConfig = { policy: urlPolicyFor('test', 512), maxRedirects: 2, userAgent: 'tomato-seed-registry-test/1' };
 const http = fetchHttp((u, i) => fetch(u, i));
@@ -37,7 +42,7 @@ afterAll(async () => {
 let n = 0;
 
 /** A seed `own<N>/thing<N>` on real git: a work tree and a bare repository served on 127.0.0.1, a D1 with the real migrations, the fakes. */
-function rig(settings: Record<string, unknown> = {}) {
+function rig(settings: Record<string, unknown> = {}, seedExists = true) {
   n++;
   const owner = `own${n}x`;
   const name = `thing${n}`;
@@ -50,18 +55,18 @@ function rig(settings: Record<string, unknown> = {}) {
   git(bare, ['config', 'http.receivepack', 'false']);
 
   const db = new NodeD1(path.join(import.meta.dirname, '..', '..', '..', 'migrations'));
-  const bucket = new MemoryBucket();
+  const bucket = seedExists ? new MemoryBucket() : new TestIndexBucket();
   const f = fakeDeps(memorySettings(settings));
   f.deps.tagSource = httpTagSource(http, async () => cfg);
   f.deps.gitFetcher = httpGitFetcher(http, async () => cfg);
   const d1 = db.asD1();
-  db.sqlite.exec(`INSERT INTO accounts (username, skeleton, email, email_hash, created_at) VALUES ('${owner}', 'sk${owner}', 'o@example.invalid', '${'a'.repeat(64)}', 1)`);
+  db.sqlite.exec(`INSERT INTO accounts (username, skeleton, email, email_hash, email_verified_at, created_at) VALUES ('${owner}', 'sk${owner}', 'o@example.invalid', '${'a'.repeat(64)}', 1, 1)`);
   const url = host.url(`r${n}`);
-  db.sqlite.exec(`INSERT INTO seeds (owner_id, name, name_key, git_url, read_url, status, created_at, host) VALUES (1, '${name}', '${name}', '${url}', '${url}', 'pending', ${f.clock.nowSeconds()}, '127.0.0.1')`);
+  if (seedExists) db.sqlite.exec(`INSERT INTO seeds (owner_id, name, name_key, git_url, read_url, status, created_at, host) VALUES (1, '${name}', '${name}', '${url}', '${url}', 'pending', ${f.clock.nowSeconds()}, '127.0.0.1')`);
 
   const q = <T>(sql: string, ...p: unknown[]): T[] => db.sqlite.prepare(sql).all(...(p as never[])) as T[];
   const r = {
-    f, db, d1, owner, name, url, work, bare, seedId: 1,
+    f, db, d1, bucket, owner, name, url, work, bare, seedId: 1,
     q,
     one: <T>(sql: string, ...p: unknown[]): T | undefined => q<T>(sql, ...p)[0],
     /** A commit whose manifest says `version`; `extra` makes the tree differ. Pushes main to the bare repository. */
@@ -81,12 +86,12 @@ function rig(settings: Record<string, unknown> = {}) {
     },
     untag: (tag: string): void => void git(bare, ['tag', '-d', tag]),
     /** Runs the poll and verifier jobs with the real consumer, collecting generation requests. */
-    async drain(): Promise<{ job: JobMessage; out: unknown }[]> {
+    async drain(extra: Partial<Env> = {}): Promise<{ job: JobMessage; out: unknown }[]> {
       const ran: { job: JobMessage; out: unknown }[] = [];
       for (let i = 0; i < 100; i++) {
         const msgs = f.jobs.take();
         if (msgs.length === 0) break;
-        for (const job of msgs) ran.push({ job, out: job.kind === 'generate' ? null : await runJob(job, { DB: d1, INDEX: bucket.asR2() }, f.deps) });
+        for (const job of msgs) ran.push({ job, out: job.kind === 'generate' ? null : await runJob(job, { DB: d1, INDEX: bucket.asR2(), ...extra }, f.deps) });
       }
       return ran;
     },
@@ -97,6 +102,64 @@ function rig(settings: Record<string, unknown> = {}) {
   };
   return r;
 }
+
+describe('registry HTTP API against real Git', () => {
+  it('registers a pointer, queues tag verification, and serves signed publication plus seed metadata', async () => {
+    const r = rig({ generate_debounce_s: 1 }, false);
+    const full = `${r.owner}/${r.name}`;
+    fs.writeFileSync(path.join(r.work, 'SEED.md'), 'Public fixture page.\n');
+    const commit = r.commit('1.2.0');
+    r.tag('v1.2.0', commit, { annotated: true, message: 'A release note' });
+
+    const token = await newApiToken(r.f.random);
+    await r.d1.prepare("INSERT INTO api_tokens (account_id, token_hash, prefix, scopes, created_at) VALUES (1, ?, 'test', ?, 1)")
+      .bind(await credentialHash(token), JSON.stringify(['publish'])).run();
+    const key = generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64');
+    const env = {
+      DB: r.d1, INDEX: r.bucket.asR2(), ENVIRONMENT: 'test', INDEX_SIGNING_KEY: key,
+      IP_HMAC_KEY: 'test-only-public-ip-key-for-registry-fixture',
+      SEAL_KEY: 'TEST-ONLY-seal-key-for-registry-fixture', // public test value
+    } as Env;
+    async function request(pathname: string, init: RequestInit = {}) {
+      const pending: Promise<unknown>[] = [];
+      const ctx = { waitUntil: (p: Promise<unknown>) => { pending.push(p); } } as ExecutionContext;
+      const response = await handleFetch(new Request(`https://seeds.example.test${pathname}`, init), env, r.f.deps, ctx);
+      await Promise.all(pending);
+      return response;
+    }
+
+    const publish = await request('/api/v1/seeds', {
+      method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'idempotency-key': 'publish-fixture' },
+      body: JSON.stringify({ name: r.name, git: r.url }),
+    });
+    expect(publish.status, await publish.clone().text()).toBe(202);
+    expect(await publish.json()).toMatchObject({ seed: full, status: 'pending' });
+    const ran = await r.drain(env);
+    expect(ran.map(({ job }) => job.kind)).toEqual(['mail', 'poll', 'verify', 'generate']);
+    const versionPath = `/api/v1/seeds/${full}/versions/1.2.0`;
+    expect(await (await request(versionPath)).json()).toMatchObject({ status: 'listed', index_serial: null });
+    expect(await (await request('/api/v1/seeds')).json()).toEqual({ seeds: [], next: null });
+
+    r.f.clock.advanceSeconds(90);
+    await runJob({ kind: 'generate' }, env, r.f.deps);
+    const version = await request(versionPath);
+    expect(version.status, await version.clone().text()).toBe(200);
+    expect(await version.json()).toMatchObject({
+      status: 'listed', index_serial: 1, commit, page_text: { markdown: 'Public fixture page.\n', source: 'SEED.md', truncated: false },
+      notes: 'A release note', hash: expect.stringMatching(/^sha256:/), tree: expect.stringMatching(/^git-sha1:/),
+    });
+    const catalog = await request(`/api/v1/seeds?q=${r.name}`);
+    expect(await catalog.json()).toMatchObject({ seeds: [{ seed: full, latest: '1.2.0', license: 'MIT' }], next: null });
+    const detail = await request(`/api/v1/seeds/${full}`);
+    expect(await detail.json()).toMatchObject({ seed: full, owner: { username: r.owner, verified: false, created_at: 1 }, index_serial: 1 });
+    const head = await request('/index/head.toml');
+    expect(head.status).toBe(200);
+    expect(await head.text()).toContain('serial = 1');
+    const signature = await request('/index/head.toml.sig');
+    expect(signature.status).toBe(200);
+    expect(await signature.text()).toContain('BEGIN SSH SIGNATURE');
+  });
+});
 
 describe('against real git: the tag rules of 4.4', () => {
   it('(1)(10) a lightweight and an annotated tag are recorded once with git\'s own tree id; a pre-release has is_pre', async () => {

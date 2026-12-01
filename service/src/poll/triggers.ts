@@ -6,7 +6,7 @@ import type { Deps } from '../deps';
 import type { PollReason } from '../jobs/messages';
 import { parseRegistryVersion } from '../rules';
 import type { Settings } from '../settings';
-import { hostKey, hostOf, returnHostToken, takeHostTokens } from './hosts';
+import { hostBackoffs, hostKey, hostOf, returnHostToken, takeHostTokens } from './hosts';
 
 export type TriggerResult = { queued: true; lease: number } | { queued: false; why: 'not_listed' | 'cooldown_or_busy' | 'host_busy' };
 
@@ -37,7 +37,8 @@ export async function requestPoll(deps: Deps, db: D1Database, seedId: number, re
     return { queued: false, why: listed === null ? 'not_listed' : 'cooldown_or_busy' };
   }
   const host = row.host !== '' ? row.host : (hostOf(row.read_url) ?? '');
-  const [granted] = await takeHostTokens(db, now, [host], settings);
+  const backingOff = (await hostBackoffs(db, now, [host])).has(host);
+  const [granted] = backingOff ? [] : await takeHostTokens(db, now, [host], settings);
   if (granted !== true) {
     await releaseLease(db, seedId, lease).run();
     return { queued: false, why: 'host_busy' };
@@ -91,7 +92,13 @@ export async function ask(deps: Deps, db: D1Database, seedId: number, version: s
         .bind(now + settings.get('poll_lease_s'), seedId, t.tag, now)
         .first<{ tag_oid: string }>();
       if (won !== null) {
-        await deps.jobs.send([{ kind: 'verify', seedId, tag: t.tag, tagOid: won.tag_oid }]);
+        try {
+          await deps.jobs.send([{ kind: 'verify', seedId, tag: t.tag, tagOid: won.tag_oid }]);
+        } catch (e) {
+          await db.prepare("UPDATE tags SET next_attempt_at = NULL WHERE seed_id = ? AND tag = ? AND next_attempt_at = ? AND state IN ('seen', 'skipped_backfill')")
+            .bind(seedId, t.tag, now + settings.get('poll_lease_s')).run();
+          throw e;
+        }
         return { state: 'pending', queued: true };
       }
     }
@@ -166,7 +173,8 @@ export async function viewRefresh(deps: Deps, db: D1Database, input: ViewInput):
     await releaseLease(db, input.seedId, lease).run();
     return { queued: false, why: refused };
   }
-  const [granted] = await takeHostTokens(db, now, [host], settings);
+  const backingOff = (await hostBackoffs(db, now, [host])).has(host);
+  const [granted] = backingOff ? [] : await takeHostTokens(db, now, [host], settings);
   if (granted !== true) {
     await db.batch([releaseLease(db, input.seedId, lease), ...giveBackViewCounts(db, now, input.ipKey)]);
     return { queued: false, why: 'host_busy' };

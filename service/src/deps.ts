@@ -73,7 +73,7 @@ export function productionDeps(env: Env): Deps {
     random: systemRandom,
     log,
     mailer: configuredMailer(env, () => deps.loadSettings(), (input, init) => fetch(input, init)),
-    human: turnstileHuman(env, () => deps.loadSettings(), () => deps.turnstile),
+    human: turnstileHuman(env, () => deps.loadSettings(), () => deps.turnstile, { clock: systemClock, random: systemRandom }),
     tagSource: httpTagSource(http, gitConfig),
     gitFetcher: httpGitFetcher(http, gitConfig),
     turnstile: cloudflareTurnstile((input, init) => fetch(input, init)),

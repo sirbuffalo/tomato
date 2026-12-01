@@ -5,10 +5,12 @@
 //   the limits per IP -> the body (size-capped) -> who is calling -> the CSRF value -> a recent sign-in if the route needs one -> the limits per account.
 // So a handler cannot forget one, and test/unit/route-table.test.ts walks the table: every state-changing route must refuse a request with no CSRF
 // value, a wrong one, or no `__Host-` cookie, and must declare a rate limit (or a reason why not), and a test fails if it does not.
+import { claimWrite, type WriteClaim } from '../abuse/idempotency';
 import { clientIp, ipHmac, limitOrThrow } from '../abuse/rate';
 import { authenticateBearer, type Principal } from '../auth/tokens';
 import { checkCsrf, csrfForPage, readSession, renewedCookies, type SessionInfo } from '../auth/session';
 import { makeSvc, unavailable, type Svc } from '../auth/svc';
+import { guardFailure } from '../db/guard';
 import { apiError, limitCodeFromError } from '../error-codes';
 import type { Env } from '../env';
 import { ApiError, json } from '../errors';
@@ -18,7 +20,7 @@ import { base64url } from '../crypto/bytes';
 import { esc, page } from '../web/html';
 import type { AppContext } from '../app';
 
-export type AuthMode = 'none' | 'session' | 'token' | 'sealed';
+export type AuthMode = 'none' | 'session' | 'token' | 'session-or-token' | 'public' | 'optional' | 'sealed';
 export type CsrfMode = 'session' | 'anon' | 'none';
 
 export interface RateRule {
@@ -47,6 +49,7 @@ export interface Req {
   /** Sets the CSRF cookie of a visitor with none and returns the value to put in a form. */
   csrf(): { value: string; cookie: string | null };
   executionContext: ExecutionContext;
+  claim: WriteClaim | null;
 }
 
 export interface RouteSpec {
@@ -67,6 +70,7 @@ export interface RouteSpec {
   bodyMax?: NumericSettingKey;
   /** A sign-in within `signin.stepup_s` is needed. */
   fresh?: boolean;
+  idempotent?: boolean;
   handler(r: Req): Promise<Response>;
 }
 
@@ -160,6 +164,7 @@ async function run(spec: RouteSpec, rc: RouteContext<AppContext>): Promise<Respo
       return { value: c.value, cookie: c.setCookie };
     },
     executionContext,
+    claim: null,
   };
   try {
     // a HEAD request would run a GET handler: a route that changes state is never run by one
@@ -172,16 +177,17 @@ async function run(spec: RouteSpec, rc: RouteContext<AppContext>): Promise<Respo
       if (req.ipKey === null && ipRules.length > 0) throw unavailable();
     }
     for (const r of ipRules) await limitOrThrow(svc.db, `ip:${req.ipKey}:${r.bucket ?? `${spec.method}:${spec.pattern}`}:${r.windowS}`, r.windowS, s.get(r.setting), now);
-    if (spec.stateChanging && spec.method !== 'GET' && spec.method !== 'DELETE') {
-      const text = await readBodyText(rc.request, spec.bodyMax === undefined ? s.get('api_max_body_bytes') : Math.min(s.get(spec.bodyMax), s.get('api_max_body_bytes')));
+    let text = '';
+    if (spec.stateChanging && spec.method !== 'GET' && (spec.method !== 'DELETE' || spec.idempotent)) {
+      text = await readBodyText(rc.request, spec.bodyMax === undefined ? s.get('api_max_body_bytes') : Math.min(s.get(spec.bodyMax), s.get('api_max_body_bytes')));
       req.body = parseBody(text, rc.request.headers.get('content-type'));
       req.replay = () => new Request(rc.request.url, { method: rc.request.method, headers: rc.request.headers, body: text === '' ? null : text });
     }
     // who is calling
-    if (spec.auth === 'token') {
+    if (spec.auth === 'token' || ((spec.auth === 'session-or-token' || spec.auth === 'optional') && rc.request.headers.has('authorization'))) {
       req.principal = await authenticateBearer(svc, rc.request);
       if (req.principal === null) throw unauthorized();
-    } else if (spec.auth === 'session') {
+    } else if (spec.auth === 'session' || spec.auth === 'session-or-token') {
       // a bearer token can never stand in for a session on these routes (a token cannot make a token)
       if (rc.request.headers.has('authorization') && spec.kind === 'api') throw new ApiError(403, 'session_required', 'This needs a signed-in session, not a token.');
       req.session = await readSession(svc, rc.request);
@@ -192,23 +198,40 @@ async function run(spec: RouteSpec, rc: RouteContext<AppContext>): Promise<Respo
         throw unauthorized();
       }
       req.principal = { kind: 'session', accountId: req.session.accountId, username: req.session.username, session: req.session };
-    } else {
+    } else if (spec.auth !== 'public') {
       // routes that may be used signed in or out (the provider start) look at the session but do not need one
       req.session = await readSession(svc, rc.request);
     }
     // the CSRF value
-    if (spec.stateChanging && spec.csrf !== 'none') {
+    if (spec.stateChanging && spec.csrf !== 'none' && req.principal?.kind !== 'token') {
       const verdict = await checkCsrf(rc.request, submittedCsrf(rc.request, req.body), spec.csrf === 'session' ? req.session : null);
       if (verdict !== 'ok') throw new ApiError(403, 'csrf_failed', 'The form is out of date or was not made here. Go back and try again.', { reason: verdict });
     }
     if (spec.fresh === true && (req.session === null || !req.session.fresh)) {
       throw new ApiError(403, 'step_up_required', 'Sign in again to do this: it needs a recent sign-in.');
     }
+    if (req.principal?.kind === 'token') {
+      await limitOrThrow(svc.db, `token:${req.principal.tokenHash.slice(0, 16)}:minute`, 60, s.get('rate.token_per_minute'), now);
+      await limitOrThrow(svc.db, `token:${req.principal.tokenHash.slice(0, 16)}:burst`, 1, s.get('rate.token_burst'), now);
+    }
+    const idempotencyKey = spec.idempotent ? rc.request.headers.get('idempotency-key') : null;
+    if (idempotencyKey !== null) {
+      const principal = req.principal;
+      const caller = principal?.kind === 'token' ? `token:${principal.tokenHash}` :
+        principal?.kind === 'session' ? `account:${principal.accountId}` : `ip:${req.ipKey}`;
+      const result = await claimWrite(svc, idempotencyKey, caller, rc.request, rc.url, text);
+      if (result instanceof Response) return result;
+      req.claim = result;
+    }
     for (const r of spec.rate.filter((x) => x.per === 'account')) {
       if (req.principal === null) throw unauthorized();
       await limitOrThrow(svc.db, `acct:${req.principal.accountId}:${r.bucket ?? `${spec.method}:${spec.pattern}`}:${r.windowS}`, r.windowS, s.get(r.setting), now);
     }
     const res = await spec.handler(req);
+    if (req.claim !== null) {
+      await svc.db.batch(req.claim.commit(await res.clone().text(), res.status, res.headers.get('retry-after')));
+      req.claim = null;
+    }
     if (spec.kind === 'api' && !res.headers.has('cache-control')) res.headers.set('cache-control', 'no-store');
     // a session this request slid forward keeps its cookies alive as long: unless the handler already set them (a sign-in, a sign-out)
     if (req.session?.slid === true) {
@@ -222,7 +245,10 @@ async function run(spec: RouteSpec, rc: RouteContext<AppContext>): Promise<Respo
     }
     return res;
   } catch (e) {
-    let err: unknown = e;
+    if (req.claim !== null) {
+      await req.claim.release().catch((error: unknown) => deps.log.log('warn', 'registry.write_claim_release', { error }));
+    }
+    let err: unknown = guardFailure(e) === 'write_claim' ? apiError('write_in_progress') : e;
     const code = limitCodeFromError(e);
     if (code !== null) err = apiError(code);
     if (err instanceof ApiError) {

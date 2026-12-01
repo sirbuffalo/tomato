@@ -117,8 +117,22 @@ export interface HousekeepingReport {
  * (src/auth/housekeeping.ts) deletes the links, sign-in states, device codes, sessions, old tokens and `rate_counters` (the poller's host buckets,
  * back-offs and view counts are rows there too, and are kept for `rate_counter_keep_s`). Literal statements (S10).
  */
-function expiredDeletes(db: D1Database, now: number, batch: number): [string, D1PreparedStatement][] {
-  return [['pow_used', db.prepare('DELETE FROM pow_used WHERE id IN (SELECT id FROM pow_used WHERE expires_at < ? LIMIT ?)').bind(now, batch)]];
+function expiredDeletes(db: D1Database, now: number, batch: number, settings: Settings): [string, D1PreparedStatement][] {
+  return [
+    ['pow_used', db.prepare('DELETE FROM pow_used WHERE id IN (SELECT id FROM pow_used WHERE expires_at <= ? LIMIT ?)').bind(now, batch)],
+    ['registry_idempotency', db.prepare('DELETE FROM registry_idempotency WHERE key_hash IN (SELECT key_hash FROM registry_idempotency WHERE expires_at <= ? LIMIT ?)').bind(now, batch)],
+    ['verification_evidence', db.prepare(`UPDATE verification_requests SET evidence_text = NULL, links = NULL, domain_challenge = NULL
+      WHERE id IN (SELECT id FROM verification_requests WHERE decided_at <= ?
+        AND (evidence_text IS NOT NULL OR links IS NOT NULL OR domain_challenge IS NOT NULL) LIMIT ?)`).bind(now - settings.get('evidence_retention_days') * DAY, batch)],
+    ['report_ip', db.prepare(`UPDATE reports SET ip_hmac = NULL WHERE id IN (
+      SELECT id FROM reports WHERE created_at <= ? AND ip_hmac IS NOT NULL LIMIT ?)`)
+      .bind(now - settings.get('ip_retention_days') * DAY, batch)],
+    ['reports', db.prepare('DELETE FROM reports WHERE id IN (SELECT id FROM reports WHERE closed_at <= ? LIMIT ?)').bind(now - settings.get('report_retention_days') * DAY, batch)],
+    ['short_name_requests', db.prepare(`DELETE FROM short_name_requests WHERE id IN (
+      SELECT n.id FROM short_name_requests n WHERE n.status IN ('withdrawn', 'refused', 'approved') AND n.decided_at <= ?
+      AND NOT EXISTS (SELECT 1 FROM short_names g WHERE g.seed_id = n.seed_id AND g.name_key = replace(n.name, '-', '_') AND g.status = 'active') LIMIT ?)`)
+      .bind(now - settings.get('short_name_requests_keep_days') * DAY, batch)],
+  ];
 }
 
 export async function housekeeping(deps: Deps, env: { DB: D1Database; INDEX: R2Bucket; BACKUPS: R2Bucket }): Promise<HousekeepingReport> {
@@ -131,7 +145,7 @@ export async function housekeeping(deps: Deps, env: { DB: D1Database; INDEX: R2B
   report.unreachable = await healthSweep(deps, db, settings, now);
   report.withdrawn = await withdrawPending(db, settings, now);
 
-  const deletes = expiredDeletes(db, now, settings.get('housekeeping_delete_batch'));
+  const deletes = expiredDeletes(db, now, settings.get('housekeeping_delete_batch'), settings);
   const results = await db.batch(deletes.map(([, st]) => st));
   deletes.forEach(([table], i) => (report.deleted[table] = results[i]?.meta.changes ?? 0));
 

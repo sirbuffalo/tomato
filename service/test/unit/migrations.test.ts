@@ -4,10 +4,11 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 
 async function dropEverything(): Promise<void> {
-  const objs = await env.DB.prepare("SELECT type, name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations' AND type IN ('trigger', 'table')").all<{ type: string; name: string }>();
+  const objs = await env.DB.prepare("SELECT type, name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations' AND type IN ('trigger', 'table', 'view')").all<{ type: string; name: string }>();
   const statements = [
     env.DB.prepare('PRAGMA defer_foreign_keys = on'), // tables with rows in them are dropped in any order
     ...objs.results.filter((o) => o.type === 'trigger').map((o) => env.DB.prepare(`DROP TRIGGER ${o.name}`)),
+    ...objs.results.filter((o) => o.type === 'view').map((o) => env.DB.prepare(`DROP VIEW ${o.name}`)),
     // newest first: a table is dropped before the tables it references, so no cascade runs against a parent that is already gone
     ...objs.results.filter((o) => o.type === 'table').reverse().map((o) => env.DB.prepare(`DROP TABLE ${o.name}`)),
   ];

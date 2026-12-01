@@ -9,7 +9,7 @@ import { isoDate } from './dates';
 import { apiTokenPrefix, apiTokenWellFormed, credentialHash, newApiToken } from './credentials';
 import type { SessionInfo } from './session';
 import type { Svc } from './svc';
-import { fullNameProblem } from '../rules/names';
+import { fullNameProblem, nameKey } from '../rules/names';
 
 export const SCOPES = ['publish', 'yank', 'names', 'read-account'] as const;
 export type Scope = (typeof SCOPES)[number];
@@ -20,7 +20,7 @@ export function isScope(s: unknown): s is Scope {
 
 export type Principal =
   | { kind: 'session'; accountId: number; username: string; session: SessionInfo }
-  | { kind: 'token'; accountId: number; username: string; tokenId: number; scopes: readonly Scope[]; seeds: readonly string[] | null };
+  | { kind: 'token'; accountId: number; username: string; tokenId: number; tokenHash: string; firstPublishedAt: number | null; scopes: readonly Scope[]; seeds: readonly string[] | null };
 
 const unauthorized = (): ApiError => new ApiError(401, 'unauthorized', 'A valid token or sign-in is needed.', {}, { 'www-authenticate': 'Bearer' });
 
@@ -34,20 +34,21 @@ export async function authenticateBearer(svc: Svc, request: Request): Promise<Pr
   const m = /^Bearer ([A-Za-z0-9_-]{20,128})$/.exec(header);
   if (m === null || !(await apiTokenWellFormed(m[1] as string))) throw unauthorized();
   const now = svc.now();
+  const tokenHash = await credentialHash(m[1] as string);
   const row = await svc.db
     .prepare(
-      `SELECT t.id AS id, t.account_id AS account_id, t.scopes AS scopes, t.seeds AS seeds, t.expires_at AS expires_at, t.revoked_at AS revoked_at, t.last_used_at AS last_used_at, a.username AS username, a.status AS status
+      `SELECT t.id AS id, t.account_id AS account_id, t.scopes AS scopes, t.seeds AS seeds, t.expires_at AS expires_at, t.revoked_at AS revoked_at, t.last_used_at AS last_used_at, t.first_published_at, a.username AS username, a.status AS status
          FROM api_tokens t JOIN accounts a ON a.id = t.account_id WHERE t.token_hash = ?`,
     )
-    .bind(await credentialHash(m[1] as string))
-    .first<{ id: number; account_id: number; scopes: string; seeds: string | null; expires_at: number | null; revoked_at: number | null; last_used_at: number | null; username: string; status: string }>();
+    .bind(tokenHash)
+    .first<{ id: number; account_id: number; scopes: string; seeds: string | null; expires_at: number | null; revoked_at: number | null; last_used_at: number | null; first_published_at: number | null; username: string; status: string }>();
   if (row === null || row.revoked_at !== null || (row.expires_at !== null && row.expires_at <= now) || row.status !== 'active') throw unauthorized();
   if (row.last_used_at === null || now - row.last_used_at >= svc.settings.get('token_touch_s')) {
-    await svc.db.prepare('UPDATE api_tokens SET last_used_at = ? WHERE id = ?').bind(now, row.id).run();
+    await svc.db.prepare('UPDATE api_tokens SET last_used_at = ? WHERE token_hash = ?').bind(now, tokenHash).run();
   }
   const scopes = parseJsonList(row.scopes).filter(isScope);
   const seeds = row.seeds === null ? null : parseJsonList(row.seeds);
-  return { kind: 'token', accountId: row.account_id, username: row.username, tokenId: row.id, scopes, seeds };
+  return { kind: 'token', accountId: row.account_id, username: row.username, tokenId: row.id, tokenHash, firstPublishedAt: row.first_published_at, scopes, seeds };
 }
 
 function parseJsonList(text: string): string[] {
@@ -63,7 +64,12 @@ function parseJsonList(text: string): string[] {
 export function requireScope(p: Principal, scope: Scope, seed?: string): void {
   if (p.kind === 'session') return;
   if (!p.scopes.includes(scope)) throw new ApiError(403, 'forbidden', 'This token does not have the scope this needs.', { needs: scope });
-  if (seed !== undefined && p.seeds !== null && !p.seeds.includes(seed)) throw new ApiError(403, 'forbidden', 'This token is limited to other seeds.', { needs: scope });
+  if (seed !== undefined && p.seeds !== null && !p.seeds.some((allowed) => scopedSeedKey(allowed) === scopedSeedKey(seed))) throw new ApiError(403, 'forbidden', 'This token is limited to other seeds.', { needs: scope });
+}
+
+function scopedSeedKey(seed: string): string {
+  const [owner, name = ''] = seed.split('/');
+  return `${owner}/${nameKey(name)}`;
 }
 
 export interface NewToken {

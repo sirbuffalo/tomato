@@ -31,7 +31,7 @@ describe('kinds', () => {
   it('only seed-health problems remind; safety kinds are the ones of 27.1 to 27.4', () => {
     expect(NOTICE_KINDS.filter((k) => NOTICE_KIND_DEFS[k].reminds).sort()).toEqual(['seed_health_warning', 'seed_unreachable']);
     const ordinary = NOTICE_KINDS.filter((k) => NOTICE_KIND_DEFS[k].class === 'ordinary').sort();
-    expect(ordinary).toEqual(['notice_digest', 'seed_health_warning', 'seed_recovered', 'seed_unreachable', 'short_name_decided', 'tag_rejected', 'verification_decided']);
+    expect(ordinary).toEqual(['notice_digest', 'owner_yank_changed', 'seed_health_warning', 'seed_recovered', 'seed_unreachable', 'short_name_decided', 'tag_rejected', 'verification_decided']);
     for (const k of ['tag_moved', 'token_created', 'email_changed', 'yank_by_reviewer', 'takedown', 'recovery_started', 'passkey_added'] as const) {
       expect(NOTICE_KIND_DEFS[k].class, k).toBe('safety');
     }

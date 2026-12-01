@@ -65,6 +65,14 @@ const TEMPLATES: Readonly<Record<NoticeKind, Template>> = {
       'A rejected tag is final for that tag: publish the next version. A reviewer may read it again on request.',
     ],
   },
+  token_first_publish: {
+    subject: 'An API token registered {{seed}}',
+    paragraphs: [
+      'On {{date}}, one of your API tokens registered {{seed}} from {{host}} on its first publish.',
+      'If this was not you, sign in at {{signin_url}} and revoke the token.',
+    ],
+  },
+
   token_created: {
     subject: 'A new API token was created for your account',
     paragraphs: [
@@ -127,6 +135,11 @@ const TEMPLATES: Readonly<Record<NoticeKind, Template>> = {
       'A yank is listing only: nothing is deleted and locked builds are not stopped.',
     ],
   },
+  owner_yank_changed: {
+    subject: 'Version {{version}} of {{seed}} was {{outcome}}',
+    paragraphs: ['On {{date}}, the owner {{outcome}} version {{version}} of {{seed}} in the Seeds Registry.'],
+  },
+
   takedown: {
     subject: '{{seed}} was taken down',
     paragraphs: ['On {{date}} the registry took down {{seed}} ({{takedown_kind}}). The pointer is no longer listed.'],
