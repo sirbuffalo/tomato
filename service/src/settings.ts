@@ -223,6 +223,9 @@ export const SETTING_DEFS = {
   provider_response_max_bytes: int(65_536, 1_024, 1_000_000, 'largest answer accepted from a sign-in provider (counted while reading)'),
   // sessions, links, devices (10, 25.1)
   site_origin: str('https://seeds.tomatolang.com', 'the public origin of the site: links in mail and the redirect URIs of the providers (a proposal)'),
+  site_status_poll_s: int(5, 2, 60, 'seconds between browser checks for a submitted seed'),
+  site_status_poll_for_s: int(90, 5, 600, 'seconds of automatic submission checks per page visit'),
+  site_privacy_effective_date: str('', 'effective date of the public privacy notice, set at cutover'),
   session_touch_s: int(300, 0, DAY, 'a session is slid forward at most this often'),
   csrf_anon_ttl_s: int(3_600, 60, DAY, 'life of the CSRF cookie of a visitor with no session (the sign-up and link forms)'),
   device_interval_s: int(5, 1, 60, 'seconds a device-login client must wait between two polls (RFC 8628)'),

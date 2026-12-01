@@ -5,6 +5,7 @@
 //   - the audit row of 27.5 rule 5 (`notice.sent`, `notice.suppressed`, `notice.digested`: the account id, the kind, the subject; NEVER the address or text).
 // A notice goes to the account's VERIFIED address only, never to a provider's address.
 import { isoDate } from '../auth/dates';
+import { parseNoticePreferences } from '../auth/preferences';
 import { auditStatement } from '../db/audit';
 import type { Svc } from '../auth/svc';
 import { outboxStatement } from '../mail/outbox';
@@ -30,15 +31,6 @@ interface AccountRow {
   status: string;
   notify_off: string;
   bounced_at: number | null;
-}
-
-function parseOff(text: string): string[] {
-  try {
-    const v: unknown = JSON.parse(text);
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
-  } catch {
-    return [];
-  }
 }
 
 /** The statements for one notice (possibly none: a deleted account has no address). The decision is returned for tests and for callers that want it. */
@@ -76,7 +68,7 @@ export async function noticeStatements(svc: Svc, input: NoticeInput): Promise<{ 
     now,
     existing: existing === null ? null : { firstSentAt: existing.first_sent_at, lastSentAt: existing.last_sent_at, reminders: existing.reminders, resolvedAt: existing.resolved_at },
     earlierProblemSent: earlier,
-    notifyOff: parseOff(acct.notify_off),
+    notifyOff: parseNoticePreferences(acct.notify_off),
     bouncedAt: acct.bounced_at,
     counters,
     settings: svc.settings,

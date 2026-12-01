@@ -895,6 +895,8 @@ one: where a client needs a limit it reads the answer the service gives (an erro
 | `signin.pending_ttl_s`, `signin.result_ttl_s` | 900, 120 | the sealed cookie that holds a provider identity until the sign-up form or link is done (10.3); the sealed hand-over of Apple's callback |
 | `jwt_skew_s`, `jwks_refetch_min_s`, `provider_fetch_timeout_ms`, `provider_response_max_bytes` | 60, 60, 10,000, 65,536 | the clock skew on an ID token; the fewest seconds between two refetches of a provider's keys; the wall time of one call to a provider; the largest answer read from one |
 | `site_origin`, `turnstile.site_key` | `https://seeds.tomatolang.com`, empty | the public origin (links in mail, the providers' redirect URIs); the public Turnstile site key drawn on the forms |
+| `site_status_poll_s`, `site_status_poll_for_s` | 5 s, 90 s | time between automatic submission status checks and how long to check before offering manual refresh |
+| `site_privacy_effective_date` | empty | the date the public privacy notice takes effect, set at launch |
 | `session_touch_s`, `csrf_anon_ttl_s` | 300, 3,600 | a session slides at most this often; the life of the CSRF cookie of a visitor with no session |
 | `device_interval_s`, `device_slow_down_s`, `device_poll_max_per_code` | 5, 5, 2,000 | device login: the poll interval, what `slow_down` adds, the polls of one code |
 | `passkey.rp_id`, `passkey.challenge_ttl_s`, `passkey_label_max_chars` | empty (the host of `site_origin`), 300 s, 64 | passkeys (10, stage 6): the RP ID a passkey is scoped to (**changing it makes every stored passkey unusable**), the life of a passkey challenge (it works once), the longest passkey label |

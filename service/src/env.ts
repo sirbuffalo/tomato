@@ -21,6 +21,8 @@ export interface Env {
   ENVIRONMENT: string;
   /** Used only by the restricted private sign-in rehearsal. */
   STAGING_SIGNIN_ONLY?: string;
+  /** Set by the dedicated account-only entrypoint, not by deployment configuration. */
+  ACCOUNT_ONLY?: string;
   STAGING_MAIL_RECIPIENT?: string;
   STAGING_MAIL_DIAGNOSTICS?: string;
   // secrets (declared, never valued here; the names of architecture 26.4, the code's Env is the truth). Each is read by exactly one module of a later stage.

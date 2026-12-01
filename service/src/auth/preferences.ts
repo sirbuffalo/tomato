@@ -8,6 +8,15 @@ export function turnOffableKinds(): string[] {
   return NOTICE_KINDS.filter((k) => kindDef(k).class === 'ordinary' && kindDef(k).group !== 'system');
 }
 
+export function parseNoticePreferences(text: string): string[] {
+  try {
+    const value: unknown = JSON.parse(text);
+    return Array.isArray(value) ? value.filter((kind): kind is string => typeof kind === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function setNotifyOff(svc: Svc, accountId: number, kinds: unknown): Promise<string[]> {
   if (!Array.isArray(kinds) || kinds.length > NOTICE_KINDS.length) throw new ApiError(400, 'bad_request', 'off is a list of notice kinds.', { fields: ['off'] });
   const clean: string[] = [];

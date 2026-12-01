@@ -13,6 +13,7 @@ import { RECOVERY_ROUTES } from './routes/account-recovery';
 import { WEBSITE_ROUTES } from './routes/auth';
 import { mountRoutes } from './routes/guard';
 import { PASSKEY_ROUTES } from './routes/passkeys';
+import { mountSeedSite } from './routes/seeds-site';
 import { healthz } from './routes/healthz';
 import { environmentName } from './env';
 
@@ -27,6 +28,7 @@ export const ACCOUNT_ROUTES = [...WEBSITE_ROUTES, ...PASSKEY_ROUTES, ...EMAIL_RO
 
 export function buildRouter(): Router<AppContext> {
   const router = new Router<AppContext>().get('/healthz', healthz);
+  mountSeedSite(router);
   mountRoutes(router, ACCOUNT_ROUTES);
   mountRoutes(router, REGISTRY_ROUTES);
   return router;

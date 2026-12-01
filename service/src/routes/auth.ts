@@ -48,6 +48,7 @@ function signupForm(r: Req, opts: { action: string; username?: string; email?: s
   const c = r.csrf();
   const body =
     (opts.error === undefined ? '' : `<p class="err">${esc(opts.error)}</p>`) +
+    (registryNavigationEnabled(r) ? '<p class="note"><a href="/privacy">Privacy notice</a></p>' : '') +
     `<form method="post" action="${esc(opts.action)}">${csrfField(c.value)}` +
     `<label for="username">Username</label><input id="username" name="username" value="${esc(opts.username ?? '')}" autocomplete="username" required minlength="2" maxlength="32" pattern="[a-z][a-z0-9\\-]{1,31}">` +
     (opts.askEmail ? `<label for="email">Email address</label><input id="email" name="email" type="email" value="${esc(opts.email ?? '')}" autocomplete="email" required maxlength="254">` : '') +
@@ -153,6 +154,11 @@ const linkPost: RouteSpec = {
 
 // ---- the account ---------------------------------------------------------------------------------------------------------------------------
 
+function registryNavigationEnabled(r: Req): boolean {
+  const env = r.svc.env;
+  return env.ACCOUNT_ONLY !== 'true' && !(env.ENVIRONMENT === 'staging' && env.STAGING_SIGNIN_ONLY === 'true');
+}
+
 const accountGet: RouteSpec = {
   method: 'GET', pattern: '/account', kind: 'page', auth: 'session', stateChanging: false, csrf: 'none', rate: [], rateWhyNot: 'one indexed read of the signed-in account',
   handler: async (r) => {
@@ -176,6 +182,7 @@ const accountGet: RouteSpec = {
       .join('');
     const body =
       `<p>Signed in as <strong>${esc(session.username)}</strong>.</p>` +
+      (registryNavigationEnabled(r) ? '<nav aria-label="Registry"><p><a href="/account/seeds">Your seeds</a> · <a href="/submit">Submit a seed</a> · <a href="/seeds">Browse</a></p><p><a href="/account/tokens">API tokens</a> · <a href="/account/notices">Notice preferences</a></p></nav>' : '') +
       (acct?.bounced_at != null ? '<p class="err">Mail to your address bounced. Add a working address so you get safety notices.</p>' : '') +
       `<h2>Sign-in methods</h2><ul class="settings-list" role="list"><li>Email link${st.emailVerified ? '' : ' (no verified address)'}</li>${methods}</ul>${connect}` +
       (await passkeySections(r, c.value)) +
@@ -231,9 +238,12 @@ const noticesPost: RouteSpec = {
   method: 'POST', pattern: '/account/notices', kind: 'page', auth: 'session', stateChanging: true, csrf: 'session', rate: [ACCOUNT_CHANGE], bodyMax: 'body_max.names',
   handler: async (r) => {
     const raw = r.body.off;
-    const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',').map((x) => x.trim()).filter((x) => x !== '') : [];
+    const preferencesPage = r.body.preferences_page === 'yes';
+    const list = preferencesPage
+      ? Object.keys(r.body).filter((key) => key.startsWith('off_') && r.body[key] === 'yes').map((key) => key.slice(4))
+      : Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',').map((x) => x.trim()).filter((x) => x !== '') : [];
     await setNotifyOff(r.svc, (r.session as NonNullable<Req['session']>).accountId, list);
-    return redirect('/account');
+    return redirect(preferencesPage && registryNavigationEnabled(r) ? '/account/notices?saved=yes' : '/account');
   },
 };
 
