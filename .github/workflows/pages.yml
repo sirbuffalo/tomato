@@ -1,5 +1,5 @@
 name: Publish the website
-# Deploys tomato.davismcd.com after each push to main. Deliberately independent of the macOS test suite (tests.yml), so a slow or red
+# Deploys tomatolang.com after each push to main. Deliberately independent of the macOS test suite (tests.yml), so a slow or red
 # test run can neither delay nor cancel a deploy.
 on:
   push:
