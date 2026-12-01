@@ -80,11 +80,7 @@ def what_the_history_records():
     assert_true(worth_recording('for i in r:\n    print(i)', 'x = 5'))
     assert_false(worth_recording('', ''))
     assert_false(worth_recording('   ', ''))
-    assert_false(worth_recording(':help', ''))
-    assert_false(worth_recording(':load f.tom', ''))
-    assert_false(worth_recording('quit()', ''))
-    assert_false(worth_recording('exit()', ''))
-    assert_false(worth_recording('leave()', ''))
+    assert_true(worth_recording('exit()', ''))
     assert_true(worth_recording('leave_now()', ''))
     # the newest entry run again unchanged is not recorded twice; an older one is (it becomes the newest)
     assert_false(worth_recording('for i in r:\n    print(i)', 'for i in r:\n    print(i)'))
@@ -136,6 +132,7 @@ def inside_a_text_or_a_comment():
 
 @test.completes_keywords_builtins_and_the_sessions_names
 def completes_keywords_builtins_and_the_sessions_names():
+    assert_equal(found('exi'), '0:exit')
     assert_equal(found('pri'), '0:print,private')
     assert_equal(found('x = to'), '4:total')
     assert_equal(found('for i in ran'), '9:range')
@@ -164,9 +161,6 @@ def completes_modules_after_import_and_commands_at_the_start():
     assert_equal(found('from j'), '5:json')
     assert_equal(found('    import m'), '11:math')
     assert_equal(found('from math import a'), '17:abs,all,and,any,area,as,assert,async,await')   # the names of a module are not known: the session's
-    assert_equal(found(':l'), '0::load')
-    assert_equal(found(':'), '0::help,:quit,:load,:save,:reset,:program,:compile')
-    assert_equal(found(':load fi'), '8:')             # a file name is not completed
 
 @test.the_keywords_are_the_lexers
 def the_keywords_are_the_lexers():

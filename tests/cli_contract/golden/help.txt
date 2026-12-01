@@ -19,7 +19,7 @@ The `tomato` command, built on the Tomato compiler written in Tomato (tomatoc). 
   tomato seed vendor [--offline]                                    copy the locked seeds into the vendor folder ([seed-store] vendor, default vendor/)
   tomato seed check                                                 check the seed in this folder (its tomato.toml and src/ modules) and print its content hash
   tomato seed hash [FOLDER]                                         print the content hash (sha256:...) of a folder
-  tomato repl [FILE ...]                                            type Tomato one piece at a time
+  tomato repl [FILE ...]                                            type Tomato one piece at a time. Call exit([code]) or press Ctrl-D to leave.
   tomato doctor                                                     check that this machine can build and run programs (the C compiler and linker, link-time optimization, the folders) and say what to install
   tomato install                                                    install the program of an unpacked release package or of a checkout (TOMATO_HOME, TOMATO_BIN say where); the install it replaces is kept as previous
   tomato update [--minor] [--pre] | --rollback                      install the newest release: patch releases (1.0.x) at once; a new

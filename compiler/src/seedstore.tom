@@ -11,15 +11,12 @@
 # `file` for a URL that names a folder of this machine or file://), no hooks, no submodules, no checkout, no prompts, and git's own
 # object check (fsckObjects) on what arrives. A tree with a symbolic link, a submodule, an unsafe path or a huge file is refused.
 from sys import run, ProcessError
-from os import getenv, getpid, makedirs
-from ospath import isdir, dirname
+from os import getenv, getpid, makedirs, mkdir, rmdir, listdir, stat, rename, _seed_space
+from ospath import isdir, isfile, dirname
 from config import ConfigError
+from manifest import SeedLimits, user_seed_limits
 from hashlib import sha256_hex
 from utf8 import encode
-
-const MAX_FILE_BYTES = 10485760        # one file of a seed
-const MAX_TOTAL_BYTES = 67108864       # all the files of a seed
-const MAX_FILES = 5000
 
 def fail(code: int, text: str):
     raise ConfigError(code, text)
@@ -36,6 +33,10 @@ export def tomato_home() -> str:
 
 export def store_root() -> str:
     return tomato_home().rstrip('/') + '/seeds'
+
+export def user_config_path() -> str:
+    return tomato_home().rstrip('/') + '/config.toml'
+
 
 # `sha256:` and 64 lowercase hex digits (a lock is a file that anybody may have written: the store path is made from it)
 export def hash_problem(digest: str) -> bool:
@@ -117,9 +118,14 @@ def last_lines(text: str) -> str:
         lines = lines[len(lines) - 4:]
     return '\n  = git: ' + '\n  = git: '.join(lines)
 
-def git(scratch: str, url: str, args: list[str], what: str, help: str = '') -> str:
+def git(scratch: str, url: str, args: list[str], what: str, help: str = '', file_blocks: int = 0) -> str:
     cmd = ['git', '-c', 'protocol.ext.allow=never', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'fetch.fsckObjects=true', '-c', 'transfer.fsckObjects=true', '-c', 'init.defaultBranch=main', '-c', 'gc.auto=0']
     cmd.extend(args)
+    if file_blocks > 0:
+        # POSIX sh reports file sizes in 512-byte units. Preserve any
+        # stricter inherited limits and change only the soft limits.
+        cap = 'n=$1; shift; for flag in -S -H; do old=$(ulimit "$flag" -f) || exit 125; ' + 'if [ "$old" != unlimited ] && [ "$old" -lt "$n" ]; then n=$old; fi; done; ' + 'ulimit -S -c 0 && ulimit -S -f "$n" || exit 125; exec "$@"'
+        cmd = ['/bin/sh', '-c', cap, 'tomato-git', str(file_blocks)] + cmd
     protocols = 'https:ssh'
     if is_local_url(url):
         protocols = 'https:ssh:file'
@@ -133,13 +139,18 @@ def git(scratch: str, url: str, args: list[str], what: str, help: str = '') -> s
         fail(599, 'git is needed to fetch a seed, and the command `git` was not found (install git, or use a seed from a folder with { path = "..." })')
     return ''
 
-# the bare clone that is kept for the repository `url`: one folder for each URL text, so a second fetch of the same repository adds only
-# the objects that are new, and a commit the clone already holds is read without the network. Everything in it came through git's own
-# object check, and the caller still hashes the files it reads, so a damaged or edited clone can only make a fetch fail or fall back.
+# New cache entries are immutable bare repositories, one per URL and commit.
+# The former per-URL repositories are still readable.
 def cache_repo(url: str) -> str:
     return store_root() + '/git/' + sha256_hex(encode(url))[:40]
 
-# true when the clone `repo` holds the commit `rev` (a missing or unusable clone does not)
+def cached_commit(url: str, rev: str) -> str:
+    legacy = cache_repo(url)
+    for repo in [legacy + '/' + rev, legacy]:
+        if has_commit(repo, url, rev):
+            return repo
+    return ''
+
 def has_commit(repo: str, url: str, rev: str) -> bool:
     if not isdir(repo):
         return False
@@ -149,33 +160,76 @@ def has_commit(repo: str, url: str, rev: str) -> bool:
     catch ConfigError as e:
         return False
 
-# a ref in the clone for a commit that was fetched, so that the commit stays reachable (nothing in the clone is ever pruned: it holds only
-# what seeds were fetched, and a fetch after that finds the commit without the network)
-def keep_commit(repo: str, url: str, commit: str):
-    git(repo, url, ['update-ref', 'refs/tomato/c-' + commit, commit], 'git update-ref')
+def seed_limits() -> SeedLimits:
+    config = user_config_path()
+    return user_seed_limits(config if isfile(config) else '')
 
-# fetches `ref` (a tag name, a branch name or a commit) of `url` with the same limits as always, into the kept clone of the repository.
-# When that clone cannot be made or used (a read-only store, a damaged folder) the fetch is done into a new clone in `scratch` instead,
-# and a damaged kept clone is removed so that the next fetch makes it again. Returns the folder of the clone that holds the result.
-def fetch_into(url: str, ref: str, scratch: str, name: str, what: str, into: str = '', help: str = '') -> str:
-    refspec = ref if into == '' else ref + ':' + into
-    args = ['fetch', '--quiet', '--depth', '1', '--no-tags', '--no-recurse-submodules', '--', url, refspec]
-    cache = cache_repo(url)
+# Return the remaining byte allowance, or -1 when the files exceed it.
+def remaining_bytes(folder: str, budget: int) -> int:
+    for name in listdir(folder):
+        path = folder + '/' + name
+        info = stat(path)
+        if info.is_symlink:
+            continue
+        if info.is_dir:
+            budget = remaining_bytes(path, budget)
+        elif info.is_file:
+            budget -= info.size
+        if budget < 0:
+            return -1
+    return budget
+
+# The cache is optional. A busy writer or a full cache must not prevent install.
+# Serialize only admission so concurrent processes cannot both spend the same bytes.
+export def retain_git_seed(url: str, rev: str, scratch: str):
+    repo = scratch + '/repo'
+    if not isdir(repo):
+        return
+    base = store_root() + '/git'
+    lock = base + '/.admitting'
     try:
-        makedirs(cache, True)
-        git(cache, url, ['init', '--bare', '-q'], 'git init')
-        git(cache, url, args, what, help)
-        return cache
-    catch ConfigError as e:
-        pass
+        makedirs(base, True)
+        mkdir(lock)
+    catch IOError as e:
+        return
+    try:
+        dest = cache_repo(url) + '/' + rev
+        if cached_commit(url, rev) != '':
+            return
+        budget = remaining_bytes(base, seed_limits().max_git_cache_bytes)
+        if budget < 0 or remaining_bytes(repo, budget) < 0:
+            return
+        if isdir(dest):
+            remove_tree(dest)  # a damaged entry at this exact commit
+        makedirs(dirname(dest), True)
+        rename(repo, dest)
     catch IOError as e:
         pass
-    repo = scratch + '/' + name
-    git(repo, url, ['init', '--bare', '-q'], 'git init')
-    git(repo, url, args, what, help)
-    # it worked here and not in the kept clone: that one is damaged (a network error would have failed both)
-    if isdir(cache):
-        remove_tree(cache)
+    finally:
+        try:
+            rmdir(lock)
+        catch IOError as e:
+            pass
+
+# Accounting unit, available blocks and inodes (-1 when unreported), and measured allocation.
+def scratch_space(scratch: str, probe: bool = False) -> list[int]:
+    try:
+        return _seed_space(scratch, probe)
+    catch IOError as e:
+        fail(599, e.message)
+    return []
+
+# A fresh repository and --keep force a single incoming pack instead of
+# unpacking it into an unbounded number of loose object files.
+def fetch_into(url: str, ref: str, scratch: str, what: str, help: str, max_bytes: int) -> str:
+    repo = scratch + '/repo'
+    git(repo, url, ['init', '--bare', '--template=', '-q'], 'git init')
+    space = scratch_space(scratch)
+    blocks = min(max_bytes, space[0] * space[1] // 4) // 512
+    if blocks == 0:
+        fail(599, 'the Git staging file budget is below 512 bytes (check seed-store.max_git_staging_file_bytes and free disk space)')
+    args = ['-c', 'fetch.unpackLimit=1', '-c', 'pack.writeReverseIndex=false', 'fetch', '--keep', '--quiet', '--depth', '1', '--no-tags', '--no-recurse-submodules', '--', url, ref]
+    git(repo, url, args, what, help + f' (the Git staging file limit is {blocks * 512} bytes based on seed-store.max_git_staging_file_bytes and free disk space)', blocks)
     return repo
 
 def bad_tree(url: str, rev: str, why: str):
@@ -222,7 +276,7 @@ export def subdir_problem(path: str) -> str:
         return why
     return ''
 
-# the commit that the tag (or, with tag '', the branch) of the git repository `url` points at, fetched with the same limits as a seed's files
+# the commit that the tag (or, with tag '', the branch) of the git repository `url` points at, without fetching objects
 # (`scratch` as for fetch_tree). An annotated tag is followed to its commit. Errors: E598 (a URL or a name that cannot be used), E599 (git failed:
 # the usual cause is a tag or branch that the repository does not have).
 export def resolve_ref(url: str, tag: str, branch: str, scratch: str) -> str:
@@ -235,41 +289,16 @@ export def resolve_ref(url: str, tag: str, branch: str, scratch: str) -> str:
     if problem != '':
         fail(598, f'{what} of {url} cannot be used: {problem}')
     ref = 'refs/tags/' + name if tag != '' else 'refs/heads/' + name
-    # into a ref of its own (named by the scratch folder, which is the process's): two fetches into the kept clone at once do not share FETCH_HEAD
-    mine = 'refs/tomato/' + scratch.split('/')[-1]
-    repo = fetch_into(url, ref, scratch, 'ref', f'fetching {what} from {url}', mine, f'check that the repository has {what} (git ls-remote {url} lists what it has)')
-    got = git(repo, url, ['rev-parse', '--verify', '--quiet', mine + '^{commit}'], 'git rev-parse').strip()
-    if not is_commit_id(got):
+    listing = git(scratch, url, ['ls-remote', '--exit-code', '--', url, ref, ref + '^{}'], f'finding {what} in {url}', f'check that the repository has {what} (git ls-remote {url} lists what it has)')
+    got = ''
+    for line in listing.split('\n'):
+        fields = line.split('\t')
+        if len(fields) == 2 and fields[1] == ref + '^{}' and is_commit_id(fields[0]):
+            return fields[0]
+        if len(fields) == 2 and fields[1] == ref and is_commit_id(fields[0]):
+            got = fields[0]
+    if got == '':
         fail(599, f'git did not give a commit for {what} of {url}')
-    keep_commit(repo, url, got)
-    git(repo, url, ['update-ref', '-d', mine], 'git update-ref')
-    return got
-
-# the time (seconds since 1970) of the commit `commit` of the repository `url`, from the kept clone or the one in `scratch`; -1 when no clone holds it
-export def commit_time(url: str, commit: str, scratch: str) -> int:
-    for repo in [cache_repo(url), scratch + '/repo', scratch + '/head']:
-        if has_commit(repo, url, commit):
-            try:
-                text = git(repo, url, ['show', '-s', '--format=%ct', commit], 'git show').strip()
-                if text.isdigit():
-                    return int(text)
-            catch ConfigError as e:
-                pass
-    return -1
-
-# the commit that HEAD of the git repository `url` points at (the default branch: what a registry's index is read from), fetched with the same
-# limits as a seed's files. Errors as for resolve_ref
-export def resolve_head(url: str, scratch: str) -> str:
-    problem = git_url_problem(url)
-    if problem != '':
-        fail(598, f'the git URL "{url}" cannot be used: {problem}')
-    mine = 'refs/tomato/' + scratch.split('/')[-1]
-    repo = fetch_into(url, 'HEAD', scratch, 'head', f'fetching HEAD from {url}', mine, 'check that the URL is a git repository you can read: it is the index of the registry (tomato seed registry add NAME URL, and the index setting of config.toml)')
-    got = git(repo, url, ['rev-parse', '--verify', '--quiet', mine + '^{commit}'], 'git rev-parse').strip()
-    if not is_commit_id(got):
-        fail(599, f'git did not give a commit for HEAD of {url}')
-    keep_commit(repo, url, got)
-    git(repo, url, ['update-ref', '-d', mine], 'git update-ref')
     return got
 
 # fetches commit `rev` of the git repository `url` and writes its files into the folder `dest` (made here) with the modes git
@@ -277,7 +306,7 @@ export def resolve_head(url: str, scratch: str) -> str:
 # files below it are taken, and the folder is the seed's root (the rest of the repository is not looked at). Returns the commit id. `scratch` is a folder made by make_scratch:
 # the bare repository that git works in goes there. Errors: E595 (a URL or a revision that cannot be used), E596 (git failed),
 # E597 (the tree cannot be a seed).
-export def fetch_tree(url: str, rev: str, dest: str, scratch: str, subdir: str, max_files: int = 0) -> str:
+export def fetch_tree(url: str, rev: str, dest: str, scratch: str, subdir: str, tag: str = '', branch: str = '') -> str:
     problem = git_url_problem(url)
     if problem != '':
         fail(598, f'the git URL "{url}" cannot be used: {problem}')
@@ -286,23 +315,40 @@ export def fetch_tree(url: str, rev: str, dest: str, scratch: str, subdir: str, 
         fail(598, f'the path "{subdir}" of the seed at {url} cannot be used: {problem}')
     if not is_commit_id(rev):
         fail(598, f'the revision "{rev}" of {url} is not a full commit id (40 lowercase hex digits): a tag or a branch moves, so the manifest names the commit (git rev-parse TAG^{{commit}} prints it)')
-    repo = cache_repo(url)
-    if has_commit(repo, url, rev):
-        got = rev            # kept from an earlier fetch: no network
-    else:
-        repo = fetch_into(url, rev, scratch, 'repo', f'fetching {rev[:12]} from {url}', '', 'check that the repository is there and has that commit (a git seed names its commit in tomato.toml or tomato.lock; a commit that was edited or a repository that was rewritten is not found)')
+    limits = seed_limits()
+    repo = cached_commit(url, rev)
+    got = rev
+    if repo == '':
+        help = 'check that the repository is there and has that commit (a git seed names its commit in tomato.toml or tomato.lock; a commit that was edited or a repository that was rewritten is not found)'
+        what = f'fetching {rev[:12]} from {url}'
+        try:
+            repo = fetch_into(url, rev, scratch, what, help, limits.max_git_staging_file_bytes)
+        catch ConfigError as e:
+            # Older protocols can advertise a tag without advertising the
+            # peeled commit as a fetch target. The pinned commit still wins.
+            if tag == '' and branch == '':
+                raise e
+            name = tag if tag != '' else branch
+            if ref_problem(name) != '':
+                raise e
+            ref = 'refs/tags/' + name if tag != '' else 'refs/heads/' + name
+            remove_tree(scratch + '/repo')
+            repo = fetch_into(url, ref, scratch, what, help, limits.max_git_staging_file_bytes)
         got = git(repo, url, ['rev-parse', '--verify', '--quiet', 'FETCH_HEAD^{commit}'], 'git rev-parse').strip()
         if got == rev:
-            keep_commit(repo, url, rev)
+            git(repo, url, ['update-ref', 'refs/tomato/seed', rev], 'git update-ref')
     if got != rev:
         bad_tree(url, rev, f'git sent the commit {got}, not the one asked for')
     listing = git(repo, url, ['ls-tree', '-r', '-z', '--long', '--full-tree', rev], 'git ls-tree')
     names: list[str] = []
     blobs: list[str] = []
     modes: list[str] = []
-    sizes: list[int] = []
     seen: dict[str, bool] = {}
     total = 0
+    space = scratch_space(scratch, True)
+    unit = space[3]
+    allocated = 1  # The root directory.
+    directories: dict[str, bool] = {}
     for entry in listing.split(chr(0)):
         if entry == '':
             continue
@@ -334,16 +380,28 @@ export def fetch_tree(url: str, rev: str, dest: str, scratch: str, subdir: str, 
             bad_tree(url, rev, f'{path} has the same name as another file when upper and lower case are the same')
         seen[folded] = True
         size = int(meta[3])
-        if size > MAX_FILE_BYTES:
-            bad_tree(url, rev, f'{path} is {size} bytes, over the limit of {MAX_FILE_BYTES} for one file')
+        if size > limits.max_file_bytes:
+            bad_tree(url, rev, f'{path} is {size} bytes, over seed-store.max_file_bytes ({limits.max_file_bytes})')
+        if len(names) >= limits.max_files:
+            bad_tree(url, rev, f'it holds more than seed-store.max_files ({limits.max_files}) files')
+        if size > limits.max_total_bytes - total:
+            bad_tree(url, rev, f'its files exceed seed-store.max_total_bytes ({limits.max_total_bytes})')
         total += size
-        limit = max_files if max_files > 0 else MAX_FILES
-        if total > MAX_TOTAL_BYTES or len(names) >= limit:
-            bad_tree(url, rev, f'it holds more than {limit} files or {MAX_TOTAL_BYTES} bytes')
+        # Round data up to blocks. Also reserve a block for metadata for
+        # each file, and a directory block plus metadata for each directory.
+        allocated += (size + unit - 1) // unit + 1
+        parent = dirname(path)
+        while parent != '' and parent != '.' and parent not in directories:
+            directories[parent] = True
+            allocated += 2
+            parent = dirname(parent)
         names.append(path)
         blobs.append(meta[2])
         modes.append(meta[0])
-        sizes.append(size)
+    if allocated * unit > (space[1] // 2) * space[0]:
+        bad_tree(url, rev, 'there are not enough free filesystem blocks to materialize its files')
+    if space[2] >= 0 and len(names) + len(directories) + 1 > space[2] // 2:
+        bad_tree(url, rev, 'there are not enough free filesystem inodes to materialize its files')
     if len(names) == 0:
         if subdir != '':
             bad_tree(url, rev, f'it has no files in the folder {subdir} (is that path right?)')

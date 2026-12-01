@@ -8533,9 +8533,17 @@ int32_t tomato_args_files_into(void *out, int32_t argc, void *argv, int32_t from
     for (int k = from; k < argc; k++) *(void **)tomato_list_push(out, 8) = tomato_input_file(v[k], k, file_code);
     return 0;
 }
+/* A REPL candidate must distinguish an explicit exit from normal completion, input requests and interrupts. */
+static int repl_track_exit;
+void tomato_repl_exit_track(void) { repl_track_exit = 1; }
+
 /* flushes standard output and error and every open file (exit does), then ends the process */
 int64_t tomato_exit(int64_t code) {
     if (stdout_end_check() && code == 0) code = 1;
+    if (repl_track_exit) {
+        static const char mark[] = "\0tomato-repl-exit\0";
+        fwrite(mark, 1, sizeof mark - 1, stderr);
+    }
     fflush(stderr);
     exit((int)code);
     return 0;
@@ -9374,6 +9382,7 @@ int64_t tomato_os_mktemp(void *dir, void *prefix, void *suffix, int64_t is_dir, 
 int64_t tomato_os_executable(void *path) { (void)path; return 0; }
 int64_t tomato_os_exchange(void *a, void *b) { (void)a; (void)b; return os_fail(ENOSYS); }
 int64_t tomato_os_cpu_count(void) { return 1; }
+int64_t tomato_seed_space(void *path, int64_t probe, void *out) { (void)path; (void)probe; (void)out; return os_fail(ENOSYS); }
 int64_t tomato_os_loadavg(void *out) { (void)out; return os_fail(ENOSYS); }
 int64_t tomato_os_uname(void *out) { (void)out; return os_fail(ENOSYS); }
 void *tomato_os_arch(void) { return tomato_str_from_cstr("wasm32"); }
@@ -9552,6 +9561,59 @@ int64_t tomato_os_exchange(void *a, void *b) {
 int64_t tomato_os_cpu_count(void) {
     long n = sysconf(_SC_NPROCESSORS_ONLN);
     return n > 0 ? n : 1;
+}
+#include <sys/statvfs.h>
+/* A synchronized nonempty file measures allocation on the actual staging
+ * filesystem. For example, ext4 bigalloc can allocate one cluster per file
+ * even though its free-space counters are in smaller blocks. */
+static int seed_allocation(const char *dir, uint64_t *bytes) {
+    char sample[4096];
+    size_t count = sizeof sample;
+    struct rlimit limit;
+    if (getrlimit(RLIMIT_FSIZE, &limit) != 0) return errno;
+    if (limit.rlim_cur < count) count = (size_t)limit.rlim_cur;
+    if (!count) return EFBIG;
+    const char suffix[] = "/.allocation-XXXXXX";
+    size_t len = strlen(dir);
+    char *path = malloc(len + sizeof suffix);
+    if (!path) return ENOMEM;
+    memcpy(path, dir, len);
+    memcpy(path + len, suffix, sizeof suffix);
+    int fd = mkstemp(path);
+    int err = fd < 0 ? errno : 0;
+    if (!err) {
+        memset(sample, 'x', count);
+        struct stat st;
+        ssize_t written = write(fd, sample, count);
+        if (written != (ssize_t)count) err = written < 0 ? errno : EIO;
+        else if (fsync(fd) != 0 || fstat(fd, &st) != 0) err = errno;
+        else if (st.st_blocks > 0) *bytes = (uint64_t)st.st_blocks * 512;
+        if (close(fd) != 0 && !err) err = errno;
+        if (unlink(path) != 0 && !err) err = errno;
+    }
+    free(path);
+    return err;
+}
+
+/* Available accounting blocks and inodes, plus the observed allocation. */
+int64_t tomato_seed_space(void *path, int64_t probe, void *out) {
+    const char *dir = ((Str *)path)->data;
+    uint64_t allocation = 0;
+    if (probe) {
+        int err = seed_allocation(dir, &allocation);
+        if (err) return os_fail(err);
+    }
+    struct statvfs fs;
+    if (statvfs(dir, &fs) != 0) return os_fail(errno);
+    uint64_t unit = fs.f_frsize ? fs.f_frsize : fs.f_bsize;
+    if (!unit) return os_fail(EIO);
+    uint64_t blocks = fs.f_bavail;
+    uint64_t inodes = fs.f_favail;
+    push_int(out, (int64_t)unit);
+    push_int(out, blocks > INT_SMALL_MAX ? INT_SMALL_MAX : (int64_t)blocks);
+    push_int(out, !fs.f_files || inodes > INT_SMALL_MAX ? -1 : (int64_t)inodes);
+    push_int(out, (int64_t)(allocation > unit ? allocation : unit));
+    return 0;
 }
 /* the load averages of the last 1, 5 and 15 minutes, each times 1000 */
 int64_t tomato_os_loadavg(void *out) {

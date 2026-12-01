@@ -79,9 +79,10 @@ function finish(code) { printErr("~rc " + code); }
 (mode === "run-ir" ? Promise.resolve({ ok: true, ir: source }) : tw.compile(source, entryName, extra)).then(function (c) {
   if (mode === "compile") { emit(c.ok ? c.ir : c.error, c.ok ? "out" : "err"); finish(c.ok ? 0 : 1); return; }
   if (!c.ok) { emit(c.error, "err"); finish(1); return; }
-  return tw.run(c.ir, { inputs: [], stdin: stdinFile ? new TextDecoder().decode(bin(stdinFile)) : "", ask: ask, timeoutMs: limitMs }).then(function (r) {
+  return tw.run(c.ir, { inputs: [], stdin: stdinFile ? new TextDecoder().decode(bin(stdinFile)) : "", ask: ask, timeoutMs: limitMs, repl: args[5] === "repl" }).then(function (r) {
     emit(r.stdout, "out"); emit(r.stderr, "err");
     if (r.timedOut) printErr("error[E369]: the program ran longer than " + (limitMs >= 120000 ? limitMs / 60000 + " minutes" : limitMs / 1000 + " seconds") + " and was stopped");
+    if (r.explicitExit) printErr("~repl-exit");
     finish(r.code);
   });
 }).catch(function (e) { printErr("error[E370]: " + (e && e.message || e)); finish(1); });

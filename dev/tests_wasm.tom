@@ -176,8 +176,14 @@ async def native_wasm_play_repl(r: Run, t: Test):
     want.append("e:error[E340]: the function 'A' is not defined |  --> repl:1:1 |   | | 1 | A(v) |   | ^ | hint: the class 'A' was not defined: its definition was refused with error[E324]: the default of field v has type str, but int is expected")
     want.append("e:error[E128]: 'A' takes 0 arguments, but 1 given |  --> repl:1:1 |   | | 1 | A(2) |   | ^")
     t.check('website repl: a use of a class whose definition was refused says why it was refused, and a good definition clears that', '\n'.join(want), got)
-    got = await play_repl(r, t, '[["x = 1", "y = x + 1", "y", "if y == 2:", "    z = y + 1", "", "z", ":reset", "x = 7", "x"]]', 3)
-    t.check('website repl: lines entered during a compile run in order', 'out:2\nout:3\nout:session cleared\nout:7', got)
+    got = await play_repl(r, t, '[["x = 1", "y = x + 1", "y", "if y == 2:", "    z = y + 1", "", "z"]]', 3)
+    t.check('website repl: lines entered during a compile run in order', 'out:2\nout:3', got)
+    got = await play_repl(r, t, '["def finish(n: int):\\n    exit(n)\\n", "print(1)", "finish(75)", "print(2)"]', 4)
+    t.check('website repl: calling exit with the input-request status still ends the session', 'out:1\nout:Session ended with status 75. Reload the page to start a new one.', got)
+    got = await play_repl(r, t, '["def exit() -> int:\\n    return 6\\n", "exit()", "print(7)"]', 5)
+    t.check('website repl: a definition shadows the default exit function', 'out:6\nout:7', got)
+    got = await play_repl(r, t, '[":reset", "exit()"]', 6)
+    t.check('website repl: colon input is a parser error and exit() defaults to zero', 'True True', f"{got.startswith('e:error[E')} {got.endswith('out:Session ended with status 0. Reload the page to start a new one.')}")
 
 # dev/wasm.tom sections: the wasm files are the same on every host (no debug sections, which name the SDK's build folder), and it names the
 # section that differs

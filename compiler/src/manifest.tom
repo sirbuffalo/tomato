@@ -581,6 +581,48 @@ export def user_build_mode(path: str) -> str:
             fail_at(558, path, f'build.{key}', f'unknown setting build.{key} (the user file may set only build.mode: output and [build.ENTRY] belong in a project\'s tomato.toml)')
     return mode
 
+# Client budgets for materializing a git seed. The user's file is the only source of overrides.
+export class SeedLimits:
+    max_files: int = 1000000
+    max_file_bytes: int = 1073741824
+    max_total_bytes: int = 68719476736
+    max_git_staging_file_bytes: int = 68719476736
+    max_git_cache_bytes: int = 137438953472
+    configured: list[str] = []
+
+def positive_seed_limit(path: str, t: Value, key: str) -> int:
+    label = 'seed-store.' + key
+    v = t[key]
+    if v.kind() != 'int':
+        fail_at(559, path, label, f'{label} must be an integer, not {kind_word(v)}')
+    n = v.as_int()
+    if n <= 0:
+        fail_at(703, path, label, f'{label} must be greater than zero')
+    return n
+
+export def user_seed_limits(path: str) -> SeedLimits:
+    limits = SeedLimits()
+    if path == '':
+        return limits
+    doc = read_toml(path)
+    if not doc.has('seed-store'):
+        return limits
+    t = doc['seed-store']
+    need_table(path, t, '[seed-store]')
+    known(path, t, 'seed-store', ['max_files', 'max_file_bytes', 'max_total_bytes', 'max_git_staging_file_bytes', 'max_git_cache_bytes'])
+    limits.configured = list(t.as_dict().keys())
+    if t.has('max_files'):
+        limits.max_files = positive_seed_limit(path, t, 'max_files')
+    if t.has('max_file_bytes'):
+        limits.max_file_bytes = positive_seed_limit(path, t, 'max_file_bytes')
+    if t.has('max_total_bytes'):
+        limits.max_total_bytes = positive_seed_limit(path, t, 'max_total_bytes')
+    if t.has('max_git_staging_file_bytes'):
+        limits.max_git_staging_file_bytes = positive_seed_limit(path, t, 'max_git_staging_file_bytes')
+    if t.has('max_git_cache_bytes'):
+        limits.max_git_cache_bytes = positive_seed_limit(path, t, 'max_git_cache_bytes')
+    return limits
+
 # the entry markers (`x.y` for `@x.y`) that start a line of a source text, in order
 export def entry_markers_of(src: str) -> list[str]:
     out: list[str] = []

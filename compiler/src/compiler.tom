@@ -1616,6 +1616,7 @@ class Mod:
     seed_used: list[str] = []          # the modules that were read from a seed (a file next to the program shadows a seed's module of the same name)
     src_dir: str = ''                  # the src/ folder of the project (with its closing slash), searched after the program's own folder (D94b): a test in tests/ imports the modules of src/
     src_used: list[str] = []           # the modules that were read from src_dir
+    repl_session: bool = False          # a generated native or web REPL candidate
     all_entries: bool = False          # a built program (D94b): every entry is in it, and its first command-line word names the one to run
     test_driver: bool = False          # the entry is `test` (D122a): the generated driver calls testing._run_all, which testing does not export; compile_with lets that one name through
     entry_map: list[str] = []          # all_entries: for each entry, `NAME TAB FUNCTION`: the function (or the generated driver of a group) that NAME runs
@@ -14814,6 +14815,9 @@ def entry_wrapper(info: FuncInfo, mod: Mod, symbol: str = '') -> str:
     else:
         out += 'define i32 @main(i32 %argc, ptr %argv) {\nentry:\n  %n = sub i32 %argc, 1\n'
         out += set_args_text()
+    if mod.repl_session:
+        mod.declare('declare void @tomato_repl_exit_track()')
+        out += '  call void @tomato_repl_exit_track()\n'
     out += f'  call void @tomato_set_usage(ptr @.u.{sym}.entry, ptr @.u.{sym}.names, ptr @.u.{sym}.args, ptr {prog})\n'
     if info.has_varargs:
         out += f'  %ok = icmp sge i32 %n, {low}\n'
@@ -15953,6 +15957,28 @@ def load_items(mod: Mod, dir: str, std: str, src: str, module: str, items: list[
                 mod.cur = module
                 loaded.append(wanted)
                 load_items(mod, dir, std, read_module(mod, dir, std, wanted, item.line), wanted, items, imports, loaded)
+    if module == 'main' and mod.repl_session:
+        # The hosts append this line to generated session source. An explicit definition or import of exit wins.
+        has_exit = declares_auto_name(mine, ['exit'])
+        for ii in imports:
+            if ii.importer == module:
+                for k, name in enumerate(ii.names):
+                    bound = ii.aliases[k] if ii.aliases[k] != '' else name
+                    if bound == 'exit':
+                        has_exit = True
+        if not has_exit and mentions_auto_names(mine, ['exit']):
+            ib = ImportInfo()
+            ib.importer = module
+            ib.module = 'sys'
+            ib.names = ['exit']
+            ib.aliases = ['']
+            ib.alias_cols = [0]
+            ib.name_cols = [0]
+            imports.append(ib)
+            if 'sys' not in loaded:
+                mod.cur = module
+                loaded.append('sys')
+                load_items(mod, dir, std, read_module(mod, dir, std, 'sys', 0), 'sys', items, imports, loaded)
     for am in auto_modules():
         names = auto_names(am)
         if module != am and am not in imported and not declares_auto_name(mine, names) and mentions_auto_names(mine, names):
@@ -16440,6 +16466,7 @@ export def compile_module(src: str, dir: str, std: str, entry_name: str, mode: s
         mod.src_dir = src_dir
         mod.embedded = embedded
         mod.all_entries = all_entries
+        mod.repl_session = src.endswith('\n# tomato-repl-session\n')
         for seed_line in seeds:
             seed_parts = seed_line.split('\t')
             mod.seed_files[seed_parts[0]] = seed_parts[1]

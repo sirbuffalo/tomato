@@ -12,23 +12,23 @@ Davis's design principle is "I prefer to freeze less than more" (D126a). Where a
 
 **Target.** Programs keep writing `async def`, `await` and `start`; an `await` can resume on any core.
 
-**The model I recommend: *islands* on a thread pool.**
+**The model Davis chose: islands on a thread pool (D182a).**
 
 1. The runtime owns N worker threads. A task is an ordinary heap frame, so any worker can resume it [V, D51b: "each async function becomes a frame ... and a resume function written as a state machine"].
 2. Every task belongs to an **island**. **An island never runs two of its tasks at the same moment.** Inside an island, scheduling is exactly today's: a task runs until it awaits something that is not ready or yields; nothing preempts it; an await-free stretch of code is atomic. Programs, `std/cache.tom` and the approved `asyncio.Lock` semantics (D76e, `docs/locks-design.md`) keep working unchanged.
-3. `start f(args)` puts the new task in **its own island** (a *free* task, which runs on any core at the same time as its starter) when every argument (counting the object of a method call: in `start obj.run()`, `obj` is an argument), and the task's result and status types, are **sendable**: deeply immutable values (numbers, text, bytes, tuples of those, non-capturing function values, `frozen` classes) or std classes that are internally synchronized (*shared* classes: `Queue[T]` of sendable `T`, `Lock`, `Socket`, a database pool). Otherwise the new task **joins its starter's island**, as every task does today. Which of the two happens is decided by the compiler from static types, and is never promised to programs.
-4. Because Tomato has no top-level code, no mutable module variables and no closures [V: D16a, D49b, D63a], the only way a mutable object can get from one task to another is through `start` arguments (the object of `start obj.method(...)` included), `await` results, task statuses, queues and the std's shared classes. That is the whole boundary, and the compiler can guard it. This is what makes the model cheap here; most languages cannot do it.
+3. `start f(args)` puts the new task in **its own island** (a *free* task, which runs on any core at the same time as its starter) when every argument (counting the object of a method call: in `start obj.run()`, `obj` is an argument), and the task's result and status types, are **sendable**: deeply immutable values (numbers, text, bytes, tuples of those, non-capturing function values, `frozen` classes) or std classes that are internally synchronized (*shared* classes: `Queue[T]` of sendable `T`, `Lock`, `Socket`, a database pool). Otherwise the new task **joins its starter's island**, as every task does today. The compiler decides placement from sendability, including the closure rule in section 3.1.
+4. Because Tomato has no top-level code and no mutable module variables (D16a, D181a), the only way a mutable object can get from one task to another is through captures (D180a), `start` arguments (the object of `start obj.method(...)` included), `await` results, task statuses, queues and the std's shared classes. That is the whole boundary, and the compiler can guard it. This is what makes the model cheap here; most languages cannot do it.
 5. Reference counts stay **plain, non-atomic** for every object that belongs to one island (nearly all of them). An object gets a `shared` bit at the moment it first crosses an island boundary and is counted atomically from then on. The cycle collector works on one island's objects and never looks inside shared ones (sections 4.1 and 4.2).
 6. A program that never starts a free task links the **single-thread runtime flavour**, which is today's runtime code unchanged: **zero cost** for programs that do not use threads. WebAssembly always uses it (section 4.8).
 
-**What 1.0 must do (section 5): a few small things, all documentation, reserved names or std-shape decisions.**
+**Stage 0 changes for 1.0 (section 5).**
 
 - **Reword P85 / the specification's "scheduled cooperatively on one thread"** (`docs/provisional.md:87`, `docs/specification.md:17`, D51b) to the promise that stays true: *a task runs until it awaits something that is not ready or yields; two tasks that can reach the same mutable object never run at the same time; which thread runs a task is not promised.* Without this, 1.0 literally freezes "one thread".
 - **Widen U6** (the order tasks run in) to also cover on which thread tasks run, how many threads there are, and whether two tasks ever run at the same time. U6 is already unstable, and the compiler already warns at `start`.
 - **Make three std shape decisions** that would otherwise freeze a hostile API: the public fields of `socket.Socket`, `Server`, `DatagramSocket` and of `requests.Response`; the shape of the planned `sqlite3` and HTTP server APIs (private state, methods only, handles passed by lease); and the rule that `Queue`, `Lock`, `Semaphore` and `Event` stay classes whose behaviour (FIFO hand-off, cancellation rules) is specified by the lock design, not by their Tomato source.
 - **Reserve the marker names `shared` and `frozen`** (D113a) so that a later minor release can define them without breaking a program.
 
-Everything else can be added after 1.0 without breaking the freeze, because the language is frozen only in what it already says and std only adds (`docs/releasing.md`, Compatibility).
+U9 tracks the planned driver, pools and HTTP server. Everything else can be added after 1.0 without breaking the freeze, because the language is frozen only in what it already says and std only adds (`docs/releasing.md`, Compatibility).
 
 **What to build before 1.0** (section 6): stage 1, a **blocking-call thread pool** under the still single-threaded scheduler (`sqlite3`, file reads, `sys.run`, DNS). It is invisible to the language, needs no atomic counts, and is the design the existing DNS resolver already follows [V, `runtime/tomato_rt.c:4422`]. Stage 2, a zero-behaviour-change refactor that removes the runtime's single-thread assumptions, may also land before 1.0 if Davis wants to start early. The multi-threaded scheduler itself (stages 3 to 5) is an unstable feature first and a default later, and is **left for after 1.0**.
 
@@ -55,7 +55,7 @@ Everything else can be added after 1.0 without breaking the freeze, because the 
 
 ### 1.2 The language and std
 
-- **There is no shared mutable state except through objects passed around.** No top-level code (D16a); module constants are literals only (D49b: `const name = literal`); lambdas and function values do not capture (D63a); closures and bound methods as values are "not built". A `@main` or any entry reaches its data only through its arguments [V].
+- **There is no shared mutable state except through objects passed around.** No top-level code (D16a) or mutable module variables (D181a). Lambdas can capture mutable objects by value (D180a), which is why section 3.1 checks captures. A `@main` or any entry reaches its data only through its arguments [V].
 - **Tuples, `str`, `bytes`, `frozenbitarray` and numbers are immutable** (a tuple item assignment is E165 [V, run for this document]); lists, dicts, sets, `bytearray`, `bitarray` and any class with a non-`const` field are mutable. `const` fields exist and are enforced (D12o; E260 [V, run]). `private` fields and methods exist (D12n, D12q).
 - **Std state** [V, read for this document]: `random` has no hidden generator (every function takes a `Random`); `time` is stateless apart from the scheduler clock; `cache`, `io.StringIO`, `terminal` objects and `asyncio` are plain mutable objects; `socket` and `requests` call runtime functions that use the global descriptor table, the curl multi handle and "last result" accessors; `os` (`chdir`, `putenv`) and `signal` change **process-wide** state; `secrets` and `uuid` draw from the operating system.
 - **`!name(...)` declarations call any LLVM or C function** (D27b). Std uses them to reach `tomato_*` runtime functions (reserved names, `docs/decisions.md:2399`); a program may declare libc functions. That is an escape hatch whose thread safety is the programmer's, today and later.
@@ -65,7 +65,7 @@ Everything else can be added after 1.0 without breaking the freeze, because the 
 
 | Frozen in 1.x | Not frozen |
 | --- | --- |
-| The language's syntax and rules, and the 61 promoted rows of `docs/provisional.md`, among them **P85** ("scheduled cooperatively on one thread", `provisional.md:87`) and the specification row "tasks that interleave on one thread" (`specification.md:17`). | The unstable list: 8 features, among them **U6, the order async tasks run in** ("which ready task runs first, when a task started with `start` first runs, and so the order of the output of several tasks, may change in any release"). The compiler warns at `start`. |
+| Before D182a the language's syntax and rules, and the 61 promoted rows of `docs/provisional.md`, among them **P85** ("scheduled cooperatively on one thread", `provisional.md:87`) and the specification row "tasks that interleave on one thread" (`specification.md:17`). | Before D182a the unstable list had 8 features, among them **U6, the order async tasks run in** ("which ready task runs first, when a task started with `start` first runs, and so the order of the output of several tasks, may change in any release"). The compiler warns at `start`. |
 | Std names and documented behaviour; removal only after a deprecation in an earlier minor (D129a). | Error wording (U1); new names (a new std module, class or built-in is compatible); the reserved marker list "changes only before 1.0 or in a minor release with a Breaking changes entry". |
 | Error ids (append-only table) and the class an operation raises, within a minor version. | The debug leak report, `TOMATO_GC_STATS`; the runtime's C functions, the frame layout and `tomato.ll` internals (nothing promises them; the names `tomato_*` are reserved). |
 | The decided API of `socket` (D76c: `conn.peer_host`, `conn.peer_port`, `conn.fd`, `server.port`), `requests`, `asyncio` (D76a, D76e). | Anything the changelog lists as unstable. |
@@ -117,18 +117,18 @@ Go gets away with data races because its memory is garbage collected: a race giv
 
 1. **Island.** Every task belongs to exactly one island. At most one task of an island runs at any moment, on whichever worker thread picks the island up. Inside an island the scheduling rules are D51b/D51c/D58d/D76b as they are today.
 2. **`await f(...)`** runs `f` as a task of the caller's island. (The caller waits, so nothing runs in parallel with it.)
-3. **`start f(args)`** creates a task. It is **free** (its own island) when the static type of every argument, of the result, and of the status type (`task[T, S]`) is *sendable*. **The object of a method call is an argument**: `start counter.run()` with a mutable `counter` joins the starter's island, while `start conn.recv(100)` and `start lock.acquire()` can be free because `Socket` and `Lock` are shared classes; otherwise it **joins the island of the starting task**. The compiler decides, at compile time, from types alone, so the answer does not depend on timing.
+3. **`start f(args)`** creates a task. It is **free** (its own island) when the static type of every argument, of the result, and of the status type (`task[T, S]`) is *sendable*. **The object of a method call is an argument**: `start counter.run()` with a mutable `counter` joins the starter's island, while `start conn.recv(100)` and `start lock.acquire()` can be free because `Socket` and `Lock` are shared classes; otherwise it **joins the island of the starting task**. The compiler decides from types and the eligibility of any closure involved, so the answer does not depend on timing.
 4. **Sendable types:**
    - `int`, `float`, `bool`, `None`, `str`, `bytes`, big numbers, fixed-width integers;
    - tuples and unions of sendable types, and `T | None`;
-   - function values `fn(...) -> ...` (they do not capture, so a function value is a code address) [V, D63a]; *since D180a a lambda captures the values of the variables around it, and the type `fn(...)` does not say what it captured, so this entry must be decided again before stage 3 (see B9): a closure is sendable only if everything it captured is*;
+   - named functions and non-capturing lambdas. A capturing lambda is sendable only if everything it captured is sendable. The compiler checks the captures where the lambda is written (D180a, D182a, B9). A plain `fn(...)` type alone gives no sendability guarantee; automatic placement keeps a task in its starter’s island when closure sendability cannot be established;
    - `task[T, S]` with sendable `T` and `S` (a task handle is thread-safe);
    - a class marked `@frozen`: every field `const` and of a sendable type, every subclass also `@frozen` (a value typed as the base class could otherwise hold a subclass with a mutable field);
    - a **shared class** (a std class that is internally synchronized): `asyncio.Queue[T]`, `Lock`, `Semaphore`, `Event` with sendable `T`, `Socket`, `Server`, `DatagramSocket`, and the planned database pool and connection.
    Lists, dicts, sets, `bytearray`, `bitarray`, classes with a mutable field, interface-typed values and generic parameters not known to be sendable are **not** sendable.
 5. **Boundary.** Sendable values cross an island boundary (a `start` argument, an `await` result, a status, a queue item, a shared class's fields) as they are: no copy. The first time an object crosses, the runtime marks it and everything reachable from it `shared` (section 4.1). Immortal literals need no mark.
-6. **Errors** that escape a free task are delivered to its awaiters. The error object is reduced at the boundary to a **frozen snapshot**: its class, message, id and trace, and its fields that are sendable (others are dropped). This is the one place where the model loses information, and only for user error classes that carry mutable fields (open question 7).
-7. **Where a task runs is not promised** (U6, widened). A program must not depend on it. `tomato test` and the browser use one worker and the logical clock, so tests stay deterministic.
+6. **Errors** that escape a free task are delivered to its awaiters. The error object is reduced at the boundary to a **frozen snapshot**: its class, message, id and trace, and its fields that are sendable (others are dropped). This is the one place where the model loses information, and only for user error classes that carry mutable fields (D182a).
+7. **Where a task runs is not promised** (U6, widened). A program must not depend on it. `tomato test`, the REPL and the browser use one worker and the logical clock, so tests stay deterministic.
 8. **An unsendable `start` is not an error and not slower than today**: the task simply joins its starter's island. A flag shows why (`tomato run --explain-islands`, section 6, stage 3), so the programmer learns that `start handle(c, cache)` is serial because `cache` is a mutable object.
 
 ### 3.2 What programs look like
@@ -172,11 +172,12 @@ t = start worker(results)       # not free: joins main's island; results is shar
 
 | Kind of value | Between tasks of one island | Between islands |
 | --- | --- | --- |
-| Numbers, text, bytes, tuples of those, function values | yes | yes (immutable) |
+| Numbers, text, bytes and tuples of sendable values | yes | yes |
+| Function values | yes | yes, when the compiler establishes that every capture is sendable |
 | `@frozen` classes | yes | yes |
 | Shared std classes (`Queue[int]`, `Lock`, `Socket`, `Pool`) | yes | yes (the class synchronizes itself) |
 | Lists, dicts, sets, mutable classes, `Cache`, `Random`, `StringIO` | yes (the island runs one task at a time) | **no**: a task given one is in the same island |
-| The result or status of a free task | n/a | sendable types now; mutable results are open (question 6) |
+| The result or status of a free task | n/a | sendable types only (D182a) |
 | FFI pointers from `!` declarations | yes | **unchecked**: the programmer's problem |
 
 ### 3.4 The limit, said plainly
@@ -247,10 +248,10 @@ Largely mechanical, and the reason for stage 2 (section 6):
 - **The database design that landed on `main` after this document was started** (`docs/database-design.md`) already matches this: `sqlite3` calls are `async` and run on a thread of their own (one thread per connection, owning the `sqlite3*`), worker threads never touch Tomato values, a pool leases connections with `pool.reader()`/`pool.writer()` and `conn.close()` (`database-design.md` sections 4.3 and 5), and it says it is correct whatever this design does to reference counts. Stage 1 below can therefore be that thread-per-connection worker plus the generic completion queue it needs; the shared blocking pool of this document is the same mechanism with the thread owned by the pool, and the two do not conflict. Not read in full here [?]; the points above are from its sections on threads.
 - **API guidance for the database driver, ORM seed and pools** (decide now, because the std promise freezes shapes once they ship):
   1. *All driver handles are classes with private state and methods only* (no public mutable fields), so each can become a shared class later with no API change.
-  2. *Exclusive use is by lease, not by language.* `conn = await pool.acquire()` / `pool.release(conn)` in `try`/`finally`, the idiom `Lock` already has (no closures; the `with` statement planned for 1.1, D159a and D164a, would shorten it later without changing the API). A connection is used by one task at a time by convention, like a lock, and transactions belong to the lease.
+  2. *Exclusive use is by lease, not by language.* `conn = await pool.acquire()` / `pool.release(conn)` in `try`/`finally`, the idiom `Lock` already has (the `with` statement planned for 1.1, D159a and D164a, would shorten it later without changing the API). A connection is used by one task at a time by convention, like a lock, and transactions belong to the lease.
   3. *Rows are plain Tomato values* (`list[tuple[...]]`), built in the awaiting task's island, so they are ordinary mutable objects and never need to cross.
   4. *Convenience calls that take no handle* (`await pool.execute(sql, params)`, `await pool.fetch_all(...)`) run on any connection and are the easy path for free tasks.
-  5. *No callback API* (no closures); work that must run "inside a transaction" is a task between `acquire` and `release`.
+  5. *Use methods for the transaction API.* work that must run "inside a transaction" is a task between `acquire` and `release`.
 - **HTTP server.** `serve(handler: fn(Request, Ctx) -> Response, ctx: Ctx)`, where `Ctx` is `@frozen` or shared, so every connection handler is a free task; the router is a `@frozen` table of function values. State shared across requests lives in the database or a shared class, not in module variables (which do not exist).
 - **Flight-tracking server**: a feed task that writes positions and many client tasks that read them. Recommended shape: positions in an in-memory SQLite database (or a `Queue[Update]` feeding one owner island that answers reads), not a mutable dict shared by every handler; the second way is an actor, the first needs no language support (question 9).
 
@@ -285,9 +286,9 @@ Section 6 (stages) and section 8 (risks). The honest size: stages 1 and 2 are we
 | B6 | **`asyncio.Queue`, `Lock`, `Semaphore`, `Event` semantics** (D76a, D76e, `docs/locks-design.md`) | (e) | Their cancellation and hand-off rules are specified in the design, but the *implementation* is Tomato code on `_park`/`_unpark` and plain lists, which cannot be shared. | Nothing to freeze: keep the documented semantics as *the* spec, and note in the docs that the implementation may change. No code change before 1.0. |
 | B7 | **D58a, D76b, D58d** (error delivery, cancel reaches `await f()`, cancel of a waiter) | (e) | They are cross-task rules; on islands they hold unchanged (sections 4.5). | None. Record that they are promised per island and across islands alike. |
 | B8 | **`task[T]` handles and `async for` over statuses** (D51a-c) | (e) | A handle must be thread-safe; two tasks reading one task's statuses is already "not built". | None. Keep "two tasks reading the same statuses" unbuilt and unpromised. |
-| B9 | **Closures, bound methods as values, module-level mutable variables, class static fields** (all absent today; D63a "not built") | (e), (b) | The whole boundary argument rests on their absence. A later feature that adds them must define sendability for what it captures or holds, or it silently lets two islands share an object. *(Closures landed in D180a, by value: a capturing lambda keeps the values, so a captured list is shared with the function that made it. Constants computed from expressions landed in D181a; they are read-only values worked out before the entry point, so they are not mutable module state.)* | Not a 1.0 change: freeze nothing about them, and record the rule in the language design review: *a closure is sendable if and only if everything it captures is; a module variable is island-local or atomic.* Do not add module-level mutable state without a design pass. |
+| B9 | **Closures, bound methods as values, module-level mutable variables, class static fields** | (e), (b) | Each can carry state across the boundary. A later feature that adds them must define sendability for what it captures or holds, or it silently lets two islands share an object. *(Closures landed in D180a, by value: a capturing lambda keeps the values, so a captured list is shared with the function that made it. Constants computed from expressions landed in D181a; they are read-only values worked out before the entry point, so they are not mutable module state.)* | D182a decides that a closure is sendable only if every capture is sendable. The compiler checks at the lambda definition. Enforcement belongs to stage 3. Module-level mutable state still needs a design pass. |
 | B10 | **`!name(...)` FFI** (D27b) | (e), (b) | A program can call any C function and hold raw pointers; nothing can check them across islands. | Document it: FFI values are unchecked and "thread-safe at the programmer's risk". No promise to add. |
-| B11 | **Error classes with mutable fields crossing a task boundary** (D58a, `std/errors.txt`) | (e) | `await t` re-raises the task's error "at each await"; a user error class with a list field cannot be shared by two islands. | None before 1.0. Decide the snapshot rule (question 7) when stage 3 is built; it only affects free tasks. |
+| B11 | **Error classes with mutable fields crossing a task boundary** (D58a, `std/errors.txt`) | (e) | `await t` re-raises the task's error "at each await"; a user error class with a list field cannot be shared by two islands. | None before 1.0. Implement the frozen snapshot rule (D182a) in stage 3 for free tasks. |
 | B12 | **Process-wide std state**: `os.chdir`, `os.putenv`, `signal.watch`, `sys.exit` (U7: the processes-and-files std is already unstable) | (e), (a), (b) | They are global effects, not per-task. | Already unstable (U7). Say in the docs: process-wide, island 0 for signals. Nothing to freeze. |
 | B13 | **Debug leak report and `TOMATO_GC_STATS`** | all | Counters become per worker. | Already not promised (triage judgment 11). |
 | B14 | **Error ids** (`std/errors_frozen.txt`, append-only) | all | A new "not sendable" diagnostic and a runtime error for a cancelled blocking job need ids. | Nothing before 1.0 (the table is append-only; new lines go at the end). Do not reserve ids. |
@@ -394,22 +395,22 @@ An earlier, unpinned try on `binary_trees` gave 0.42 s base against 1.19 s and 1
 
 ---
 
-## 10. Open questions for Davis
+## 10. Davis’s decisions
 
-Each has my recommendation first.
+Davis accepted all twelve recommendations for D179a. D182a records the answers and the closure rule.
 
-1. **Is "islands" the model?** Tasks that can reach a common mutable object run one at a time (as today); tasks with only sendable arguments run on any core. Alternatives: free-by-default with races (option (b), not recommended) or explicit parallel starts only. **Recommend yes.**
-2. **Reword P85/D51b before 1.0 (B1) and widen U6 (B2)?** **Recommend yes, both**; docs only, and the only changes that are *forced*.
-3. **Automatic placement, or also an explicit assertion?** Automatic (a `start` with sendable arguments is free). Later, an optional `start parallel` that is a compile error when it cannot be free. **Recommend automatic now, the assertion after 1.0 if programmers ask.**
-4. **Reserve `shared` and `frozen` as marker names now (B4)?** **Recommend yes**; if you prefer `sendable` or `immutable`, say so, the point is to reserve before the list freezes.
-5. **Which std classes are shared at launch?** `Queue[T]`, `Lock`, `Semaphore`, `Event`, `Socket`, `Server`, `DatagramSocket` and the database pool and connection. Not `Cache`, `Random`, `StringIO`, `Response`. **Recommend exactly these.** And make `peer_host`, `peer_port` (and the like) `const` before 1.0 (B3).
-6. **Mutable results (`-> list[int]`) from free tasks.** Today a free task needs sendable result and status types. Options: copy at `await` (simple, costs a copy, keeps aliasing meaning for repeated awaits); move when the awaiter's handle is the only holder (O(1), subtle); require a `frozen` conversion. **Recommend: keep the restriction in stage 3, decide with data in stage 5.**
-7. **Errors that cross.** A free task's error becomes a frozen snapshot (class, message, id, trace, sendable fields). Alternative: forbid free tasks that can raise a class with mutable fields (not checkable). **Recommend snapshot.**
-8. **Is `sqlite3` (and the blocking pool) the first thing to build, and unstable at first?** **Recommend yes, with a new unstable-list row (B5)** until the flight server and the ORM seed have used it.
-9. **The flight server's shared state.** In an in-memory SQLite database, or a shared concurrent map class, or one owner island fed by a `Queue`? **Recommend the database first** (needs nothing new), the shared map only if it measures as a bottleneck.
-10. **Default thread count and testing.** `N = cores` for programs that contain free tasks (stage 4); `tomato test`, the repl and the playground at one worker so output stays deterministic. `TOMATO_THREADS` and any option name unstable under U6. **Recommend yes.**
-11. **Worker processes (option (c)).** Offer a std `workers` helper after 1.0 for CPU-bound jobs and as the only parallelism where threads are off? **Recommend yes, later, as a library on `sys.spawn`** [I]: it needs no runtime change.
-12. **Starting before 1.0.** Stages 0 and 1 before 1.0; stage 2 optionally (invisible, flavour-gated); stage 3 after. **Recommend that.** The alternative (stage 3 before 1.0) puts a large unproven runtime under the freeze for no freeze benefit.
+1. Every task belongs to an island. Tasks that can reach a common mutable object run one at a time.
+2. B1 updates P85 and D51b. B2 extends U6 to thread placement, worker count and parallel execution.
+3. The compiler places tasks automatically. Any explicit `start parallel` comes after 1.0.
+4. Reserve the `shared` and `frozen` marker names before 1.0.
+5. The first shared std classes are `Queue[T]` of sendable `T`, `Lock`, `Semaphore`, `Event`, `Socket`, `Server`, `DatagramSocket` and the database pool and connection. Make the socket endpoint fields `const` before 1.0.
+6. Free tasks require sendable results and statuses. Keep that restriction in stage 3.
+7. Errors crossing cores are frozen snapshots of class, message, id, trace and sendable fields.
+8. Ship `sqlite3` and the blocking-call pool first, on the unstable list with the HTTP server (U9).
+9. Use the database first for the flight server’s shared state.
+10. Default to one worker per core for programs once the threaded scheduler is on by default. Tests, the REPL and the playground use one worker.
+11. Add the `workers` helper after 1.0.
+12. Stage 0 and stage 1 are planned before 1.0. Stage 2 is optional before 1.0. Stage 3 starts after 1.0.
 
 ---
 

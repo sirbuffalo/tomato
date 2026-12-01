@@ -297,11 +297,11 @@ async def cli_warnings(r: Run, t: Test, part: str):
         compiled = await tom(r, t, ['compile', warn], None, '', '', False)
         t.check('compile prints the IR without the warning comments', '0', str(host.count_lines_matching(compiled.out, '^;! ')))
     elif part == '2':
-        os.write_text(w + '/in1', 'unused = 1\nprint(3)\n:quit\n')
+        os.write_text(w + '/in1', 'unused = 1\nprint(3)\nexit()\n')
         t.check('repl: warnings are not shown', '3', (await tom(r, t, ['repl'], None, w + '/in1')).text)
-        os.write_text(w + '/in2', 'print(1 + "a")\n:quit\n')
+        os.write_text(w + '/in2', 'print(1 + "a")\nexit()\n')
         t.check('repl: --color=always paints the label red', "^[[1;31merror[E190]:^[[0m ^[[1mcannot use '+' with int and str^[[0m", head(cat_v((await tom(r, t, ['repl', '--color=always'], None, w + '/in2')).text), 1))
-        os.write_text(w + '/in3', 'x = 0\nprint(1 // x)\n:quit\n')
+        os.write_text(w + '/in3', 'x = 0\nprint(1 // x)\nexit()\n')
         t.check('repl: a runtime error shows no call trace of the generated program', 'error[E01]: division by zero', (await tom(r, t, ['repl'], None, w + '/in3')).text)
 
 async def cli_modes(r: Run, t: Test, part: str):
@@ -474,7 +474,7 @@ async def logic_repledit(r: Run, t: Test):
     failing = host.which('false')
     if failing is None:
         failing = '/usr/bin/false'
-    os.write_text(w + '/in', 'print(3)\n:quit\n')
+    os.write_text(w + '/in', 'print(3)\nexit()\n')
     env: dict[str, str] = {}
     env['TOMATO_REPL_EDIT'] = failing
     t.check('repl: piped input does not use the line editor', '3', (await tom(r, t, ['repl'], env, w + '/in')).text)
@@ -788,7 +788,7 @@ async def cli_unstable(r: Run, t: Test):
     allowed = os.read_text(ub).replace('from itertools import progress_bar\n', 'from itertools import progress_bar  # allow: unstable\n')
     os.write_text(w + '/ub2.tom', allowed)
     t.check('unstable feature: # allow: unstable on the import line hides it', '', lines_holding((await tom(r, t, ['run', w + '/ub2.tom'], None, '', '', True, True)).err, 'unstable'))
-    os.write_text(w + '/in', 'from itertools import progress_bar\nprint(1)\n:quit\n')
+    os.write_text(w + '/in', 'from itertools import progress_bar\nprint(1)\nexit()\n')
     t.check('unstable feature: the repl does not show it', '1', (await tom(r, t, ['repl'], None, w + '/in')).text)
 
 # the lines of a text that hold a word (grep)

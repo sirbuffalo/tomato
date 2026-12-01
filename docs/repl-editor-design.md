@@ -7,6 +7,8 @@ not planned. The questions are at the end (section 14), each with a
 recommendation and Davis's answer. The marks are the ones of `docs/wave2-api-sheets.md`: **[V]** I read it in this repository, **[M]** I ran it (on
 Linux, or on Davis's MacBook Pro, macOS 27 arm64), **[I]** inferred, not checked.
 
+For the current session commands and startup behavior, see D183a in `docs/decisions.md`. The earlier editor design below records the command set that existed at the time.
+
 ## 1. The requirement
 
 Davis wants `tomato repl` to behave like the Python 3.13 repl for multi-line blocks, and chose to write the editor **in Tomato, as a

@@ -12,10 +12,10 @@ from manifest import Manifest, SeedReq, Wanted, entry_markers_of, read_manifest,
 from modnames import std_modules, reserved_modules
 from parser import parse
 from manedit import add_entry, remove_entries
-from seedstore import store_dir, make_scratch, remove_tree, fetch_tree, resolve_ref, git_url_problem, is_commit_id, ref_problem, subdir_problem
+from seedstore import store_dir, make_scratch, remove_tree, fetch_tree, retain_git_seed, resolve_ref, git_url_problem, is_commit_id, ref_problem, subdir_problem
 from index import Index, SeedRec, VersionRec, close_index, newest_listed, newest_on_line, version_named, seed_name_problem, owner_problem, seeds_with_source
 from regclient import Pick, yank_word, yank_warnings, Root, select, read_user_config, pick_registry, open_registry, pick_seed, need_seed, summary_lines, ignored_lines
-from hashlib import sha256_hex
+from hashlib import sha256_hex, sha256_file  # allow: unstable
 from utf8 import encode
 from os import listdir, stat, read_bytes, write_bytes, read_text, write_text, getcwd, makedirs, rename
 from ospath import exists, isfile, isdir, normpath, relpath, dirname
@@ -112,12 +112,13 @@ def collect(folder: str, rel: str, out: list[str]):
 export def seed_hash_lines(folder: str) -> str:
     files: list[str] = []
     collect(folder, '', files)
-    text = ''
+    lines: list[str] = []
     for rel in sorted(files):
-        st = stat(folder + '/' + rel)
+        path = folder + '/' + rel
+        st = stat(path)
         mode = '755' if (st.mode & 64) != 0 else '644'      # the owner's execute bit, the only one git's tree records (section 6)
-        text += sha256_hex(read_bytes(folder + '/' + rel)) + '  ' + mode + '  ' + rel + '\n'
-    return text
+        lines.append(sha256_file(path) + '  ' + mode + '  ' + rel + '\n')  # allow: unstable
+    return ''.join(lines)
 
 export def seed_hash(folder: str) -> str:
     return 'sha256:' + sha256_hex(encode(seed_hash_lines(folder)))
@@ -263,10 +264,11 @@ def fetch_git_seed(m: Manifest, r: SeedReq, have: str, expect: str) -> Locked:
     s = Locked()
     try:
         tree = scratch + '/tree'
-        commit = fetch_tree(r.url, r.rev, tree, scratch, r.subdir)
+        commit = fetch_tree(r.url, r.rev, tree, scratch, r.subdir, r.tag, r.branch)
         s = describe_folder(m, r.name, tree, have)
         if expect != '' and s.hash != expect:
             fail(601, m.path, f'the seed {s.name} fetched from {r.url} at {r.rev[:12]} has the content hash {s.hash}, but tomato.lock says {expect}: the repository does not hold what was locked (nothing was stored)')
+        retain_git_seed(r.url, commit, scratch)
         place = store_dir(s.hash)
         if isdir(place) and seed_hash(place) != s.hash:
             remove_tree(place)                  # a damaged copy (changed after it was stored) is replaced by the one just fetched
@@ -540,6 +542,7 @@ def locked_registry_seed(m: Manifest, e: Locked, have: str, opts: Opts) -> Locke
         if s.hash != e.hash:
             fail(601, m.path, f'the seed {e.name} fetched from {e.git} at {e.commit[:12]} has the content hash {s.hash}, but its entry (tomato.lock) says {e.hash}: either the repository does not hold what the owner published, or the hash in tomato.lock was changed (nothing was stored)\n  = help: if tomato.lock was edited, restore it from version control; or delete the entry of {e.name} from it and run tomato seed install, which takes the entry from the registry again')
         check_entry_match(m, e, s, tree)
+        retain_git_seed(e.git, e.commit, scratch)
         place = store_dir(s.hash)
         if isdir(place) and seed_hash(place) != s.hash:
             remove_tree(place)

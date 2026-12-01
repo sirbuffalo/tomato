@@ -17,9 +17,9 @@ def main():
 </section>
 
 <section id="repl-pane" hidden>
-  <p class="status">Each line you enter is added to your session and the whole session is re-run in this page; only the new output is shown, so a line that prints is not shown twice. A bare expression shows its value. A running line can be stopped with Stop; the session is then as it was. Type <code>:reset</code> to start over, <code>:program</code> to see the session.</p>
+  <p class="status">Each line you enter is added to your session and the whole session is re-run in this page; only the new output is shown, so a line that prints is not shown twice. A bare expression shows its value. A running line can be stopped with Stop; the session is then as it was. Call <code>exit()</code> to end the session. Reload the page to start a new one.</p>
   <div id="repl-log" aria-live="polite"></div>
-  <form class="repl-line" id="repl-form"><input id="repl-in" autocomplete="off" spellcheck="false" aria-label="Tomato input" placeholder="x = 3"><button class="primary">Enter</button><button type="button" id="repl-stop" hidden>Stop</button></form>
+  <form class="repl-line" id="repl-form"><input id="repl-in" autocomplete="off" spellcheck="false" aria-label="Tomato input" placeholder="x = 3"><button class="primary" id="repl-enter">Enter</button><button type="button" id="repl-stop" hidden>Stop</button></form>
 </section>
 </main><script src="config.js"></script><script src="site.js"></script><script src="editor.js"></script>
 <script>
@@ -179,7 +179,7 @@ function execute() {
 $("run").onclick = function () { answers = []; execute(); };
 
 // ---- repl: definitions and statements accumulate; the session is re-run and only new output is shown
-var defs = [], stmts = [], shown = "", shownBars = 0, replAnswers = [];
+var defs = [], stmts = [], shown = "", shownBars = 0, replAnswers = [], replEnded = false;
 // The output of one entry is a block of the log that is made when the first text arrives, and grows while the program runs. The session runs again from
 // the top for each entry, so the start of what comes is what the earlier entries printed: a Replay passes on only the text after it (and `skip`, in a
 // Term, does the same for the bars). If the text is not the same as last time (the program prints the time, say), it is all new.
@@ -222,7 +222,7 @@ function runCandidate(src, cell) {
     }).then(function (d) {
       if (d.ok && (d.stdout || "").length > replay.acc.length) replay.write(d.stdout.slice(replay.acc.length));   // (when nothing came while it ran, as in a test)
       d.out = replay.acc; d.bars = cell.bars();
-      if (d.ok && d.exit === 75 && !d.timed_out && !d.stopped) {
+      if (d.ok && !d.explicitExit && d.exit === 75 && !d.timed_out && !d.stopped) {
         var o = replay.acc, fresh = o.indexOf(skipText) === 0 ? o.slice(skipText.length) : o;
         return askLine(cell, fresh).then(function (answer) { cand.push(answer); skipText = o + answer + "\n"; skipBars = cell.bars(); return go(); });
       }
@@ -234,7 +234,6 @@ function runCandidate(src, cell) {
 function log(cls, text, more) { var d = document.createElement("div"); d.className = cls; if (cls === "in") d.innerHTML = '<span class="tk-p">' + (more ? "... " : "&gt;&gt;&gt; ") + "</span>" + tomatoHighlight(text); else if (cls === "e") d.innerHTML = tomatoErrors(text); else d.textContent = text; $("repl-log").appendChild(d); $("repl-log").scrollTop = 1e9; }
 // error text refers to lines of the generated session program, which the user never typed: drop them (the installed repl does too)
 function plain(msg) { return msg.replace(/^ {2}(at |\.\.\. and ).*\n?/gm, "").replace(/ on line \d+/g, "").replace(/\bline \d+: /g, ""); }
-function program(extra) { return defs.concat(stmts, extra || []).join("\n") + "\n"; }
 function isDef(t) { return /^(def|class|interface|from|import|@|export|async def)\b|^!/.test(t) || /^\w+ implements /.test(t); }
 function isBlock(t) { return tomatoOpensBlock(t.split("\n")[0]); }
 // the name a definition piece defines ("" for an import and the like): a definition of a name that is already defined replaces the old one, as in the installed repl
@@ -265,10 +264,8 @@ function relocate(msg, ranges) {
   return { text: ls.join("\n"), where: where };
 }
 function submit(text, echoed) {
+  if (replEnded) return Promise.resolve();
   if (!echoed) log("in", text);
-  if (text === ":reset") { failedDefs = {}; defs = []; stmts = []; shown = ""; shownBars = 0; replAnswers = []; log("out", "session cleared"); return Promise.resolve(); }
-  if (text === ":program") { log("out", program()); return Promise.resolve(); }
-  if (text[0] === ":") { log("e", "commands here: :reset, :program"); return Promise.resolve(); }
   var asExpr = !isDef(text) && !isBlock(text) && !/^\w+(\s*:\s*[\w\[\], |]+)?\s*[-+*\/]?=[^=]/.test(text) && !/^(print|for|while|if|try|raise|return|pass|break|continue)\b/.test(text);
   var attempt = asExpr ? ["_core_print(" + text + ")", text] : [text];
   var firstError = "";
@@ -304,6 +301,14 @@ function submit(text, echoed) {
       cell.finish();
       var note = endNote(d, true);
       if (note) { log("e", note); return; }
+      if (d.explicitExit) {
+        replEnded = true;
+        $("repl-in").disabled = true;
+        $("repl-enter").disabled = true;
+        if (d.stderr) log("e", plain(d.stderr.trim()));
+        log("out", "Session ended with status " + d.exit + ". Reload the page to start a new one.");
+        return;
+      }
       if (d.exit !== 0) { log("e", plain((d.stderr || "error").trim())); return; }
       if (isD) { if (at >= 0) defs[at] = t; else defs.push(t); delete failedDefs[keyOf(t)]; } else stmts.push(t);
       shown = d.out; shownBars = d.bars; replAnswers = d.answers;
@@ -321,6 +326,7 @@ function nextPrompt(prev) { var i = tomatoNextIndent(prev); $("repl-in").value =
 tomatoAttachEditor($("repl-in"), null, function (e) { return buffer.length > 0 && (e.key === "Tab" || e.key === "Backspace"); });
 $("repl-form").onsubmit = function (ev) {
   ev.preventDefault();
+  if (replEnded) return;
   var line = $("repl-in").value; $("repl-in").value = "";
   if (buffer.length && !line.trim()) line = "";
   if (buffer.length) { if (line.trim() === "") { var text = buffer.join("\n"); buffer = []; $("repl-in").placeholder = "x = 3"; enqueue(text); } else { buffer.push(line); log("in", line, true); nextPrompt(line); } return; }

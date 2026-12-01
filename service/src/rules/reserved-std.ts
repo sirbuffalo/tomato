@@ -78,6 +78,7 @@ export const PLANNED_MODULES: readonly string[] = [
   'copy',
   'pickle',
   'sqlite',
+  'sqlite3',
   'xml',
   'yaml',
   'unittest',

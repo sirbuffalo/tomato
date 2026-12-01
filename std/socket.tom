@@ -111,8 +111,8 @@ const _turns = 16
 # A connection: what connect() and Server.accept() give.
 export class Socket:
     fd: int = -1                 # the descriptor; -1 once closed
-    peer_host: str = ''          # the address of the other side, as text ('127.0.0.1', '::1')
-    peer_port: int = 0
+    const peer_host: str = ''          # the address of the other side, as text ('127.0.0.1', '::1')
+    const peer_port: int = 0
     private buffer: bytes = b''         # bytes received but not yet given out (recv_line reads ahead)
     private busy: int = 0               # calls since this socket last let other tasks run (see _turns)
     private taken: int = 0              # how often bytes were taken out of it, by any task
@@ -237,9 +237,9 @@ export class Socket:
 # A listening socket: what listen() gives.
 export class Server:
     fd: int = -1
-    host: str = ''
+    const host: str = ''
     private busy: int = 0
-    port: int = 0                # the port it listens on (the one picked, when listen was given 0)
+    const port: int = 0                # the port it listens on (the one picked, when listen was given 0)
 
     @init
     def make(self, fd: int, host: str):
@@ -306,8 +306,8 @@ export async def getaddrinfo(host: str, port: int) -> list[Address]:
 
 export class DatagramSocket:
     fd: int = -1
-    host: str = ''
-    port: int = 0
+    const host: str = ''
+    const port: int = 0
     private busy: int = 0
 
     @init

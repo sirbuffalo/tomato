@@ -440,13 +440,36 @@ async def seed_store(r: Run, t: Test):
         t.ok('seed add --git: names that differ only in case are refused')
     else:
         t.bad('seed add --git: names that differ only in case are refused', got)
+    cache_before = files_under(c.th + '/seeds/git')
+    await badrepo(c, 'pack')
+    _random = await host.run_to(['head', '-c', '65536', '/dev/urandom'], w + '/bad/pack/outside.bin')
+    pack_rev = await commit(c, w + '/bad/pack', 'pack')
+    cfg = c.th + '/config.toml'
+    os.write_text(cfg, '[seed-store]\nmax_git_staging_file_bytes = 1024\n')
+    got = await tryrepo(c, 'pack', pack_rev, 'src')
+    t.check('seed add --git: the incoming pack is limited even outside the selected subdirectory', 'True', str(got.startswith('error[E599]: fetching ')))
+    os.remove(cfg)
     await badrepo(c, 'big')
-    _h = await host.run_to(['head', '-c', '10485761', '/dev/zero'], w + '/bad/big/data.bin')
-    got = await tryrepo(c, 'big', '')
-    if got.endswith('cannot be used: data.bin is 10485761 bytes, over the limit of 10485760 for one file'):
-        t.ok('seed add --git: a file over the size limit is refused')
-    else:
-        t.bad('seed add --git: a file over the size limit is refused', got)
+    os.write_text(w + '/bad/big/data.bin', '123456789')
+    big = await commit(c, w + '/bad/big', 'big')
+    os.write_text(cfg, '[seed-store]\nmax_file_bytes = 8\n')
+    got = await tryrepo(c, 'big', big)
+    t.check('seed add --git: per-file budget can be lowered', 'True', str(got.endswith('data.bin is 9 bytes, over seed-store.max_file_bytes (8)')))
+    os.write_text(cfg, '[seed-store]\nmax_files = 1\n')
+    got = await tryrepo(c, 'big', big)
+    t.check('seed add --git: file-count budget can be lowered', 'True', str(got.endswith('it holds more than seed-store.max_files (1) files')))
+    os.write_text(cfg, '[seed-store]\nmax_file_bytes = 1000\nmax_total_bytes = 12\n')
+    got = await tryrepo(c, 'big', big)
+    t.check('seed add --git: total-byte budget can be lowered independently', 'True', str(got.endswith('its files exceed seed-store.max_total_bytes (12)')))
+    os.write_text(cfg, '[seed-store]\nmax_files = 0\n')
+    got = await tryrepo(c, 'big', big)
+    t.check('seed add --git: zero is an invalid seed budget (E703)', 'True', str(got.startswith('error[E703]: ') and got.endswith('seed-store.max_files must be greater than zero')))
+    explanation = await say(c, ['explain', 'E703'])
+    t.check('tomato explain: E703 explains the seed budget error', 'True', str('a [seed-store] limit in the user config must be greater than zero' in explanation))
+    os.write_text(cfg, '[seed-store]\nmax_files = 3\n')
+    settings = await say(c, ['config'])
+    t.check('tomato config: shows a user seed override', 'True', str('seed-store.max_files = 3  (HERE/home/config.toml)' in settings))
+    os.remove(cfg)
     await badrepo(c, 'noseed')
     os.remove(w + '/bad/noseed/tomato.toml')
     got = await tryrepo(c, 'noseed', '')
@@ -466,6 +489,14 @@ async def seed_store(r: Run, t: Test):
         t.ok('seed store: and no scratch folder is left')
     else:
         t.bad('seed store: and no scratch folder is left', listing(c.th + '/seeds/tmp'))
+    t.check('seed fetch: rejected repositories add no cached objects', cache_before, files_under(c.th + '/seeds/git'))
+    os.write_text(cfg, '[seed-store]\nmax_git_cache_bytes = 1\n')
+    await bare(c, w + '/bad/big', w + '/bad/big.git')
+    limited = await host.run(['/bin/sh', '-c', 'ulimit -f 32768 || exit 125; exec "$@"', 'limited', r.shared + '/home/bin/tomato', 'seed', 'add', '--unlisted', '--git', w + '/bad/big.git', '--rev', big, '--yes'], c.app, c.env, r.cpu_of(t))
+    got = limited.stdout
+    t.check('seed add --git: a valid tree still installs when the cache budget is too small', 'True', str(got.startswith('added bad.example/b 1.0.0')))
+    t.check('seed fetch: an entry that exceeds the cache budget is not kept', cache_before, files_under(c.th + '/seeds/git'))
+    os.remove(cfg)
     # a top-level builds/ folder in the tree is not part of the seed (D94b): it is not stored and not hashed
     await badrepo(c, 'builds')
     host.make_dir(w + '/bad/builds/builds')
@@ -558,12 +589,15 @@ async def badrepo(c: Ctx, name: str):
     os.write_text(w + '/bad/' + name + '/src/b.tom', 'export def f() -> int:\n    return 1\n')
 
 # NAME [COMMIT]: commit the repository (unless it is committed already) and try to add it; the first line of the answer, 200 characters at most
-async def tryrepo(c: Ctx, name: str, given: str) -> str:
+async def tryrepo(c: Ctx, name: str, given: str, subdir: str = '') -> str:
     rev = given
     if rev == '':
         rev = await commit(c, c.w + '/bad/' + name, 'x')
     await bare(c, c.w + '/bad/' + name, c.w + '/bad/' + name + '.git')
-    return first_line(cut(await say(c, ['seed', 'add', '--unlisted', '--git', c.w + '/bad/' + name + '.git', '--rev', rev, '--yes']), 200))
+    args = ['seed', 'add', '--unlisted', '--git', c.w + '/bad/' + name + '.git', '--rev', rev, '--yes']
+    if subdir != '':
+        args.extend(['--subdir', subdir])
+    return first_line(cut(await say(c, args), 200))
 
 # the words after `seed add`: the first line of the answer
 async def urlcheck(c: Ctx, args: list[str]) -> str:

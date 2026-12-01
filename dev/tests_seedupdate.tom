@@ -80,7 +80,8 @@ async def seed_update(r: Run, t: Test):
     os.write_text(w + '/gs/tomato.toml', seed_toml('g.example/gs', '1.0.0'))
     os.write_text(w + '/gs/src/gs.tom', 'export def hi() -> str:\n    return "hi 1.0"\n')
     gc1 = await commit(c, w + '/gs', 'one')
-    _k = await git(r, t, env, w + '/gs', ['tag', 'v1'])
+    _k = await git(r, t, env, w + '/gs', ['tag', '-a', '-m', 'original version', 'v1'])
+    _advance = await git(r, t, env, w + '/gs', ['commit', '--allow-empty', '-qm', 'advance past the tag'])
     gh1 = indep_hash(w + '/gs')
     await bare(c, w + '/gs', w + '/gs.git')
     _i = await host.run(['git', 'init', '-q', '-b', 'main', w + '/br'], r.root, env, r.cpu_of(t))
@@ -115,7 +116,14 @@ async def seed_update(r: Run, t: Test):
     manifest_before = w + '/manifest.before'
     lock_before = w + '/lock.before'
     # ---- seed add --tag: the tag is looked up once; the manifest holds the commit and the tag
-    r1 = await say(c, ['seed', 'add', '--unlisted', '--git', w + '/gs.git', '--tag', 'v1'])
+    old_protocol: dict[str, str] = {}
+    for k, v in env.items():
+        old_protocol[k] = v
+    old_protocol['GIT_CONFIG_COUNT'] = '1'
+    old_protocol['GIT_CONFIG_KEY_0'] = 'protocol.version'
+    old_protocol['GIT_CONFIG_VALUE_0'] = '0'
+    result = await tom(r, t, ['seed', 'add', '--unlisted', '--git', w + '/gs.git', '--tag', 'v1'], old_protocol, '', a)
+    r1 = norm(result.text, c.here).rstrip('\n')
     checkn(c, 'seed add --tag: says which commit the tag is at', 'added g.example/gs 1.0.0 to [seeds] of tomato.toml (tag v1 is at ' + gc1[:12] + ')\ng.example/gs 1.0.0  ' + gh1 + '  (git HERE/gs.git ' + gc1[:12] + ')\nwrote tomato.lock (1 seed)', r1)
     after_header = '\n'.join(lines_of(host.read_text_lossy(a + '/tomato.toml')))
     seeds_lines = range_of(after_header, '[seeds]', '')
@@ -221,7 +229,7 @@ async def seed_update(r: Run, t: Test):
     _k = await git(r, t, env, w + '/gs', ['tag', '-d', 'v1'])
     await bare(c, w + '/gs', w + '/gs.git')
     got = cut(await say(c, ['seed', 'update', 'g.example/gs']), 120)
-    if got.startswith('error[E599]: fetching the tag v1 from '):
+    if got.startswith('error[E599]: finding the tag v1 in '):
         t.ok('seed update: a tag that the repository no longer has is an error from git (nothing is changed)')
     else:
         t.bad('seed update: a missing tag', got)
@@ -355,9 +363,9 @@ async def seed_update(r: Run, t: Test):
         if line.startswith('commit = "') and line.endswith('"'):
             commits += line[10:len(line) - 1] + '\n'
     t.check('seed update: a seed in [seeds] and [test-seeds] gets the new rev in both lines', '2 ' + tc2, str(count_has(host.read_text_lossy(w + '/app2/tomato.toml'), 'rev = "' + tc2 + '", tag = "v1"')) + ' ' + commits.rstrip('\n'))
-    # the bare-clone cache: a repository is kept as a bare clone under seeds/git, a second fetch adds only new objects, and a commit the clone holds needs no repository
-    tcdir = c.th + '/seeds/git/' + hashlib.sha256((w + '/two.git').encode()).hexdigest()[:40]
-    t.check('seed fetch: a bare clone is kept for the repository (a folder named by the hash of its URL)', 'yes', 'yes' if ospath.isfile(tcdir + '/HEAD') else '')
+    # the bare-clone cache: a repository is kept as a bare clone under seeds/git, a commit the clone holds needs no repository
+    tcdir = c.th + '/seeds/git/' + hashlib.sha256((w + '/two.git').encode()).hexdigest()[:40] + '/' + tc2
+    t.check('seed fetch: a bare clone is kept for the repository (a folder named by the URL hash and commit)', 'yes', 'yes' if ospath.isfile(tcdir + '/HEAD') else '')
     have = await host.run(['git', '--git-dir', tcdir, 'cat-file', '-e', tc2 + '^{commit}'], r.root, env, r.cpu_of(t))
     t.check('seed fetch: the kept clone holds the commit that was fetched', 'yes', 'yes' if have.status == 0 else '')
     host.rmtree(c.th + '/seeds/store')

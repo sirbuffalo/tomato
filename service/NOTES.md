@@ -172,7 +172,7 @@ A seed's **code is not limited and not stored**; only metadata is. Section 29 is
 
 1. **Confirm or change decision 4** (the audit log's two narrow exceptions). It departs from "any UPDATE or DELETE fails" so that the log can be archived to R2 (the new bounded-storage rule) and pseudonymised (section 16). The alternative is a log that is strictly append-only and so **grows without bound in D1**, which the new rule forbids.
 2. **Open question 43** (section 22): how a large seed is pinned. Stage 2 should not start before it is answered, or it builds only the small-seed path (option A), as its brief now says.
-3. **Record the limits rule as a decision.** It is in the document as "Davis, 2026-11-29, no D number yet"; give it a D number in `docs/decisions.md` (I did not touch `docs/decisions.md`).
+3. **Limits rule.** Davis’s rule is recorded as D178a in `docs/decisions.md` and referenced in architecture §29.
 4. **The default numbers of section 29** are the designer's proposals like section 17's (versions per seed 1,000, 2,000 audit rows per actor a day, 20,000 leaves a day, and so on). `storage.d1_limit_bytes` is the Free plan's 500 MB until the plan is chosen (open question 2).
 5. **The skeleton's open points** (decision 6) and the one-edit rule (decision 7), if Davis wants them otherwise.
 6. **Nothing is blocking** stage 2, 5 or 3 except question 43 for stage 2.
@@ -275,7 +275,7 @@ Still relied on from earlier stages and not re-read now: D1 limits (stage 1's ta
 ### Needs Davis
 
 1. ~~Decision 4~~ **Decided** (Davis, 2026-11-30): a tree whose trees alone do not fit the read caps is rejected `seed_too_large_to_verify`; recorded as D177a item 6.
-2. **The client's limits.** `compiler/src/seedstore.tom` refuses a seed over **5,000 files, 10 MB a file or 64 MB in all** when it fetches, so a "large library" beyond that cannot be installed by today's client whatever the registry records. Those three numbers are constants in the compiler; if large libraries are the aim, they need to become settings (a compiler change, not made here).
+2. **The client’s limits.** D184a makes the seed tree budgets client settings, with larger defaults. See the seed store section of `docs/manifest.md` for configuration.
 3. **The index entry's field name for the tree oid** (`tree`, value `git-sha1:...`) and the lock line are proposals for stage 7 and stage 10; today's client **requires `hash` and drops an entry without one** (`docs/registry.md`), so stage 10 must make it optional when `tree` is present.
 4. **Smoke test against real hosts** (what could not be verified), and **a Cloudflare CPU measurement** of the verifier on Paid before launch.
 5. **Dependencies are checked by shape, not by listing** (decision 8): say if a requirement on a seed that is not listed should reject the tag.

@@ -250,14 +250,13 @@ tomato seed hash [FOLDER]        print the content hash, sha256:..., of a folder
 - **`path` (D103a, design sections 3 and 6): a repository that holds several seeds.** `{ git = "URL", rev = "COMMIT", path = "seeds/json5" }` (`seed add --subdir seeds/json5`) makes the folder `seeds/json5` of the commit the seed: only the files below it are
   fetched into the store, it must hold the seed's `tomato.toml` and `src/` as a folder of its own would, and the content hash is that of those files alone (the `path` is not part of it: the same files in another repository have the same hash).
   The rest of the repository is not looked at (a link or a submodule outside the folder does not matter; one inside it is E600). The path is a relative folder of plain parts with `/`: no leading or trailing slash, `.` or `..` part, backslash or `.git` (E598); a folder with no files, or a file, is E600. The lock keeps it as `path` (and is version 2, above).
-  Two seeds of one repository are two entries of the manifest with the same `git` and `rev` and different paths; one fetch each.
-- **The fetch** (`compiler/src/seedstore.tom`, through `sys.run`, no shell): a **bare clone kept for each repository URL** under `~/.tomato/seeds/git/HASH/`
-  (a cache, safe to delete: a second fetch of the same repository adds only the new objects, and a commit the clone already holds is read with no
-  network and no repository; a clone that cannot be used is replaced, and when the store is read-only the fetch works in a scratch folder under `~/.tomato/seeds/tmp/`),
-  `git fetch --depth 1 URL COMMIT`, the commit checked to be the one asked for, `git ls-tree -r -z` and `git cat-file blob` of each file: **no
+  Two seeds of one repository are two entries of the manifest with the same `git` and `rev` and different paths. They can share a cached commit.
+- **The fetch** uses a temporary bare repository under `~/.tomato/seeds/tmp/` and a depth-one fetch of the exact commit. The client caps each Git staging file, including the pack and its index, as it is written. Once the seed passes validation, the client can keep its bare repository under
+  `~/.tomato/seeds/git/URL_HASH/COMMIT/` if the Git cache has room. A cached commit can be read without the network. The cache is safe to delete.
+  Branch and tag lookups use `git ls-remote`. For the files, the client uses `git ls-tree -r -z` and `git cat-file blob`: **no
   checkout**, so no filter, hook or attribute can change a byte. `GIT_ALLOW_PROTOCOL` is `https:ssh` (plus `file` for a local URL), no prompts,
   no hooks, git's object check on. A symbolic link or submodule, a path with `..`, an absolute path, a `.git` part or a backslash, two names that
-  differ only in case, a file over 10 MB, a seed over 64 MB or 5,000 files are refused (E600). A top-level `builds/` is not part of a seed (D94b)
+  differ only in case, or a tree over the client’s [seed store limits](#seed-store-limits) are refused (E600). A top-level `builds/` is not part of a seed (D94b)
   and is skipped. The scratch folder is removed whatever happens.
 - **The store** is `${TOMATO_HOME:-$HOME/.tomato}/seeds/store/ab/ab12...64hex/`, one folder for each content hash (design section 6). A fetched seed is
   hashed (seed hash v1) and put there only when the hash is the one tomato.lock holds; `add` and the first `install` have no hash yet and lock
@@ -302,6 +301,23 @@ older commit records the older list. **A symbol's meaning is not checked**: it l
 `MISSING` (the copy is not there) or `skipped`. The copies are the **store folder** of a git seed, the **vendor folder** of every seed when `[seed-store] vendor` is set, and the **folder of a path seed** (a working folder that a build does not check; a lock that went out of date after an edit shows here, and `install` writes it again). A path seed's folder that is gone while a vendor copy serves the build is `skipped`, not a problem, and so is a git or registry seed's store copy that is gone while a **good** vendor copy serves the build (a CI that vendors passes with an empty store); with a vendor copy that is itself bad, the missing store copy is still a problem.
 A registry seed is checked like a git seed (its copy is in the store). Any `CHANGED` or `MISSING` makes the command end with E606 and exit status 1, after all the lines; with none it prints `verified N copies of M locked seeds: all match tomato.lock` and exits 0. It never fetches and never writes. With no lock and no seeds in the manifest there is nothing to verify (exit 0); seeds without a lock is E569.
 `--inputs` and the list of revoked keys of design section 12 are not built (there are no signatures yet).
+
+### Seed store limits
+
+The Tomato client checks the file count, each file’s size and the total bytes of a Git seed before writing the tree to the seed store. It reads overrides from `${TOMATO_HOME:-$HOME/.tomato}/config.toml` under `[seed-store]`. The values must be positive integers (E559 for the wrong type, E703 for zero or less). `tomato config` shows the effective settings and where they came from.
+
+```toml
+[seed-store]
+max_files = 1_000_000
+max_file_bytes = 1_073_741_824
+max_total_bytes = 68_719_476_736
+max_git_staging_file_bytes = 68_719_476_736
+max_git_cache_bytes = 137_438_953_472
+```
+
+These defaults allow a million files, 1 GiB per file and 64 GiB total. The budgets apply to each tree the client materializes, after selecting the seed subdirectory and excluding the top-level `builds/`. Git fetches have a separate 64 GiB cap per staging file, including the incoming pack and its index. It covers objects outside the selected seed. The effective cap also respects the inherited file size limit and one quarter of the free space reported at the start of the fetch, rounded down to 512-byte blocks. Before extraction, Tomato measures allocation with a small synchronized file in the staging directory. It rounds file data to that allocation size and reserves space for file and directory metadata and an inode for each file and directory. The estimate must fit in half the available blocks and, where reported, half the available inodes. These are per-fetch checks. Other writers and filesystem metadata can still use the same disk.
+
+The optional Git cache accepts validated commits up to 128 GiB of repository file data by default. Existing cache files count toward the budget. When the cache is full, Tomato installs the seed and discards its temporary Git repository. Lowering the setting stops new admissions as needed. You can delete old cache entries to reclaim space. The registry’s limits on metadata and verifier resources are documented separately in the [registry architecture](seed-registry-architecture.md#29-limits-and-storage-budget-davis-2026-11-29).
 
 ## Errors
 

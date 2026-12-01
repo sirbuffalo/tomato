@@ -89,7 +89,10 @@
         }
         if (failure && options.onOutput) pending.push(["err", failure + "\n"]);
         flush(true);
-        return { stdout: host.text("out"), stderr: host.text("err") + (failure ? failure + "\n" : ""), code: code, timedOut: timedOut, stopped: stopped };
+        var stderr = host.text("err"), exitMark = "\0tomato-repl-exit\0";
+        var explicitExit = !!options.repl && stderr.endsWith(exitMark);
+        if (explicitExit) stderr = stderr.slice(0, -exitMark.length);
+        return { stdout: host.text("out"), stderr: stderr + (failure ? failure + "\n" : ""), code: code, explicitExit: explicitExit, timedOut: timedOut, stopped: stopped };
       });
     });
   };
@@ -153,10 +156,11 @@
   TomatoWasm.prototype.build = function (source, options) {   // options.extra: imported modules
     var self = this, t0 = Date.now();
     var wrapped = (options && options.repl) ? wrapMain(source) : { text: source, map: [0].concat(source.split("\n").map(function (_, i) { return i + 1; })) };
-    return this.compile(wrapped.text, "main", options && options.extra).then(function (c) {
+    var sourceText = options && options.repl ? wrapped.text + "\n# tomato-repl-session\n" : wrapped.text;
+    return this.compile(sourceText, "main", options && options.extra).then(function (c) {
       if (!c.ok) return { ok: false, stage: "compile", error: fixDiag(tidy(c.error), wrapped, source), ms: Date.now() - t0 };
       return self.run(c.ir, options).then(function (r) {
-        return { ok: true, stage: "run", stdout: r.stdout, stderr: remap(r.stderr, wrapped.map), exit: r.code, timed_out: r.timedOut, stopped: r.stopped, ir: c.ir, warnings: (options && options.repl) ? "" : tidy(c.warnings), ms: Date.now() - t0 };
+        return { ok: true, stage: "run", stdout: r.stdout, stderr: remap(r.stderr, wrapped.map), exit: r.code, explicitExit: r.explicitExit, timed_out: r.timedOut, stopped: r.stopped, ir: c.ir, warnings: (options && options.repl) ? "" : tidy(c.warnings), ms: Date.now() - t0 };
       });
     });
   };

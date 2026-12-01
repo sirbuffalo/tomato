@@ -700,3 +700,4 @@ CompileError '{}' is a constant, so it cannot be changed: {}
 CompileError '{}' is not a constant, so the constant '{}' cannot use it
 CompileError the constant '{}' has the type {}, which a constant cannot have
 CompileError the constant '{}' is declared with a type the compiler does not know
+ConfigError {}: a [seed-store] limit in the user config must be greater than zero

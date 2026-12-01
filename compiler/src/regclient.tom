@@ -14,7 +14,7 @@ from value import Value
 from config import ConfigError, read_toml, is_table, is_array, value_word
 from manifest import compare_versions, same_line
 from manedit import add_entry, remove_entry_in
-from seedstore import tomato_home, store_root, make_scratch, remove_tree
+from seedstore import store_root, make_scratch, remove_tree, user_config_path
 from index import Index, SeedRec, VersionRec, open_index, close_index, read_index_config, read_policy, load_seed, load_owner, load_names, list_seed_names, version_named, full_name_problem, seed_name_problem, key_problem, key_line, parse_head, head_signature_ok
 from os import write_text, read_text, makedirs, rename, copy        # allow: unstable
 from sys import run
@@ -49,9 +49,6 @@ export class UserConfig:
     default: str = ''
     registries: list[Registry] = []
     aliases: dict[str, str] = {}
-
-export def user_config_path() -> str:
-    return tomato_home().rstrip('/') + '/config.toml'
 
 def registry_name_problem(name: str) -> str:
     if name == '' or len(name) > 32:

@@ -78,6 +78,7 @@ bisect planned
 copy planned
 pickle planned
 sqlite planned
+sqlite3 planned
 xml planned
 yaml planned
 unittest planned

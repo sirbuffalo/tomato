@@ -263,7 +263,7 @@ export def is_operator_marker(name: str) -> bool:
 # language adds later (after 1.0) never takes a name a program already uses. The language defines at top level only `@main`, `@test` and `@test.NAME`;
 # `init` and the operator markers mark methods
 export def is_reserved_marker(name: str) -> bool:
-    return name == 'init' or is_operator_marker(name) or name in ['main', 'test', 'bench', 'example', 'setup', 'teardown', 'deprecated']
+    return name == 'init' or is_operator_marker(name) or name in ['main', 'test', 'bench', 'example', 'setup', 'teardown', 'deprecated', 'ne', 'open', 'close', 'shared', 'frozen']
 
 def is_none_name(n: Node) -> bool:
     return n.kind == 'Name' and n.fields[0].text == 'None'

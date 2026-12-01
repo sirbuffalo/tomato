@@ -24,10 +24,6 @@
 - Rerun the line-editor half of tests/repl_signals.exp and the final build on Davis's Mac, and delete its scratch folder
   `expect tests/repl_signals.exp` passes its plain-input half on the Mac and both halves on Linux; the line-editor half and the final sources were not run there because his Mac went offline (fifth audit, D151a). Run it when the Mac is online (build from source into a scratch folder with HOME, PATH and TMPDIR overridden, never his real `~/.tomato`), then delete `/tmp/tomato-fifth-mac` there (about 100 MB).
 
-- Decide what the website REPL's :program displays
-  Browser remainder of fourth-audit P24, rechecked in the sixth audit. Enter x = 1, x + 1, then :program. The browser exposes _core_print. Decide whether to show the input as typed or match the native REPL's runnable program.
-- Decide the terminal REPL's status after a startup file fails
-  Sixth audit P2. tomato repl does-not-exist.tom </dev/null prints an error and exits 0. Decide whether redirected stdin should make a failed startup file produce a nonzero status while keeping the interactive prompt available on a terminal.
 - Recheck sixth-audit bootstrap and install on macOS
   Build and install in a scratch HOME on arm64, including TOMATO_BIN="$TOMATO_HOME/native/bin". Check doctor with dyld libcurl and without Command Line Tools. Repeat the fifth-audit os.exchange case on throwaway APFS and FAT images and confirm both files survive the swap. See docs/sixth-audit.md.
 
@@ -37,19 +33,9 @@
   The vectors are made from `compiler/src/` by `service/tools/make-vectors.mjs` and committed; `npm test` only checks the TypeScript against them, so a compiler-side change to the name or version rules is not caught until someone regenerates. Run the script in CI (it needs a `tomato` built from `compiler/bootstrap/tomato.ll`, hence clang) and fail when `git diff service/test/vectors` is not empty.
 - Smoke-test the registry's git reader against real hosts and measure the verifier's CPU in a real Worker
   Before launch, from a networked machine, run the stage 2 reader (`service/src/git/`, `readVersion`) against public repositories on GitHub, GitLab, Codeberg and sourcehut: `ls-refs`, the `filter blob:none` skeleton, blobs by id, redirects, `Retry-After`. Only `git http-backend` and an in-memory host were tested (`service/NOTES.md`, Stage 2). Also measure the verifier's CPU time in a real Worker on the Paid plan.
-- Decide whether the client's seed size limits become settings
-  The compiler's client refuses a seed over 5,000 files, 10 MB a file or 64 MB in all (constants in `compiler/src/seedstore.tom`), so a large library beyond that cannot be installed even though the registry now records it (D177a). Decide whether those become settings.
 - Decide the registry's email-link lock-out: a known address can be locked out of email sign-in for a day
   Someone who knows an address can use up its link allowance (`rate.link_per_mailbox_per_hour` 3, `rate.link_per_mailbox_per_day` 10; each request needs only a human check) and so lock its owner out of email-link sign-in until passkeys exist (stage 6); a provider sign-in is not affected. Options: re-send a still-valid unused link instead of counting a new one, or give a separate bucket to an IP that already completed a link for that mailbox. Found by the independent review of stage 5 (`service/NOTES.md`, Stage 5).
-- Add `sqlite3` as a `planned` module name to `std/reserved.txt` and `compiler/src/modnames.tom`
-  The only 1.0 action for the module name (`docs/database-design.md`, section 7): only `sqlite` is reserved today, and reserving the exact name stops a seed from taking it before std ships the driver in a 1.x release.
-- Decide proposal L1 and reserve the marker names `ne`, `open` and `close` before 1.0 (D113a)
-  `docs/database-design.md` section 3.1 and open question 1: let `@eq`/`@lt`/`@le`/`@gt`/`@ge` return types other than `bool` and add `@ne`, so `users.age > 18` can build a query condition. Reserving the names must happen before 1.0; relaxing the "must return bool" check (E253, `check_marker_shape` in `compiler/src/compiler.tom`) can land in a 1.x release.
-- Answer the 12 open questions in docs/threads-design.md section 10, then apply the 1.0 items before the 1.0.0 tag
-  B1 P85/D51b wording, B2 widen U6, B3 socket `const` fields (`peer_host`, `peer_port`), B4 reserve the marker names `shared` and `frozen` (D113a), B5 an unstable-list row for `sqlite3`, the pool and the server. The design recommends all of them; none is applied yet (`docs/threads-design.md` section 5, D179a).
 - Build stage 1 of docs/threads-design.md: a blocking-call thread pool under the single-threaded scheduler, with std `sqlite3` as its first user
   A runtime thread pool for C calls that block, completing through a thread-safe queue that `tomato_sched_idle` drains (the DNS resolver's pattern, `runtime/tomato_rt.c:4422`); cancel releases the task at once and the job finishes later. Also lets `sys.run`, file reads and `getaddrinfo` stop blocking other tasks. Needs no atomic counts and no 1.0 change. See `docs/database-design.md` for the `sqlite3` side.
 - Pick the seed registry's host-incident window (`host_incident_window_s`)
   The documented 1 hour (27.2) rarely fires, because each seed is read about once a day under the daily floor, so a long outage of a big host would still warn owners. `host_incident_window_s` = 86400 (one poll interval) works as intended (tested in `service/test/unit/poll-health.test.ts`). The default is still 3,600; choose the number, and fix section 27.2 and the setting. See `service/NOTES.md`, Stage 3, "Needs Davis".
-- Decide whether function values are sendable between threads, before stage 3 of `docs/threads-design.md` (D179a)
-  The threads design listed function values as sendable because they did not capture. Since D180a a lambda captures the values of the variables around it, so a closure is sendable only if everything it captured is, which the type `fn(...)` does not show. Notes are in `docs/threads-design.md` (section 3.1 and row B9).

@@ -50,7 +50,7 @@ send "x = \[1, 2\]\[5\]\r"
 set got [want {>>> } "the prompt after an error"]
 if {[string first "only once" $got] >= 0} { fail "the standard error of an earlier piece came back with an error: $got" }
 if {[string first "first:" $got] >= 0} { fail "a bar of an earlier piece came back with an error: $got" }
-send "quit()\r"
+send "exit()\r"
 expect {
   eof {}
   timeout { fail "the session did not end" }

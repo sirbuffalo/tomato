@@ -25,7 +25,7 @@ want {interrupted} "the interrupted message"
 want {>>> } "a prompt after Ctrl-C"
 send "x + 1\r"
 want {\n6\r\n} "the session still has x"
-send "quit()\r"
+send "exit()\r"
 expect {
   eof {}
   timeout { fail "the session did not end" }

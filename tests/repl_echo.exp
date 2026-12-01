@@ -23,6 +23,6 @@ want {\n42\r\n} "the echo of 6 * 7 (the built-in print, not the session's)"
 want {>>> } "the next prompt"
 send "print(5)\r"
 want {mine 5} "the user's own print"
-send "quit()\r"
+send "exit()\r"
 expect eof
 puts ok

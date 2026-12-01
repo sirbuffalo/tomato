@@ -55,7 +55,7 @@ async def cli_config(r: Run, t: Test):
     lim = p + '/sub/deep/lim.tom'
     os.write_text(lim, "from math import exp\n@main\ndef main():\n    try:\n        print(len(str(exp(float('1e5000')))) > 0)\n    catch OverflowError as e:\n        print(e.message, e.id)\n    try:\n        print(len(f\"{float('1e1500'):.1f}\"))\n    catch OverflowError as e:\n        print(e.message, e.id)\n    try:\n        print(len(str(float('1e5000') ** float('1e5000'))) > 0)\n    catch OverflowError as e:\n        print(e.message, e.id)\n".replace('\\n', '\n').replace('\\"', '"'))
     here = real(p)
-    t.check('config: no files, the limits are fixed', 'project file: none found\nuser file: none found\nlimits.exp_bits = 65536  (fixed)\nlimits.format_digits = 100000  (fixed)', (await noconf(r, t, uh, ['config'], False, p)).text)
+    t.check('config: no files, the limits are fixed', 'project file: none found\nuser file: none found\nlimits.exp_bits = 65536  (fixed)\nlimits.format_digits = 100000  (fixed)\nseed-store.max_files = 1000000  (default)\nseed-store.max_file_bytes = 1073741824  (default)\nseed-store.max_total_bytes = 68719476736  (default)\nseed-store.max_git_staging_file_bytes = 68719476736  (default)\nseed-store.max_git_cache_bytes = 137438953472  (default)', (await noconf(r, t, uh, ['config'], False, p)).text)
     t.check('config: the program prints the same on every machine', 'True\n1503\nTrue', (await noconf(r, t, uh, ['run', lim], False)).text)
     compiled = await noconf(r, t, uh, ['compile', lim])
     if host.file_has(compiled.out, 'tomato_set_limits'):
@@ -63,12 +63,12 @@ async def cli_config(r: Run, t: Test):
     else:
         t.ok('config: the limits add nothing to the IR')
     os.write_text(p + '/tomato.toml', '[build]\nmode = "debug"\n')
-    t.check('config: the nearest tomato.toml is found from a parent folder', 'project file: ' + here + '/tomato.toml\nuser file: none found\nlimits.exp_bits = 65536  (fixed)\nlimits.format_digits = 100000  (fixed)\nbuild.mode = debug  (' + here + '/tomato.toml)', (await noconf(r, t, uh, ['config', lim], False)).text)
+    t.check('config: the nearest tomato.toml is found from a parent folder', 'project file: ' + here + '/tomato.toml\nuser file: none found\nlimits.exp_bits = 65536  (fixed)\nlimits.format_digits = 100000  (fixed)\nseed-store.max_files = 1000000  (default)\nseed-store.max_file_bytes = 1073741824  (default)\nseed-store.max_total_bytes = 68719476736  (default)\nseed-store.max_git_staging_file_bytes = 68719476736  (default)\nseed-store.max_git_cache_bytes = 137438953472  (default)\nbuild.mode = debug  (' + here + '/tomato.toml)', (await noconf(r, t, uh, ['config', lim], False)).text)
     t.check('config: a project file without [limits] changes nothing', 'True\n1503\nTrue', (await noconf(r, t, uh, ['run', lim], False)).text)
     rm_f(p + '/tomato.toml')
     os.write_text(uh + '/config.toml', '[build]\nmode = "release"\n')
     os.write_text(p + '/sub/tomato.toml', '# a seed manifest too\n[seed]\nname = "a.example/x"\nversion = "1.0.0"\ntomato = "0.51"\n')
-    t.check("config: the user's file and the nearest project file are both shown; other tables are left alone", 'project file: ' + here + '/sub/tomato.toml\nuser file: ' + uh + '/config.toml\nlimits.exp_bits = 65536  (fixed)\nlimits.format_digits = 100000  (fixed)\nseed: a.example/x 1.0.0 (needs Tomato 0.51 or newer)\nbuild.mode = release  (' + uh + '/config.toml, the default under a project\'s [build] and --mode)', (await noconf(r, t, uh, ['config', lim], False)).text)
+    t.check("config: the user's file and the nearest project file are both shown; other tables are left alone", 'project file: ' + here + '/sub/tomato.toml\nuser file: ' + uh + '/config.toml\nlimits.exp_bits = 65536  (fixed)\nlimits.format_digits = 100000  (fixed)\nseed-store.max_files = 1000000  (default)\nseed-store.max_file_bytes = 1073741824  (default)\nseed-store.max_total_bytes = 68719476736  (default)\nseed-store.max_git_staging_file_bytes = 68719476736  (default)\nseed-store.max_git_cache_bytes = 137438953472  (default)\nseed: a.example/x 1.0.0 (needs Tomato 0.51 or newer)\nbuild.mode = release  (' + uh + '/config.toml, the default under a project\'s [build] and --mode)', (await noconf(r, t, uh, ['config', lim], False)).text)
     rm_f(p + '/sub/tomato.toml')
     rm_f(uh + '/config.toml')
     # D161a: the limits are fixed; a file that still has a [limits] table is refused with one message (E696)
@@ -132,7 +132,7 @@ async def cli_manifest(r: Run, t: Test):
     head_text = '[project]\nname = "demo"\nversion = "0.3.0"\ntomato = "0.51"\n'
     os.write_text(toml, head_text)
     t.check('manifest: a project manifest is accepted', '1', (await noconf(r, t, uh, ['run', prog])).text)
-    t.check('manifest: tomato config names the kind, the name, the version and the compiler it needs', 'project file: ' + here + '/tomato.toml\nuser file: none found\nlimits.exp_bits = 65536  (fixed)\nlimits.format_digits = 100000  (fixed)\nproject: demo 0.3.0 (needs Tomato 0.51 or newer)', (await noconf(r, t, uh, ['config', prog], False)).text)
+    t.check('manifest: tomato config names the kind, the name, the version and the compiler it needs', 'project file: ' + here + '/tomato.toml\nuser file: none found\nlimits.exp_bits = 65536  (fixed)\nlimits.format_digits = 100000  (fixed)\nseed-store.max_files = 1000000  (default)\nseed-store.max_file_bytes = 1073741824  (default)\nseed-store.max_total_bytes = 68719476736  (default)\nseed-store.max_git_staging_file_bytes = 68719476736  (default)\nseed-store.max_git_cache_bytes = 137438953472  (default)\nproject: demo 0.3.0 (needs Tomato 0.51 or newer)', (await noconf(r, t, uh, ['config', prog], False)).text)
     os.write_text(toml, '[seed]\nname = "acme.example/demo"\nversion = "1.0.0-rc.1"\ntomato = "0.51.0"\n')
     t.check('manifest: a seed manifest is accepted; config shows it', 'seed: acme.example/demo 1.0.0-rc.1 (needs Tomato 0.51.0 or newer)', last_line((await noconf(r, t, uh, ['config', prog], False)).text))
     os.write_text(toml, '[build]\nmode = "debug"\n')

@@ -344,9 +344,7 @@ Checked against the compiler from `main`. These facts shaped the design:
 This is Python's "rich comparison", which SQLAlchemy, Peewee and pandas rely on. It breaks no program, since it only accepts code
 that is an error today, so it can land in any 1.x release. The marker names are already on the unstable list (U5). I removed the
 `bool` check in a scratch copy of the compiler (the two places in `compiler/src/compiler.tom` that raise "must return bool"; nothing
-committed), and that compiler compiles **and runs** the examples of this document. Points 2 and 3 were not prototyped. Open question 1
-asks for the decision; one part of it should happen before 1.0: reserving the marker name `ne` (D113a reserves marker names, and
-the list changes only before 1.0 or with a Breaking changes entry).
+committed), and that compiler compiles **and runs** the examples of this document. Points 2 and 3 were not prototyped. D182a reserves the marker names `ne`, `open` and `close` before 1.0 under D113a. E253 still requires `bool` in 1.0. The L1 comparison changes are for 1.x.
 
 Without L1 the seed works the same with methods: `users.age.ge(18)`, `users.email.eq('ann@example.com')`, `users.age.lt(13)`. Every
 example of this document has been compiled in that form too (Appendix B). If Davis prefers not to change the language, the seed ships
@@ -752,17 +750,16 @@ async def profile(db: Database, email: str) -> str:
 
 | Piece | Where | Frozen at 1.0? | Why |
 | --- | --- | --- | --- |
-| `sqlite3` (connect, pool, connection, errors) | std | **No.** It is not built yet; it should arrive in a 1.x release on the unstable list (a new row next to U7) | "Freeze less than more": the API should be used by the flight tracker before it is promised. Std only grows in 1.x, so adding it later breaks nothing. |
-| The name `sqlite3` | `std/reserved.txt` | **Yes, add it now** as `planned` | Only `sqlite` is reserved today. Reserving the exact name stops a seed from taking it before std does. It costs one line. |
+| `sqlite3` (connect, pool, connection, errors) | std | **No.** It is not built yet; it should arrive in a 1.x release on the unstable list (U9) | "Freeze less than more": the API should be used by the flight tracker before it is promised. Std only grows in 1.x, so adding it later breaks nothing. |
+| The name `sqlite3` | `std/reserved.txt` | **Yes, reserved** as `planned` (D182a) | Reserving the exact name stops a seed from taking it before std does. |
 | `_job_wait`, `tomato_sql_*` in the runtime | runtime and compiler | No (internal) | Only std calls them. |
 | `value.Value` as the parameter and row type | std | Already frozen (D122a) | Nothing new to freeze: the driver reuses it. |
-| L1 (comparison markers returning other types, `@ne`) | language | **Reserve `ne` before 1.0**; the rest can land in any 1.x | Relaxing a check breaks nothing; a new reserved marker name does (D113a). The marker names are unstable already (U5). |
+| L1 (comparison markers returning other types, `@ne`) | language | **`ne` is reserved before 1.0**; the rest can land in 1.x | Relaxing a check breaks nothing; a new reserved marker name does (D113a). The marker names are unstable already (U5). |
 | `with` (D159a) | language, 1.1 | Its own decision | This design only needs a `@close` that is a plain method; `Tx.close()` is one. |
 | `db` (tables, queries, `Database`, migrations, errors) | seed | **No**, never by the 1.x promise | A seed has its own versions (`owner/db 0.x`), so it can change while the flight tracker teaches what is missing. |
 | `Driver`, `Link`, `Dialect` | seed `db` | No | In the seed so that std freezes no interface. A Postgres seed depends on `db` for them (open question 3). |
 
-So the only 1.0 actions are two lines: reserve the module name `sqlite3` and the marker name `ne`. Open question 1 adds `open` and
-`close` for the `with` markers, if the `with` design has not reserved them.
+D182a reserves the module name `sqlite3` and the marker names `ne`, `open` and `close` before 1.0.
 
 ---
 

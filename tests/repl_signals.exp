@@ -67,9 +67,9 @@ proc cases {how sync} {
   after 1000
   send "x + 1\r"
   want {6\r\n} "the session still has x ($how)"
-  send "quit()\r"
-  end_status $pid "quit() ($how)" 0
-  nothing_left "quit() ($how)"
+  send "exit()\r"
+  end_status $pid "exit() ($how)" 0
+  nothing_left "exit() ($how)"
   # TERM and HUP while a piece runs
   foreach {sig status} {TERM 143 HUP 129} {
     spawn tomato repl
@@ -92,12 +92,26 @@ proc cases {how sync} {
   catch {wait}
 }
 
-set env(TERM) dumb
-set env(TOMATO_REPL_EDIT) /nonexistent
-cases "plain input" {>>> }
-set env(TERM) xterm
-unset env(TOMATO_REPL_EDIT)
-cases "the line editor" {\x1b\[\?2004h}
+if {$argc > 1 || ($argc == 1 && [lindex $argv 0] ni {plain editor})} {
+  fail "usage: expect tests/repl_signals.exp ?plain|editor?"
+}
+if {$argc == 0 || [lindex $argv 0] eq "plain"} {
+  set env(TERM) dumb
+  set env(TOMATO_REPL_EDIT) /nonexistent
+  cases "plain input" {>>> }
+  spawn tomato repl $tmp/missing.tom
+  set pid [exp_pid]
+  want {error: cannot read .*missing\.tom} "the missing startup file"
+  want {>>> } "a prompt after a missing startup file"
+  send "exit(7)\r"
+  end_status $pid "exit after a missing startup file" 7
+  nothing_left "a missing startup file"
+}
+if {$argc == 0 || [lindex $argv 0] eq "editor"} {
+  set env(TERM) xterm
+  unset -nocomplain env(TOMATO_REPL_EDIT)
+  cases "the line editor" {\x1b\[\?2004h}
+}
 
 catch {exec rm -rf $tmp}
 send_user "ok\n"

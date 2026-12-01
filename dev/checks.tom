@@ -562,21 +562,21 @@ export def deprecated_list() -> list[Outcome]:
         bad_list += ' the rows of compiler/src/deprecated.tom (' + have + ') and the table Deprecated names in docs/errors.md (' + doc + ') differ;'
     return [_verdict(bad_list == '', 'the deprecated list: compiler/src/deprecated.tom names existing items and agrees with docs/errors.md', bad_list)]
 
-# A class of std that calls the runtime (a `!tomato_*` function in one of its methods) and has a public field not on this list fails (the
+# A class of std that calls the runtime (a `!tomato_*` function in one of its methods) and has a writable public field not on this list fails (the
 # port of tests/std_public_fields.sh). Such a field can be overwritten by any program, so the runtime call that reads it must stay safe for
 # every value (fourth audit, blocker 5: `bytearray`'s `buf` and `n` were public, and `a.n = 100000; a[99999] = 7` wrote past its buffer;
 # they are `private` now, D12q). A new class that gets here is either made `private` or, when the runtime function checks what it is given,
 # added to the list with the reason. FILE:CLASS: FIELDS, each field public on purpose and safe for any value:
 #   bitarray: words, n          the runtime call is a bit count of one number (`tomato_popcount`), whatever it holds; the lists are checked
 #   progress_bar: ...           the runtime calls write text to a terminal; the fields are read and written by checked Tomato code
-#   Socket, Server, DatagramSocket: fd, ...   a descriptor number: the runtime calls only pass it to the system, which refuses a wrong one
+#   Socket, Server, DatagramSocket: fd   a descriptor number: the runtime calls only pass it to the system, which refuses a wrong one
 #   PipeReader: name, piped     the runtime's handle (`h`) is private
 #   tarfile _Reader, _Writer: h, path, fixed_mtime   module-private classes (not exported, so no program can make or reach one); the runtime checks every handle it is given
 #   Process: pid, ...           a process number, passed to the system (`h`, `fd_in` are private); cpu is only written and read by Tomato code
 #   Terminal: fd, colors        a descriptor number, as for a socket
 #   value.Str, value.Dict: v, fields   the runtime call quotes a text
 def _public_fields_allowed() -> list[str]:
-    return ['std/builtin/bitarray.tom:bitarray: words n', 'std/itertools.tom:progress_bar: items total count label width', 'std/socket.tom:Socket: fd peer_host peer_port', 'std/socket.tom:Server: fd host port', 'std/socket.tom:DatagramSocket: fd host port', 'std/sys.tom:PipeReader: name piped', 'std/sys.tom:Process: pid stdout stderr status signal cpu', 'std/tarfile.tom:_Reader: h path', 'std/tarfile.tom:_Writer: h path fixed_mtime', 'std/terminal.tom:Terminal: fd colors', 'std/value.tom:Str: v', 'std/value.tom:Dict: fields']
+    return ['std/builtin/bitarray.tom:bitarray: words n', 'std/itertools.tom:progress_bar: items total count label width', 'std/socket.tom:Socket: fd', 'std/socket.tom:Server: fd', 'std/socket.tom:DatagramSocket: fd', 'std/sys.tom:PipeReader: name piped', 'std/sys.tom:Process: pid stdout stderr status signal cpu', 'std/tarfile.tom:_Reader: h path', 'std/tarfile.tom:_Writer: h path fixed_mtime', 'std/terminal.tom:Terminal: fd colors', 'std/value.tom:Str: v', 'std/value.tom:Dict: fields']
 
 def _ident_char(c: str) -> bool:
     return (c >= 'A' and c <= 'Z') or (c >= 'a' and c <= 'z') or (c >= '0' and c <= '9') or c == '_'

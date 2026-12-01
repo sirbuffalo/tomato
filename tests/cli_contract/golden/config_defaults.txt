@@ -2,3 +2,8 @@ project file: none found
 user file: none found
 limits.exp_bits = 65536  (fixed)
 limits.format_digits = 100000  (fixed)
+seed-store.max_files = 1000000  (default)
+seed-store.max_file_bytes = 1073741824  (default)
+seed-store.max_total_bytes = 68719476736  (default)
+seed-store.max_git_staging_file_bytes = 68719476736  (default)
+seed-store.max_git_cache_bytes = 137438953472  (default)

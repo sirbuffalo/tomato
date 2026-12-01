@@ -6,7 +6,7 @@ from compiler import compile_module
 import embedded_std
 from config import ConfigError, describe
 from diag import Diagnostic
-from manifest import entry_markers_of, read_manifest, check_tomato, build_for, describe_manifest, user_build_mode
+from manifest import entry_markers_of, read_manifest, check_tomato, build_for, describe_manifest, user_build_mode, user_seed_limits
 from regclient import registry_command, alias_command
 from regquery import tree, why, outdated, search, info
 from seeds import module_map, install, check_seed, seed_hash, add, remove, vendor, update, verify, opts_from, AddSpec, add_spec_from_word, header_seeds, lone_module_map, install_program, check_header, build_table_warnings
@@ -95,6 +95,17 @@ export def config_report(project: str, user: str) -> list[str]:
         if project != '':
             extra = describe_manifest(read_manifest(project))
         lines.append(describe(project, user))
+        limits = user_seed_limits(user)
+        files_at = user if 'max_files' in limits.configured else 'default'
+        file_bytes_at = user if 'max_file_bytes' in limits.configured else 'default'
+        total_bytes_at = user if 'max_total_bytes' in limits.configured else 'default'
+        lines.append(f'seed-store.max_files = {limits.max_files}  ({files_at})')
+        lines.append(f'seed-store.max_file_bytes = {limits.max_file_bytes}  ({file_bytes_at})')
+        lines.append(f'seed-store.max_total_bytes = {limits.max_total_bytes}  ({total_bytes_at})')
+        git_pack_at = user if 'max_git_staging_file_bytes' in limits.configured else 'default'
+        git_cache_at = user if 'max_git_cache_bytes' in limits.configured else 'default'
+        lines.append(f'seed-store.max_git_staging_file_bytes = {limits.max_git_staging_file_bytes}  ({git_pack_at})')
+        lines.append(f'seed-store.max_git_cache_bytes = {limits.max_git_cache_bytes}  ({git_cache_at})')
         for line in extra:
             lines.append(line)
         if user_build_mode(user) != '':

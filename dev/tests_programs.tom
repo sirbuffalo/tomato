@@ -226,7 +226,7 @@ async def native_gap(r: Run, t: Test, rt_o: str):
 
 async def native_reserved_all(r: Run, t: Test):
     bad_names = ''
-    for n in ['bench', 'example', 'setup', 'teardown', 'deprecated', 'main', 'init', 'add', 'sub', 'mul', 'div', 'floordiv', 'mod', 'pow', 'eq', 'lt', 'le', 'gt', 'ge', 'str', 'iter', 'len', 'get', 'slice', 'contains', 'reversed', 'static', 'bitarray', 'set', 'bitand', 'bitor', 'bitxor', 'invert', 'neg', 'rmul', 'hash']:
+    for n in ['bench', 'example', 'setup', 'teardown', 'deprecated', 'ne', 'open', 'close', 'shared', 'frozen', 'main', 'init', 'add', 'sub', 'mul', 'div', 'floordiv', 'mod', 'pow', 'eq', 'lt', 'le', 'gt', 'ge', 'str', 'iter', 'len', 'get', 'slice', 'contains', 'reversed', 'static', 'bitarray', 'set', 'bitand', 'bitor', 'bitxor', 'invert', 'neg', 'rmul', 'hash']:
         src = t.work + '/res.tom'
         os.write_text(src, f'@{n}.x\ndef f():\n    print(1)\n\n@main\ndef main():\n    pass\n')
         res = await compile_messages(r, t, [src, 'main', 'std/'], t.work)

@@ -35,6 +35,7 @@ import sys
 !tomato_os_mktemp(dir: str, prefix: str, suffix: str, is_dir: int, out: list[str]) -> int
 !tomato_os_executable(path: str) -> int
 !tomato_os_exchange(a: str, b: str) -> int
+!tomato_seed_space(path: str, probe: int, out: list[int]) -> int
 !tomato_os_cpu_count() -> int
 !tomato_os_loadavg(out: list[int]) -> int
 !tomato_os_uname(out: list[str]) -> int
@@ -198,6 +199,15 @@ export def rename(src: str, dst: str):
     kind = !tomato_rename(src, dst)
     if kind != 0:
         _raise(kind, !tomato_os_error(f"rename '{src}' to '{dst}'"))
+
+# Internal seed installer query: accounting unit, available blocks and inodes, and measured allocation.
+export def _seed_space(path: str, probe: bool) -> list[int]:
+    _no_nul(path)
+    out: list[int] = []
+    kind = !tomato_seed_space(path, 1 if probe else 0, out)
+    if kind != 0:
+        _raise(kind, !tomato_os_error(f"measure free space for '{path}'"))
+    return out
 
 # Size, modification time (seconds since the epoch), mode and what the path is. It follows symbolic links, except for is_symlink,
 # which says whether the path itself is one.

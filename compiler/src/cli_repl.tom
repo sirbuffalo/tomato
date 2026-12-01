@@ -5,8 +5,7 @@
 # A function or class defined in the repl cannot read your variables: statements run inside main() as locals, while definitions are module
 # level. Pass what a function needs as arguments.
 # An error shows the piece you typed: what is wrong, --> repl:LINE:COL, your line and a caret (the format of docs/errors.md); one in a file
-# given to the repl or to :load names the file and its own line (a file is one piece: an error in it refuses all of it). :save writes the
-# session as a program (`tomato run` runs it) that starts with a marker line, and :load puts a file with that line back as the session's lines.
+# given to the REPL names the file and its own line.
 # TERM and HUP end the session (143 and 129, its folder removed) wherever it is: at the prompt, while a piece runs, when the terminal closes.
 # Every piece you enter is added to the session. The session is a program (your definitions, then your statements), and each time it is
 # compiled (in this process) and run from the top; only the output that is new is shown, so earlier lines do not print twice. A bare
@@ -18,7 +17,7 @@
 # bars (the runtime knows, until the mark is printed: TOMATO_REPL_MARK) and what they wrote to standard error is not shown again. Ctrl-C ends the
 # piece that runs, not the session.
 #
-# Defining a function, class or interface again replaces the earlier one (a recalled def, edited, or :load of a file you changed). The
+# Defining a function, class or interface again replaces the earlier one (for example, a recalled definition you edit). The
 # session runs again from the top, so everything that used the old definition uses the new one, including the values that earlier lines
 # made (an object of an old class is built again by the new class). If an earlier line or definition does not work with the new one (a
 # parameter or a field that is gone, say), the new definition is refused with that error and the old one stays. A redefinition shows no
@@ -44,40 +43,6 @@ from cli_term import Settings, paint
 from cli_sys import std_arg, mkdtemp, rmtree, exe_path, watch_signals, watch_pipe, check_signals
 from cli_rtcache import runtime_object, runtime_sources
 from cli_toolchain import system_libs
-
-def help_lines() -> list[str]:
-    return [
-    'tomato repl [FILE ...]: type Tomato one piece at a time. It needs only the Tomato compiler and clang.',
-    '',
-    'A function or class defined in the repl cannot read your variables: statements run inside main() as locals, while',
-    'definitions are module level. Pass what a function needs as arguments.',
-    'An error shows the piece you typed: what is wrong, --> repl:LINE:COL, your line and a caret (the format of docs/errors.md).',
-    'Every piece you enter is added to the session. The session is a program (your definitions, then your statements), and',
-    'each time it is compiled with tomato and run from the top; only the output that is new is shown, so earlier lines do',
-    'not print twice. A bare expression shows its value. Because the whole session re-runs, a line with a side effect',
-    'outside the program (writing a file, say) happens again with every later line.',
-    '',
-    'Defining a function, class or interface again replaces the earlier one (a recalled def, edited, or :load of a file you changed). The',
-    'session runs again from the top, so everything that used the old definition uses the new one, including the values that earlier lines',
-    'made (an object of an old class is built again by the new class). If an earlier line or definition does not work with the new one (a',
-    'parameter or a field that is gone, say), the new definition is refused with that error and the old one stays. A redefinition shows',
-    'no output of its own: what the earlier lines printed was shown when they ran. A variable declared again (`x: int = 2`, with any type)',
-    'is the same: the new declaration takes the place of the earlier one in the session (not the end of it), the old value is dropped, and',
-    'the earlier lines that used the variable run again with the new one. If one of them does not work with it (the type changed, say),',
-    'or the new line itself is wrong, it is refused with that error and the old variable and its value are still there.',
-    '',
-    'Editing: Up and Down recall earlier pieces, a block as a whole; the arrows move within it and between its lines. Enter runs the',
-    'piece when it is complete (a block ends at an empty line; an open bracket goes on to the next line), Tab completes a name (keywords,',
-    'built-ins, what the session uses, standard modules after import, :commands) or indents, Ctrl-C cancels what is typed, and stops a piece that is',
-    'running (an endless loop, say) without leaving the session. The',
-    'code is colored as you type it (keywords red, texts green, ...) on a terminal with colors: --color=always|never, TOMATO_COLOR and',
-    'NO_COLOR decide, as for the error colors.',
-    '',
-    '  :load FILE     add a file\'s definitions and statements      :program   show the session as one program',
-    '  :save FILE     write the session as a program to FILE       :compile   print the session\'s LLVM IR',
-    '  :reset         forget everything                            :help      this text',
-    '  :quit          leave (also leave(), exit(), quit() and Ctrl-D)',
-]
 
 # a declaration of the session: its number (the order), the name it defines ('-N' for an import and the like) and its lines
 class Decl:
@@ -146,7 +111,6 @@ class State:
     held: list[str] = []
     mode: int = 0                      # error output: 0 shown, 1 held (for the retry), 2 dropped
     plain_note_done: bool = False
-    run_sig: int = 0                   # the signal that ended the program of the last run, else 0
     ran: bool = False                  # the last candidate was compiled and started (as against refused by the compiler)
     stream: bool = False               # the run shows its new output while it goes on (see stream_step)
     stream_skip: str = ''              # ... what an earlier run of this piece showed already (what follows the mark in it)
@@ -156,6 +120,7 @@ class State:
     streamed: int = 0                  # ... how much of what follows the mark is written
     err_seen: str = ''                 # the standard error of the last run that was kept: the session writes it again with every run
     err_run: str = ''                  # the standard error of the last run
+    explicit_exit: bool = False
     quit_rc: int = -1                  # a piece ended the session (sys.exit(N)): the status, else -1
     sig: int = 0                       # a signal that came while waiting for a line (read_line)
     cancel: bool = False               # Ctrl-C came at a prompt: what was typed is dropped
@@ -369,6 +334,7 @@ def after_mark(text: str) -> str:
 # to input so far are its standard input (one per line), and TOMATO_INPUT_ASK makes it stop with 75 when it wants one more.
 async def try_once(st: State, decl: list[str], stmts: list[str], earlier: str) -> bool:
     st.ran = False
+    st.explicit_exit = False
     st.stream = len(stmts) > 0 and len(st.redef) == 0 and st.redecl == ''     # (the same cases as show_new: a redefinition shows nothing of its own)
     st.stream_skip = after_mark(earlier)
     st.stream_bad = False
@@ -407,6 +373,7 @@ async def try_once(st: State, decl: list[str], stmts: list[str], earlier: str) -
     lines.append("    _core_print('" + mark_source() + "')")
     for l in stmts:
         lines.append('    ' + l)
+    lines.append('# tomato-repl-session')
     prog = st.tmp + '/try.tom'
     os.write_text(prog, '\n'.join(lines) + '\n')
     answers = ''.join([a + '\n' for a in st.inputs_try])
@@ -512,7 +479,6 @@ async def run_program(st: State, argv: list[str], answers: str) -> bool:
         st.out = ''
         st.errtext = e.message + '\n'
         st.run_rc = 127
-        st.run_sig = 0
         return False
     out = ''
     errs = ''
@@ -555,29 +521,34 @@ async def run_program(st: State, argv: list[str], answers: str) -> bool:
     stream_step(st, out)
     poll(st)                                        # (a Ctrl-C that the program ended on is noted here)
     st.out = out
+    exit_mark = '\0tomato-repl-exit\0'
+    st.explicit_exit = proc.signal == 0 and errs.endswith(exit_mark)
+    if st.explicit_exit:
+        errs = errs[:len(errs) - len(exit_mark)]
     st.errtext = clean_err(new_stderr(st, errs))
     st.run_rc = 130 if st.intr else proc.status
-    st.run_sig = proc.signal
-    return proc.status == 0 and not st.intr
+    return (proc.status == 0 or st.explicit_exit) and not st.intr
 
 # the session through jsc and the website's WebAssembly build: rc comes back in a `~rc N` line of standard error. A run is stopped after 10 minutes
 # (--timeout-ms: the tests give the build 5 seconds, a piece of the repl can be stopped with Ctrl-C, and the limit is there for one nobody watches)
 def run_jsc(st: State, prog: str, answers: str) -> bool:
     os.write_text(st.tmp + '/inputs.try', answers)
-    r = run_kept(st, [st.jsc, st.jsc_js, '--', '--timeout-ms=600000', st.wasmdir, 'run', prog, st.tmp + '/inputs.try', 'ask'])
+    r = run_kept(st, [st.jsc, st.jsc_js, '--', '--timeout-ms=600000', st.wasmdir, 'run', prog, st.tmp + '/inputs.try', 'ask', 'repl'])
     rc = ''
     keep: list[str] = []
     for l in r.stderr.split('\n'):
         if l.startswith('~rc '):
             rc = l[4:]
+        elif l == '~repl-exit':
+            st.explicit_exit = True
         elif not l.startswith('Could not open file: '):
             keep.append(l)
     st.errtext = clean_err(new_stderr(st, '\n'.join(keep)))
     st.out = r.stdout
-    if rc == '75' and len(st.out) > 0:         # jsc added a newline after the prompt
+    if rc == '75' and not st.explicit_exit and len(st.out) > 0:         # jsc added a newline after the prompt
         st.out = st.out[:len(st.out) - 1]
     st.run_rc = int(rc) if rc.isdigit() else 1
-    return rc == '0'
+    return rc == '0' or st.explicit_exit
 
 # the output of the new lines that was not shown yet: prev is the output of an earlier run of the same piece (it asked for input), or ''
 def new_output(st: State, prev: str):
@@ -657,6 +628,9 @@ async def try_run(st: State, decl: list[str], stmts: list[str]) -> bool:
     asked = False
     while True:
         ok = await try_once(st, decl, stmts, shown_try)
+        if st.explicit_exit and not st.intr:
+            st.quit_rc = st.run_rc
+            return True
         if st.intr or st.run_rc == 130:
             st.intr = True
             shown_try = st.shown
@@ -855,7 +829,7 @@ def show_stderr(st: State):
     sys.write_stderr(st.errtext.rstrip('\n') + '\n')
 
 # A definition that the compiler refused is not in the session, so a later use of its name says it is not defined and may suggest a nearby
-# variable: failed keeps each refused definition until the name is defined or the session is reset.
+# variable: failed keeps each refused definition until the name is defined.
 def failed_hint(st: State):
     for name in st.failed:
         f = st.failed[name]
@@ -927,8 +901,6 @@ def refused_body(st: State):
     else:
         show_new(st)
         friendly(st)
-        if st.errtext.strip(' \n') == '' and st.run_rc > 0 and st.run_rc != 75 and st.run_rc != 130 and st.run_sig == 0 and st.fast == 1:
-            st.quit_rc = st.run_rc                 # the piece ended the program with sys.exit(N) and no error: it ends the session too
         if st.where == 'in-definition' and ("is not defined" in st.errtext):
             err(st, 'hint: a function or class defined here cannot read repl variables; pass them as arguments')
         failed_hint(st)
@@ -1147,45 +1119,12 @@ async def submit_piece(st: State, text: str):
     else:
         refused(st)
 
-# the first line of a file written by :save: :load takes such a file back into the session (its statements stay statements)
-def saved_mark() -> str:
-    return '# saved by tomato repl (:save); :load in the repl puts it back in the session'
+# Keep loading files saved by earlier versions of the REPL.
+const SAVED_MARK = '# saved by tomato repl (:save); :load in the repl puts it back in the session'
 
-# the session as a program that runs by itself (`tomato run FILE`) and that :load reads back: the marker, the definitions, then the
-# statements in a main function (a name the session does not use)
-def saved_text(st: State) -> str:
-    name = 'main'
-    taken = True
-    while taken:
-        taken = False
-        for d in st.decls:
-            if d.key == name and not redefined(st, d):
-                taken = True
-        if taken:
-            name += '_'
-    out: list[str] = [saved_mark(), '']
-    for d in st.decls:
-        if not redefined(st, d):
-            out += d.lines
-            out.append('')
-    out.append('@main')
-    out.append(main_kw(st.stmts) + ' ' + name + '():')
-    if len(st.stmts) > 0:
-        plain = defines_print(st)
-        for l in st.stmts:
-            if not plain and l.startswith('_core_print('):
-                out.append('    print(' + l[12:])
-            else:
-                out.append('    ' + l)
-    else:
-        out.append('    pass')
-    return '\n'.join(out) + '\n'
-
-# A piece of the session from a file: its text and the line of the file of each of its lines.
 class Loaded:
     lines: list[str] = []
     nums: list[int] = []
-    entry: str = ''
 
 def unwrap_saved(ls: list[str]) -> Loaded:
     r = Loaded()
@@ -1214,29 +1153,35 @@ def unwrap_saved(ls: list[str]) -> Loaded:
     r.nums += body_nums
     return r
 
-async def load_file(st: State, path: str):
+async def load_file(st: State, path: str) -> bool:
     if not isfile(path):
         err(st, f'error: cannot read {path}')
-        return
-    text = os.read_text(path)
+        return False
+    text = ''
+    try:
+        text = os.read_text(path)
+    catch IOError as e:
+        err(st, e.message)
+        return False
     if text.endswith('\n'):
         text = text[:len(text) - 1]
     ls = text.split('\n')
-    if len(ls) > 0 and ls[0] == saved_mark():
-        # written by :save: the statements of its main function come back as statements of the session
+    if len(ls) > 0 and ls[0] == SAVED_MARK:
+        # written by a previous version of the REPL: the statements of its main function come back as statements of the session
         r = unwrap_saved(ls)
         while len(r.lines) > 0 and r.lines[len(r.lines) - 1].strip(' ') == '':
             r.lines.pop()
             r.nums.pop()
-        await submit_file(st, path, r.lines, r.nums)
-        return
+        return await submit_file(st, path, r.lines, r.nums)
     # A file with its own @main would clash with the @main the repl generates: drop the marker and call that function, so loading a program runs it.
     entry = ''
+    async_entry = False
     for i in range(len(ls)):
         if ls[i].rstrip(' \t') == '@main':
             if i + 1 < len(ls):
                 nxt = ls[i + 1]
                 if nxt.startswith('async def '):
+                    async_entry = True
                     nxt = nxt[10:]
                 elif nxt.startswith('def '):
                     nxt = nxt[4:]
@@ -1250,16 +1195,11 @@ async def load_file(st: State, path: str):
             continue
         lines.append(ls[i])
         nums.append(i + 1)
-    if await submit_file(st, path, lines, nums) and entry != '':
-        await submit(st, entry + '()')
-
-def save_session(st: State, saved: str):
-    try:
-        os.write_text(saved, saved_text(st))
-        say(f'wrote {saved}')
-    catch IOError as e:
-        why = e.message[e.message.rfind(': ') + 2:] if ': ' in e.message else e.message
-        err(st, f'error: cannot write {saved}: {why}')
+    if not await submit_file(st, path, lines, nums):
+        return False
+    if entry != '' and st.quit_rc < 0:
+        return await submit(st, ('await ' if async_entry else '') + entry + '()')
+    return True
 
 # a file is one piece; an error in it names the file and its own lines, and refuses all of it. Gives whether it was loaded.
 async def submit_file(st: State, path: str, lines: list[str], nums: list[int]) -> bool:
@@ -1366,9 +1306,13 @@ async def session(s: Settings, st: State, words: list[str], home: str) -> int:
         else:
             st.use_edit = True
     for f in words:
-        await load_file(st, f)
+        loaded = await load_file(st, f)
+        if st.quit_rc >= 0:
+            return st.quit_rc
+        if not loaded and not st.interactive:
+            return 1
     if st.interactive:
-        say('Tomato repl (each line re-runs the whole session, so file writes repeat). :help for commands, :quit or Ctrl-D to leave.')
+        say('Tomato repl (each line re-runs the whole session, so file writes repeat). Use exit() or Ctrl-D to leave.')
     modules = std_modules()
     modules.sort()
     while True:
@@ -1407,54 +1351,8 @@ async def session(s: Settings, st: State, words: list[str], home: str) -> int:
                     print('')
                 break
             text = got if got is not None else ''
-        if '\n' not in text:
-            if text == '':
-                continue
-            if text in [':quit', ':q', ':exit', 'leave()', 'exit()', 'quit()']:
-                break
-            if text == ':help':
-                for l in help_lines():
-                    say(l)
-                continue
-            if text == ':reset':
-                st.decls = []
-                st.stmts = []
-                st.shown = ''
-                st.err_seen = ''
-                st.inputs = []
-                st.failed = {}
-                say('session cleared')
-                continue
-            if text == ':program':
-                sys.write_stdout(program_text(st))
-                continue
-            if text == ':compile':
-                os.write_text(st.tmp + '/p.tom', program_text(st))
-                try:
-                    sys.write_stdout(compile_ir(st.tmp + '/p.tom', 'main', st.std, 'debug', '', '', '', st.version))
-                catch Diagnostic as d:
-                    sys.flush()
-                    sys.write_stderr(d.message + '\n')
-                continue
-            if text.startswith(':'):
-                word = text.split(' ')[0]
-                rest = text[len(word):].strip(' ')
-                if word == ':load' or word == ':save':
-                    if rest == '':
-                        err(st, f'usage: {word} FILE')
-                    elif word == ':load':
-                        await load_file(st, rest)
-                    else:
-                        save_session(st, rest)
-                elif word in [':quit', ':q', ':exit']:
-                    if rest == '':
-                        break
-                    err(st, f'usage: {word}')
-                elif word in [':help', ':reset', ':program', ':compile'] and rest != '':
-                    err(st, f'usage: {word}')
-                else:
-                    err(st, f'error: unknown command {word} (try :help)')
-                continue
+        if text == '':
+            continue
         if not st.use_edit:
             # an open bracket goes on to the next line (the editor does this itself)
             while bracket_open(text):

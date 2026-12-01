@@ -23,7 +23,7 @@ send "    print(i * 10)\r\r"
 want {p: 100%\|####\| 4/4} "the finished bar on the terminal"
 want {40} "the last printed value"
 want {>>> } "the next prompt"
-send "quit()\r"
+send "exit()\r"
 expect {
   -re {could not open} { fail "the bar could not write" }
   eof {}

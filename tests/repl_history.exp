@@ -79,8 +79,6 @@ send "x = 5\r"
 prompt "x = 5"
 send "print(1 + \"a\")\r"
 ran {cannot use '\+' with int and str} "the error"
-send ":help\r"
-ran {:reset} ":help"
 # Up three times: the block comes back as its real lines, the cursor at its end; Up again goes to its middle line
 send "\033\[A\033\[A\033\[A"
 want {>>> for i in range\(2\):\r\n\.\.\.     y = i\r\n\.\.\.     print\(y\)\x1b\[17G} "the recalled block"
@@ -136,7 +134,6 @@ if {![string match "for i in range(2):⏎    y = i⏎    print(y)\n*" $hist]} { 
 if {![string match "*\nfor i in range(2):⏎    y = i \\* 10⏎    print(y)⏎    print(-y)\n*" $hist]} { append bad "the block with the added line is not in the history; " }
 if {![string match "*\nprint(7)⏎print(8)\n*" $hist]} { append bad "the paste is not one entry; " }
 if {![string match "*\nprint('héllo 中')\n*" $hist]} { append bad "the UTF-8 line is not in the history; " }
-if {[string match "*:help*" $hist]} { append bad "a :command is in the history; " }
 if {[string match "*oops*" $hist]} { append bad "the text dropped by Ctrl-C is in the history; " }
 if {[string match "*Error*" $hist] || [string match "*cannot use*" $hist]} { append bad "error text in the history; " }
 if {[llength [split [string trim $hist] "\n"]] != 9} { append bad "the history does not have 9 entries: $hist; " }
@@ -166,10 +163,10 @@ send "import ma\t"
 want {>>> import math\x1b\[16G} "a standard module completed after import"
 send "\003"
 ran {KeyboardInterrupt\r\n} "KeyboardInterrupt (import)"
-send ":he\t"
-want {>>> :help\x1b\[10G} "a :command completed"
+send "exi\t"
+want {>>> exit\x1b\[9G} "exit completed"
 send "\003"
-ran {KeyboardInterrupt\r\n} "KeyboardInterrupt (:command)"
+ran {KeyboardInterrupt\r\n} "KeyboardInterrupt (exit)"
 send "xs.ap\tx"
 want {>>> xs\.apx\x1b\[11G} "nothing completed or inserted by Tab after a dot"
 send "\003"
@@ -337,14 +334,14 @@ plain 11 "TERM=xterm-256color NO_COLOR= TOMATO_COLOR=never" "" "TOMATO_COLOR=nev
 
 # ---- the fallbacks ---------------------------------------------------------------------------------------------------------
 # an editor that is not available (TOMATO_REPL_EDIT names a file that is not there): a one-line note, then plain input for the rest of the session;
-# only :quit leaves. (The editor is in the program now, so there is no helper process to fail or to kill.)
+# exit() ends the session.
 start_repl 2 "TOMATO_REPL_EDIT=/nonexistent"
 want {the line editor is not available; using plain input\r\n} "the note for an editor that is not available"
 want {>>> } "the plain prompt"
 send "print(5)\r"
 want {[\r\n]5\r\n} "plain input runs"
 want {>>> } "the plain prompt again"
-send ":quit\r"
+send "exit()\r"
 ended 2 "an editor that is not available"
 # TERM=dumb: plain input, and no note
 start_repl 4 "TERM=dumb"
@@ -355,7 +352,7 @@ expect {
 }
 send "print(6)\r"
 want {[\r\n]6\r\n} "TERM=dumb runs"
-send ":quit\r"
+send "exit()\r"
 ended 4 "TERM=dumb"
 catch {exec rm -rf $work}
 puts ok
