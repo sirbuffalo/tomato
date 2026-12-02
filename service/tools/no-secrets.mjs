@@ -34,6 +34,7 @@ function walk(root, rel = '') {
   for (const entry of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
     if (SKIP_DIRS.has(entry.name)) continue;
     const r = rel ? `${rel}/${entry.name}` : entry.name;
+    if (r === 'dist' && entry.isDirectory()) continue; // Generated local origin bundle. Its source is scanned.
     if (entry.isDirectory()) out.push(...walk(root, r));
     else if (entry.isFile()) out.push(r);
   }

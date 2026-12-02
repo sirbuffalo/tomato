@@ -20,6 +20,7 @@ import type { Clock } from './seams/clock';
 import type { GitFetcher } from './seams/git-fetcher';
 import type { HttpFetch } from './seams/provider-http';
 import type { Human } from './seams/human';
+import type { HttpClient } from './seams/http';
 import type { DeadLetters, JobQueue } from './seams/jobs';
 import type { Mailer } from './seams/mailer';
 import type { Notifier } from './seams/notifier';
@@ -54,7 +55,12 @@ export interface Deps {
  * The human check supports Turnstile for web sign-up and email-link requests; other purposes and schemes fail closed.
  * The git reader (stage 2) speaks smart HTTP through `fetch`; mail and notices are stage 5's (the outbox and Cloudflare Email Service).
  */
-export function productionDeps(env: Env): Deps {
+export function productionDeps(env: Env, adapters: {
+  indexCache?: IndexCache;
+  gitHttp?: HttpClient;
+  providerHttp?: HttpFetch;
+  jobs?: JobQueue;
+} = {}): Deps {
   // the git reader's configuration is read from the settings of the invocation (read URL rules, redirects, the User-Agent); the build's
   // environment name alone decides whether the local test server `http://127.0.0.1` may be read (it is refused in production)
   const gitConfig = async (): Promise<GitHttpConfig> => {
@@ -65,20 +71,21 @@ export function productionDeps(env: Env): Deps {
       userAgent: settings.get('git_user_agent'),
     };
   };
-  const http = fetchHttp((input, init) => fetch(input, init));
+  const providerHttp = adapters.providerHttp ?? ((input, init) => fetch(input, init));
+  const http = adapters.gitHttp ?? fetchHttp((input, init) => fetch(input, init));
   const log = consoleLogger(() => systemClock.nowMs());
   const deps: Deps = {
     clock: systemClock,
-    indexCache: caches.default,
+    indexCache: adapters.indexCache ?? caches.default,
     random: systemRandom,
     log,
-    mailer: configuredMailer(env, () => deps.loadSettings(), (input, init) => fetch(input, init)),
+    mailer: configuredMailer(env, () => deps.loadSettings(), providerHttp),
     human: turnstileHuman(env, () => deps.loadSettings(), () => deps.turnstile, { clock: systemClock, random: systemRandom }),
     tagSource: httpTagSource(http, gitConfig),
     gitFetcher: httpGitFetcher(http, gitConfig),
-    turnstile: cloudflareTurnstile((input, init) => fetch(input, init)),
-    providerHttp: (input, init) => fetch(input, init),
-    jobs: cloudflareJobQueue(env.JOBS),
+    turnstile: cloudflareTurnstile(providerHttp),
+    providerHttp,
+    jobs: adapters.jobs ?? cloudflareJobQueue(env.JOBS),
     deadLetters: cloudflareDeadLetters(env.DEAD_JOBS),
     // the owner notices of the poller go to stage 5's Notifier (the `notices` rows and the sealed outbox); it reads the deps of this invocation
     notifier: outboxNotifier(env, () => deps),

@@ -12,7 +12,7 @@ describe('Resend mailer', () => {
     const request = new Request('https://example.test/', { redirect: 'manual' });
     expect(request.redirect).toBe('manual');
   });
-  it('sends to the configured sender with a stable retry key and returns the receipt', async () => {
+  it('uses the Tomato Seeds display name and configured mailbox with a stable retry key', async () => {
     let called = false;
     const mailer = resendMailer('test-api-key', 'mail.example.test', async (url, init) => {
       called = true;
@@ -20,7 +20,7 @@ describe('Resend mailer', () => {
       expect(init.redirect).toBe('manual');
       expect(init.signal).toBeDefined();
       expect(init.headers).toMatchObject({ authorization: 'Bearer test-api-key', 'Idempotency-Key': 'outbox/opaque' });
-      expect(JSON.parse(String(init.body))).toEqual({ from: message.from, to: [message.to], subject: message.subject, text: message.text, html: message.html, reply_to: message.replyTo });
+      expect(JSON.parse(String(init.body))).toEqual({ from: `Tomato Seeds <${message.from}>`, to: [message.to], subject: message.subject, text: message.text, html: message.html, reply_to: message.replyTo });
       return Response.json({ id: 'receipt' });
     });
     expect(await mailer.send(message)).toEqual({ ok: true, messageId: 'receipt' });

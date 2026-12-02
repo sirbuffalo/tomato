@@ -3,6 +3,7 @@
 // `base-uri 'none'`, `object-src 'none'`, no `unsafe-inline`, Turnstile's origin the only third party; `no-store`; `nosniff`; no referrer.
 // No remote image, style or font. The CSS and any local scripts use the page nonce.
 import { ACCOUNT_STYLES } from './account-styles';
+import { TOMATO_MARK } from './tomato-mark';
 
 export function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -15,6 +16,7 @@ export function csp(nonce: string): string {
     "default-src 'none'",
     `script-src 'nonce-${nonce}' ${TURNSTILE_ORIGIN}`,
     `style-src 'nonce-${nonce}'`,
+    "font-src 'self'",
     `frame-src ${TURNSTILE_ORIGIN}`,
     `connect-src ${TURNSTILE_ORIGIN}`,
     "form-action 'self'",
@@ -34,7 +36,7 @@ export function page(nonce: string, title: string, body: string, opts: PageOptio
   const html =
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     `<title>${esc(title)}</title><style nonce="${nonce}">${ACCOUNT_STYLES}</style></head><body><div class="shell">` +
-    '<header class="masthead"><a class="brand" href="/signin"><span class="brand-mark" aria-hidden="true"></span>Tomato Seed Registry</a></header>' +
+    `<header class="masthead"><a class="brand" href="/signin">${TOMATO_MARK}<span>Tomato Seed Registry</span></a></header>` +
     `<main><h1>${esc(title)}</h1>${body}</main></div></body></html>`;
   const res = new Response(html, { status: opts.status ?? 200 });
   res.headers.set('content-type', 'text/html; charset=utf-8');

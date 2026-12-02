@@ -131,8 +131,8 @@ export async function sendDueMail(svc: Svc): Promise<SendSummary> {
 export async function housekeepOutbox(svc: Svc): Promise<void> {
   const cutoff = svc.now() - svc.settings.get('outbox_retention_days') * 86_400;
   await svc.db
-    .prepare("UPDATE outbox_mail SET to_sealed = NULL, data_sealed = NULL, status = CASE WHEN status IN ('sent', 'dead') THEN status ELSE 'dead' END WHERE created_at < ? AND (to_sealed IS NOT NULL OR data_sealed IS NOT NULL)")
-    .bind(cutoff)
+    .prepare("UPDATE outbox_mail SET to_sealed = NULL, data_sealed = NULL, status = CASE WHEN status IN ('sent', 'dead') THEN status ELSE 'dead' END WHERE id IN (SELECT id FROM outbox_mail WHERE created_at < ? AND (to_sealed IS NOT NULL OR data_sealed IS NOT NULL) ORDER BY id LIMIT ?)")
+    .bind(cutoff, svc.settings.get('housekeeping_delete_batch'))
     .run();
   await svc.db
     .prepare("DELETE FROM outbox_mail WHERE id IN (SELECT id FROM outbox_mail WHERE created_at < ? AND status IN ('sent', 'dead') ORDER BY id LIMIT ?)")

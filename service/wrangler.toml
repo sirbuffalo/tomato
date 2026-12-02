@@ -12,6 +12,11 @@ workers_dev = false          # no *.workers.dev address
 preview_urls = false
 send_metrics = false         # no telemetry to Cloudflare (also WRANGLER_SEND_METRICS=false in the scripts)
 
+[[rules]]
+type = "Data"
+globs = ["**/*.woff2"]
+fallthrough = true
+
 [vars]
 ENVIRONMENT = "development"  # development | test | staging | production (src/env.ts)
 

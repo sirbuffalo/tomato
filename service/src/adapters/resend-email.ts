@@ -17,7 +17,7 @@ export function resendMailer(key: string | undefined, domain: string, fetchFn: F
           // Manual is supported on older Workers compatibility dates too, and never forwards credentials to a redirect target.
           method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(5000),
           headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', ...(m.idempotencyKey === undefined ? {} : { 'Idempotency-Key': m.idempotencyKey }) },
-          body: JSON.stringify({ from: m.from, to: [m.to], subject: m.subject, text: m.text, html: m.html, ...(m.replyTo === undefined ? {} : { reply_to: m.replyTo }) }),
+          body: JSON.stringify({ from: `Tomato Seeds <${m.from}>`, to: [m.to], subject: m.subject, text: m.text, html: m.html, ...(m.replyTo === undefined ? {} : { reply_to: m.replyTo }) }),
         });
       } catch {
         return { ok: false, retryable: true, reason: 'resend_unavailable' };

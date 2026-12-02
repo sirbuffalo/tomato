@@ -1,0 +1,142 @@
+# Seeds registry origin on Biggie
+
+The origin runs the shared Seeds site, account and publishing API, Git verifier, and signed index in Node. SQLite stores relational state, delayed jobs, the mail outbox, and signed objects. The database uses WAL and full synchronization. An exclusive lock admits one origin or migration at a time. The background runner handles one job at a time and reclaims interrupted jobs at startup. Each signed head and its checkpoint become visible together. Archived heads become public only after the current serial reaches them.
+
+## Prepare the isolated origin
+
+The operator runs these commands as the lingering rootless Podman user on Biggie. Use the reviewed revision of this repo. The connector is the separate `tomato-seeds-tunnel.service`. Keep its ingress denied while preparing the origin. It will forward `seeds.tomatolang.com` to `unix:/data/davis-byre/tomato-seeds/run/origin.sock` with canonical Host and Cloudflare's client IP. The socket belongs to the host Podman user via the container's UID 10001 mapping. The connector runs under that same host identity. Every other origin route requires exactly one well-formed `CF-Connecting-IP`; the socket's private directory enforces which host identities can supply that header.
+
+```sh
+cd service
+podman build -t localhost/tomato-seeds:production -f origin/Containerfile .
+podman image inspect localhost/tomato-seeds:production --format '{{.Id}}'
+
+base=/data/davis-byre/tomato-seeds
+install -d -m 0700 "$base"/data "$base"/ops "$base"/secrets "$base"/run
+test ! -e "$base/data/registry.sqlite"   # First install only.
+```
+
+Put the following files in `secrets/` with mode 0600 owned by the rootless Podman user. Supply values through private file provisioning. Use separate production keys and a fresh database. Generate four independent random 32-byte values encoded as text. The Ed25519 file is the base64 PKCS#8 file created by `service/tools/keygen`. Keep the generated `index-signing.pub` in `ops/` and independently off host. Redirect the key generator's standard output to a private destination or discard it because it includes the private key.
+
+| Secret file | Purpose |
+| --- | --- |
+| `seal-key` | Encrypt sealed account state and mail |
+| `email-hmac-key` | Look up normalized addresses |
+| `ip-hmac-key` | Scope abuse counters |
+| `pow-hmac-secret` | Bind CLI human-check challenges |
+| `index-signing-key` | Sign the index and checkpoint |
+| `resend-api-key` | Dedicated Resend sending key for tomatolang.com |
+| `turnstile-secret` | Verify challenges for seeds.tomatolang.com |
+
+Put the public Turnstile widget key in `ops/turnstile-site-key`. Use `preview` for the private rehearsal or the agreed privacy effective date in YYYY-MM-DD for opening.
+
+```sh
+run_origin() {
+  podman run --rm --pull=never --network=none \
+    --userns=keep-id:uid=10001,gid=10001 --user 10001:10001 \
+    --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+    -v "$base/data:/data:rw" -v "$base/ops:/ops:ro" \
+    localhost/tomato-seeds:production "$@"
+}
+run_origin migrate
+run_origin configure /ops/turnstile-site-key preview
+
+install -D -m 0644 origin/tomato-seeds.container \
+  "$HOME/.config/containers/systemd/tomato-seeds.container"
+systemctl --user daemon-reload
+systemctl --user start tomato-seeds.service
+```
+
+The Quadlet starts at `default.target` with no interactive login. Check linger and the user unit in the host's normal service context. The runtime uses a read-only image, no Linux capabilities, 768 MiB of memory, 96 PIDs, and one queued verifier. Biggie delegates memory and PIDs. Nice lowers scheduling priority on the host. Git uses public HTTPS on IPv4, pins a checked DNS result for each hop, and caps concurrent connections and protocol reads. If you introduce a locally routed public-prefix network on Biggie, deny that prefix for the container at the host boundary before reopening ingress.
+
+The signup budget starts at 30 completed accounts per UTC day. The outbox reserves a maximum of 90 Resend calls per UTC day and 2,700 per UTC month, counting all retries and ambiguous sends. Confirm the shared Resend Free account has room for this allocation. Resend may throttle or exhaust its account-wide allowance earlier. Check mailbox delivery and logs during rehearsal. Fixed limits are 512 MiB of SQLite pages and 256 MiB of index objects, with a read-only threshold set in shared storage settings. Keep additional capacity for WAL, backup staging, and the encrypted outbox. Watch for job failures, dead letters, storage warnings, exhausted mail budget, and failed backup units.
+
+## Smoke and cutover
+
+```sh
+systemctl --user status tomato-seeds.service tomato-seeds-tunnel.service
+systemctl --user list-dependencies default.target | rg tomato-seeds
+loginctl show-user "$(id -un)" --property=Linger
+curl --fail --unix-socket "$base/run/origin.sock" \
+  -H 'Host: seeds.tomatolang.com' http://localhost/healthz
+curl --fail --unix-socket "$base/run/origin.sock" \
+  -H 'Host: seeds.tomatolang.com' -H 'CF-Connecting-IP: 192.0.2.10' http://localhost/seeds
+systemctl --user restart tomato-seeds.service
+curl --retry 10 --retry-connrefused --fail --unix-socket "$base/run/origin.sock" \
+  -H 'Host: seeds.tomatolang.com' http://localhost/healthz
+```
+
+Check the linger-based activation from the same user manager after a planned host reboot or a coordinated user-manager restart. Keep that test separate from the initial restart. Filesystem permissions should show `0700` on `run/` and `0600` on the socket.
+
+### Isolated provider rehearsal
+
+Use the same reviewed image in a second container. The `rehearsal` profile accepts only `https://seeds-rehearsal.tomatolang.com` and refuses a database configured for production. It uses the full registry routes, public Git transport, and Resend adapter, with delivery restricted to the single address in `secrets/rehearsal-mail-recipient`. Use a fresh data directory, separate random and signing keys, and a Free Turnstile widget restricted to the rehearsal hostname. The signed registry copies use different keys and start at serial 0. Keep rehearsal heads and its public key out of the production mirror and client configuration.
+
+```sh
+rehearsal="$base/rehearsal"
+install -d -m 0700 "$rehearsal"/data "$rehearsal"/ops "$rehearsal"/secrets "$rehearsal"/run
+# Provision the rehearsal widget key in ops and the application, widget
+# and allowed-recipient files in secrets. Mount the approved sending key alone.
+image=localhost/tomato-seeds:production
+rehearse() {
+  podman run --rm --pull=never --userns=keep-id:uid=10001,gid=10001 --user 10001:10001 \
+    --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+    -e TOMATO_ORIGIN_PROFILE=rehearsal -v "$rehearsal/data:/data:rw" "$@"
+}
+rehearse --network=none "$image" migrate
+rehearse --network=none -v "$rehearsal/ops:/ops:ro" "$image" configure /ops/turnstile-site-key preview
+rehearse -d --name tomato-seeds-rehearsal --network=pasta:--no-map-gw \
+  --memory=768m --memory-swap=768m --pids-limit=96 \
+  -v "$rehearsal/run:/run/seeds:rw" -v "$rehearsal/secrets:/secrets:ro" \
+  -v "$base/secrets/resend-api-key:/secrets/resend-api-key:ro" "$image" serve
+curl --fail --unix-socket "$rehearsal/run/origin.sock" \
+  -H 'Host: seeds-rehearsal.tomatolang.com' http://localhost/healthz
+```
+
+Before adding the rehearsal route, configure Access for the entire rehearsal hostname with a policy allowing only Davis, and require its application audience at the named connector. Set the tunnel service to `unix:/data/davis-byre/tomato-seeds/rehearsal/run/origin.sock`, preserve the rehearsal Host, and retain the deny catch-all. Verify a signed-out browser cannot reach any origin route, then verify from the allowed browser. Leave the canonical Pages hostname serving during the rehearsal. When finished, remove the rehearsal route, DNS, and widget, stop the rehearsal container, and retain or destroy its test data according to the agreed review evidence window.
+
+The 2026-12-01 Biggie rehearsal passed managed Turnstile and real Resend delivery. The tester requested signup in one browser, opened the email in DuckDuckGo, passed Access there, and selected Continue to reach the authenticated account. Signout, delivery and redemption of a fresh sign-in link, and return to the account page also passed. An aggregate read of the rehearsal database confirmed one verified active account, one active session, and one sent mail record for each of signup and sign-in. Signed-out requests to the rehearsal landing page, health, signup, account, catalog API, and signed head all redirected to Access. The canonical Pages site returned 200.
+
+Before allowing traffic other than Davis, verify the exact canonical host and intended coverage of a fail-closed access gate. Rehearse signup, mailbox delivery and one-use link, session and signout, then submit an authorized real Git seed with a tagged manifest, observe verification, and verify its catalog details, signed head, checkpoint, and proof. Verify the installed Tomato client's registry update against the pinned public key. Restrict shared caches to explicitly public paths and include the hostname. Preserve `Cache-Control` and never cache account, form, or API mutation responses. Open public routes only after the independent defensive review, second-human sign-in review, backup restore drill, privacy settings and reviewer readiness from the architecture. Stop the Quadlet briefly to update the date through `run_origin configure`, then start it and recheck health before opening.
+
+For upgrades, gate ingress first, record and copy out the latest signed serial and digest, retain the current image ID, take and verify a snapshot, stop the service, then run migrations under the new image. Restart and smoke behind the gate. Restore to an unused directory and reconcile live state before switching. Once a serial has been served, a maintenance response preserves the signed history if the exact current state cannot be served during rollback.
+
+## Back up and restore
+
+An encrypted artifact is `seeds-<UTC>-serial-<number>.tar.age` containing one consistent `registry.sqlite` and its diagnostic `snapshot-identity`. SQLite online backup captures one database view including jobs, account state, log and objects. The command checks schema, SQLite integrity, object digests, OpenSSH signature, checkpoint signature, index piece references, and the transparency prefix. It rejects the brief publication window in which database bookkeeping has yet to reconcile. Retry after the runner catches up.
+
+Create a private `ops/backup-outbox/`, put the public age recipients in `ops/backup-recipients`, and keep the decryption identity outside Biggie. The image includes age and OpenSSH. The backup unit has no network or production secrets. Confirm the off-host collector can read the finished encrypted files and verify its receipt before removing local copies. The backup refuses to start when the local spool reaches 2 GiB. Retain hourly recovery points for the agreed window and take an extra snapshot after the first signed release and around migrations. The independent copy and key escrow are part of the recovery point. Periodically test both on a separate filesystem or host.
+
+```sh
+install -d -m 0700 "$base/ops/backup-outbox"
+install -D -m 0644 origin/tomato-seeds-backup.service \
+  "$HOME/.config/systemd/user/tomato-seeds-backup.service"
+install -D -m 0644 origin/tomato-seeds-backup.timer \
+  "$HOME/.config/systemd/user/tomato-seeds-backup.timer"
+systemctl --user daemon-reload
+systemctl --user start tomato-seeds-backup.service
+systemctl --user enable --now tomato-seeds-backup.timer
+journalctl --user -u tomato-seeds-backup.service -n 10
+```
+
+For a drill, decrypt the artifact in a private scratch directory, inspect the tar listing, and extract its two files. Separately retrieve the verified latest public head from your independent mirror or witness. The restore input `expected-publication` has one line with the serial, a space, and the SHA-256 of the raw signed head bytes. Use `0 -` only for a registry that has never published. Use the key pinned outside the restored artifact. A value copied solely from the artifact cannot detect rollback. If the public head advanced after the newest available backup, hold the site in maintenance and recover that generation before serving. The mirror tooling checks the independently recorded history.
+
+```sh
+# Set scratch to the absolute, mode-0700 directory on the restore host.
+podman run --rm --pull=never --network=none --read-only \
+  --cap-drop=ALL --security-opt=no-new-privileges \
+  --userns=keep-id:uid=10001,gid=10001 --user 10001:10001 \
+  -v "$scratch:/restore:rw" --entrypoint=/usr/local/bin/node localhost/tomato-seeds:production \
+  --disable-warning=ExperimentalWarning /app/dist/origin.mjs \
+  restore /restore/registry.sqlite /restore/recovered.sqlite \
+  /restore/index-signing.pub /restore/expected-publication
+```
+
+The restore command refuses an existing target. Validate the result in isolated storage with mail and outbound jobs held until the operator approves the recovery. If a recovery point predates account changes, reconcile deleted or suspended accounts, mailbox changes, revoked sessions and API tokens, and used login links and recovery codes. Check the restored mail budget against provider usage and rotate affected credentials or clear stale claims before reenabling mail. Promote only after the observed head and signature agree and no intervening signed generation was lost.
+
+## Sources
+
+- [Podman Quadlet and rootless user startup](https://docs.podman.io/en/stable/markdown/podman-systemd.unit.5.html)
+- [Cloudflare Tunnel origin parameters](https://developers.cloudflare.com/tunnel/reference/origin-parameters/)
+- [Node SQLite online backup](https://nodejs.org/docs/latest-v22.x/api/sqlite.html)
+- [Resend transactional limits](https://resend.com/pricing)

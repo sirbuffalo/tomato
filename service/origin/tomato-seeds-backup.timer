@@ -1,0 +1,10 @@
+[Unit]
+Description=Take an encrypted snapshot of Tomato Seeds every hour
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

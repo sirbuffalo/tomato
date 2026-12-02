@@ -16,6 +16,7 @@ import { PASSKEY_ROUTES } from './routes/passkeys';
 import { mountSeedSite } from './routes/seeds-site';
 import { healthz } from './routes/healthz';
 import { environmentName } from './env';
+import { QUICKSAND_PATH, serveQuicksand } from './web/quicksand';
 
 export interface AppContext {
   env: Env;
@@ -27,7 +28,7 @@ export interface AppContext {
 export const ACCOUNT_ROUTES = [...WEBSITE_ROUTES, ...PASSKEY_ROUTES, ...EMAIL_ROUTES, ...RECOVERY_ROUTES, ...API_ROUTES];
 
 export function buildRouter(): Router<AppContext> {
-  const router = new Router<AppContext>().get('/healthz', healthz);
+  const router = new Router<AppContext>().get('/healthz', healthz).get(QUICKSAND_PATH, serveQuicksand);
   mountSeedSite(router);
   mountRoutes(router, ACCOUNT_ROUTES);
   mountRoutes(router, REGISTRY_ROUTES);

@@ -1,0 +1,32 @@
+[Unit]
+Description=Tomato Seeds registry
+StartLimitIntervalSec=10min
+StartLimitBurst=6
+
+[Container]
+Image=localhost/tomato-seeds:production
+Pull=never
+ContainerName=tomato-seeds
+UserNS=keep-id:uid=10001,gid=10001
+User=10001:10001
+Network=pasta:--no-map-gw
+Volume=/data/davis-byre/tomato-seeds/data:/data:rw
+Volume=/data/davis-byre/tomato-seeds/run:/run/seeds:rw
+Volume=/data/davis-byre/tomato-seeds/secrets:/secrets:ro
+ReadOnly=true
+NoNewPrivileges=true
+DropCapability=ALL
+PidsLimit=96
+PodmanArgs=--memory=768m --memory-swap=768m --stop-timeout=30
+Environment=NODE_OPTIONS=--max-old-space-size=448
+Exec=serve
+
+[Service]
+Nice=5
+Restart=always
+RestartSec=10s
+TimeoutStartSec=60s
+TimeoutStopSec=35s
+
+[Install]
+WantedBy=default.target

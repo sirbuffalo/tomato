@@ -117,7 +117,8 @@ const signinPost: RouteSpec = {
 
 const linkGet: RouteSpec = {
   // A mail scanner that opens the link must not use it up: the GET only shows a button; the POST uses the token.
-  method: 'GET', pattern: '/auth/link', kind: 'page', auth: 'none', stateChanging: false, csrf: 'none', rate: [], rateWhyNot: 'shows a button; the POST that uses the token is limited',
+  method: 'GET', pattern: '/auth/link', kind: 'page', auth: 'none', stateChanging: false, csrf: 'none',
+  rate: [{ setting: 'rate.link_confirm_per_ip_per_hour', per: 'ip', windowS: HOUR, bucket: 'link_preview' }],
   handler: async (r) => {
     const t = r.url.searchParams.get('t') ?? '';
     const p = r.url.searchParams.get('p') ?? '';

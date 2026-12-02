@@ -91,6 +91,37 @@ describe('the outbox (acceptance 9, 18)', () => {
     expect(await all("SELECT id FROM outbox_mail WHERE to_sealed IS NOT NULL OR data_sealed IS NOT NULL")).toEqual([]);
   });
 
+  it('scrubs and deletes expired mail in bounded batches even when their eligible sets differ', async () => {
+    const h = harness({ settings: { housekeeping_delete_batch: 10 } });
+    const svc = await h.svc();
+    await svc.db.prepare('DELETE FROM outbox_mail').run();
+    const now = h.f.clock.nowSeconds();
+    const insert = (status: string, sealed: string | null, created: number) => svc.db.prepare(
+      'INSERT INTO outbox_mail (template, status, to_sealed, data_sealed, created_at) VALUES (?, ?, ?, ?, ?)',
+    ).bind('cleanup-test', status, sealed, sealed, created);
+    const old = now - 8 * 86_400;
+    await svc.db.batch([
+      ...Array.from({ length: 10 }, () => insert('dead', null, old)),
+      ...Array.from({ length: 25 }, () => insert('queued', 'sealed-test-data', old)),
+      insert('queued', 'live-test-data', now),
+    ]);
+    const counts = async () => one<{ expired: number; sealed: number }>(
+      "SELECT COUNT(*) AS expired, COALESCE(SUM(CASE WHEN to_sealed IS NOT NULL OR data_sealed IS NOT NULL THEN 1 ELSE 0 END), 0) AS sealed FROM outbox_mail WHERE template = 'cleanup-test' AND created_at = ?", old,
+    );
+
+    await housekeepOutbox(svc);
+    expect(await counts()).toEqual({ expired: 25, sealed: 15 });
+    await housekeepOutbox(svc);
+    expect(await counts()).toEqual({ expired: 15, sealed: 5 });
+    await housekeepOutbox(svc);
+    expect(await counts()).toEqual({ expired: 5, sealed: 0 });
+    await housekeepOutbox(svc);
+    expect(await counts()).toEqual({ expired: 0, sealed: 0 });
+    expect(await one("SELECT status, to_sealed, data_sealed FROM outbox_mail WHERE template = 'cleanup-test' AND created_at = ?", now))
+      .toEqual({ status: 'queued', to_sealed: 'live-test-data', data_sealed: 'live-test-data' });
+    await svc.db.prepare("DELETE FROM outbox_mail WHERE template = 'cleanup-test'").run();
+  });
+
   it('two senders at once never send one mail twice (the claim is one conditional UPDATE)', async () => {
     const h = harness();
     const b = new Browser(h);

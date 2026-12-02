@@ -1,0 +1,8 @@
+[Unit]
+Description=Verify and encrypt a Tomato Seeds SQLite snapshot
+
+[Service]
+Type=oneshot
+Nice=10
+TimeoutStartSec=10min
+ExecStart=/usr/bin/podman run --rm --pull=never --name tomato-seeds-backup --userns=keep-id:uid=10001,gid=10001 --user=10001:10001 --network=none --read-only --cap-drop=all --security-opt=no-new-privileges --memory=512m --memory-swap=512m --pids-limit=48 -v /data/davis-byre/tomato-seeds/data:/data:ro -v /data/davis-byre/tomato-seeds/ops:/ops:rw --entrypoint=/usr/local/bin/node localhost/tomato-seeds:production --disable-warning=ExperimentalWarning /app/dist/origin.mjs backup-encrypted /ops/backup-outbox /ops/index-signing.pub /ops/backup-recipients

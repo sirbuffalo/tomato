@@ -18,6 +18,11 @@ describe('private staging boundary', () => {
     for (const path of ['/index/head', '/account/delete', '/api/v1/seeds', '/auth/link/extra', '/%61uth/link']) {
       expect(stagingRequestAllowed(new Request(`https://stage.test${path}`))).toBe(false);
     }
+    const font = 'https://stage.test/assets/fonts/quicksand-bold.woff2';
+    expect(stagingRequestAllowed(new Request(font))).toBe(true);
+    expect(stagingRequestAllowed(new Request(font, { method: 'HEAD' }))).toBe(true);
+    expect(stagingRequestAllowed(new Request(font, { method: 'POST' }))).toBe(false);
+    expect(stagingRequestAllowed(new Request('https://stage.test/assets/fonts/other.woff2'))).toBe(false);
     expect(stagingRequestAllowed(new Request('https://stage.test/signup', { method: 'DELETE' }))).toBe(false);
     expect('scheduled' in staging).toBe(false);
   });

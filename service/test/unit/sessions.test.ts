@@ -90,9 +90,26 @@ describe('sessions (acceptance 4)', () => {
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).toContain("base-uri 'none'");
     expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("font-src 'self'");
     expect(csp).toMatch(/script-src 'nonce-[A-Za-z0-9_-]+'/);
     expect(csp).not.toContain('unsafe-inline');
     expect(csp).not.toContain('unsafe-eval');
+  });
+
+  it('serves the bundled Quicksand font as a public same-origin asset', async () => {
+    const h = harness();
+    const url = 'https://seeds.test/assets/fonts/quicksand-bold.woff2';
+    const response = await h.handle(new Request(url));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('font/woff2');
+    expect(response.headers.get('cache-control')).toMatch(/^public,/);
+    expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');
+    expect(response.headers.get('set-cookie')).toBeNull();
+    const font = new Uint8Array(await response.arrayBuffer());
+    expect(String.fromCharCode(...font.subarray(0, 4))).toBe('wOF2');
+    const head = await h.handle(new Request(url, { method: 'HEAD' }));
+    expect(head.status).toBe(200);
+    expect(head.body).toBeNull();
   });
 
   it('plain HTTP gets nothing but a redirect in production (25.2 rule 6)', async () => {

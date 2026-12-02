@@ -7,9 +7,11 @@ import type { Env } from './env';
 import { handleQueue } from './jobs/consumer';
 import { parseJobMessage } from './jobs/messages';
 import { isMailEvent } from './mail/events';
+import { QUICKSAND_PATH } from './web/quicksand';
 
 export function stagingRequestAllowed(request: Request): boolean {
   const path = new URL(request.url).pathname;
+  if (path === QUICKSAND_PATH) return request.method === 'GET' || request.method === 'HEAD';
   if (request.method === 'GET') return ['/signup', '/signin', '/auth/link', '/account', '/signin/recovery'].includes(path);
   if (request.method === 'POST') return ['/signup', '/signin', '/auth/link', '/signout', '/signout/all', '/account/passkeys/new', '/account/passkeys', '/account/passkeys/remove', '/auth/passkey/options', '/auth/passkey', '/signin/recovery', '/account/recovery-codes'].includes(path);
   return false;

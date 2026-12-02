@@ -20,7 +20,6 @@ export const SEED_STYLES = `
 .seed-site .site-footer > div { padding-block: 1.35rem; }
 .seed-site .site-footer a { color: var(--muted); font-size: .91rem; }
 .seed-site .site-footer > div > div { display: flex; gap: 1rem; }
-.seed-site .brand { gap: .5rem; font-size: 1.13rem; }
 .seed-site .brand strong { color: var(--accent); }
 .seed-site .nav-links { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1.2rem; font-size: .91rem; font-weight: 650; }
 .seed-site .nav-links > a:not(.button) { color: var(--text); text-decoration: none; min-height: 2.75rem; display: inline-flex; align-items: center; }
@@ -78,6 +77,24 @@ export const SEED_STYLES = `
 .seed-site textarea, .seed-site select { width: 100%; min-height: 2.85rem; padding: .65rem .8rem; border: 1px solid var(--control); border-radius: var(--radius-control); background: var(--surface); color: var(--text); font: inherit; }
 .seed-site textarea { resize: vertical; }
 .seed-site input[type="checkbox"] { width: auto; min-height: auto; }
+.seed-site .field-group:has(.checkbox-list) { margin-block: 1rem .4rem; min-inline-size: 0; }
+.seed-site .checkbox-list { display: grid; gap: .5rem; margin-block-start: .5rem; }
+.seed-site .checkbox-list label {
+  display: flex; align-items: center; gap: .65rem;
+  min-height: 2.75rem; margin: 0; padding: .5rem .75rem;
+  border: 1px solid var(--line); border-radius: var(--radius-control);
+  background: var(--surface); cursor: pointer;
+}
+.seed-site .checkbox-list label:hover:has(input:enabled) { background: var(--wash); }
+.seed-site .checkbox-list label:has(input:checked:enabled) { background: var(--wash); border-color: var(--control); }
+.seed-site .checkbox-list label:has(input:disabled) { color: var(--muted); cursor: default; }
+.seed-site .checkbox-list input[type="checkbox"] {
+  flex: none; width: 1.25rem; height: 1.25rem; margin: 0; padding: 0;
+  accent-color: var(--accent); cursor: inherit;
+}
+@media (min-width: 38rem) {
+  .seed-site .checkbox-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .seed-site :is(textarea, select, summary):focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .seed-site .form-error { margin-block: .8rem 0; }
 .seed-site .prose > :not(:first-child):is(h2, h3, h4, h5, h6) { margin-top: 1.35rem; }

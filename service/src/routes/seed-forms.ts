@@ -82,7 +82,7 @@ export function seedFormRoutes(api: PageApi): RouteSpec[] {
         introduction: `<p><a href="/account">Back to account</a></p>
 ${r.url.searchParams.get('saved') === 'yes' ? '<p role="status">Preferences saved.</p>' : ''}
 <h2>Safety notices</h2><p>The registry always sends these notices.</p><ul class="compact">${safetyKinds}</ul>`,
-        fields: `<input type="hidden" name="preferences_page" value="yes"><fieldset class="field-group"><legend>Turn off selected notices</legend>${optionalKinds}</fieldset>`,
+        fields: `<input type="hidden" name="preferences_page" value="yes"><fieldset class="field-group"><legend>Turn off selected notices</legend><div class="checkbox-list">${optionalKinds}</div></fieldset>`,
       });
     }),
     get(verification, 'session', async (r) => pageForm(r, {
@@ -143,7 +143,7 @@ ${result.domain_challenge ? `<p>Place this value at <code>/.well-known/tomato-se
         title: 'API tokens', path: tokens, button: 'Create token',
         introduction: `<p>Use an API token for automation. For an interactive Tomato CLI, run <code>tomato seed login</code>.</p>${rows ? `<ul class="seed-list" role="list">${rows}</ul>` : '<p class="note">This account has no API tokens.</p>'}`,
         fields: `<label for="label">Token label</label><input id="label" name="label" required maxlength="${r.svc.settings.get('token_label_max_chars')}">
-<fieldset class="field-group"><legend>Permissions</legend>${checks(SCOPES.map((scope) => [scope, scope]))}</fieldset>`,
+<fieldset class="field-group"><legend>Permissions</legend><div class="checkbox-list">${checks(SCOPES.map((scope) => [scope, scope]))}</div></fieldset>`,
       }, c);
     }),
     post(tokens, 'session', 'body_max.tokens', async (r) => {

@@ -1,7 +1,19 @@
-// Shared by the server-rendered account pages. Bundled with the Worker and rendered under the page's CSP nonce.
+import { QUICKSAND_PATH } from './quicksand';
+
+// Shared by the server-rendered Seeds layouts and rendered under the page's CSP nonce.
 export const ACCOUNT_STYLES = `
+@font-face {
+  font-family: Quicksand;
+  src: url("${QUICKSAND_PATH}") format("woff2");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
 :root {
   color-scheme: light dark;
+  --font-body: system-ui, sans-serif;
+  --font-heading: Quicksand, var(--font-body);
   --space-1: .25rem;
   --space-2: .5rem;
   --space-3: .75rem;
@@ -51,7 +63,7 @@ body {
     radial-gradient(ellipse at 50% 0%, var(--wash) 0, transparent 34rem),
     var(--canvas);
   color: var(--text);
-  font: 1rem / 1.55 system-ui, sans-serif;
+  font: 1rem / 1.55 var(--font-body);
   margin: 0;
   min-height: 100vh;
 }
@@ -67,47 +79,17 @@ body {
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: .7rem;
+  gap: .5rem;
   min-height: 2.75rem;
   color: var(--text);
-  font-size: .95rem;
-  font-weight: 750;
+  font-size: 1.13rem;
   text-decoration: none;
 }
 
 .brand:hover { text-decoration: underline; }
 
-.brand-mark {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  border: 1px solid var(--line);
-  border-radius: .7rem;
-  background: var(--surface);
-}
-
-.brand-mark::before {
-  content: "";
-  width: 1.125rem;
-  height: .9375rem;
-  margin-top: var(--space-1);
-  border-radius: 46% 46% 55% 55%;
-  background: #eb3c27;
-}
-
-.brand-mark::after {
-  content: "";
-  position: absolute;
-  width: .5rem;
-  height: .25rem;
-  top: .45rem;
-  left: .91rem;
-  border-radius: 0 70%;
-  transform: rotate(-26deg);
-  background: #009639;
-}
+.brand svg { flex: none; }
+.brand strong { font-weight: inherit; }
 
 main {
   background: var(--surface);
@@ -119,6 +101,7 @@ main {
   overflow-wrap: anywhere;
 }
 
+.brand, h1, h2 { font-family: var(--font-heading); font-weight: 700; }
 h1, h2 { line-height: 1.17; text-wrap: balance; }
 
 h1 {

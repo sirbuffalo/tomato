@@ -15,6 +15,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["vitest.config.ts", "test/node/**/*.ts"],
+  "include": ["src/**/*.d.ts", "vitest.config.ts", "test/node/**/*.ts", "origin/**/*.ts"],
   "exclude": ["node_modules"]
 }

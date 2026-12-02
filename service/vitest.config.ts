@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin';
 import { defineConfig } from 'vitest/config';
 
@@ -41,6 +42,15 @@ export default defineConfig({
         test: { name: 'static', include: ['test/node/static/**/*.test.ts'], environment: 'node' },
       },
       {
+        // Match the origin's esbuild binary loader when Node runs the unbundled origin tests.
+        plugins: [{
+          name: 'woff2-binary',
+          enforce: 'pre',
+          load(id) {
+            if (!id.endsWith('.woff2')) return;
+            return `export default Uint8Array.from(Buffer.from(${JSON.stringify(readFileSync(id).toString('base64'))}, 'base64'));`;
+          },
+        }],
         test: { name: 'integration', include: ['test/node/integration/**/*.test.ts'], environment: 'node', testTimeout: 60_000 },
       },
       {
