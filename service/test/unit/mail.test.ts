@@ -4,10 +4,12 @@ import { env } from 'cloudflare:workers';
 import { createExecutionContext, createMessageBatch, getQueueResult } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { cloudflareEmailMailer, type EmailBinding } from '../../src/adapters/cloudflare-email';
+import { requireSealer } from '../../src/auth/svc';
 import { handleQueue } from '../../src/jobs/consumer';
 import { housekeepOutbox, sendDueMail } from '../../src/mail/outbox';
 import { noticeStatements, queueDigests } from '../../src/notices/notify';
-import { Browser, all, harness, one, signUp, uniqueEmail } from './auth-helpers';
+import type { MailMessage } from '../../src/seams/mailer';
+import { Browser, all, harness, one, signUp, uniqueEmail, uniqueName } from './auth-helpers';
 
 const MSG = { to: 'a@mail.example.test', from: 'no-reply@mail.example.test', subject: 'S', text: 'T', html: '<p>T</p>' };
 
@@ -52,14 +54,19 @@ describe('the Cloudflare Email Service adapter (acceptance 18)', () => {
 });
 
 describe('the outbox (acceptance 9, 18)', () => {
-  it('retries a transient failure with a growing wait, gives up on a final one, and erases the sealed address when it does', async () => {
+  it.each(['current', 'legacy'])('preserves %s link mail across retries, backs off and erases the sealed address on a final failure', async (version) => {
     const h = harness();
     const b = new Browser(h);
     const email = uniqueEmail();
-    await b.postForm('/signin', { email, csrf: await b.csrf('/signin') });
+    expect((await b.postForm('/signup', { email, username: uniqueName(), csrf: await b.csrf('/signup') })).status).toBe(200);
     const svc = await h.svc();
-    const retryKeys: (string | undefined)[] = [];
-    h.f.deps.mailer = { send: async (message) => { retryKeys.push(message.idempotencyKey); return h.f.mailer.send(message); } };
+    if (version === 'legacy') {
+      const row = await one<{ id: number }>("SELECT id FROM outbox_mail WHERE template = 'signup_link' ORDER BY id DESC LIMIT 1");
+      const legacyRecipient = await requireSealer(svc).seal('outbox', { to: email });
+      await svc.db.prepare('UPDATE outbox_mail SET to_sealed = ? WHERE id = ?').bind(legacyRecipient, row!.id).run();
+    }
+    const attempts: MailMessage[] = [];
+    h.f.deps.mailer = { send: async (message) => { attempts.push(message); return h.f.mailer.send(message); } };
     h.f.mailer.failNext({ ok: false, retryable: true, reason: 'e_rate_limit_exceeded' }, 2);
     expect(await sendDueMail(svc)).toEqual({ sent: 0, retry: 1, dead: 0 });
     expect(await sendDueMail(svc)).toEqual({ sent: 0, retry: 0, dead: 0 }); // not due yet
@@ -69,9 +76,11 @@ describe('the outbox (acceptance 9, 18)', () => {
     expect(await sendDueMail(svc)).toEqual({ sent: 0, retry: 0, dead: 0 }); // the second wait is twice the first
     h.f.clock.advanceSeconds(61);
     expect((await sendDueMail(svc)).sent).toBe(1);
-    expect(retryKeys).toHaveLength(3);
-    expect(retryKeys[0]).toMatch(/^outbox\/[0-9a-f]{64}$/);
-    expect(new Set(retryKeys).size).toBe(1);
+    expect(attempts).toHaveLength(3);
+    expect(attempts[0]!.idempotencyKey).toMatch(/^outbox\/[0-9a-f]{64}$/);
+    expect(attempts.every((message) => JSON.stringify(message) === JSON.stringify(attempts[0]))).toBe(true);
+    expect(attempts[0]!.text.includes('Confirm account (Request ')).toBe(version === 'current');
+    expect(attempts[0]!.html.includes('>Request ')).toBe(version === 'current');
 
     const c = new Browser(h);
     await c.postForm('/signin', { email: uniqueEmail(), csrf: await c.csrf('/signin') });

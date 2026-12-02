@@ -24,9 +24,12 @@ export interface QueuedMail {
 export async function outboxStatement(svc: Svc, mail: QueuedMail): Promise<D1PreparedStatement> {
   const sealer = requireSealer(svc);
   const now = svc.now();
+  const linkMail = mail.template === 'login_link' || mail.template === 'signup_link' || mail.template === 'signup_link_provider';
+  // Persist an independent public reference. Older rows have only `to` and keep their original content on retry.
+  const recipient = { to: mail.to, ...(linkMail ? { requestRef: svc.deps.random.hex(8) } : {}) };
   return svc.db
     .prepare('INSERT INTO outbox_mail (account_id, to_sealed, template, data_sealed, status, next_attempt_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .bind(mail.accountId, await sealer.seal('outbox', { to: mail.to }), mail.template, await sealer.seal('outbox', mail.data), 'queued', mail.notBefore ?? 0, now);
+    .bind(mail.accountId, await sealer.seal('outbox', recipient), mail.template, await sealer.seal('outbox', mail.data), 'queued', mail.notBefore ?? 0, now);
 }
 
 /** Asks the queue to run the sender soon. Never fails the caller: the 5-minute housekeeping run sweeps what a lost message left. */
@@ -77,7 +80,7 @@ export async function sendDueMail(svc: Svc): Promise<SendSummary> {
       await svc.db.prepare("UPDATE outbox_mail SET status = 'dead', to_sealed = NULL, data_sealed = NULL WHERE id = ? AND data_sealed IS ? AND attempts = ?").bind(row.id, row.data_sealed, row.attempts).run();
       summary.dead++;
     };
-    const to = row.to_sealed === null ? null : await sealer.open<{ to: string }>('outbox', row.to_sealed);
+    const to = row.to_sealed === null ? null : await sealer.open<{ to: string; requestRef?: string }>('outbox', row.to_sealed);
     const data = row.data_sealed === null ? null : await sealer.open<Record<string, string>>('outbox', row.data_sealed);
     if (to === null || data === null || typeof to.to !== 'string') {
       svc.deps.log.log('error', 'mail.unreadable', { id: row.id });
@@ -86,7 +89,7 @@ export async function sendDueMail(svc: Svc): Promise<SendSummary> {
     }
     let rendered;
     try {
-      rendered = renderMail(row.template, data);
+      rendered = renderMail(row.template, data, to.requestRef);
     } catch (e) {
       svc.deps.log.log('error', 'mail.template_refused', { id: row.id, template: row.template, error: e });
       await dead();

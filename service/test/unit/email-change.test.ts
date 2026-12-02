@@ -86,7 +86,7 @@ describe('a change of address is pending, in three steps, and the old address is
     await viaNew.postForm('/signin', { csrf: await viaNew.csrf('/signin'), email: fresh });
     await h.drainMail();
     const landing = await (await viaNew.get(pathOf(h.f.mailer.lastLink(fresh)))).text();
-    expect(landing).toContain(`sign in with the address ${fresh}`);
+    expect(landing).toContain(`Sign in to the existing account <strong>${username}</strong> for ${fresh}.`);
     const viaOld = new Browser(h);
     await viaOld.postForm('/signin', { csrf: await viaOld.csrf('/signin'), email });
     await h.drainMail();

@@ -132,6 +132,13 @@ export type ConsumeResult =
   | { ok: true; kind: 'signed_in'; username: string; accountId: number; cookies: string[]; hint: ProviderId | null }
   | { ok: false; reason: 'invalid_link' | 'username_unavailable' | 'bad_payload' | 'account_unavailable' };
 
+async function verifiedLinkEmail(svc: Svc, payload: LinkPayload | null, expectedHash: string): Promise<NormalizedEmail | null> {
+  if (payload === null || typeof payload.a !== 'string') return null;
+  const email = normalizeEmail(payload.a, svc.settings);
+  const hash = email === null ? null : await emailHash(svc.env.EMAIL_HMAC_KEY, email);
+  return hash !== null && constantTimeEqual(hash, expectedHash) ? email : null;
+}
+
 /** Uses a link: claims it with one conditional UPDATE (a second click finds it used), then creates the account or signs in. */
 export async function consumeLink(svc: Svc, token: string, sealedPayload: string, browserPending: PendingIdentity | null = null): Promise<ConsumeResult> {
   const sealer = requireSealer(svc);
@@ -144,10 +151,9 @@ export async function consumeLink(svc: Svc, token: string, sealedPayload: string
     .first<{ purpose: string; username: string | null; email_hash: string }>();
   if (row === null) return { ok: false, reason: 'invalid_link' };
   const payload = await sealer.open<LinkPayload>('link_payload', sealedPayload, tokenHash);
-  if (payload === null || typeof payload.a !== 'string') return { ok: false, reason: 'bad_payload' };
-  const n = normalizeEmail(payload.a, svc.settings);
-  const hash = n === null ? null : await emailHash(svc.env.EMAIL_HMAC_KEY, n);
-  if (n === null || hash === null || !constantTimeEqual(hash, row.email_hash)) return { ok: false, reason: 'bad_payload' };
+  const hash = row.email_hash;
+  const n = await verifiedLinkEmail(svc, payload, hash);
+  if (payload === null || n === null) return { ok: false, reason: 'bad_payload' };
 
   const existing = await accountByEmailHash(svc.db, hash);
   if (row.purpose === 'signup' && row.username !== null && (existing === null || existing.status === 'deleted')) {
@@ -196,15 +202,21 @@ export async function consumeLink(svc: Svc, token: string, sealedPayload: string
 }
 
 /** What a link would do, for the page before the button: who it signs up or signs in. Reads, never uses the link. Null when it is not usable. */
-export async function previewLink(svc: Svc, token: string, sealedPayload: string): Promise<{ kind: 'signup' | 'login'; username: string | null; address: string } | null> {
+export async function previewLink(svc: Svc, token: string, sealedPayload: string): Promise<{ kind: 'signup' | 'login'; username: string; address: string } | null> {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token) || svc.sealer === null) return null;
   const tokenHash = await credentialHash(token);
   const row = await svc.db
-    .prepare('SELECT purpose, username FROM login_links WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?')
+    .prepare('SELECT purpose, username, email_hash FROM login_links WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?')
     .bind(tokenHash, svc.now())
-    .first<{ purpose: string; username: string | null }>();
+    .first<{ purpose: string; username: string | null; email_hash: string }>();
   if (row === null) return null;
   const payload = await svc.sealer.open<LinkPayload>('link_payload', sealedPayload, tokenHash);
-  if (payload === null || typeof payload.a !== 'string') return null;
-  return { kind: row.purpose === 'signup' ? 'signup' : 'login', username: row.username, address: payload.a };
+  const email = await verifiedLinkEmail(svc, payload, row.email_hash);
+  if (email === null) return null;
+  const existing = await accountByEmailHash(svc.db, row.email_hash);
+  if (row.purpose === 'signup' && row.username !== null && (existing === null || existing.status === 'deleted')) {
+    return { kind: 'signup', username: row.username, address: email.address };
+  }
+  if (existing?.status !== 'active') return null;
+  return { kind: 'login', username: existing.username, address: existing.email ?? email.address };
 }

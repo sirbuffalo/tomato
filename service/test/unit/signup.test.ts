@@ -3,6 +3,68 @@ import { describe, expect, it } from 'vitest';
 import { Browser, ORIGIN, all, harness, one, signUp, uniqueEmail, uniqueName } from './auth-helpers';
 
 describe('sign-up by email link (acceptance 1)', () => {
+  it.each(['/signup', '/signin'] as const)('gives separate %s requests visible references and different email action destinations', async (path) => {
+    const h = harness({ settings: { 'rate.link_per_mailbox_per_hour': 4 } });
+    const email = path === '/signin' ? (await signUp(h)).email : uniqueEmail();
+    const priorMail = h.f.mailer.to(email).length;
+    const request = async () => {
+      const b = new Browser(h);
+      const form = { email, csrf: await b.csrf(path), ...(path === '/signup' ? { username: uniqueName() } : {}) };
+      expect((await b.postForm(path, form)).status).toBe(200);
+    };
+    await request();
+    await request();
+    await h.drainMail();
+    const messages = h.f.mailer.to(email).slice(priorMail);
+    expect(messages).toHaveLength(2);
+    const action = path === '/signup' ? 'Confirm account' : 'Sign in to Seeds';
+    const subject = path === '/signup' ? 'Confirm your new seeds account' : 'Your sign-in link';
+    const destinations = messages.map(({ html, text, subject: actualSubject }) => {
+      expect(actualSubject).toBe(subject);
+      const button = /<a href="([^"]+)"[^>]*>([^<]+)<br><span[^>]*>Request ([0-9a-f]{16})<\/span><\/a>/.exec(html);
+      if (button === null) throw new Error('No request reference in the email action');
+      expect(button[2]).toBe(action);
+      const href = button[1]!.replaceAll('&amp;', '&');
+      const ref = button[3]!;
+      expect(text.includes(`${action} (Request ${ref})\n${href}`)).toBe(true);
+      return { href, ref };
+    });
+    expect(new Set(destinations.map(({ ref }) => ref)).size).toBe(2);
+    expect(new Set(destinations.map(({ href }) => href)).size).toBe(2);
+
+    if (path === '/signup') {
+      const first = new Browser(h);
+      const { pathname, search, searchParams } = new URL(destinations[0]!.href);
+      const csrf = await first.csrf(pathname + search);
+      expect((await first.postForm(pathname, { csrf, t: searchParams.get('t')!, p: searchParams.get('p')! })).status).toBe(200);
+      const account = await one<{ username: string }>('SELECT username FROM accounts WHERE email = ?', email);
+      const second = new Browser(h);
+      const preview = await second.get(destinations[1]!.href.replace(ORIGIN, ''));
+      expect(preview.status).toBe(200);
+      const page = await preview.text();
+      expect(page).toContain(`Sign in to the existing account <strong>${account!.username}</strong>`);
+      expect(page).toContain('>Sign in</button>');
+    } else {
+      const redeem = async (href: string, expectedStatus: number) => {
+        const b = new Browser(h);
+        const { searchParams } = new URL(href);
+        const csrf = await b.csrf('/signin');
+        const response = await b.postForm('/auth/link', { csrf, t: searchParams.get('t')!, p: searchParams.get('p')! });
+        expect(response.status).toBe(expectedStatus);
+        expect(b.cookie('__Host-session') !== undefined).toBe(expectedStatus === 303);
+      };
+      for (const { href } of destinations) {
+        await redeem(href, 303);
+        await redeem(href, 410);
+      }
+      await request();
+      await h.drainMail();
+      const expired = h.f.mailer.lastLink(email);
+      h.f.clock.advanceSeconds(901);
+      await redeem(expired, 410);
+    }
+  });
+
   it('accepts a maximum-length encoded challenge on both forms while bounding the body', async () => {
     const h = harness();
     h.f.human.mode = 'invalid'; // stop after the guard without writing mail or account rows
@@ -50,6 +112,8 @@ describe('sign-up by email link (acceptance 1)', () => {
     expect(landing.status).toBe(200);
     expect(await one('SELECT id FROM accounts WHERE username = ?', username)).toBeNull();
     const html = await landing.text();
+    expect(html).toContain(`Create the account <strong>${username}</strong>`);
+    expect(html).toContain('>Create account</button>');
     const fields: Record<string, string> = {};
     for (const m of html.matchAll(/<input type="hidden" name="([a-z]+)" value="([^"]*)">/g)) fields[m[1] as string] = (m[2] as string).replaceAll('&amp;', '&');
     const done = await b.postForm('/auth/link', fields);
@@ -103,20 +167,22 @@ describe('sign-up by email link (acceptance 1)', () => {
 describe('one account per mailbox (acceptance 2)', () => {
   it('a+x@b and A@b are the same mailbox: the second sign-up creates no second account', async () => {
     const h = harness();
-    const { email } = await signUp(h, { email: 'alice.smith@mail.example.test' });
+    const { email, username } = await signUp(h, { email: 'alice.smith@mail.example.test' });
     expect(email).toBe('alice.smith@mail.example.test');
     for (const variant of ['alice.smith+spam@mail.example.test', 'ALICE.SMITH@MAIL.EXAMPLE.TEST']) {
       const b = new Browser(h);
       const r = await b.postForm('/signup', { username: uniqueName(), email: variant, csrf: await b.csrf('/signup') });
       expect(r.status).toBe(200); // the same answer as any sign-up
+      expect(await r.text()).not.toContain(username);
       await h.drainMail();
       // the sign-in link goes to the address STORED on the account, never to the variant that asked
       expect(h.f.mailer.to(variant)).toHaveLength(0);
       const link = h.f.mailer.lastLink('alice.smith@mail.example.test');
       const html = await (await b.get(link.replace(ORIGIN, ''))).text();
+      expect(html).toContain(`Sign in to the existing account <strong>${username}</strong> for ${email}.`);
       const fields: Record<string, string> = {};
       for (const m of html.matchAll(/<input type="hidden" name="([a-z]+)" value="([^"]*)">/g)) fields[m[1] as string] = (m[2] as string).replaceAll('&amp;', '&');
-      await b.postForm('/auth/link', fields);
+      expect((await b.postForm('/auth/link', fields)).headers.get('location')).toBe('/account');
     }
     const hash = (await one<{ email_hash: string }>("SELECT email_hash FROM accounts WHERE email = 'alice.smith@mail.example.test'"))!.email_hash;
     const n = await one<{ n: number }>('SELECT COUNT(*) AS n FROM accounts WHERE email_hash = ?', hash);

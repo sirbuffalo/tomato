@@ -300,7 +300,7 @@ export function linkTemplateFieldReferences(kind: LinkMailKind): string[] {
   return [...found];
 }
 
-export function renderLinkMail(kind: LinkMailKind, fields: Readonly<Record<string, string>>): RenderedMail {
+export function renderLinkMail(kind: LinkMailKind, fields: Readonly<Record<string, string>>, requestRef?: string): RenderedMail {
   const allowed = LINK_MAIL_FIELDS[kind];
   for (const name of Object.keys(fields)) if (!allowed.includes(name)) throw new Error(`link mail ${kind}: field "${name}" is not on the list of this kind`);
   for (const name of allowed) if (typeof fields[name] !== 'string') throw new Error(`link mail ${kind}: field "${name}" is missing`);
@@ -309,7 +309,7 @@ export function renderLinkMail(kind: LinkMailKind, fields: Readonly<Record<strin
   const clean: Record<string, string> = {};
   for (const name of allowed) clean[name] = plain(fields[name] as string);
   const subject = fill(t.subject, clean, (x) => x);
-  const text = t.paragraphs.map((p) => fill(p, clean, (x) => x)).join('\n\n') + '\n';
+  const paragraphs = t.paragraphs.map((p) => fill(p, clean, (x) => x));
   if (kind === 'signup_link' || kind === 'signup_link_provider' || kind === 'login_link') {
     const link = clean.link as string;
     let url: URL;
@@ -317,6 +317,9 @@ export function renderLinkMail(kind: LinkMailKind, fields: Readonly<Record<strin
     if (url.protocol !== 'https:' || url.username || url.password) throw new Error('invalid link mail URL');
     const title = kind === 'login_link' ? 'Sign in to Seeds' : 'Confirm your account';
     const action = kind === 'login_link' ? 'Sign in to Seeds' : 'Confirm account';
+    const reference = typeof requestRef === 'string' && /^[0-9a-f]{16}$/.test(requestRef) ? `Request ${requestRef}` : '';
+    const actionLabel = reference === '' ? action : `${action}<br><span style="font-size:12px">${reference}</span>`;
+    if (reference !== '') paragraphs[1] = `${action} (${reference})\n${link}`;
     const paragraph = (p: string) => `<p style="margin:0 0 20px;font-size:16px;line-height:1.6;color:#2a1c19">${fill(escapeHtml(p), clean, escapeHtml)}</p>`;
     const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + title + '</title></head>' +
       '<body style="margin:0;padding:0;background:#fffaf7;color:#2a1c19;font-family:Arial,Helvetica,sans-serif">' +
@@ -325,21 +328,21 @@ export function renderLinkMail(kind: LinkMailKind, fields: Readonly<Record<strin
       '<p style="margin:0 0 24px;color:#c62e1a;font-size:14px;font-weight:bold;letter-spacing:0.04em">TOMATO / SEEDS</p>' +
       `<h1 style="margin:0 0 20px;font-size:26px;line-height:1.25;color:#2a1c19">${title}</h1>` +
       paragraph(t.paragraphs[0] as string) +
-      `<p style="margin:0 0 24px"><a href="${escapeHtml(link)}" style="display:inline-block;background:#eb3c27;color:#1a0805;font-size:16px;font-weight:bold;text-decoration:none;padding:14px 22px;border-radius:8px">${action}</a></p>` +
+      `<p style="margin:0 0 24px"><a href="${escapeHtml(link)}" style="display:inline-block;background:#eb3c27;color:#1a0805;font-size:16px;font-weight:bold;text-decoration:none;padding:14px 22px;border-radius:8px">${actionLabel}</a></p>` +
       paragraph(t.paragraphs[2] as string) +
       '</td></tr></table></td></tr></table></body></html>';
-    return { subject, text, html };
+    return { subject, text: paragraphs.join('\n\n') + '\n', html };
   }
   const html =
     '<!doctype html><html><body>' +
     t.paragraphs.map((p) => `<p>${fill(escapeHtml(p), clean, escapeHtml)}</p>`).join('') +
     '</body></html>';
-  return { subject, text, html };
+  return { subject, text: paragraphs.join('\n\n') + '\n', html };
 }
 
 /** Renders any mail template of the registry: a notice or a link mail. */
-export function renderMail(template: string, fields: Readonly<Record<string, string>>): RenderedMail {
-  if (isLinkMailKind(template)) return renderLinkMail(template, fields);
+export function renderMail(template: string, fields: Readonly<Record<string, string>>, requestRef?: string): RenderedMail {
+  if (isLinkMailKind(template)) return renderLinkMail(template, fields, requestRef);
   if ((NOTICE_KINDS as readonly string[]).includes(template)) return renderTemplate(template as NoticeKind, fields);
   throw new Error('unknown mail template');
 }

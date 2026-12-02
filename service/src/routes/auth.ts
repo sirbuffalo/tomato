@@ -127,8 +127,11 @@ const linkGet: RouteSpec = {
     // say WHOSE link it is before the button: a link an attacker mailed to someone must not sign them in to the attacker's account unnoticed
     const preview = await previewLink(r.svc, t, p);
     if (preview === null) return html(r, 'Link', '<p class="err">This link has expired or was already used. Ask for a new one.</p>', 410);
-    const what = preview.kind === 'signup' ? `create the account <strong>${esc(preview.username ?? '')}</strong> for ${esc(preview.address)}` : `sign in with the address ${esc(preview.address)}`;
-    const body = `<form method="post" action="/auth/link">${csrfField(c.value)}<input type="hidden" name="t" value="${esc(t)}"><input type="hidden" name="p" value="${esc(p)}"><p>Continue to ${what}.</p><p class="note">If you did not ask for this, close this page.</p><button type="submit">Continue</button></form>`;
+    const what = preview.kind === 'signup'
+      ? `Create the account <strong>${esc(preview.username)}</strong> for ${esc(preview.address)}.`
+      : `Sign in to the existing account <strong>${esc(preview.username)}</strong> for ${esc(preview.address)}.`;
+    const action = preview.kind === 'signup' ? 'Create account' : 'Sign in';
+    const body = `<form method="post" action="/auth/link">${csrfField(c.value)}<input type="hidden" name="t" value="${esc(t)}"><input type="hidden" name="p" value="${esc(p)}"><p>${what}</p><p class="note">If you did not ask for this, close this page.</p><button type="submit">${action}</button></form>`;
     return html(r, 'Finish signing in', body, 200, c.cookie === null ? [] : [c.cookie]);
   },
 };
