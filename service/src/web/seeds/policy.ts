@@ -33,7 +33,7 @@ export function privacyPage(effectiveDate: string, providers: string[], mailProv
 <div class="stack narrow"><section class="panel"><h2>Data the registry handles</h2>
 <dl>${PRIVACY_ROWS.map(([data, text]) => `<div><dt>${esc(data)}</dt><dd>${esc(text)}</dd></div>`).join('')}</dl></section>
 <section class="panel"><h2>Hosting, mail and sign-in</h2>
-<p>Cloudflare hosts the registry. Cloudflare Turnstile checks signup, submission and other protected forms.</p>
+<p>Tomato Seeds runs on a self-hosted server behind Cloudflare Tunnel. Cloudflare Turnstile checks signup, submission and other protected forms.</p>
 ${mail === undefined ? '' : `<p>${mail} delivers account mail and receives the delivery address and message.</p>`}
 ${providers.length ? `<p>Optional sign-in providers currently offered are ${esc(providers.join(', '))}. A provider sees the sign-in when you select it.</p>` : ''}
 <p>Session, form protection and sign-in cookies support your account. The registry does not track installs or count downloads.</p></section>
