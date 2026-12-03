@@ -1,7 +1,7 @@
 // Email addresses (architecture 5, 10, 16, 25.1): the address is stored as given (mail needs it) and found only by its KEYED HASH
 // (`accounts.email_hash`: HMAC-SHA-256 under EMAIL_HMAC_KEY of the lowercased address with `+tag` removed). One account per mailbox.
 // An address never appears in a log, an audit detail or an error message: this file's errors say nothing about the address.
-import { hex } from '../crypto/bytes';
+import { base64url, hex } from '../crypto/bytes';
 import { hmacSha256, secretBytes } from '../crypto/hash';
 import type { Settings } from '../settings';
 
@@ -64,4 +64,17 @@ export async function isDisposable(db: D1Database, domain: string, settings: Pic
     if (row !== null) return true;
   }
   return false;
+}
+
+export async function reviewerIdentityHash(env: { EMAIL_HMAC_KEY?: string }, email: string): Promise<string | null> {
+  const key = secretBytes(env.EMAIL_HMAC_KEY);
+  if (key === null || email.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return null;
+  // Access maps exact mailboxes. Do not remove plus-address tags as account uniqueness does.
+  return hex(await hmacSha256(key, 'seeds:access:' + email.toLowerCase()));
+}
+
+export async function reviewerFormToken(env: { EMAIL_HMAC_KEY?: string }, binding: string, path: string): Promise<string> {
+  const key = secretBytes(env.EMAIL_HMAC_KEY);
+  if (key === null) throw new Error('Reviewer form key is unavailable.');
+  return base64url(await hmacSha256(key, 'seeds:review-form:' + binding + ':' + path));
 }

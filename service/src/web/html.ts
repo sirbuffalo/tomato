@@ -28,6 +28,7 @@ export function csp(nonce: string): string {
 
 export interface PageOptions {
   status?: number;
+  styles?: string;
   headers?: Record<string, string | string[]>;
 }
 
@@ -35,7 +36,7 @@ export interface PageOptions {
 export function page(nonce: string, title: string, body: string, opts: PageOptions = {}): Response {
   const html =
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-    `<title>${esc(title)}</title><style nonce="${nonce}">${ACCOUNT_STYLES}</style></head><body><div class="shell">` +
+    `<title>${esc(title)}</title><style nonce="${nonce}">${ACCOUNT_STYLES}${opts.styles ?? ''}</style></head><body><div class="shell">` +
     `<header class="masthead"><a class="brand" href="/signin">${TOMATO_MARK}<span>Tomato Seed Registry</span></a></header>` +
     `<main><h1>${esc(title)}</h1>${body}</main></div></body></html>`;
   const res = new Response(html, { status: opts.status ?? 200 });

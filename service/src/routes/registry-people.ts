@@ -46,9 +46,9 @@ export async function me(r: Req): Promise<Response> {
     seeds, next: rows.results.length > limit ? nextCursor(seeds[limit - 1]!.seed) : null });
 }
 
-function verificationLinks(r: Req): string | null {
-  if (r.body.links === undefined) return null;
-  if (!Array.isArray(r.body.links) || !r.body.links.every((link: unknown) => {
+function verificationLinks(r: Req, values: unknown): string | null {
+  if (values === undefined) return null;
+  if (!Array.isArray(values) || !values.every((link: unknown) => {
     if (typeof link !== 'string') return false;
     try {
       const url = new URL(link);
@@ -57,22 +57,25 @@ function verificationLinks(r: Req): string | null {
       return false;
     }
   })) throw apiError('bad_request', 'Verification links must be HTTPS links.', { fields: ['links'] });
-  const links = JSON.stringify(r.body.links);
+  const links = JSON.stringify(values);
   if (utf8(links).length > r.svc.settings.get('verification_links_max_bytes')) {
     throw apiError('body_too_large', 'The verification links exceed their size limit.', { fields: ['links'] });
   }
   return links;
 }
 
-export async function verification(r: Req): Promise<Response> {
-  fields(r, 'kinds', 'text', 'links', 'csrf', 'cf-turnstile-response');
-  const p = allSeedsAccount(r);
-  const kinds = r.body.kinds;
+export function verificationEvidence(r: Req, kinds: unknown, text: unknown, urls: unknown) {
   if (!Array.isArray(kinds) || kinds.length === 0 || kinds.length > EVIDENCE_KINDS.length ||
       !kinds.every((kind: unknown) => typeof kind === 'string' && EVIDENCE_KINDS.includes(kind)) ||
       new Set(kinds).size !== kinds.length) throw apiError('bad_request', 'Choose at least one kind of evidence.', { fields: ['kinds'] });
-  const evidence = optional(r.body.text, 'text', r.svc.settings.get('verification_text_max_bytes'), true);
-  const links = verificationLinks(r);
+  return { kinds, evidence: optional(text, 'text', r.svc.settings.get('verification_text_max_bytes'), true),
+    links: verificationLinks(r, urls) };
+}
+
+export async function verification(r: Req): Promise<Response> {
+  fields(r, 'kinds', 'text', 'links', 'csrf', 'cf-turnstile-response');
+  const p = allSeedsAccount(r);
+  const { kinds, evidence, links } = verificationEvidence(r, r.body.kinds, r.body.text, r.body.links);
   await requireWritable(r);
   await requireHuman(r, 'verify_request');
   const id = randomId(r);

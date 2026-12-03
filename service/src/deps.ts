@@ -27,6 +27,7 @@ import type { Notifier } from './seams/notifier';
 import type { Random } from './seams/random';
 import type { TagSource } from './seams/tag-source';
 import type { TurnstileApi } from './seams/turnstile';
+import type { ReviewModel } from './review/evidence';
 import { d1Settings, Settings } from './settings';
 
 export interface Deps {
@@ -49,6 +50,8 @@ export interface Deps {
   log: Logger;
   /** Loads the settings for this invocation (defaults overlaid with the `settings` table). */
   loadSettings(): Promise<Settings>;
+  reviewModel?: ReviewModel;
+  verificationFollowups?: true;
 }
 
 /**

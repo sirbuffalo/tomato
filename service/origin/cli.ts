@@ -1,10 +1,14 @@
 import { lstatSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { registrySigner } from '../src/registry/sign';
+import { reviewerIdentityHash } from '../src/auth/email';
+import { mutationApplied } from '../src/db/guard';
+import { checkAuditDetail } from '../src/db/audit';
 import type { Env } from '../src/env';
 import { d1Settings, Settings } from '../src/settings';
 import { copyVerified, encryptBackup } from './backup';
 import { checkSchema, openDatabase, relational, transaction } from './database';
+import { localReviewModel } from './review-model';
 import { startOrigin } from './server';
 
 const root = new URL('../', import.meta.url);
@@ -51,6 +55,8 @@ function bindings(environment: ReturnType<typeof profile>['environment']) {
   if (recipient !== undefined && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(recipient)) throw new Error('Invalid rehearsal mailbox.');
   return {
     ENVIRONMENT: environment,
+    ...(process.env.TOMATO_ACCESS_TEAM_DOMAIN ? { ACCESS_TEAM_DOMAIN: process.env.TOMATO_ACCESS_TEAM_DOMAIN } : {}),
+    ...(process.env.TOMATO_ACCESS_AUDIENCE ? { ACCESS_AUDIENCE: process.env.TOMATO_ACCESS_AUDIENCE } : {}),
     ...(recipient === undefined ? {} : { STAGING_MAIL_RECIPIENT: recipient }),
     ...keys,
     INDEX_SIGNING_KEY: secret('index-signing-key', 32),
@@ -113,7 +119,29 @@ async function main() {
       console.log('Origin settings are ready.');
       return;
     }
-    if (command !== 'serve' || args.length) throw new Error('Use migrate, configure, serve, backup, backup-encrypted or restore.');
+    if (command === 'review-role' && args.length === 3) {
+      const [mailboxFile, role, reason] = args as [string, string, string];
+      if (!['admin', 'reviewer', 'revoke'].includes(role) || !reason.trim() || reason.length > 500) throw new Error('Invalid role or reason.');
+      const config = await Settings.load(d1Settings(relational(db)));
+      if (config.get('site_origin') !== origin.origin) throw new Error('Database belongs to a different origin profile.');
+      privateDirectory(secretDir);
+      const identity = await reviewerIdentityHash({ EMAIL_HMAC_KEY: secret('email-hmac-key', 32) }, readFileSync(mailboxFile, 'utf8').trim());
+      if (!identity) throw new Error('Invalid Access mailbox.');
+      const database = relational(db);
+      await database.batch([
+        role === 'revoke'
+          ? database.prepare('UPDATE review_roles SET active = 0 WHERE identity_hash = ?').bind(identity)
+          : database.prepare(`INSERT INTO review_roles (identity_hash, role) VALUES (?, ?)
+              ON CONFLICT(identity_hash) DO UPDATE SET role = excluded.role, active = 1`).bind(identity, role),
+        mutationApplied(database),
+        database.prepare(`INSERT INTO audit_log (at, actor_kind, action, target, detail)
+          SELECT unixepoch(), 'system', 'review.role_configured', 'reviewer:' || id, ? FROM review_roles WHERE identity_hash = ?`)
+          .bind(checkAuditDetail({ role, reason }), identity),
+      ]);
+      console.log('Reviewer role configuration recorded.');
+      return;
+    }
+    if (command !== 'serve' || args.length) throw new Error('Use migrate, configure, review-role, serve, backup, backup-encrypted or restore.');
     privateDirectory(dirname(socket));
     privateDirectory(secretDir);
     const config = await Settings.load(d1Settings(relational(db)));
@@ -123,7 +151,12 @@ async function main() {
         config.get('mail.from') !== 'no-reply@tomatolang.com') throw new Error('Configure the production origin before starting.');
     const secrets = bindings(environment);
     await registrySigner(secrets);
-    const server = await startOrigin(db, { origin, socket, bindings: secrets });
+    const modelSocket = process.env.TOMATO_REVIEW_MODEL_SOCKET;
+    const modelName = process.env.TOMATO_REVIEW_MODEL_REVISION;
+    if (Boolean(modelSocket) !== Boolean(modelName)) throw new Error('Configure both local review model options.');
+    const server = await startOrigin(db, {
+      origin, socket, bindings: secrets, ...(modelSocket && modelName ? { reviewModel: localReviewModel(modelSocket, modelName) } : {}),
+    });
     serving = true;
     console.log('Seeds origin listening on its private socket.');
     let stopping = false;

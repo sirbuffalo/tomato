@@ -132,8 +132,16 @@ const TEMPLATES: Readonly<Record<NoticeKind, Template>> = {
     subject: 'A reviewer yanked {{seed}} {{version}}',
     paragraphs: [
       'On {{date}} a reviewer yanked version {{version}} of {{seed}} ({{yank_kind}}). The public reason: {{reason}}',
-      'A yank is listing only: nothing is deleted and locked builds are not stopped.',
+      'This listing-only yank leaves locked builds in place. Sign in at {{signin_url}} to review your release.',
     ],
+  },
+  unyank_by_reviewer: {
+    subject: 'A reviewer removed the emergency yank of {{seed}} {{version}}',
+    paragraphs: ['On {{date}} a reviewer removed the emergency yank of {{seed}} {{version}}. The reason: {{reason}}', 'Sign in at {{signin_url}} to review your release.'],
+  },
+  report_yank_requested: {
+    subject: 'A reviewer asks you to yank {{seed}} {{version}}',
+    paragraphs: ['On {{date}} a reviewer asked you to yank {{seed}} {{version}}. The reason: {{reason}}', 'Sign in at {{signin_url}} to use your release controls.'],
   },
   owner_yank_changed: {
     subject: 'Version {{version}} of {{seed}} was {{outcome}}',
@@ -146,11 +154,11 @@ const TEMPLATES: Readonly<Record<NoticeKind, Template>> = {
   },
   short_name_decided: {
     subject: 'Your short name request for {{seed}}: {{outcome}}',
-    paragraphs: ['On {{date}} a reviewer decided your request for the short name "{{short_name}}" for {{seed}}: {{outcome}}.'],
+    paragraphs: ['On {{date}} a reviewer decided your request for the short name "{{short_name}}" for {{seed}}: {{outcome}}. {{reason}}', 'Sign in at {{signin_url}} to review your seed.'],
   },
   verification_decided: {
     subject: 'Your verification request: {{outcome}}',
-    paragraphs: ['On {{date}} a reviewer decided your verification request: {{outcome}}. The reviewer\'s note is on your account page.'],
+    paragraphs: ['On {{date}} a reviewer decided your verification request: {{outcome}}. {{reason}}', 'Sign in at {{signin_url}} to review your account.'],
   },
   notice_digest: {
     subject: '{{count}} notices about your seeds',

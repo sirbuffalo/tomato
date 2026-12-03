@@ -1,4 +1,5 @@
 // Website copy based on architecture section 16 and the launch listing rules in design sections 17–18.
+import { RELEASE_RULES } from '../../rules/review';
 import { esc } from '../html';
 import type { SettingValue } from '../../settings';
 
@@ -48,5 +49,8 @@ export const POLICY_PAGE = `<section class="detail-heading"><h1>Listing policy</
 <section class="panel"><h2>Versions and names</h2>
 <p>Every recorded version keeps its original commit. Correct a release by publishing a new version. A yank hides a version from new resolution while existing locks keep the version they pinned.</p>
 <p>Publish under your username. A reviewer can grant a separate short name to a seed already in the index.</p></section>
+<section class="panel"><h2>Release checks</h2>
+<ul>${Object.entries(RELEASE_RULES).map(([id, rule]) => `<li id="${id}">${esc(rule)}</li>`).join('')}</ul>
+<p>Reviewers can consult automated advice based on these checks. A person makes moderation decisions. These checks do not establish that code is safe to run.</p></section>
 <section class="panel"><h2>Reporting problems</h2>
 <p>Reviewers can act on reports of malware, exposed secrets, lookalike names or legal issues. <a href="/report">Report a seed</a> or contact <a href="mailto:support@tomatolang.com">support@tomatolang.com</a>.</p></section></div>`;

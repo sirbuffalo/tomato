@@ -2,7 +2,7 @@
 // Mailbox proof alone cannot sign anyone in or finish a recovery. Completion is a separate reviewer action.
 import { constantTimeEqual } from '../crypto/hash';
 import { auditStatement } from '../db/audit';
-import { guardFailure, recoveryAccountUnchanged, recoveryCanBeCancelled, recoveryIsDue, recoveryLinkUsable, recoveryMailboxAvailable, recoverySlotAvailable, sessionStillThere } from '../db/guard';
+import { guardFailure, recoveryAccountUnchanged, recoveryCanBeCancelled, recoveryMatches, recoveryIsDue, recoveryLinkUsable, recoveryMailboxAvailable, recoverySlotAvailable, sessionStillThere } from '../db/guard';
 import { ApiError } from '../errors';
 import { kickMail, outboxStatement } from '../mail/outbox';
 import { noticeStatements } from '../notices/notify';
@@ -34,7 +34,7 @@ interface Pending {
 
 /** The kind of recovery is fixed at start. A control transfer includes proof of a different mailbox. */
 export type RecoveryMode = { kind: 'same_holder'; newAddress?: string } | { kind: 'transfer'; newAddress: string };
-export type Reviewer = { id: number; reason: string };
+export type Reviewer = { id: number; reason: string; roleGuard?: D1PreparedStatement };
 
 function reviewNote(svc: Svc, reviewer: Reviewer): string {
   const note = reviewer.reason.trim();
@@ -91,6 +91,7 @@ export async function startReviewerRecovery(svc: Svc, reviewer: Reviewer, accoun
   const notice = await recoveryNotice(svc, accountId, 'recovery_started', now, effectiveAt, false);
   try {
     await svc.db.batch([
+      ...(reviewer.roleGuard ? [reviewer.roleGuard] : []),
       recoveryAccountUnchanged(svc.db, accountId, account.email_hash, account.pin),
       recoverySlotAvailable(svc.db, accountId),
       svc.db.prepare('INSERT INTO recoveries (account_id, started_at, effective_at, changes_pin, new_sealed, new_hash, link_hash, link_expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
@@ -136,7 +137,7 @@ export async function recoveryVetoUntil(svc: Svc, accountId: number): Promise<nu
   return result?.effective_at ?? null;
 }
 
-export async function cancelReviewerRecovery(svc: Svc, accountId: number, actor: { session: SessionInfo } | { reviewer: Reviewer }): Promise<boolean> {
+export async function cancelReviewerRecovery(svc: Svc, accountId: number, actor: { session: SessionInfo } | { reviewer: Reviewer }, expectedId?: number): Promise<boolean> {
   const now = svc.now();
   const session = 'session' in actor ? actor.session : null;
   if (session !== null && session.accountId !== accountId) return false;
@@ -144,7 +145,9 @@ export async function cancelReviewerRecovery(svc: Svc, accountId: number, actor:
   try {
     await svc.db.batch([
       ...(session === null ? [] : [sessionStillThere(svc.db, session)]),
+      ...(reviewer?.roleGuard ? [reviewer.roleGuard] : []),
       recoveryCanBeCancelled(svc.db, accountId, reviewer !== null, now),
+      ...(expectedId === undefined ? [] : [recoveryMatches(svc.db, accountId, expectedId)]),
       svc.db.prepare('DELETE FROM recoveries WHERE account_id = ?').bind(accountId),
       svc.db.prepare("DELETE FROM outbox_mail WHERE account_id = ? AND template = 'reviewer_recovery_link'").bind(accountId),
       auditStatement(svc.db, {
@@ -163,11 +166,11 @@ export async function cancelReviewerRecovery(svc: Svc, accountId: number, actor:
 /** Completes the recovery. A proved mailbox replacement resets credentials, and only a transfer changes the pin.
  * Suspension remains in place until a reviewer separately reinstates the account.
  */
-export async function completeReviewerRecovery(svc: Svc, reviewer: Reviewer, accountId: number): Promise<'completed' | 'not_due' | 'mailbox_unavailable'> {
+export async function completeReviewerRecovery(svc: Svc, reviewer: Reviewer, accountId: number, expectedId?: number): Promise<'completed' | 'not_due' | 'mailbox_unavailable'> {
   const now = svc.now();
   const row = await svc.db.prepare('SELECT id, effective_at, changes_pin, new_sealed, new_hash, confirmed_at FROM recoveries WHERE account_id = ?')
     .bind(accountId).first<Pending>();
-  if (row === null || row.effective_at > now || (row.new_hash !== null && row.confirmed_at === null)) return 'not_due';
+  if (row === null || (expectedId !== undefined && row.id !== expectedId) || row.effective_at > now || (row.new_hash !== null && row.confirmed_at === null)) return 'not_due';
   const account = await recoveryAccount(svc, accountId);
   if (account === null) return 'not_due';
 
@@ -199,6 +202,7 @@ export async function completeReviewerRecovery(svc: Svc, reviewer: Reviewer, acc
   const notice = await recoveryNotice(svc, accountId, 'recovery_finished', now, row.effective_at, replacesMailbox);
   try {
     await db.batch([
+      ...(reviewer.roleGuard ? [reviewer.roleGuard] : []),
       recoveryIsDue(db, row.id, now),
       recoveryAccountUnchanged(db, accountId, account.email_hash, account.pin),
       ...changes,

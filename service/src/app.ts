@@ -16,6 +16,7 @@ import { PASSKEY_ROUTES } from './routes/passkeys';
 import { mountSeedSite } from './routes/seeds-site';
 import { healthz } from './routes/healthz';
 import { environmentName } from './env';
+import { reviewRoute } from './review/routes';
 import { QUICKSAND_PATH, serveQuicksand } from './web/quicksand';
 
 export interface AppContext {
@@ -56,7 +57,8 @@ export async function handleFetch(request: Request, env: Env, deps: Deps, execut
       response = new Response(null, { status: 308, headers: { location: url.toString() } });
     } else {
       const ctx = { env, deps, executionContext };
-      response = url.pathname.startsWith('/index/') ? await serveIndex(request, url, ctx) : await router.dispatch(request, ctx);
+      if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) response = await reviewRoute(request, url, ctx);
+      else response = url.pathname.startsWith('/index/') ? await serveIndex(request, url, ctx) : await router.dispatch(request, ctx);
     }
   } catch (e) {
     if (e instanceof ApiError) {

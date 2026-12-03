@@ -104,7 +104,8 @@ it('serves a real account and Git submission, recovers claimed work, and restore
     const set = db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, 0)');
     for (const [key, value] of Object.entries({
       site_origin: site.origin, 'turnstile.site_key': 'fixture', 'mail.provider': 'resend',
-      'mail.domain': 'tomatolang.com', generate_debounce_s: 1, generate_min_gap_s: 1,
+      // Advance the queued generate explicitly below, even on slower test runners.
+      'mail.domain': 'tomatolang.com', generate_debounce_s: 300, generate_min_gap_s: 1,
     })) set.run(key, JSON.stringify(value));
 
     app = await setup();

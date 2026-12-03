@@ -116,3 +116,47 @@ export function seedSourceStillReadable(db: D1Database, seed: { id: number; read
     SELECT 1 FROM seeds WHERE id = ? AND read_url = ? AND subdir = ? AND status IN ('pending', 'active'))`)
     .bind(seed.id, seed.read_url, seed.subdir);
 }
+
+export function reviewerStillAuthorized(db: D1Database, id: number, role: string): D1PreparedStatement {
+  return db.prepare(`INSERT INTO guards (name) SELECT 'mutation' WHERE NOT EXISTS (
+    SELECT 1 FROM review_roles WHERE id = ? AND active = 1 AND role = ?
+  )`).bind(id, role);
+}
+
+export function releaseUnchanged(db: D1Database, target: {
+  id: number; read_url: string; subdir: string; tag_oid: string; commit_oid: string; state: string;
+  gone_at: number | null; moved_commit_oid: string | null; tree_oid: string | null; content_hash: string | null;
+  verified: string | null; verifier_reason: string | null; verification_finished: number | null; published: number;
+}): D1PreparedStatement {
+  return db.prepare(`INSERT INTO guards (name) SELECT 'mutation' WHERE NOT EXISTS (
+    SELECT 1 FROM review_release_targets
+    WHERE id = ? AND read_url = ? AND subdir = ? AND tag_oid = ? AND commit_oid = ? AND state = ?
+      AND gone_at IS ? AND moved_commit_oid IS ? AND tree_oid IS ? AND content_hash IS ?
+      AND verified IS ? AND verifier_reason IS ? AND verification_finished IS ? AND published = ?
+  )`).bind(target.id, target.read_url, target.subdir, target.tag_oid, target.commit_oid, target.state,
+    target.gone_at, target.moved_commit_oid, target.tree_oid, target.content_hash,
+    target.verified, target.verifier_reason, target.verification_finished, target.published);
+}
+
+export function recoveryMatches(db: D1Database, accountId: number, recoveryId: number): D1PreparedStatement {
+  return db.prepare(`INSERT INTO guards (name) SELECT 'recovery'
+    WHERE NOT EXISTS (SELECT 1 FROM recoveries WHERE id = ? AND account_id = ?)`).bind(recoveryId, accountId);
+}
+
+export function settingUnchanged(db: D1Database, key: string, oldValue: string | null): D1PreparedStatement {
+  return db.prepare("INSERT INTO guards (name) SELECT 'mutation' WHERE (SELECT value FROM settings WHERE key = ?) IS NOT ?").bind(key, oldValue);
+}
+
+export function storageModeUnchanged(db: D1Database, readOnly: number): D1PreparedStatement {
+  return db.prepare("INSERT INTO guards (name) SELECT 'mutation' WHERE (SELECT read_only FROM service_state WHERE id = 1) <> ?").bind(readOnly);
+}
+
+export function reservedWordsUnchanged(db: D1Database, words: string[]): D1PreparedStatement {
+  return db.prepare(`INSERT INTO guards (name) SELECT 'mutation' WHERE
+    (SELECT json_group_array(word) FROM (SELECT word FROM reserved_words ORDER BY word)) <> ?`).bind(JSON.stringify(words));
+}
+
+export function accountEmailUnchanged(db: D1Database, id: number, email: string): D1PreparedStatement {
+  return db.prepare(`INSERT INTO guards (name) SELECT 'mutation'
+    WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE id = ? AND email = ? AND status <> 'deleted')`).bind(id, email);
+}

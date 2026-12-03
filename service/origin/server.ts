@@ -6,6 +6,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { handleFetch } from '../src/app';
 import { productionDeps } from '../src/deps';
+import type { ReviewModel } from '../src/review/evidence';
 import type { Env } from '../src/env';
 import type { HttpClient } from '../src/seams/http';
 import type { HttpFetch } from '../src/seams/provider-http';
@@ -27,6 +28,7 @@ interface Options {
   gitHttp?: HttpClient;
   providerHttp?: HttpFetch;
   jobs?: boolean;
+  reviewModel?: ReviewModel;
 }
 
 function removeStaleSocket(socket: string) {
@@ -109,6 +111,8 @@ export async function startOrigin(db: DatabaseSync, options: Options) {
     // The edge can cache signed objects using their response headers. The origin always reads the current SQLite publication.
     indexCache: { async match() { return undefined; }, async put(_key, response) { await response.body?.cancel(); } },
   });
+  if (options.reviewModel) deps.reviewModel = options.reviewModel;
+  deps.verificationFollowups = true;
   deps.mailer = budgetedMail(db, deps.mailer, () => deps.clock.nowMs());
 
   const pending = new Set<Promise<unknown>>();
