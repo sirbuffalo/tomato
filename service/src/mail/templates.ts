@@ -5,7 +5,7 @@
 //   - a template can print only a field on its kind's list: `renderTemplate` throws on a field outside the list, on a missing
 //     field, and on a template whose own text names a field that is not on the list;
 //   - the HTML part escapes every field; the text part strips control characters (no header injection through a subject);
-//   - no address, no token, no code, no link except the plain sign-in page text passed in `signin_url`;
+//   - no address, no token, no code, no link except the sign-in page passed in `signin_url`;
 //     "not you?" points at the sign-in page (which then needs a sign-in), never at a one-click link.
 // Placeholders are written {{name}}.
 
@@ -340,11 +340,82 @@ export function renderLinkMail(kind: LinkMailKind, fields: Readonly<Record<strin
   return { subject, text: paragraphs.join('\n\n') + '\n', html };
 }
 
-/** Renders any mail template of the registry: a notice or a link mail. */
+/** Renders existing outbox rows, including rows previously attempted with this exact body. Keep the output stable. */
 export function renderMail(template: string, fields: Readonly<Record<string, string>>, requestRef?: string): RenderedMail {
   if (isLinkMailKind(template)) return renderLinkMail(template, fields, requestRef);
   if ((NOTICE_KINDS as readonly string[]).includes(template)) return renderTemplate(template as NoticeKind, fields);
   throw new Error('unknown mail template');
+}
+
+const LINK_ACTIONS: Partial<Record<LinkMailKind, { title: string; label: string; field: 'link' | 'signup_url' }>> = {
+  signup_link: { title: 'Confirm your account', label: 'Confirm account', field: 'link' },
+  signup_link_provider: { title: 'Confirm your account', label: 'Confirm account', field: 'link' },
+  login_link: { title: 'Sign in to Seeds', label: 'Sign in to Seeds', field: 'link' },
+  email_change_link: { title: 'Confirm your new email address', label: 'Confirm email address', field: 'link' },
+  reviewer_recovery_link: { title: 'Confirm your recovery email', label: 'Confirm email address', field: 'link' },
+  link_no_account: { title: 'Sign-in attempt with this address', label: 'Create an account', field: 'signup_url' },
+};
+
+function httpsLink(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && url.username === '' && url.password === '';
+  } catch {
+    return false;
+  }
+}
+
+function mailParagraph(html: string): string {
+  return `<p style="margin:0 0 16px;font-size:16px;line-height:1.6;overflow-wrap:anywhere;word-break:break-word">${html}</p>`;
+}
+
+function mailLayout(title: string, body: string): string {
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">' +
+    `<title>${escapeHtml(title)}</title></head>` +
+    '<body style="margin:0;padding:0;color-scheme:light dark;font-family:Arial,Helvetica,sans-serif">' +
+    '<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:24px 16px">' +
+    '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px"><tr><td align="left">' +
+    '<p style="margin:0 0 14px;font-size:14px;line-height:1.4;font-weight:bold;letter-spacing:.08em">TOMATO / SEEDS</p>' +
+    `<h1 style="margin:0 0 16px;font-size:26px;line-height:1.25;overflow-wrap:anywhere;word-break:break-word">${escapeHtml(title)}</h1>` +
+    body + '</td></tr></table></td></tr></table></body></html>';
+}
+
+/** The transparent layout, selected only by new outbox rows. The reference is public, independent of the recipient and any credential. */
+export function renderBrandedMail(kind: string, fields: Readonly<Record<string, string>>, requestRef?: string): RenderedMail {
+  if (typeof requestRef !== 'string' || !/^[0-9a-f]{16}$/.test(requestRef)) throw new Error('invalid mail reference');
+  // Reuse the same field validation and subject as existing mail.
+  const previous = renderMail(kind, fields);
+  const linkKind = isLinkMailKind(kind) ? kind : null;
+  const template = linkKind === null ? TEMPLATES[kind as NoticeKind] : LINK_TEMPLATES[linkKind];
+  const linkAction = linkKind === null ? undefined : LINK_ACTIONS[linkKind];
+  const clean = Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, plain(value)]));
+  const actionField = linkAction?.field ?? 'signin_url';
+  const url = clean[actionField];
+  const hasAction = typeof url === 'string' && httpsLink(url);
+  const label = linkAction?.label ?? 'Sign in to Seeds';
+  const reference = `${linkAction?.field === 'link' ? 'Request' : 'Reference'} ${requestRef}`;
+  const text: string[] = [];
+  const html: string[] = [];
+  if (!hasAction) {
+    text.push(reference);
+    html.push(mailParagraph(reference));
+  }
+  for (const paragraph of template.paragraphs) {
+    const withAction = hasAction && paragraph.includes(`{{${actionField}}}`);
+    const copy = withAction
+      ? paragraph.replace('{{link}}', '').replace(' at {{signin_url}}', '').replace(': {{signup_url}}', '.')
+      : paragraph;
+    if (copy !== '') {
+      text.push(fill(copy, clean, (x) => x));
+      html.push(mailParagraph(fill(escapeHtml(copy), clean, escapeHtml)));
+    }
+    if (withAction) {
+      text.push(`${label} (${reference})\n${url}`);
+      html.push(mailParagraph(`<a href="${escapeHtml(url)}" style="display:inline-block;color:inherit;border:1px solid currentColor;border-radius:6px;padding:10px 14px;font-weight:bold;text-decoration:underline">${label}<br><span style="font-size:13px;font-weight:normal">${reference}</span></a>`));
+    }
+  }
+  return { subject: previous.subject, text: text.join('\n\n') + '\n', html: mailLayout(linkAction?.title ?? previous.subject, html.join('')) };
 }
 
 /** All kinds have a template (a test walks this). */

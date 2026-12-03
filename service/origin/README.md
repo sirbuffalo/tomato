@@ -111,6 +111,8 @@ Before allowing traffic other than Davis, verify the exact canonical host and in
 
 For upgrades, gate ingress first, record and copy out the latest signed serial and digest, retain the current image ID, take and verify a snapshot, stop the service, then run migrations under the new image. Restart and smoke behind the gate. Restore to an unused directory and reconcile live state before switching. Once a serial has been served, a maintenance response preserves the signed history if the exact current state cannot be served during rollback.
 
+New mail rows select the transparent layout when queued. Older queued rows and retries keep their original renderer and provider idempotency key. Before switching back to an image from before the transparent layout, reconcile any incomplete deliveries queued with that layout. An older image cannot reproduce their payloads.
+
 ## Back up and restore
 
 An encrypted artifact is `seeds-<UTC>-serial-<number>.tar.age` containing one consistent `registry.sqlite` and its diagnostic `snapshot-identity`. SQLite online backup captures one database view including jobs, account state, log and objects. The command checks schema, SQLite integrity, object digests, OpenSSH signature, checkpoint signature, index piece references, and the transparency prefix. It rejects the brief publication window in which database bookkeeping has yet to reconcile. Retry after the runner catches up.

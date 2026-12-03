@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LINK_MAIL_FIELDS, LINK_MAIL_KINDS, renderBrandedMail, renderMail } from '../../src/mail/templates';
 import { NOTICE_KINDS, NOTICE_KIND_DEFS, type NoticeKind, renderTemplate, templateFieldReferences, templateFor } from '../../src/notices';
 
 const SIGNIN = 'https://seeds.example.test/signin';
@@ -8,6 +9,48 @@ function sample(kind: NoticeKind): Record<string, string> {
   for (const name of NOTICE_KIND_DEFS[kind].fields) f[name] = name === 'signin_url' ? SIGNIN : `value-of-${name}`;
   return f;
 }
+
+describe('the shared mail layout', () => {
+  const ref = '0123456789abcdef';
+  const link = 'https://seeds.example.test/action?t=sample&p=sample';
+  const signup = 'https://seeds.example.test/signup';
+  const cases = [
+    ...NOTICE_KINDS.map((kind) => ({ kind, fields: sample(kind) })),
+    ...LINK_MAIL_KINDS.map((kind) => ({ kind, fields: Object.fromEntries(LINK_MAIL_FIELDS[kind].map((field) => [field, field === 'link' ? link : field === 'signup_url' ? signup : `value-of-${field}`])) })),
+  ];
+
+  it.each(cases)('$kind retains its subject, fields and destinations in the transparent layout', ({ kind, fields }) => {
+    const mail = renderBrandedMail(kind, fields, ref);
+    expect(mail.subject).toBe(renderMail(kind, fields).subject);
+    expect(mail.html).toContain('TOMATO / SEEDS');
+    expect(mail.html).toContain('<h1');
+    expect(mail.html).toContain('light dark');
+    expect(mail.html).not.toMatch(/background|bgcolor|<img|<script|<link|\bsrc=/i);
+    expect(mail.text).toContain(ref);
+    expect(mail.html).toContain(ref);
+    expect(mail.subject).not.toContain(ref);
+    for (const field of Object.values(fields)) expect(mail.text).toContain(field);
+    const expectedUrl = fields.link ?? fields.signin_url ?? fields.signup_url;
+    const targets = [...mail.html.matchAll(/href="([^"]+)"/g)].map((match) => match[1]?.replaceAll('&amp;', '&'));
+    expect(targets).toEqual(expectedUrl === undefined ? [] : [expectedUrl]);
+    if (expectedUrl !== undefined) expect(mail.html).toMatch(new RegExp(`${ref}</span></a>`));
+  });
+
+  it('retains the account instructions and escapes a notice label with an outlined sign-in action', () => {
+    const mail = renderBrandedMail('passkey_added', { ...sample('passkey_added'), label: '<my key>' }, ref);
+    expect(mail.html).toContain('&lt;my key&gt;');
+    expect(mail.html).toContain('sign in and review your account');
+    expect(mail.html).toContain('border:1px solid currentColor');
+    expect(mail.text).toContain(`Sign in to Seeds (Reference ${ref})\n${SIGNIN}`);
+    expect(() => renderBrandedMail('passkey_added', sample('passkey_added'), 'invalid')).toThrow('invalid mail reference');
+  });
+
+  it('leaves an unsupported notice destination as text', () => {
+    const mail = renderBrandedMail('passkey_added', { ...sample('passkey_added'), signin_url: 'http://seeds.example.test/signin' }, ref);
+    expect(mail.html).not.toContain('href=');
+    expect(mail.text).toContain('http://seeds.example.test/signin');
+  });
+});
 
 describe('template registry (27.1)', () => {
   it.each(NOTICE_KINDS)('%s has a template that uses exactly the fields of its kind', (kind) => {

@@ -5,8 +5,10 @@ import { createExecutionContext, createMessageBatch, getQueueResult } from 'clou
 import { describe, expect, it } from 'vitest';
 import { cloudflareEmailMailer, type EmailBinding } from '../../src/adapters/cloudflare-email';
 import { requireSealer } from '../../src/auth/svc';
+import { sha256Hex } from '../../src/crypto/hash';
 import { handleQueue } from '../../src/jobs/consumer';
-import { housekeepOutbox, sendDueMail } from '../../src/mail/outbox';
+import { housekeepOutbox, outboxStatement, sendDueMail } from '../../src/mail/outbox';
+import { renderMail } from '../../src/mail/templates';
 import { noticeStatements, queueDigests } from '../../src/notices/notify';
 import type { MailMessage } from '../../src/seams/mailer';
 import { Browser, all, harness, one, signUp, uniqueEmail, uniqueName } from './auth-helpers';
@@ -54,16 +56,22 @@ describe('the Cloudflare Email Service adapter (acceptance 18)', () => {
 });
 
 describe('the outbox (acceptance 9, 18)', () => {
-  it.each(['current', 'legacy'])('preserves %s link mail across retries, backs off and erases the sealed address on a final failure', async (version) => {
+  it.each(['current', 'previous', 'original'])('preserves %s link mail across retries, backs off and erases the sealed address on a final failure', async (version) => {
     const h = harness();
     const b = new Browser(h);
     const email = uniqueEmail();
     expect((await b.postForm('/signup', { email, username: uniqueName(), csrf: await b.csrf('/signup') })).status).toBe(200);
     const svc = await h.svc();
-    if (version === 'legacy') {
-      const row = await one<{ id: number }>("SELECT id FROM outbox_mail WHERE template = 'signup_link' ORDER BY id DESC LIMIT 1");
-      const legacyRecipient = await requireSealer(svc).seal('outbox', { to: email });
-      await svc.db.prepare('UPDATE outbox_mail SET to_sealed = ? WHERE id = ?').bind(legacyRecipient, row!.id).run();
+    let priorMessage: MailMessage | undefined;
+    if (version !== 'current') {
+      const row = (await one<{ id: number; data_sealed: string }>("SELECT id, data_sealed FROM outbox_mail WHERE template = 'signup_link' ORDER BY id DESC LIMIT 1"))!;
+      const sealer = requireSealer(svc);
+      const requestRef = version === 'previous' ? '0123456789abcdef' : undefined;
+      const legacyRecipient = await sealer.seal('outbox', { to: email, requestRef });
+      await svc.db.prepare('UPDATE outbox_mail SET to_sealed = ?, status = ? WHERE id = ?').bind(legacyRecipient, version === 'previous' ? 'sending' : 'queued', row.id).run();
+      const fields = (await sealer.open<Record<string, string>>('outbox', row.data_sealed))!;
+      priorMessage = { to: email, from: svc.settings.get('mail.from'), ...renderMail('signup_link', fields, requestRef),
+        idempotencyKey: `outbox/${await sha256Hex(`${row.id}:${legacyRecipient}:${row.data_sealed}`)}` };
     }
     const attempts: MailMessage[] = [];
     h.f.deps.mailer = { send: async (message) => { attempts.push(message); return h.f.mailer.send(message); } };
@@ -79,8 +87,9 @@ describe('the outbox (acceptance 9, 18)', () => {
     expect(attempts).toHaveLength(3);
     expect(attempts[0]!.idempotencyKey).toMatch(/^outbox\/[0-9a-f]{64}$/);
     expect(attempts.every((message) => JSON.stringify(message) === JSON.stringify(attempts[0]))).toBe(true);
-    expect(attempts[0]!.text.includes('Confirm account (Request ')).toBe(version === 'current');
-    expect(attempts[0]!.html.includes('>Request ')).toBe(version === 'current');
+    expect(attempts[0]!.text.includes('Confirm account (Request ')).toBe(version !== 'original');
+    expect(attempts[0]!.html.includes('>Request ')).toBe(version !== 'original');
+    if (priorMessage !== undefined) expect(JSON.stringify(attempts[0]) === JSON.stringify(priorMessage)).toBe(true);
 
     const c = new Browser(h);
     await c.postForm('/signin', { email: uniqueEmail(), csrf: await c.csrf('/signin') });
@@ -88,6 +97,29 @@ describe('the outbox (acceptance 9, 18)', () => {
     expect((await sendDueMail(svc)).dead).toBe(1);
     const dead = await one<{ to_sealed: string | null; data_sealed: string | null }>("SELECT to_sealed, data_sealed FROM outbox_mail WHERE status = 'dead' ORDER BY id DESC LIMIT 1");
     expect(dead).toEqual({ to_sealed: null, data_sealed: null });
+  });
+
+  it('gives independently queued identical notices a distinct visible action reference', async () => {
+    const h = harness();
+    const svc = await h.svc();
+    const email = uniqueEmail();
+    const data = { date: '2026-12-01', label: 'My passkey', signin_url: 'https://seeds.test/signin' };
+    for (let n = 0; n < 2; n++) {
+      const stmt = await outboxStatement(svc, { accountId: null, to: email, template: 'passkey_added', data });
+      await stmt.run();
+    }
+    await h.drainMail();
+    const messages = h.f.mailer.to(email);
+    expect(messages).toHaveLength(2);
+    const refs = messages.map(({ text, html, subject }) => {
+      expect(subject).toBe('A passkey was added to your account');
+      const ref = /Reference ([0-9a-f]{16})<\/span><\/a>/.exec(html)?.[1];
+      expect(ref).toBeDefined();
+      expect(text).toContain(`Reference ${ref}`);
+      return ref;
+    });
+    expect(new Set(refs).size).toBe(2);
+    expect(new Set(messages.map((mail) => mail.idempotencyKey)).size).toBe(2);
   });
 
   it('a mail not sent in outbox_retention_days is erased anyway, and finished rows are deleted', async () => {

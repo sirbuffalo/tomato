@@ -6,7 +6,13 @@ import { recipientEmailHash } from '../auth/email';
 import { sha256Hex } from '../crypto/hash';
 import type { Svc } from '../auth/svc';
 import { requireSealer } from '../auth/svc';
-import { renderMail, type MailTemplateName } from './templates';
+import { renderBrandedMail, renderMail, type MailTemplateName } from './templates';
+
+interface SealedRecipient {
+  to: string;
+  requestRef?: string;
+  layoutVersion?: 2;
+}
 
 export interface QueuedMail {
   /** The account the mail is about (for the per-account bound and to mark a bounce); null for a mail to an address with no account. */
@@ -24,9 +30,8 @@ export interface QueuedMail {
 export async function outboxStatement(svc: Svc, mail: QueuedMail): Promise<D1PreparedStatement> {
   const sealer = requireSealer(svc);
   const now = svc.now();
-  const linkMail = mail.template === 'login_link' || mail.template === 'signup_link' || mail.template === 'signup_link_provider';
-  // Persist an independent public reference. Older rows have only `to` and keep their original content on retry.
-  const recipient = { to: mail.to, ...(linkMail ? { requestRef: svc.deps.random.hex(8) } : {}) };
+  // A row keeps its renderer and public reference for its lifetime, including retries after an upgrade.
+  const recipient: SealedRecipient = { to: mail.to, requestRef: svc.deps.random.hex(8), layoutVersion: 2 };
   return svc.db
     .prepare('INSERT INTO outbox_mail (account_id, to_sealed, template, data_sealed, status, next_attempt_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .bind(mail.accountId, await sealer.seal('outbox', recipient), mail.template, await sealer.seal('outbox', mail.data), 'queued', mail.notBefore ?? 0, now);
@@ -80,7 +85,7 @@ export async function sendDueMail(svc: Svc): Promise<SendSummary> {
       await svc.db.prepare("UPDATE outbox_mail SET status = 'dead', to_sealed = NULL, data_sealed = NULL WHERE id = ? AND data_sealed IS ? AND attempts = ?").bind(row.id, row.data_sealed, row.attempts).run();
       summary.dead++;
     };
-    const to = row.to_sealed === null ? null : await sealer.open<{ to: string; requestRef?: string }>('outbox', row.to_sealed);
+    const to = row.to_sealed === null ? null : await sealer.open<SealedRecipient>('outbox', row.to_sealed);
     const data = row.data_sealed === null ? null : await sealer.open<Record<string, string>>('outbox', row.data_sealed);
     if (to === null || data === null || typeof to.to !== 'string') {
       svc.deps.log.log('error', 'mail.unreadable', { id: row.id });
@@ -89,7 +94,7 @@ export async function sendDueMail(svc: Svc): Promise<SendSummary> {
     }
     let rendered;
     try {
-      rendered = renderMail(row.template, data, to.requestRef);
+      rendered = to.layoutVersion === 2 ? renderBrandedMail(row.template, data, to.requestRef) : renderMail(row.template, data, to.requestRef);
     } catch (e) {
       svc.deps.log.log('error', 'mail.template_refused', { id: row.id, template: row.template, error: e });
       await dead();
