@@ -10,7 +10,24 @@
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <header><nav aria-label="Main navigation"><a class="brand" href="https://tomatolang.com/"><img src="assets/tomato-icon-square.svg" alt="" width="36" height="36"> Tomato</a><a href="https://tomatolang.com/guide.html">Guide</a><a href="https://tomatolang.com/docs.html">Reference</a><a href="https://github.com/tomatolang/tomato">GitHub</a></nav></header>
+  <header>
+    <nav aria-label="Site">
+      <a class="brand" href="https://tomatolang.com/">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="assets/tomato-logo-full-dark.svg">
+          <img src="assets/tomato-logo-full.svg" alt="Tomato" width="138" height="40">
+        </picture>
+      </a>
+      <div class="links">
+        <a href="https://tomatolang.com/">Home</a>
+        <a href="https://tomatolang.com/guide.html">Guide</a>
+        <a href="https://tomatolang.com/docs.html">Reference</a>
+        <a href="https://tomatolang.com/play.html">Run &amp; Repl</a>
+        <a href="https://tomatolang.com/benchmarks.html">Benchmarks</a>
+        <a href="https://tomatolang.com/download.html">Download</a>
+      </div>
+    </nav>
+  </header>
   <main id="main">
     <p class="eyebrow">TOMATO PACKAGES</p>
     <h1>Tomato Seeds Registry</h1>
@@ -19,10 +36,11 @@
     <h2>What is a seed?</h2>
     <p>A seed is a Tomato package. Seeds let projects share code and describe their dependencies. The Tomato tools can also work with a seed directly from a Git repository.</p>
     <div class="cards">
-      <section class="card"><h3>Use a seed</h3><p>Learn how Tomato adds, locks and installs dependencies, including seeds from Git.</p><a href="https://raw.githubusercontent.com/tomatolang/tomato/main/docs/registry.md">Read the seeds guide →</a></section>
-      <section class="card"><h3>How the registry works</h3><p>Explore the signed index, registry client and the work still ahead.</p><a href="https://raw.githubusercontent.com/tomatolang/tomato/main/docs/registry.md">Read the registry documentation →</a></section>
+      <section class="card"><h3>Use a seed</h3><p>Learn how Tomato adds, locks and installs dependencies, including seeds from Git.</p><a href="https://github.com/tomatolang/tomato/blob/main/docs/registry.md#commands">Read the seeds guide →</a></section>
+      <section class="card"><h3>How the registry works</h3><p>Explore the signed index, registry client and the work still ahead.</p><a href="https://github.com/tomatolang/tomato/blob/main/docs/registry.md">Read the registry documentation →</a></section>
       <section class="card"><h3>Make a seed</h3><p>See the manifest format and the information that describes a Tomato package.</p><a href="https://github.com/tomatolang/tomato/blob/main/docs/manifest.md">Read the manifest reference →</a></section>
     </div>
+    <footer class="foot"><a href="https://github.com/tomatolang/tomato">GitHub</a></footer>
   </main>
 </body>
 </html>
