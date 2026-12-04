@@ -414,11 +414,15 @@ def check_all(r: Rig):
     c = r.stget('commit_sha')
     r.eq('push: the tag and the release exist; main does not have the commit yet', c + ' / ' + r.base_main, r.bare(['rev-parse', 'v1.0.1^{commit}']) + ' / ' + r.bare(['rev-parse', 'main']))
     r.clear_inject('reject-main')
-    _g = r.cl(['commit', '-q', '--allow-empty', '-m', 'something else, made by hand'])
+    env = r.env_for_git(r.sb, r.sb + '/gitconfig')
+    hand_commit = rt.run(['git', 'commit', '-q', '--allow-empty', '-m', 'something else, made by hand'], r.sb + '/work/tomato', env)
     r.real(['--resume'])
     r.eqi('push: a resume pushes the recorded release commit, not HEAD', 0, r.rc)
     r.eq('push: main is the release commit', c, r.bare(['rev-parse', 'main']))
-    r.ne('push: ... and HEAD is something else', c, r.cl(['rev-parse', 'HEAD']))
+    if hand_commit.status == 0:
+        r.ne('push: ... and HEAD is something else', c, r.cl(['rev-parse', 'HEAD']))
+    else:
+        r.fail('push: ... and HEAD is something else', (hand_commit.stdout + hand_commit.stderr).strip())
     r.sandbox('pushdirty')
     r.inject('reject-main')
     r.real([])
