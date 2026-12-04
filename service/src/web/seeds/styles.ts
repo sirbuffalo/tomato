@@ -110,6 +110,6 @@ export const SEED_STYLES = `
 }
 @media (max-width: 32rem) {
   .seed-site .nav-links { gap: .3rem .8rem; }
-  .seed-site .nav-submit { font-size: .84rem; padding-inline: .65rem; }
+  .seed-site .nav-links > .button { font-size: .84rem; padding-inline: .65rem; }
 }
 `;

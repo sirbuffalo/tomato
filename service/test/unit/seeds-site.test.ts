@@ -39,7 +39,9 @@ describe('server-rendered Seeds website', () => {
     const catalog = await (await guest.get('/')).text();
     expect(catalog).toContain('Tomato Seeds');
     expect(catalog).toContain(EXAMPLE_SEED);
-    expect(catalog).toContain('href="/signin"');
+    expect(catalog).toContain('<a class="button secondary" href="/signin">Sign in</a>');
+    expect(catalog).toContain('<a class="button" href="/signup">Create account</a>');
+    expect(catalog).not.toContain('href="/account"');
     expect(catalog).toContain('href="/submit"');
     const search = await (await guest.get('/seeds?q=PaTHmAtCh')).text();
     expect(search).toContain(EXAMPLE_SEED);
@@ -76,6 +78,10 @@ describe('server-rendered Seeds website', () => {
     const { guest, h, captured, record, publish, delayReason } = site();
     expect(await (await guest.get('/submit')).text()).toContain('href="/signup"');
     const { b, username } = await signUp(h);
+    const signedInCatalog = await (await b.get('/')).text();
+    expect(signedInCatalog).toContain('<a class="button" href="/account">Account</a>');
+    expect(signedInCatalog).not.toContain('href="/signin"');
+    expect(signedInCatalog).not.toContain('href="/signup"');
     expect(await (await b.get('/account')).text()).toContain('href="/submit"');
     const form = await (await b.get('/submit')).text();
     expect(form).toContain('data-action="list_seed"');

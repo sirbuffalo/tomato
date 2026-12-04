@@ -11,7 +11,9 @@ export const MANIFEST_GUIDE = 'https://github.com/tomatolang/tomato/blob/main/do
 type PageOptions = { status?: number; cookies?: string[]; script?: string };
 
 export function seedPage(r: Req, title: string, body: string, opts: PageOptions = {}): Response {
-  const guest = r.session === null;
+  const accountActions = r.session === null
+    ? '<a class="button secondary" href="/signin">Sign in</a><a class="button" href="/signup">Create account</a>'
+    : '<a class="button" href="/account">Account</a>';
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} · Tomato Seeds</title>
 <style nonce="${r.nonce}">${ACCOUNT_STYLES}${SEED_STYLES}</style></head><body class="seed-site">
@@ -19,8 +21,7 @@ export function seedPage(r: Req, title: string, body: string, opts: PageOptions 
 <header class="site-header"><nav class="site-width" aria-label="Main navigation">
 <a class="brand" href="/">${TOMATO_MARK}<span>Tomato <strong>Seeds</strong></span></a>
 <div class="nav-links"><a href="/seeds">Browse</a><a href="${REGISTRY_GUIDE}">Guide</a>
-${guest ? '<a href="/signin">Sign in</a>' : '<a href="/account">Account</a>'}
-<a class="button nav-submit" href="/submit">Submit a seed</a></div></nav></header>
+<a href="/submit">Submit a seed</a>${accountActions}</div></nav></header>
 <main class="site-width" id="main">${body}</main>
 <footer class="site-footer"><div class="site-width"><a href="https://tomatolang.com/">Tomato language</a><div>
 <a href="/policy">Listing policy</a><a href="/privacy">Privacy</a></div></div></footer>
