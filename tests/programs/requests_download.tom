@@ -39,9 +39,9 @@ async def main(base: str, work: str):
     # https is the default: an http address is refused before anything is sent
     await attempt('http refused', base + '/hello', work + '/refused.txt', base=base)
     print('refused file', ('refused.txt' in os.listdir(work)))
-    # a redirect to http is refused when https is required (the first http address is allowed for this test only)
+    # A redirect to http is refused when https is required. The detail text varies with libcurl.
     os.putenv('TOMATO_DOWNLOAD_ALLOW_HTTP_FIRST', '1')
-    await attempt('redirect refused', base + '/redirect/2', work + '/redirected.txt', base=base)
+    await attempt('redirect refused', base + '/redirect/2', work + '/redirected.txt')
     print('redirected file', ('redirected.txt' in os.listdir(work)))
     await attempt('first allowed, no redirect', base + '/hello', work + '/hello.txt')
     print('hello', os.read_text(work + '/hello.txt'))

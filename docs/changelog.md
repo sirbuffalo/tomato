@@ -1,11 +1,11 @@
 # Changelog
 
 What changed in each release, for people who use Tomato. The GitHub release page also lists every merged commit
-(`release/release.sh` creates it with `--generate-notes`); this file is the short, readable version. Decision numbers
+(`dev/release.tom` creates it with `--generate-notes`); this file is the short, readable version. Decision numbers
 (D78a and so on) point into `docs/decisions.md`.
 
-From 1.0.0 on the language (syntax and rules) is frozen: a program that works on 1.0.0 works the same on every later 1.x
-release (except the 8 features on the unstable list in `docs/provisional.md`, which can change in any release). The standard
+From 1.0.0 on, the [compatibility promise](releasing.md#version-numbers) freezes the syntax and rules of the implemented
+language through 1.x. The features on the [unstable list](provisional.md) can change in a 1.x release. The standard
 library follows Python's rule: a module or function may be removed in a new minor version (1.1.0 and later), but only after an
 earlier minor version deprecated it with a compile-time warning (its section lists it under **Deprecated**); otherwise std only
 adds. A minor version's section lists each change that can break a program under **Breaking changes**; a patch release has
@@ -17,6 +17,15 @@ none (`docs/releasing.md`, Compatibility). When the Unicode version behind the t
 Everything since v0.51 (2026-11-23). From this release on, versions are MAJOR.MINOR.PATCH (the releases before were
 numbered 0.1 to 0.51), with pre-releases such as 1.1.0-rc.1 that only `tomato update --pre` installs; `tomato update`
 on an older install moves to 1.0.0 as usual.
+
+### Highlights
+
+- One native `tomato` binary now contains the compiler, CLI, standard library, runtime source, and REPL. The macOS package is
+  universal. The Linux x86-64 and arm64 archives contain a native binary built for glibc 2.34 or newer. A checkout still
+  [bootstraps with one clang command](../compiler/bootstrap/README.md).
+- The compiler adds closures and computed constants. Standard library APIs that handle binary data use `bytes`, and JSON,
+  TOML and MessagePack share the `Value` types. See Breaking changes for the migrations.
+- The release freezes the existing error IDs. A later release can add errors without moving or reusing those IDs.
 
 ### Breaking changes
 
@@ -252,7 +261,7 @@ for when Enter submits, the indent of a new line and colors (`Validator`, `Inden
   A program may name the seeds it needs in a comment at the top, `# seeds: dave/thing>=1.2`, which `tomato run`, `build` and `compile` check against the
   project's `tomato.toml` and `tomato.lock` (E622) without ever fetching; a program outside every project with such a line is an error for now.
 - The registry is a service with its own accounts (D157a, D158a, `docs/registry.md`, `docs/package-registry-design.md`): the owner of `dave/thing` is the registry username `dave`; the index is a signed `head.toml` and hash-named pieces read over https
-  (`tomato seed registry add NAME URL --key KEY`, `registry update [NAME] [--allow-older]`; the built-in registry is `https://seeds.tomatolang.com/index` and has no key until the service exists). The git-repository index, domain owners, handles
+  (`tomato seed registry add NAME URL --key KEY`, `registry update [NAME] [--allow-older]`). The built-in URL is `https://seeds.tomatolang.com/index`. This candidate has no built-in production key. The git-repository index, domain owners, handles
   granted on a pull request, owner and maintainer keys and the owner's own server of D141a to D148a are gone (`request-handle` and `maintain` too; E688 and E689 are retired), and `tomato.lock` pins the owner's `pin` instead of a key. **A seed the
   registry does not list needs `--unlisted`**: `tomato seed add --unlisted --git URL --rev COMMIT`; `--git` alone is E621, a bare `owner/name` the registry does not have is refused with one line, and a host shortcut (`gh:USER/REPO`) names a **listed**
   seed by its repository. A program outside every project locks the registry seeds of its `# seeds:` line into `PROGRAM.tom.lock` with `tomato seed install PROGRAM.tom` (D148a, unchanged).
@@ -266,8 +275,6 @@ and eight more comparison languages; Linux x86-64 results are published next to 
 
 ### Fixes
 
-- The seed registry service is designed, not built (D165a to D169a, `docs/seed-registry-architecture.md`): nothing requires GitHub and seed code stays on any git host (the registry stores a pointer); a seed is listed once and **versions come from git tags** that the registry reads itself (no Action, CI or webhook), with the rule that a recorded version never changes, a moved tag is flagged and a deleted tag removes nothing; abuse is met by Turnstile or a proof of work behind one function, a cap of 25 seeds per account and manual verification beyond it (the registry never stores ID images); every limit is a server setting, not part of the 1.x promise. The author's commands `login`, `publish`, `refresh` and `verify-request` are still not built.
-- The seed registry design grew seven more decisions the same day (D170a to D176a, `docs/seed-registry-architecture.md` sections 24 to 28): optional sign-in with GitHub, GitLab, Google, Apple and Microsoft (the username stays the owner and no provider token is stored), hard security rules for every build stage with a final audit stage and a second human's review, an append-only Merkle transparency log with inclusion and consistency proofs (`tomato seed verify OWNER/NAME@VERSION`, not built), mail through Cloudflare Email Service, owner notifications by email, a daily poll floor with refresh on view, and the seed page (`SEED.md` or else `README.md`, no download counts). Documents only; nothing is built or deployed.
 - `os.exchange` (and so `tomato install`, `update` and `--rollback`) never loses a name on a FAT volume on macOS: macOS 27's `msdos` answered `renamex_np(RENAME_SWAP)` with success and did a plain rename, so one of the two files was gone and `os.exchange` said `True`; only APFS is asked for a one-step swap now, every other file system takes the three renames, and both names are checked after a swap (D153a).
 - A program ended by INT, TERM or HUP writes its standard output out first, so `prog | tee log` and `prog > out.txt` keep what was printed (D153a). SIGKILL and a crash still cannot; `sys.flush()` writes out when it matters.
 - `os.copytree('cc', 'cc/x/new')` is refused before anything is written (it copied itself until the path was too long); `os.glob('**')` gives no empty path, a pattern ending in `/` gives only folders, and `[^a]` is the characters `^` and `a`, as in Python (D153a).

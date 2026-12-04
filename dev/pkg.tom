@@ -14,6 +14,7 @@ import sys
 import os
 import ospath
 import rtool as rt
+from bootstrap import running_tomato
 
 def say(text: str):
     sys.write_stdout(text + '\n')
@@ -64,12 +65,22 @@ def build(root: str, work: str):
     rt.mkdirs(payload + '/usr/local/bin')
     rt.mkdirs(outd)
     lib = payload + '/usr/local/lib/tomato/native'
-    # the universal program, built from the checked-in IR (bin/tomatoc, which the install makes, is a link to it)
+    # Compile after the release bump so the installed program embeds this release's std.
+    # The checked-in bootstrap IR still carries the version the tests ran against.
+    compiler = running_tomato()
+    if compiler == '':
+        raise rt.Fatal('cannot find the tomato that runs the package build')
+    tomatoc = work + '/tomatoc'
+    rt.symlink(compiler, tomatoc)
+    ir = rt.run([tomatoc, 'compiler/src/tomato.tom', 'main', 'std/'], root)
+    if ir.status != 0 or ir.stdout == '':
+        raise rt.Fatal('compiling the package program failed: ' + ir.stderr.strip())
+    rt.write(work + '/tomato.ll', ir.stdout)
     rt.mkdirs(work + '/package')
-    universal(root, work, 'tomato', root + '/compiler/bootstrap/tomato.ll', ['-O1'], work + '/package/tomato')
+    universal(root, work, 'tomato', work + '/tomato.ll', ['-O1'], work + '/package/tomato')
     # a package folder: this checkout, with that program in it, installed by `tomato install` into the payload (the usual install layout, which
     # is what `tomato update` replaces)
-    for f in ['VERSION', 'std', 'compiler', 'runtime', 'examples', 'native', 'site']:
+    for f in ['VERSION', 'LICENSE', 'std', 'compiler', 'runtime', 'examples', 'native', 'site']:
         rt.symlink(root + '/' + f, work + '/package/' + f)
     env: dict[str, str] = {}
     env['TOMATO_HOME'] = payload + '/usr/local/lib/tomato'

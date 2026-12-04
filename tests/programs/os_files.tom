@@ -140,13 +140,20 @@ def main(dir: str = '/tmp'):
         ospath.getmtime(base + '/missing')
     catch FileNotFoundError as e:
         print('getmtime', e.id)
-    # permission: a directory the user cannot create into is a PermissionError (a user with full rights makes it, and the test says the same)
+    # Use the scratch filesystem so the permission check does not depend on the system volume.
+    denied = base + '/denied'
+    os.mkdir(denied)
+    os.chmod(denied, 0)  # allow: unstable
     try:
-        os.mkdir('/usr/tomato_os_files_permission')
-        os.rmdir('/usr/tomato_os_files_permission')
+        # A privileged user can still create the directory.
+        os.mkdir(denied + '/child')
+        os.rmdir(denied + '/child')
         print('PermissionError')
     catch PermissionError as e:
         print('PermissionError')
+    finally:
+        os.chmod(denied, 448)  # allow: unstable
+        os.rmdir(denied)
     # every file error is an IOError (and a RuntimeError, and an Error)
     try:
         os.listdir(base + '/missing')

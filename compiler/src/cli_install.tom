@@ -84,6 +84,8 @@ export def install_command(s: Settings, words: list[str], home: str, version: st
 def file_items(root: str) -> list[tuple[str, str]]:
     items: list[tuple[str, str]] = []
     items.append((root + '/VERSION', 'VERSION'))
+    items.append((root + '/LICENSE', 'LICENSE'))
+    items.append((root + '/site/wasm/THIRD-PARTY-NOTICES.txt', 'THIRD-PARTY-NOTICES.txt'))
     for f in ['tomatoc.wasm', 'runtime.wasm', 'wasi.js', 'llvm.js', 'tomato.js']:
         items.append((f'{root}/site/wasm/{f}', f'wasm/{f}'))
     items.append((root + '/native/tomato-jsc.js', 'wasm/tomato-jsc.js'))

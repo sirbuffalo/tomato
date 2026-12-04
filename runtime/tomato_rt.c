@@ -199,7 +199,8 @@ static const int die_signals[] = { SIGINT, SIGTERM, SIGHUP };
 __attribute__((constructor)) static void install_die_flush(void) {
     for (size_t k = 0; k < sizeof die_signals / sizeof die_signals[0]; k++) {
         struct sigaction old;
-        if (sigaction(die_signals[k], NULL, &old) == 0 && old.sa_handler == SIG_DFL && !(old.sa_flags & SA_SIGINFO)) signal(die_signals[k], die_flushed);
+        /* Darwin can leave SA_SIGINFO set after exec resets a caught signal to SIG_DFL. */
+        if (sigaction(die_signals[k], NULL, &old) == 0 && old.sa_handler == SIG_DFL) signal(die_signals[k], die_flushed);
     }
 }
 #endif

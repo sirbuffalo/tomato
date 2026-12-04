@@ -207,6 +207,11 @@ def write_tree(g: Gen, out: str, more: bool):
     os.write_text(out + '/names.toml', '[[name]]\nname = "json5"\nseed = "acme/json5"\ngranted = 2026-12-03\n\n[[name]]\nname = "evil"\nseed = "rogue/evil"\ngranted = 2026-12-03\n')
     # ---- yanks.toml: a reviewer's emergency yank of json5 1.3.0 (listing only)
     os.write_text(out + '/yanks.toml', '[[yank]]\nseed = "acme/json5"\nversion = "1.3.0"\nkind = "malware"\nreason = "exfiltrates ~/.ssh: see the advisory"\nyanked = 2026-12-07\n')
+    # The signed tar preserves modes. Match the committed fixture with any caller umask.
+    for folder, _dirs, files in os.walk(out):                      # allow: unstable
+        os.chmod(folder, 509)                                     # allow: unstable
+        for file in files:
+            os.chmod(folder + '/' + file, 436)                     # allow: unstable
 
 # the served form of a tree: head.toml, head.toml.sig and the one piece, signed with the registry key
 def serve(g: Gen, tree: str, out: str, serial: int, generated: str):

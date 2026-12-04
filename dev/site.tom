@@ -86,6 +86,9 @@ def set_config_version(path: str, version: str) -> int:
     return 0
 
 def build(root: str) -> int:
+    lic = cp(root + '/LICENSE', root + '/site/wasm/LICENSE.txt')
+    if lic != 0:
+        return lic
     rt.mkdirs(root + '/site/docs')
     for f in ['specification', 'decisions', 'decision-inventory', 'open-questions', 'errors']:
         st = cp(root + '/docs/' + f + '.md', root + '/site/docs/' + f + '.md')
@@ -200,7 +203,7 @@ def check() -> int:
     urls(c, 'site/latest.json', stable)
     for f in ['index', 'download', 'guide', 'play', 'docs', 'benchmarks']:
         c.verdict(nonempty(f'site/{f}.html'), f'site/{f}.html exists', f'site/{f}.html missing')
-    for f in ['tomatoc.wasm', 'runtime.wasm']:
+    for f in ['tomatoc.wasm', 'runtime.wasm', 'THIRD-PARTY-NOTICES.txt']:
         c.verdict(nonempty(f'site/wasm/{f}'), f'site/wasm/{f} exists', f'site/wasm/{f} missing')
     if c.fails != 0:
         rt.say(f'{c.fails} site check(s) failed')

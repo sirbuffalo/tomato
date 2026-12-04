@@ -11,6 +11,7 @@
 #   TOMATO_RELEASE_OUT   where the files go (default release/out)
 #   TOMATO_RELEASE_PREBUILT   "OS-ARCH=FILE ..." (linux-x86_64, linux-aarch64, darwin-arm64, ...): those built `tomato` programs go into the
 #                        archive as prebuilt/OS-ARCH/tomato, which an install takes for its machine; any other machine builds from the IR
+#   TOMATO_RELEASE_NATIVE_NOTICE   text file with the additional notices for the prebuilts in this archive; appended to the notices the installer keeps
 import sys
 import os
 import ospath
@@ -74,7 +75,7 @@ def is_url(text: str) -> bool:
             return False
     return True
 
-const USAGE = 'usage: tomato run dev/build.tom [ARCHIVE_URL]\n  builds release/out/tomato-VERSION.tar.gz and latest.json (from the root of the repository); ARCHIVE_URL is the address the archive will be\n  downloaded from (default: the release of this version on GitHub). TOMATO_RELEASE_OUT, TOMATO_RELEASE_PREBUILT and TOMATO_REPO: see the top of dev/build.tom.'
+const USAGE = 'usage: tomato run dev/build.tom [ARCHIVE_URL]\n  builds release/out/tomato-VERSION.tar.gz and latest.json (from the root of the repository); ARCHIVE_URL is the address the archive will be\n  downloaded from (default: the release of this version on GitHub). TOMATO_RELEASE_OUT, TOMATO_RELEASE_PREBUILT, TOMATO_RELEASE_NATIVE_NOTICE\n  and TOMATO_REPO: see the top of dev/build.tom.'
 
 @main
 def main(*args: tuple[str]):
@@ -113,7 +114,8 @@ def build(root: str, url_arg: str):
         outd = root + '/release/out'
     stage = f'{outd}/tomato-{version}'
     # the inputs are checked before anything is deleted or written: a bad one must not cost the old output
-    for p in prebuilt_given():
+    prebuilts = prebuilt_given()
+    for p in prebuilts:
         at = p.find('=')
         plat = p[:at] if at >= 0 else ''
         file = p[at + 1:] if at >= 0 else ''
@@ -121,13 +123,21 @@ def build(root: str, url_arg: str):
             raise rt.Fatal(f"TOMATO_RELEASE_PREBUILT: '{plat if at >= 0 else p}' is not OS-ARCH (write OS-ARCH=FILE, such as linux-x86_64=/path/to/tomato)")
         if not ospath.isfile(file) or not rt.ok(['test', '-x', file]):
             raise rt.Fatal(f'TOMATO_RELEASE_PREBUILT: {file} is not a program')
+    native_notice = ''
+    native_notice_path = os.getenv('TOMATO_RELEASE_NATIVE_NOTICE')
+    if native_notice_path is not None and native_notice_path != '':
+        if len(prebuilts) == 0:
+            raise rt.Fatal('TOMATO_RELEASE_NATIVE_NOTICE requires TOMATO_RELEASE_PREBUILT')
+        native_notice = rt.read_or(native_notice_path)
+        if native_notice.strip() == '':
+            raise rt.Fatal(f'TOMATO_RELEASE_NATIVE_NOTICE: cannot read a nonempty notice from {native_notice_path}')
     # refuse to wipe a folder that is not (or does not look like) release output
     if ospath.exists(outd) and len(rt.names(outd)) > 0 and not ospath.isfile(outd + '/latest.json'):
         raise rt.Fatal(f'{outd} is not empty and not release output; refusing to delete it')
     rt.rmtree(outd)
     for d in ['native', 'runtime', 'std', 'compiler/bootstrap', 'site/wasm']:
         rt.mkdirs(f'{stage}/{d}')
-    put(root, stage, ['VERSION'], '')
+    put(root, stage, ['VERSION', 'LICENSE'], '')
     # The one hop (docs/shell-to-tomato-plan.md, stage 2; D145a): a 0.51 install runs the shell `tomato update`, which unpacks the archive with
     # the system tar and runs its install-native.sh with TOMATO_HOME and TOMATO_BIN set. This script is not a file of the repository: it only
     # starts the program of the archive (the prebuilt one, else one built from the IR with one clang command) with `install`, which does the
@@ -135,13 +145,16 @@ def build(root: str, url_arg: str):
     rt.write(stage + '/install-native.sh', HOP)
     rt.chmod_x([stage + '/install-native.sh'])
     put(root, stage, ['native/tomato-jsc.js'], 'native')
-    for p in prebuilt_given():
+    for p in prebuilts:
         at = p.find('=')
         plat = p[:at]
         file = p[at + 1:]
         rt.mkdirs(f'{stage}/prebuilt/{plat}')
         rt.copy(file, f'{stage}/prebuilt/{plat}/tomato')
-    put(root, stage, ['site/wasm/tomatoc.wasm', 'site/wasm/runtime.wasm', 'site/wasm/wasi.js', 'site/wasm/llvm.js', 'site/wasm/tomato.js', 'site/wasm/SOURCE.sha256'], 'site/wasm')
+    put(root, stage, ['site/wasm/tomatoc.wasm', 'site/wasm/runtime.wasm', 'site/wasm/wasi.js', 'site/wasm/llvm.js', 'site/wasm/tomato.js',
+        'site/wasm/SOURCE.sha256', 'site/wasm/THIRD-PARTY-NOTICES.txt'], 'site/wasm')
+    if native_notice != '':
+        rt.append(stage + '/site/wasm/THIRD-PARTY-NOTICES.txt', '\n' + native_notice)
     put(root, stage, ['runtime/tomato_rt.c', 'runtime/tomato_inline.ll'], 'runtime')
     std_files: list[str] = []
     for n in entries_with(root + '/std', '.tom'):

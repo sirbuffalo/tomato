@@ -7,7 +7,7 @@ big file 4194304
 after errors old ['big.bin', 'keep.txt', 'out.bin']
 http refused InvalidURL E361 the url '<base>/hello' must start with https:// (only https is allowed here)
 refused file False
-redirect refused InvalidURL E361 a redirect led to '<base>/redirect/1', whose protocol is not allowed here (Protocol "http" disabled (in redirect))
+redirect refused InvalidURL E361
 redirected file False
 first allowed, no redirect ok 5
 hello hello

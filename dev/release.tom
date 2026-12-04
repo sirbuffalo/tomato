@@ -23,6 +23,7 @@ def usage() -> str:
         '  test       dev/test.tom (tomato run dev/test.tom) with the WASI SDK (so the wasm files are rebuilt and compared too)',
         '  bump       VERSION, site/config.js and std/sys.tom (sys.version); for 1.0.0 only (not a pre-release of it), also the freeze of',
         '             the error table: dev/freeze_errors.tom freeze writes std/errors_frozen.txt, and its check must say ok (D142a)',
+        '             rebuild the bootstrap IR and WASM with the bumped standard library',
         '  linux      the same tests and benchmarks (plus callgrind instruction counts) on a Linux x86-64 machine over ssh, from the',
         '             commit being released (before the bump); results go to benchmarks/results/linux-x86_64/. A test FAILURE there stops the',
         '             release; an unreachable host, missing tools or failed Linux benchmarks only warn',
@@ -69,6 +70,8 @@ def usage() -> str:
         '  --skip-notarize      with --dry-run only: sign but do not notarize (for a Mac that has no notary profile)',
         '  --no-linux           skip the Linux step; --linux-host H (default biggie.davismcd.com), --linux-tools DIR (installed by dev/linux_setup.tom),',
         '                       --linux-max-load N (default 32) and --linux-wait SEC (300): wait for biggie\'s load, then go on with a warning',
+         '  --linux-home DIR     an isolated absolute HOME on the Linux host; put its tomato in DIR/.local/bin',
+         '                       and pass an absolute --linux-tools path if the tools are outside this HOME',
         '  --ignore-linux-failures   release even though the Linux tests failed or did not run (publish otherwise requires a recorded passing',
         '                       Linux run; needs explicit approval; the summary says so loudly)',
         '  --no-sign            with --dry-run only: neither sign nor notarize (for a Mac whose keychain cannot sign yet); tests everything else',
@@ -203,6 +206,7 @@ class Rel:
     no_linux: bool = False
     ignore_linux: bool = False
     linux_host: str = 'biggie.davismcd.com'
+    linux_home: str = ''
     linux_tools: str = '~/.tomato-release/linux-tools'
     linux_max_load: str = '32'
     linux_wait: str = '300'
@@ -287,7 +291,7 @@ class Rel:
             if line == '':
                 continue
             f = line[3:]
-            if f == 'VERSION' or f == 'std/sys.tom' or f == 'std/errors_frozen.txt' or f.startswith('site/') or f.startswith('benchmarks/results/') or f == 'docs/performance.md':
+            if f == 'VERSION' or f == 'std/sys.tom' or f == 'std/errors_frozen.txt' or f == 'compiler/bootstrap/tomato.ll' or f.startswith('site/') or f.startswith('benchmarks/results/') or f == 'docs/performance.md':
                 continue
             bad.append(f)
         return bad
@@ -532,6 +536,9 @@ class Rel:
             rt.die('VERSION is already bumped; tests must run on the unbumped tree (use --from test, which resets the clone to the start of this run, or --restart)')
         env: dict[str, str] = {}
         env['WASI_SDK'] = self.st_get('wasi')
+        # The archive's prebuilts and notice are release inputs; the test suite builds its own fixtures.
+        env['TOMATO_RELEASE_PREBUILT'] = ''
+        env['TOMATO_RELEASE_NATIVE_NOTICE'] = ''
         log = self.logs + '/test.log'
         rc = await rt.tee_run(log, ['tomato', 'run', 'dev/test.tom'], None, env)
         if rc != 0:
@@ -565,6 +572,16 @@ class Rel:
         self.note(f'VERSION{what} and std/sys.tom now say {v}')
         if v == '1.0.0':
             self.freeze_errors()
+        # The archive's source-only install links the checked-in IR. Refresh it after changing the embedded std, then rebuild
+        # the WASM from that IR so the tarball, the package and the released checkout all use the same compiler version.
+        refresh_log = self.logs + '/refresh.log'
+        if (await rt.tee_run(refresh_log, ['tomato', 'run', 'dev/refresh.tom'])) != 0:
+            rt.die(f'refresh of release bootstrap failed (see {refresh_log})')
+        wasm_log = self.logs + '/wasm.log'
+        env: dict[str, str] = {}
+        env['WASI_SDK'] = self.st_get('wasi')
+        if (await rt.tee_run(wasm_log, ['tomato', 'run', 'dev/wasm.tom', 'build'], None, env)) != 0:
+            rt.die(f'rebuild of release WASM failed (see {wasm_log})')
 
     # The 1.0.0 release freezes the error table (docs/releasing.md, Compatibility; D142a): from this commit on no line of std/errors.txt
     # may change or move. The tool refuses (and freezes nothing) when a line already frozen changed or went. It runs in the bump step, so
@@ -673,14 +690,26 @@ class Rel:
             src = self.logs + '/linux-src.tar'
             if not rt.ok(['git', 'archive', '-o', src, 'HEAD']):
                 rt.die('git archive failed')
-            sc = rt.run(['scp', '-q'] + sshopt + [src, f'{host}:.tomato-release-src.tar'])
+            linux_root = '~/.tomato-release'
+            scp_root = '.tomato-release'
+            source_tar = '~/.tomato-release-src.tar'
+            scp_source = '.tomato-release-src.tar'
+            setup = ''
+            if self.linux_home != '':
+                linux_root = q(self.linux_home + '/.tomato-release')
+                scp_root = self.linux_home + '/.tomato-release'
+                scp_source = scp_root + '/source.tar'
+                source_tar = q(scp_source)
+                setup = f'export HOME={q(self.linux_home)} TMPDIR={q(self.linux_home + "/tmp")} TOMATO_HOME={q(self.linux_home + "/.tomato")} TOMATO_BIN={q(self.linux_home + "/.local/bin")}; '
+                if not rt.ok(['ssh'] + sshopt + [host, f'umask 077; mkdir -p {linux_root} {q(self.linux_home + "/tmp")}']):
+                    rt.die(f'creating the Linux scratch folders on {host} failed')
+            sc = rt.run(['scp', '-q'] + sshopt + [src, f'{host}:{scp_source}'])
             if sc.status != 0:
                 rt.die(f'copying the source to {host} failed')
-            ex = rt.run(['ssh'] + sshopt + [host, 'rm -rf ~/.tomato-release/linux && mkdir -p ~/.tomato-release/linux/src && tar -xf ~/.tomato-release-src.tar -C ~/.tomato-release/linux/src && rm -f ~/.tomato-release-src.tar'])
+            ex = rt.run(['ssh'] + sshopt + [host, f'rm -rf {linux_root}/linux && mkdir -p {linux_root}/linux/src && tar -xf {source_tar} -C {linux_root}/linux/src && rm -f {source_tar}'])
             if ex.status != 0:
                 rt.die(f'copying the source to {host} failed')
-            tools = self.linux_tools
-            remote = f'export PATH=$HOME/.local/bin:$PATH; cd ~/.tomato-release/linux/src && tomato run dev/linux_run.tom {q(tools)} {self.runs} {self.seed} {1 if self.skip_bench else 0} {self.linux_max_load} {self.linux_wait} {v}'
+            remote = f'{setup}export PATH=$HOME/.local/bin:$PATH; cd {linux_root}/linux/src && tomato run dev/linux_run.tom {q(self.linux_tools)} {self.runs} {self.seed} {1 if self.skip_bench else 0} {self.linux_max_load} {self.linux_wait} {v}'
             rc = await rt.tee_run(self.logs + '/linux.log', ['ssh'] + sshopt + [host, remote])
             if rc != 0:
                 self.warn(f'the run on {host} was cut off (see {self.logs}/linux.log)')
@@ -695,10 +724,10 @@ class Rel:
             rt.rmtree(fo)
             rt.mkdirs(fo)
             # to a file first: a cut-off stream could look complete
-            pk = rt.run(['ssh'] + sshopt + [host, 'tar -cf ~/.tomato-release/linux/out.tar -C ~/.tomato-release/linux/out .'])
+            pk = rt.run(['ssh'] + sshopt + [host, f'tar -cf {linux_root}/linux/out.tar -C {linux_root}/linux/out .'])
             if pk.status != 0:
                 rt.die(f'copying the Linux results back failed')
-            cp = rt.run(['scp', '-q'] + sshopt + [f'{host}:.tomato-release/linux/out.tar', fo + '.tar'])
+            cp = rt.run(['scp', '-q'] + sshopt + [f'{host}:{scp_root}/linux/out.tar', fo + '.tar'])
             if cp.status != 0:
                 rt.die('copying the Linux results back failed')
             if not rt.ok(['tar', '-xf', fo + '.tar', '-C', fo]):
@@ -1003,7 +1032,7 @@ class Rel:
             cenv['GIT_AUTHOR_EMAIL'] = email
             cenv['GIT_COMMITTER_EMAIL'] = email
         if self.porcelain() != '':
-            if not rt.ok(['git', 'add', '-A', 'VERSION', 'std/sys.tom', 'std/errors_frozen.txt', 'site', 'benchmarks/results', 'docs/performance.md'], None, cenv):
+            if not rt.ok(['git', 'add', '-A', 'VERSION', 'std/sys.tom', 'std/errors_frozen.txt', 'compiler/bootstrap/tomato.ll', 'site', 'benchmarks/results', 'docs/performance.md'], None, cenv):
                 rt.die('git add failed')
             c = rt.run(['git', 'commit', '-q', '-m', f'Release Tomato {v}', '-m', f'Signed and notarized package sha256 {total}, disk image sha256 {dsum}.'], None, cenv)
             if c.status != 0:
@@ -1432,7 +1461,7 @@ def bump_sys_version(path: str, v: str):
     inside = False
     done = False
     for line in rt.read_or(path).split('\n'):
-        if line.startswith('def version('):
+        if line.startswith('export def version(') or line.startswith('def version('):
             inside = True
         elif inside and not done and re.fullmatch("    return '[0-9A-Za-z.-]+'", line) is not None:
             line = "    return '" + v + "'"
@@ -1581,6 +1610,12 @@ def parse(args: list[str]) -> Rel:
             r.ignore_linux = True
         elif a == '--linux-host':
             r.linux_host = value_of(args, i)
+            step = 2
+        elif a == '--linux-home':
+            r.linux_home = value_of(args, i)
+            if not r.linux_home.startswith('/') or r.linux_home == '/':
+                sys.write_stderr('error: --linux-home needs an absolute path to a private directory\n')
+                sys.exit(2)
             step = 2
         elif a == '--linux-tools':
             r.linux_tools = value_of(args, i)

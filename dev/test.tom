@@ -274,8 +274,6 @@ async def run_all(r: Run) -> int:
     install: Test | None = None
     if len(early) > 0:
         install = early[0]
-    for t in early:
-        running.append(await launch(r, t))
     if len(gate) > 0:                # the compiler: nothing else that uses it can start before it; the tests that do not run beside it
         g = gate[0]
         gate_task = await launch(r, g)
@@ -287,6 +285,9 @@ async def run_all(r: Run) -> int:
             await asyncio.wait_all(running)
             pump(r)
             return 1
+    # Start the install and update checks once the compiler they use is ready.
+    for t in early:
+        running.append(await launch(r, t))
     todo = free + of_place(r, 'long') + of_place(r, 'first') + of_place(r, 'rest')
     cli = of_place(r, 'cli')
     deferred: list[Test] = []

@@ -8,9 +8,9 @@ Work down this list for every release. Steps 4 to 7 happen on the release Mac; `
 2. **Release notes.** The draft section of [`docs/changelog.md`](changelog.md) describes what changed since the last tag (`git log --oneline vLAST..main`); change its heading to the version and date, and commit and push it to `main` before the run (the script works in its own clone of `origin/main`, so only pushed changes are released). The GitHub release itself gets the generated list of commits (`--generate-notes`); paste the changelog section into it afterwards (`gh release edit vX --notes-file ...`).
 3. **Choose the kind of version from the changelog ([Version numbers](#version-numbers)).** Read every entry since the last release and ask of each: can a program that worked before now fail to compile, print something else or stop? Any such change goes under a **Breaking changes** heading in that section. A section with breaking changes needs a new minor (or major) version, `--bump minor`; a patch release (`--bump patch`, 1.0.x) must have none, so if the draft has a Breaking changes heading, a patch release is wrong. The removal of a std module or function is a breaking change and needs a minor version, and the changelog of an **earlier minor** release must already have deprecated it (a **Deprecated** heading, and the compile-time warning, [Compatibility](#version-numbers)); a patch release removes nothing. This review is the gate: no script can see what a change breaks.
 4. **The release Mac is ready.** One-time setup below done; after a restart, log in at the iMac once so the login keychain is unlocked; nothing else running (load at most 2).
-5. **Dry run first:** `tomato run dev/release.tom --dry-run --version 1.0.0` (or `--bump major|minor|patch`, or a pre-release such as `--version 1.1.0-rc.1`) on the release Mac. It runs every step except tagging, publishing and pushing, including the Linux step on biggie over ssh, the copy-back of the Linux results, the publish gate and the snapshot. It has not been run end to end from the Mac yet (`TODO.md`), so the first one is the real check of those parts. For 1.0.0 it is also the precondition of porting the release tools (stage 5 of the shell-to-Tomato plan), and a dry run of the ported tools is part of the 1.0.0 gate above.
-6. **The real run:** `tomato run dev/release.tom` with the same version flag as the dry run (for 1.0.0: `tomato run dev/release.tom --version 1.0.0`). On a failure, fix the cause and continue with the command it prints (`--resume`).
-7. **Check the result:** the summary's notarization status and sha256 sums; the GitHub release has the `.tar.gz`, `.pkg`, `.dmg` and `latest.json` (and is marked a pre-release for a pre-release); the website shows the new version within minutes (the Pages workflow; a pre-release changes only `latest-pre.json`); `tomato update` on an older install moves to a new patch release, and says to use `--minor` for a new minor version.
+5. **Dry run first:** `tomato run dev/release.tom --dry-run --version 1.0.0` (or `--bump major|minor|patch`, or a pre-release such as `--version 1.1.0-rc.1`) on the release Mac. Check the Linux step on Biggie over SSH, result copy-back, publish gate, and performance snapshot. The first private 1.0.0 rehearsal passed the SSH gate and both installers were notarized. Run the rehearsal again on the final source with benchmarks and instruction counts enabled.
+6. **Stage 1.0.0 as a draft:** Follow [Publishing 1.0.0](#publishing-100) with the verified signed dry run and all Linux distribution materials. For other releases, use `tomato run dev/release.tom` with the same version flag as the dry run. On a runner failure, fix the cause and continue with the command it prints (`--resume`).
+7. **Check the result:** compare the downloaded files' SHA-256 with the release summary and manifests. The GitHub release has the combined `.tar.gz`, `.pkg`, `.dmg` and `latest.json`. For 1.0.0, also upload and verify the two architecture-specific Linux archives and their manifests. The website shows the new version after Pages deploys it. A pre-release is marked as such on GitHub and changes only `latest-pre.json` on the site. Test `tomato update` on a scratch installation of v0.51 against the new manifest and archive.
 8. **Afterwards:** remove release items that the run settled from `TODO.md`.
 
 ## Version numbers
@@ -58,7 +58,7 @@ It works in its own private clone (`~/.tomato-release/tomato`, never your own ch
 | `preflight` | tools (git, clang, Xcode signing tools, gh, and Go, Rust and python3 unless `--skip-bench`), both Developer ID identities **and a real test signature with each** (this catches a locked keychain), the `tomato-notary` profile (`notarytool history`), a WASI SDK, `gh auth` plus write permission on the repository, push access, then the clone is synced to `origin/main`, and the machine must be quiet (1- and 5-minute load average at most `--max-load`, default 2.0; it waits up to `--wait-quiet` seconds, default 900, then refuses). **All** missing things are listed together, each with its fix. |
 | `version` | the next version, MAJOR.MINOR.PATCH or a pre-release ([Version numbers](#version-numbers)): `--version X`, or `--bump major`, `minor` or `patch` (the default) from `VERSION`; a `VERSION` that was bumped ahead of its release is used as it is when neither is given. Refuses a version that is malformed, is not newer than `VERSION` by SemVer precedence, or already has a tag or a GitHub release |
 | `test` | `tomato run dev/test.tom` with the WASI SDK, so the wasm files are rebuilt and compared byte for byte. This runs **before** the version bump because the tests check `VERSION` against `site/latest.json` |
-| `bump` | `VERSION`, `site/config.js` (not for a pre-release), `std/sys.tom` (the text `sys.version()` returns) and its browser copy `site/wasm/std/sys.tom` |
+| `bump` | Updates `VERSION`, `site/config.js` (for stable releases) and both `std/sys.tom` copies. Refreshes `compiler/bootstrap/tomato.ll` and rebuilds the WASM with the bumped std so that a source-only install and the browser use the released version. |
 | `linux` | the same tests and benchmarks (`dev/linux_run.tom`, sent over ssh from a `git archive` of the commit; `tomato` must be on that machine's ssh PATH, `~/.local/bin` is added) on a Linux x86-64 machine (`--linux-host`, default `biggie.davismcd.com`) over ssh, on the commit being released (the tests see it before the bump, as the Mac tests do; the benchmarks run with the new version), plus callgrind instruction counts (`dev/bench.tom count --guest`). The wasm files are not rebuilt there unless `WASI_SDK` is set on that machine; when they are, the comparison is the same as on the Mac, because the build is byte-identical on both (see [The wasm files](#the-wasm-files)). Results come back to `benchmarks/results/linux-x86_64/`. It waits up to `--linux-wait` seconds (300) for that machine's load to drop to `--linux-max-load` (32), then goes on with a warning. **A Linux test failure stops the release** (continue with `--resume --ignore-linux-failures`); an unreachable host, missing tools or failed Linux benchmarks only warn and are recorded in the summary. `--no-linux` skips it |
 | `bench` | `dev/bench.tom` (10 runs per program in a seeded shuffled order: Tomato, Go, Rust, Python and any other of its languages whose tools are installed; `--runs`, `--seed`), `dev/bench.tom count` (deterministic instruction counts) when the Lima VM `tomato-count` exists (otherwise skipped with a note) |
 | `snapshot` | `dev/perf_snapshot.tom`: the `docs/performance.md` section, with Mac and Linux x86-64 columns side by side |
@@ -103,7 +103,84 @@ The script does exactly this; the rest of this page describes the pieces.
 
 1. `dev/build.tom` builds `release/out/tomato-VERSION.tar.gz` and `latest.json` (the archive is written by std's `tarfile` and `gzip`, so the same tree gives the same bytes); `dev/pkg.tom` (a Mac) adds the unsigned `tomato-VERSION.pkg` and its `pkg_*` fields.
 2. Sign and notarize the package (below), then use the signed, stapled package as the release asset. `pkg_sha256` in `latest.json` must be the hash of that final file. Then `dev/dmg.tom` wraps that package in `tomato-VERSION.dmg` and signs, notarizes and staples it ([The disk image](#the-disk-image)); with `TOMATO_LATEST_JSON` it adds `dmg_url` and `dmg_sha256`.
-3. Publish: `gh release create vVERSION release/out/tomato-VERSION.tar.gz release/out/tomato-VERSION.pkg release/out/tomato-VERSION.dmg release/out/latest.json`, then commit `site/latest.json`. For an existing release, `gh release upload vVERSION FILE --clobber` and update `site/latest.json`; check that the downloaded asset's `shasum -a 256` equals the `pkg_sha256` there.
+3. For 1.0.0, follow the [draft-first procedure](#publishing-100). For other releases, `gh release create vVERSION release/out/tomato-VERSION.tar.gz release/out/tomato-VERSION.pkg release/out/tomato-VERSION.dmg release/out/latest.json` publishes the assets. Then commit `site/latest.json`. For an existing release, `gh release upload vVERSION FILE --clobber` and update `site/latest.json`; check that the downloaded asset's `shasum -a 256` equals the `pkg_sha256` there.
+
+## Linux distribution materials
+
+Build the official Linux prebuilts from the bumped bootstrap with the native Rocky 9 toolchain. For the combined archive,
+pass both executables in `TOMATO_RELEASE_PREBUILT` and pass a text file listing both linked builds in
+`TOMATO_RELEASE_NATIVE_NOTICE`. For each platform archive, pass its executable and the notice for that build alone.
+`dev/build.tom` appends this text to the archive's third-party notices, which the installer retains.
+
+The Linux prebuilts load glibc at runtime and include glibc startup objects. Ship a prominent statement that glibc and
+its use are covered by LGPL 2.1-or-later, the matching license and applicable upstream notices. Recipients may modify the
+work for their own use and reverse-engineer it to debug those modifications. Offer equivalent access to the exact
+corresponding Rocky glibc source RPM, with the packaging patches, and the complete Tomato relink inputs alongside the
+binary downloads. Keep the exact bumped IR and runtime C, the toolchain package versions, compiler and linker flags, and
+the instructions to build and relink with replacement startup objects. Verify the recipe reproduces each prebuilt and
+can link and run using an interface-compatible replacement.
+
+For 1.0.0, verify the two platform archives and their manifests, the combined archive and its manifest, the signed
+package, the disk image, and the source and relink materials in one download directory. Check the manifest URLs and
+SHA-256 hashes, the notice architecture list against each archive's actual prebuilts, and that the notice's source and
+relink filenames are present. Upload the whole set to the draft release and verify the downloaded bytes before making
+it public. Confirm the v0.51 legacy asset URLs and updater fallback against the canonical repository, then push the
+verified release commit for Pages deployment.
+
+## Publishing 1.0.0
+
+The runner's public `publish` step uploads four standard assets. For 1.0.0, use
+`tomato run dev/release.tom --dry-run --version 1.0.0` through the passing Linux gate, signing and local release
+commit. Stage the complete set below as a GitHub draft. Keep the release commit off `main` until the published
+downloads have been verified.
+
+After authorization to stage the draft, run this in the signed dry run's release checkout. Use the absolute path to
+the verified download directory for `downloads` and the approved 1.0.0 changelog text for `notes`. The
+`SHA256SUMS` file lists the ten assets without a path prefix. The temporary branch makes the recorded commit
+available to GitHub while the Pages deployment still uses `main`.
+
+```bash
+set -euo pipefail
+repo=tomatolang/tomato
+tag=v1.0.0
+commit=$(sed -n 's/^commit_sha=//p' ../state)
+test "$(git rev-parse HEAD)" = "$commit"
+test -z "$(git status --porcelain)"
+downloads=/absolute/path/to/verified/downloads
+notes=/absolute/path/to/approved-release-notes.md
+assets=(
+  tomato-1.0.0.tar.gz tomato-1.0.0.pkg tomato-1.0.0.dmg latest.json
+  tomato-1.0.0-linux-x86_64.tar.gz latest-linux-x86_64.json
+  tomato-1.0.0-linux-aarch64.tar.gz latest-linux-aarch64.json
+  glibc-2.34-290.el9_9.src.rpm tomato-1.0.0-linux-relink.tar.gz
+)
+paths=()
+for asset in "${assets[@]}"; do
+  test -f "$downloads/$asset"
+  paths+=("$downloads/$asset")
+done
+(cd "$downloads"; shasum -a 256 -c SHA256SUMS)
+existing_tag=$(git ls-remote --tags origin "refs/tags/$tag")
+test -z "$existing_tag"
+git push origin "$commit:refs/heads/release-prep/1.0.0"
+gh release create "$tag" "${paths[@]}" "$downloads/SHA256SUMS" --repo "$repo" \
+  --draft --target "$commit" --title "Tomato 1.0.0" --notes-file "$notes"
+
+test "$(gh release view "$tag" --repo "$repo" --json isDraft --jq '.isDraft')" = true
+test "$(gh release view "$tag" --repo "$repo" --json targetCommitish --jq '.targetCommitish')" = "$commit"
+downloaded=$(mktemp -d)
+gh release download "$tag" --repo "$repo" --dir "$downloaded"
+cmp "$downloads/SHA256SUMS" "$downloaded/SHA256SUMS"
+for asset in "${assets[@]}"; do
+  cmp "$downloads/$asset" "$downloaded/$asset"
+done
+```
+
+After review and separate publication authorization, use
+`gh release edit v1.0.0 --repo tomatolang/tomato --draft=false --latest`. Fetch the tag and check that
+`git rev-parse 'v1.0.0^{commit}'` equals the recorded release commit. Verify the public downloads against the same
+checksums, including the source and relink materials. Verify the legacy updater URLs before pushing that commit
+to `main` and checking Pages.
 
 ## The wasm files
 

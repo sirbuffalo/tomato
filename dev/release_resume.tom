@@ -21,7 +21,7 @@ import ospath
 import re
 import rtool as rt
 
-const EXPECTED = 150
+const EXPECTED = 152
 
 class Rig:
     root: str = ''
@@ -262,14 +262,16 @@ class Rig:
         cfg = tmpl + '/gitconfig'
         rt.write(cfg, '[user]\n\tname = Test\n\temail = test@example.com\n')
         env = self.env_for_git(tmpl, cfg)
-        for d in ['std', 'site/wasm/std', 'release', 'tests', 'benchmarks/results', 'docs']:
+        for d in ['std', 'compiler/bootstrap', 'site/wasm/std', 'release', 'tests', 'benchmarks/results', 'docs']:
             rt.mkdirs(seed + '/' + d)
         rt.write(seed + '/VERSION', '1.0.0\n')
         # (the real std/sys.tom has "    return '0.51'" with four spaces; the program's edit and its check both want that shape)
         # (std/sys.tom has other functions that return text, some an empty one: the bump must change only the version's line)
-        sysver = "def platform():\n    return ''\n\ndef version():\n    return '1.0.0'\n\ndef other():\n    return 'x86_64'\n"
+        sysver = "def platform():\n    return ''\n\nexport def version() -> str:\n    return '1.0.0'\n\ndef other():\n    return 'x86_64'\n"
         rt.write(seed + '/std/sys.tom', sysver)
         rt.write(seed + '/site/wasm/std/sys.tom', sysver)
+        rt.write(seed + '/compiler/bootstrap/tomato.ll', sysver)
+        rt.write(seed + '/site/wasm/tomatoc.wasm', sysver)
         rt.write(seed + '/site/config.js', 'window.TOMATO_VERSION = "1.0.0";\n')
         rt.write(seed + '/site/latest.json', '{\n  "version": "1.0.0"\n}\n')
         rt.write(seed + '/std/errors_frozen.txt', '0 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n')
@@ -310,6 +312,8 @@ def check_all(r: Rig):
     r.eqi('dry run: gh made no release and uploaded nothing', 0, r.calls('gh release (create|upload)'))
     r.ne('dry run: the release commit exists in the clone', r.base_main, r.cl(['rev-parse', 'HEAD']))
     r.eq('dry run: the commit is the one recorded', r.stget('commit_sha'), r.cl(['rev-parse', 'HEAD']))
+    r.eq('dry run: the committed bootstrap embeds the bumped std', r.cl(['show', 'HEAD:std/sys.tom']), r.cl(['show', 'HEAD:compiler/bootstrap/tomato.ll']))
+    r.eq('dry run: the committed WASM uses the refreshed bootstrap', r.cl(['show', 'HEAD:compiler/bootstrap/tomato.ll']), r.cl(['show', 'HEAD:site/wasm/tomatoc.wasm']))
 
     # ---------------------------------------------------------------- 1b. the 1.0.0 release freezes the error table (D142a)
     r.eqi('dry run: no error table was frozen (only 1.0.0 freezes)', 0, r.calls('^freeze'))
@@ -612,11 +616,11 @@ def check_all(r: Rig):
         r.eqi(f'dry: --from {s} still publishes and pushes nothing (status)', 0, r.rc)
     r.eq('dry: no new tag, main untouched, no release, ever', f'v1.0.0|{r.base_main}|0', r.bare(['tag']) + '|' + r.bare(['rev-parse', 'main']) + '|' + str(r.calls('gh release (create|upload)')))
 
-# the version the `return 'X'` line of `def version(` names
+# the version the `return 'X'` line of `export def version(` names
 def _sysver(text: str) -> str:
     inside = False
     for line in text.split('\n'):
-        if line.startswith('def version('):
+        if line.startswith('export def version('):
             inside = True
         elif inside and line.startswith("    return '") and line.endswith("'"):
             return line[len("    return '"):len(line) - 1]

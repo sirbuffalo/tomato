@@ -358,6 +358,10 @@ def f_tomato(args: list[str]):
         rest = a[1:]
         if tool == 'test':
             t_test(rest)
+        elif tool == 'refresh':
+            rt.write('compiler/bootstrap/tomato.ll', rt.read_or('std/sys.tom'))
+        elif tool == 'wasm' and rest == ['build']:
+            rt.write('site/wasm/tomatoc.wasm', rt.read_or('compiler/bootstrap/tomato.ll'))
         elif tool == 'build':
             t_build(rest)
         elif tool == 'pkg':

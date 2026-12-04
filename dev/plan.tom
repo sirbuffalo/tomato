@@ -151,8 +151,8 @@ export def build(fast: bool) -> Plan:
     p = Plan(fast, js_available(), wasi_sdk is not None and wasi_sdk != '')
     sysname = os.uname().sysname       # allow: unstable
     p.section('== compiler ==')
-    p.reg('t', 'early', ['t_install'])
     p.reg('t', 'gate', ['t_compiler_build'])
+    p.reg('t', 'early', ['t_install'])
     p.reg('t', 'first', ['t_fixed_point'])
     p.reg('t', 'cli', ['t_build_jobs'])
     p.reg('t', 'free', ['t_no_shell'])

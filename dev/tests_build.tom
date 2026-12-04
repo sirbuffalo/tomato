@@ -37,10 +37,8 @@ async def native_compiler_build(r: Run, t: Test) -> int:
         c = await host.run(one_clang(r.root, IR, c0), r.root, None, r.cpu_of(t))
         errors = c.stderr
     if ospath.isfile(c0):
-        os.write_text(r.shared + '/c0.o.done', '')
         t.ok('builds from the bootstrap IR')
     else:
-        os.write_text(r.shared + '/c0.o.failed', '')
         t.bad('builds from the bootstrap IR', first_lines(errors, 5))
         return 1
     rt_o = await shared_path(r, 'rt_o.path')
@@ -80,37 +78,28 @@ async def native_fixed_point(r: Run, t: Test):
 # the installed `tomato` command: the command line tests use it, and only read it. It is made by `tomato install` from a package folder of
 # links to this checkout with the program built above in it (the one clang command, then `./tomato install`).
 async def native_install(r: Run, t: Test):
-    code = 1
-    # (the program never comes when the compiler build has failed: the install fails too, at once)
-    i = 0
-    while not ospath.exists(r.shared + '/c1.ready') and i <= 12000 and not ospath.exists(r.shared + '/c0.o.failed'):
-        await sleep(0.05)
-        i += 1
-    if ospath.exists(r.shared + '/c1.ready'):
-        pkg = r.shared + '/pkg'
-        os.makedirs(pkg, True)
-        for f in ['VERSION', 'std', 'compiler', 'runtime', 'examples', 'native', 'site']:
-            if not ospath.exists(pkg + '/' + f):
-                os.symlink(r.root + '/' + f, pkg + '/' + f)                  # allow: unstable
-        os.copy(r.shared + '/c1/tomato', pkg + '/tomato')                    # allow: unstable
-        env: dict[str, str] = {}
-        env['TOMATO_HOME'] = r.shared + '/home'
-        env['TOMATO_BIN'] = r.shared + '/home/bin'
-        res = await host.run([pkg + '/tomato', 'install'], r.root, env, r.cpu_of(t))
-        code = res.status
-    os.write_text(r.shared + '/install.tmp', str(code) + '\n')
+    pkg = r.shared + '/pkg'
+    os.makedirs(pkg, True)
+    for f in ['VERSION', 'std', 'compiler', 'runtime', 'examples', 'native', 'site']:
+        if not ospath.exists(pkg + '/' + f):
+            os.symlink(r.root + '/' + f, pkg + '/' + f)                      # allow: unstable
+    os.copy(r.shared + '/c1/tomato', pkg + '/tomato')                        # allow: unstable
+    env = {'TOMATO_HOME': r.shared + '/home', 'TOMATO_BIN': r.shared + '/home/bin'}
+    res = await host.run([pkg + '/tomato', 'install'], r.root, env, r.cpu_of(t))
+    os.write_text(r.shared + '/install.tmp', str(res.status) + '\n')
     os.rename(r.shared + '/install.tmp', r.shared + '/install.rc')
-    if code == 0:
-        env: dict[str, str] = {}
-        env['TOMATO_HOME'] = t.work + '/self'
-        bin = env['TOMATO_HOME'] + '/native/bin'
-        env['TOMATO_BIN'] = bin
-        inst = await host.run([r.shared + '/pkg/tomato', 'install'], r.root, env, r.cpu_of(t))
-        if inst.status != 0 or ospath.islink(bin + '/tomato') or not ospath.isfile(bin + '/tomato'):
-            t.bad('install: TOMATO_BIN can be the installed binary directory', inst.stdout + inst.stderr)
-        else:
-            version = await host.run([bin + '/tomato', 'version'], r.root, env, r.cpu_of(t))
-            t.check('install: TOMATO_BIN can be the installed binary directory', '0 False', f'{version.status} {ospath.exists(env["TOMATO_HOME"] + "/previous")}')
+    if res.status != 0:
+        t.bad(f'scratch tomato install (status {res.status})', res.stdout + res.stderr)
+        return
+    home = t.work + '/self'
+    bin = home + '/native/bin'
+    env = {'TOMATO_HOME': home, 'TOMATO_BIN': bin}
+    inst = await host.run([pkg + '/tomato', 'install'], r.root, env, r.cpu_of(t))
+    if inst.status != 0 or ospath.islink(bin + '/tomato') or not ospath.isfile(bin + '/tomato'):
+        t.bad('install: TOMATO_BIN can be the installed binary directory', inst.stdout + inst.stderr)
+    else:
+        version = await host.run([bin + '/tomato', 'version'], r.root, env, r.cpu_of(t))
+        t.check('install: TOMATO_BIN can be the installed binary directory', '0 False', f'{version.status} {ospath.exists(home + "/previous")}')
 
 # the tests (t_NAME) that this module has
 export def names() -> list[str]:

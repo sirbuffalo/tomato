@@ -54,3 +54,9 @@ Programs have no top-level code: statements go inside a function, and `@main` ma
 | `benchmarks/` | the cross-language benchmark suite (see `benchmarks/README.md`) and its results |
 | `tools/` | C programs that generate the Unicode case and character-class tables in the runtime |
 | `tests/` | programs, expected outputs, rejected programs (`negative/`, `errors/`), runtime failures (`runtime/`) and `known_gaps/` |
+
+## License
+
+Tomato's original code is licensed under the [Apache License, Version 2.0](LICENSE).
+The [third-party notices](site/wasm/THIRD-PARTY-NOTICES.txt) cover the Unicode data and the libraries linked into the WebAssembly tools.
+The main site's Quicksand font is covered by the [SIL Open Font License](site/assets/fonts/OFL.txt).

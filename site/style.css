@@ -1,4 +1,4 @@
-/* Quicksand Bold (SIL Open Font License, see assets/fonts/README.md), the wordmark's typeface, for the page titles and section headings (h1, h2); a Latin subset, so other scripts fall back to the system font */
+/* Quicksand Bold (SIL Open Font License, see assets/fonts/README.md), the wordmark's typeface, for the page titles and section headings (h1, h2). */
 @font-face { font-family:Quicksand; src:url(assets/fonts/quicksand-bold.woff2) format("woff2"); font-weight:700; font-style:normal; font-display:swap; }
 :root { --bg:#fffaf7; --text:#2a1c19; --muted:#6b5650; --card:#fff; --line:#ebddd7; --ctl:#8f7b74; --red:#eb3c27; --on-red:#1a0805; --accent:#c62e1a; --green:#009639; --accent-green:#00762e; --danger:#a82118; --ok:#00762e; --code:#f8eeea; }
 @media (prefers-color-scheme: dark) { :root { --bg:#1a1210; --text:#f6ece8; --muted:#b8a69f; --card:#241a17; --line:#43332e; --ctl:#8c7870; --accent:#ff6a52; --accent-green:#5fd48a; --danger:#ff8a7a; --ok:#5fd48a; --code:#2e221f; } }

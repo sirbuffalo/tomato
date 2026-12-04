@@ -1052,7 +1052,7 @@ const VM_UNPACK = 'rm -rf "$HOME/tomato-count" && mkdir "$HOME/tomato-count" && 
 
 # The VM has no `tomato`, only clang: build the compiler of the checkout (as the guest half does again for its own use) and run the
 # guest half of this program with it. "$@" are the options of the guest half.
-const VM_BOOT = 'set -e; cd "$HOME/tomato-count"; h="$HOME/tomato-count/.boot"; rm -rf "$h"; mkdir -p "$h/bin"; clang -O1 -w -o "$h/bin/tomato" compiler/bootstrap/tomato.ll runtime/tomato_rt.c -pthread -lm $([ "$(uname)" = Linux ] && echo -ldl); ln -s tomato "$h/bin/tomatoc"; cp -R runtime std VERSION "$h/"; exec "$h/bin/tomato" run dev/bench.tom main count "$@"'
+const VM_BOOT = 'set -e; cd "$HOME/tomato-count"; h="$HOME/tomato-count/.boot"; rm -rf "$h"; mkdir -p "$h/bin"; clang -O1 -w -o "$h/bin/tomato" compiler/bootstrap/tomato.ll runtime/tomato_rt.c -pthread -lm $([ "$(uname)" = Linux ] && echo -ldl); ln -s tomato "$h/bin/tomatoc"; cp -R runtime std VERSION "$h/"; exec "$h/bin/tomato" run --entry count dev/bench.tom "$@"'
 
 class Counted:
     b: str = ''

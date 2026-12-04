@@ -293,8 +293,30 @@ async def release_build(r: Run, t: Test):
     cm = await host.run(['cmp', 'compiler/bootstrap/tomato.ll', x + '/compiler/bootstrap/tomato.ll'], r.root, None, r.cpu_of(t))
     differ += cm.stdout + cm.stderr
     t.check("build: std, runtime, examples and the bootstrap IR are the tree's", '', differ)
+    t.check('build: the archive includes the project license', os.read_text('LICENSE'), host.read_text_lossy(x + '/LICENSE'))
+    notice = 'site/wasm/THIRD-PARTY-NOTICES.txt'
+    t.check('build: the archive includes the third-party notices', os.read_text(notice), host.read_text_lossy(x + '/' + notice))
     executable = (os.stat(x + '/install-native.sh').mode & 73) != 0 if ospath.exists(x + '/install-native.sh') else False
     t.check('build: the install-native.sh of the archive (the hop of a 0.51 shell update) is executable', 'yes', 'yes' if executable else '')
+
+    fc = t.work + '/bc'
+    extra = t.work + '/native-notices.txt'
+    os.write_text(extra, 'Notice for the Linux prebuilt.\n')
+    env['TOMATO_RELEASE_OUT'] = fc
+    env['TOMATO_RELEASE_PREBUILT'] = 'linux-aarch64=' + exe
+    env['TOMATO_RELEASE_NATIVE_NOTICE'] = extra
+    native = await host.run([exe, u], r.root, env, r.cpu_of(t))
+    if native.status != 0:
+        t.bad('build: archive with native notices', native.stderr)
+        return
+    archive = fc + '/tomato-' + v + '.tar.gz'
+    content = await host.run(['tar', '-xOzf', archive, 'tomato-' + v + '/' + notice], r.root, None, r.cpu_of(t))
+    t.check('build: native notices follow the original notices in a prebuilt archive', os.read_text(notice) + '\n' + os.read_text(extra), content.stdout)
+    digest = host.sha256_files([archive])[0]
+    env['TOMATO_RELEASE_NATIVE_NOTICE'] = extra + '.missing'
+    missing = await host.run([exe, u], r.root, env, r.cpu_of(t))
+    t.check('build: a missing native notice is diagnosed', 'yes', 'yes' if missing.status != 0 and 'cannot read a nonempty notice' in missing.stderr else '')
+    t.check('build: a bad native notice leaves the earlier archive intact', digest, host.sha256_files([archive])[0])
 
 # one benchmark at a time (so they run beside the other tests): dev/bench.tom --smoke builds it in Tomato and in the other languages and
 # checks that every version prints what Tomato's prints. The inputs are tiny and nothing is timed, so it does not matter what else runs.
@@ -486,6 +508,10 @@ async def release_pkg(r: Run, t: Test):
         ver = await host.run([pp + '/usr/local/bin/tomato', 'version'], r.root, env, r.cpu_of(t))
         t.text += ver.stderr
         t.check('pkg: the installed command runs', 'Tomato v' + v + ' (compiler written in Tomato)', ver.stdout)
+        t.check('pkg: the install includes the project license', os.read_text('LICENSE'),
+            host.read_text_lossy(pp + '/usr/local/lib/tomato/native/LICENSE'))
+        t.check('pkg: the install includes the third-party notices', os.read_text('site/wasm/THIRD-PARTY-NOTICES.txt'),
+            host.read_text_lossy(pp + '/usr/local/lib/tomato/native/THIRD-PARTY-NOTICES.txt'))
         fib = await tom(r, t, ['run', 'examples/compiled.tom', '12'], env, '', '', True, False, pp + '/usr/local/bin/tomato')
         t.check('pkg: the installed command compiles and runs a program', 'fib 12 = 144', head(fib.text, 1))
         # an update-style reinstall into a package layout with a read-only bin folder must not fail at the link step
