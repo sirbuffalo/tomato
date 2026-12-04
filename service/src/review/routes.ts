@@ -34,7 +34,8 @@ export async function reviewRoute(request: Request, url: URL, ctx: AppContext): 
   // Chromium sends Origin: null for form navigations under no-referrer.
   // Same-origin keeps the form assertion and omits referrers to other origins.
   const render = (title: string, body: string, opts: PageOptions = {}) => page(nonce, title, body, {
-    ...opts, styles: REVIEW_STYLES, headers: { ...opts.headers, 'referrer-policy': 'same-origin' },
+    ...opts, url, siteOrigin: svc.settings.get('site_origin'),
+    styles: REVIEW_STYLES, headers: { ...opts.headers, 'referrer-policy': 'same-origin' },
   });
   const access = await accessReviewer(svc, request);
   if (!access) return render('Reviewer access required', '<p>Sign in to the registry’s Cloudflare Access application with an authorized reviewer identity.</p>', { status: 403 });

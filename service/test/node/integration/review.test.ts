@@ -1,6 +1,6 @@
 import { generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer, request } from 'node:http';
+import { createServer, request, type IncomingHttpHeaders } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
@@ -35,13 +35,14 @@ function exchange(socketPath: string, path: string, jwt?: string, form?: Record<
     headers['content-type'] = 'application/x-www-form-urlencoded';
     headers['content-length'] = String(Buffer.byteLength(body));
   }
-  return new Promise<{ status: number; body: string; location?: string; cookie?: string }>((resolve, reject) => {
+  return new Promise<{ status: number; body: string; headers: IncomingHttpHeaders; location?: string; cookie?: string }>((resolve, reject) => {
     const req = request({ socketPath, path, headers, method: body ? 'POST' : 'GET', agent: false }, res => {
       const chunks: Buffer[] = [];
       res.on('data', chunk => chunks.push(chunk));
       res.on('error', reject);
       res.on('end', () => resolve({
-        status: res.statusCode!, body: Buffer.concat(chunks).toString(), ...(res.headers.location ? { location: res.headers.location } : {}),
+        status: res.statusCode!, body: Buffer.concat(chunks).toString(), headers: res.headers,
+        ...(res.headers.location ? { location: res.headers.location } : {}),
         ...(res.headers['set-cookie'] ? { cookie: res.headers['set-cookie'].map(value => value.split(';', 1)[0]).join('; ') } : {}),
       }));
     });
@@ -176,6 +177,13 @@ it('reviews a reported Git release through the Node origin and publishes a signe
     const report = await get('/admin/reports/1');
     expect(report.body).toContain('reporter@example.invalid');
     expect(report.body).toContain('/admin/releases/1');
+    expect(report.headers['cache-control']).toBe('no-store');
+    const policy = report.headers['content-security-policy'];
+    const scripts = typeof policy === 'string' ? policy.split('; ').find(value => value.startsWith('script-src ')) : undefined;
+    expect(scripts?.split(' ')).toEqual([
+      'script-src', expect.stringMatching(/^'nonce-[\w-]+'$/), 'https://challenges.cloudflare.com',
+      'https://seeds.test/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js',
+    ]);
     const release = await get('/admin/releases/1');
     expect(release.body).toContain(tag.commit);
     const check = '/admin/releases/1/check';

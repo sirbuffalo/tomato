@@ -9,7 +9,10 @@ export function redirect(to: string, cookies: string[] = []): Response {
 }
 
 export function html(r: Req, title: string, body: string, status = 200, cookies: string[] = []): Response {
-  return page(r.nonce, title, body, { status, headers: cookies.length > 0 ? { 'set-cookie': cookies } : {} });
+  return page(r.nonce, title, body, {
+    url: r.url, siteOrigin: r.svc.settings.get('site_origin'), status,
+    headers: cookies.length > 0 ? { 'set-cookie': cookies } : {},
+  });
 }
 
 /** A field of a body as trimmed text of at most `max` characters; anything else is the empty string. */

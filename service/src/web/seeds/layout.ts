@@ -25,7 +25,8 @@ ${guest ? '<a href="/signin">Sign in</a>' : '<a href="/account">Account</a>'}
 <footer class="site-footer"><div class="site-width"><a href="https://tomatolang.com/">Tomato language</a><div>
 <a href="/policy">Listing policy</a><a href="/privacy">Privacy</a></div></div></footer>
 ${opts.script === undefined ? '' : `<script nonce="${r.nonce}">${opts.script}</script>`}</body></html>`;
-  const policy = csp(r.nonce).replace(`connect-src ${TURNSTILE_ORIGIN}`, `connect-src 'self' ${TURNSTILE_ORIGIN}; img-src 'self'`);
+  const policy = csp(r.nonce, r.url, r.svc.settings.get('site_origin'))
+    .replace(`connect-src ${TURNSTILE_ORIGIN}`, `connect-src 'self' ${TURNSTILE_ORIGIN}; img-src 'self'`);
   const headers = new Headers({
     'content-type': 'text/html; charset=utf-8',
     'content-security-policy': policy,

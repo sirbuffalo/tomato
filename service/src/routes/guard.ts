@@ -128,8 +128,10 @@ export function parseBody(text: string, contentType: string | null): Record<stri
   throw new ApiError(400, 'bad_request', 'Send the body as JSON or as a form.');
 }
 
-export function errorPage(nonce: string, e: ApiError): Response {
-  const res = page(nonce, e.status === 404 ? 'Not found' : 'Something stopped this', `<p class="err">${esc(e.message)}</p><p><a href="/signin">Back to sign-in</a></p>`, { status: e.status });
+export function errorPage(r: Req, e: ApiError): Response {
+  const res = page(r.nonce, e.status === 404 ? 'Not found' : 'Something stopped this', `<p class="err">${esc(e.message)}</p><p><a href="/signin">Back to sign-in</a></p>`, {
+    url: r.url, siteOrigin: r.svc.settings.get('site_origin'), status: e.status,
+  });
   for (const [k, v] of Object.entries(e.headers)) res.headers.set(k, v);
   return res;
 }
@@ -252,7 +254,7 @@ async function run(spec: RouteSpec, rc: RouteContext<AppContext>): Promise<Respo
     const code = limitCodeFromError(e);
     if (code !== null) err = apiError(code);
     if (err instanceof ApiError) {
-      if (spec.kind === 'page') return errorPage(nonce, err);
+      if (spec.kind === 'page') return errorPage(req, err);
       return json({ error: err.code, message: err.message, ...err.extra }, err.status, { 'cache-control': 'no-store', ...err.headers });
     }
     throw err;
